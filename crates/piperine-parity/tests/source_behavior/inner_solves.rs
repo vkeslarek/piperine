@@ -123,7 +123,7 @@ impl Driven {
 }
 
 #[test]
-fn the_conductances_of_the_hisim_transistors_are_the_slopes_of_their_currents_with_and_without_drain_voltage() {
+fn the_conductances_of_each_hisim_transistor_are_the_slopes_of_its_currents_with_and_without_drain_voltage() {
     // the elaboration of these models does not fit the stack of a test thread
     DeepStack::run(|| {
         let hisim2 = Driven::of("hisim/hisim2/nmos_ac_zero_drain_bias.msl", 1.5);

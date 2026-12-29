@@ -3168,6 +3168,9 @@ piperine-parity	source_behavior	the_hisim_hv_variants_solve_without_self_heating
 piperine-parity	source_behavior	the_meyer_charges_of_an_operating_point_are_those_its_capacitances_give	kept: the Meyer charges of an operating point match the recorded values and ngspice
 piperine-parity	source_behavior	the_noise_of_a_self_heating_device_is_referred_by_the_slope_of_its_operating_points	kept: the noise of a self-heating device is referred by its operating points' slope, against ngspice
 piperine-parity	source_behavior	the_noise_of_hisim2_under_forward_body_bias_is_referred_by_the_whole_body_transconductance	kept: the noise of HiSIM2 under forward body bias uses the whole body transconductance, against ngspice
+piperine-parity	source_behavior	the_conductances_of_each_hisim_transistor_are_the_slopes_of_its_currents_with_and_without_drain_voltage	kept: the AC conductances of HiSIM2, HV1 and HV2 are the slopes of their DC currents, at no drain voltage too
+piperine-parity	source_behavior	the_field_charge_of_hisim2_responds_with_its_own_slope	kept: the gate response of HiSIM2 with coqy = 1 is the slope of the gate charge, where ngspice-47 is recorded wrong
+piperine-parity	source_behavior	the_source_overlap_of_hisim_hv1_keeps_the_current_law	kept: the source admittance of HiSIM_HV1 keeps the current law, where ngspice-47 is recorded wrong
 piperine-parity	source_behavior	the_output_conductance_of_mesa_moves_with_every_term_at_the_frequency	kept: MESA's AC output conductance follows every term, against ngspice
 piperine-parity	source_behavior	the_soi_variants_solve_without_self_heating	kept: the SOI self-heating variants solve without self heating
 piperine-transpile	(unit tests) print/shape.rs	the_rows_of_the_table_build_the_shape_of_the_plan	kept: asserts the shape declared from the rows of the table file equals the plan's table by table; its nearest test in the file, none: it is the only test of the file

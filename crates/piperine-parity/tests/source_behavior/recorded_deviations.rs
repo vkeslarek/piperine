@@ -260,7 +260,7 @@ fn the_noise_of_a_self_heating_device_is_referred_by_the_slope_of_its_operating_
 }
 
 #[test]
-fn the_lateral_field_charge_of_hisim2_responds_with_its_own_slope() {
+fn the_field_charge_of_hisim2_responds_with_its_own_slope() {
     // HSM-9: the central difference of ngspice-47's own `@m1[qg]` over 2 mV is 6.545159e-14 F, its `@m1[cgg]` 5.508774e-14 F
     let slope = TAU * 1e3 * 6.545159e-14;
     RecordedSlope { twin: RecordedTwin { file: "hisim/hisim2/nmos_ac_lateral_field.msl", top: "NmosAcLateralField" }, probe: "i(vg)", frequency: 1e3, slope, ngspice: 3.46126478e-10 }.hold();
