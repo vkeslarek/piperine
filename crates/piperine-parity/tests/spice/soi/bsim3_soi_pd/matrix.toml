@@ -84,9 +84,7 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "ngspice's tests/bsim3soipd/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage floating-body ring oscillator, held by the 2 V between its ends until the supply has settled and then released, its transient: the output of the buffer after the ring"
 analysis = "tran"
-case = "ring51_transient"
-quantities = ["v(buf)"]
-contract = "TRAN_VOLTAGE"
+reason = "not run, for its length: more than 10 minutes of this transient alone (102 transistors at reltol 1e-7). The soi family keeps its oscillating rings in the cases ring_oscillator of soi3 and bsim4_soi, and this model's 51-stage ring is held by the case ring51_dc"
 
 [[cell]]
 condition = "ngspice's tests/bsim3soipd/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage ring oscillator, its supply swept from 0 to 2 V: the output of the ring"
