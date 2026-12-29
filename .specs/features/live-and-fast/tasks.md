@@ -54,7 +54,7 @@ both edit `commands/repl.rs`, T6 and T11 both edit `piperine-python`: each pair 
 `fast_step: Option<f64>` in `TransientAnalysisOptions`, with its doc; `TransientAnalysisOptions::truncation_floor()`
 gives it bounded by `max_time_step`. No behaviour yet. **Gate**: Build; Run solver.
 
-### T2: the pins of the normal mode (S)
+### T2: the pins of the normal mode (S)  -- DONE
 `crates/piperine-api/tests/fast_mode/`: three designs in MSL, each a few lines (a buck stage with a switch, a diode with
 `cjo` and a PWM in logic; a 5-stage MOS1 ring; an LC tank), run normal: the accepted steps, the rejections and a hash of
 the table are pinned exactly, taken on the commit before T3. **Gate**: Run fast. Covers LF-F6.
