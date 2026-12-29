@@ -1,24 +1,25 @@
 //! The sparse linear system of the stamps. A full factorization chooses the pivots
 //! ([`crate::math::threshold_factorization`]); the ones after it keep its pivot order and pattern
-//! ([`crate::math::kept_factors`]) while the pivots stand. The column order and the matrix are `faer`'s.
+//! ([`crate::math::kept_factors`]) while the pivots stand. The matrix is `faer`'s, the column order
+//! [`crate::math::minimum_degree`].
 use std::sync::Arc;
 
 use crate::error::{AnalogError, SolverDomain};
 use crate::math::linear::{AsIndex, Stamp, StampTable, Term};
 use crate::math::number::NumberScalar;
-use faer::dyn_stack::{MemBuffer, MemStack};
-use faer::sparse::linalg::{LuError, amd};
+use faer::sparse::linalg::LuError;
 use faer::sparse::{Pair, SparseColMat, SparseColMatRef, SymbolicSparseColMat, Triplet};
 use crate::math::kept_factors::KeptFactors;
+use crate::math::minimum_degree::MinimumDegreeOrder;
 use crate::math::threshold_factorization::ThresholdFactorization;
 
 use crate::math::singular::StructuralRank;
 use ndarray::Array1;
 
 /// The order the columns of a matrix pattern are eliminated in, and the row each is meant to be pivoted on, made once for a
-/// pattern. The meant rows are a maximum matching, the diagonal where it has an entry, and the order is the library's
-/// approximate minimum degree of `A + A^T` with those rows on the diagonal (P. R. Amestoy, T. A. Davis and I. S. Duff,
-/// 1996): the order for pivots that stay where they are meant ([`ThresholdFactorization`]). With pivots taken by magnitude
+/// pattern. The meant rows are a maximum matching, the diagonal where it has an entry, and the order is the
+/// approximate minimum degree of `A + A^T` with those rows on the diagonal ([`MinimumDegreeOrder`]): the order for pivots
+/// that stay where they are meant ([`ThresholdFactorization`]). With pivots taken by magnitude
 /// that order loses the small flows of a circuit.
 #[derive(Clone)]
 pub struct FaerSymbolicMatrix {
@@ -40,9 +41,6 @@ impl FaerSymbolicMatrix {
         size: usize,
         stamps: Vec<Stamp<A, E>>,
     ) -> crate::error::Result<Self> {
-        let failed = |cause: Box<dyn std::error::Error + Send + Sync>| {
-            AnalogError::cause(SolverDomain::SpaceMatrix, "The library threw an error while trying to create the symbolic matrix", cause)
-        };
         let positions: Vec<Pair<usize, usize>> = stamps
             .iter()
             .filter_map(|stamp| match stamp {
@@ -61,13 +59,7 @@ impl FaerSymbolicMatrix {
         for (column, &row) in diagonal.iter().enumerate() {
             meant_by[row] = column;
         }
-        let moved: Vec<Pair<usize, usize>> = positions.iter().map(|entry| Pair { row: meant_by[entry.row], col: entry.col }).collect();
-        let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &moved).map_err(|error| failed(Box::new(error)))?;
-        let (mut columns, mut inverse) = (vec![0; size], vec![0; size]);
-        let mut memory = MemBuffer::try_new(amd::order_scratch::<usize>(size, structure.compute_nnz()))
-            .map_err(|_| failed(Box::new(faer::sparse::FaerError::OutOfMemory)))?;
-        amd::order(&mut columns, &mut inverse, structure.as_ref(), amd::Control::default(), MemStack::new(&mut memory))
-            .map_err(|error| failed(Box::new(error)))?;
+        let columns = MinimumDegreeOrder::of(size, positions.iter().map(|entry| (meant_by[entry.row], entry.col)));
         Ok(Self { size, columns: Arc::new(columns), diagonal: Arc::new(diagonal) })
     }
 }

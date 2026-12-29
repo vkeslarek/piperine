@@ -2956,6 +2956,11 @@ piperine-analog-solver	(unit tests) math/faer.rs	the_order_of_the_columns_keeps_
 piperine-analog-solver	(unit tests) math/linear.rs	a_list_holds_the_stamps_of_its_last_assembly_alone	kept: after a second assembly the list holds the second one's stamps alone, for equal, moved, empty and longer lists
 piperine-analog-solver	(unit tests) math/linear.rs	a_right_side_takes_the_place_of_a_matrix_entry	kept: a right-hand-side entry written where a matrix entry stood replaces it in the list
 piperine-analog-solver	(unit tests) math/linear.rs	a_table_holds_the_places_of_its_first_stamping_and_each_later_one_writes_values	kept: a stamp table keeps the places of its first stamping, later ones write values, and a different place ends the table
+piperine-analog-solver	(unit tests) math/minimum_degree.rs	a_chain_is_eliminated_from_one_end	kept: a chain is eliminated from the end its ties point to: the pinned order of equal degrees
+piperine-analog-solver	(unit tests) math/minimum_degree.rs	a_dense_row_is_eliminated_last	kept: a row joined to 299 unknowns is set aside as dense and eliminated last
+piperine-analog-solver	(unit tests) math/minimum_degree.rs	a_pattern_with_variables_of_one_hash_and_different_lengths_is_ordered	kept: the captured pattern faer 0.23.2 panics on is ordered, to the order of SuiteSparse AMD
+piperine-analog-solver	(unit tests) math/minimum_degree.rs	every_structure_is_ordered	kept: over 10000 drawn structures of 1 to 200 unknowns the order is a permutation and nothing panics
+piperine-analog-solver	(unit tests) math/minimum_degree.rs	unknowns_joined_to_none_are_ordered_too	kept: unknowns with no entry are ordered, and no unknown gives an empty order
 piperine-analog-solver	(unit tests) math/newton_raphson.rs	a_flow_the_rounding_of_a_charge_moves_settles	kept: a flow moved only by the rounding of a held charge converges in two iterations to 0
 piperine-analog-solver	(unit tests) math/newton_raphson.rs	a_nearly_singular_island_that_has_not_settled_is_not_accepted	kept: a nearly singular island that never settles ends in E0505; the accepted small-flow cases are its neighbours
 piperine-analog-solver	(unit tests) math/newton_raphson.rs	a_second_line_leaves_an_unknown_that_jumped_where_the_first_solve_put_it	kept: a second predictor line leaves an unknown that jumped where the first solve put it, also after a state restore
