@@ -40,3 +40,41 @@ checked and claim nothing from its size. `raised_bounds` does not separate them 
 - `raised_bounds` counts accepted steps taken under a `bound_step` shorter than the fast step. A driver that bounds the
   step only while its `transition` moves (the buck of `fast_mode`, the user's library) raises none: a fast run lands on
   the start and the end of the ramp and never accepts a point inside it.
+
+## Verdict on T1 to T4: PASS (an independent verifier, 2026-12-29)
+
+**The normal mode (LF-F6).** The diff of the analog solver and of the owner read line by line: with a floor of 0 every
+changed expression gives the old bits (a `max(0.0)` on a positive step, a cap left as it was, the worst ratio with the
+same rule for a NaN). Tables and records of the command built at `d8277cd01` and at `4fb7a12c2` compared by bytes on 35
+designs, all equal: four bucks, a ring, an amplifier, a rectifier, a tank, a lossless and a lossy line, delays, `slew`
+and `transition`, a latch-up, crossings under a `bound_step`, pure logic, two MCU firmwares, the twins, two `pss`, `ac`,
+noise and `dc`. Four transients resumed twice in the shell print the same rows.
+
+**Hostile use.** No panic, no crawl, no value that is not finite in a table. A step longer than the delay of a line reads
+the present value and stays bounded; a step of 200 ns on a carrier of 1 MHz finds the 42 crossings the normal run finds,
+within `ttol` or `etol`; a latch holds; a value that grows without bound ends in the `E0508` of the normal run and a
+partial that is infinite in its `E0507`. A comb of 300 rad/V on which Newton fails all the time takes about one failed
+attempt an accepted step (257 to 573 steps, 1.2 to 1.6 s, against 18 492 steps and 8.1 s). A zero, negative, NaN,
+infinite or too long fast step, `gradients`, `pss`, `ac` and `op` are refused with `P0010`.
+
+**Repaired.** `stop = 100e-9` with `fast_step = 1e-9`, a hundredth of the stop as a person writes it, was refused: the
+division leaves the largest step an ulp under it. Two steps within half a tick are now one.
+
+**The choices.** `min(error, 1)` for the controller, the floor on the fraction after a jump, `fast = false` beside a
+`fast_step` refused and the counts in `SolverStats::fast` are right as built.
+
+**Honesty.** `worst_error` claims nothing: 107 on the honest buck, 94 on an honest exponential, 45 on a tank
+at five steps a period, whose amplitude falls. One general figure tells what the runs lost to a commanded pulse, and is not built: the **excursions**, the times a
+node goes from a value to another and back within one fast step, by more than a twentieth of the range it has covered.
+It reads only the landed points of the last fast step, so it costs a few solutions kept, and only after a step shorter
+than the fast one. An edge goes and stays, so it does not count. Taken from the tables of twelve fast runs: three bucks
+with a pulse shorter than the step give 40, 100 and 9; the same three at an honest duty, and the ring, the
+exponential, the rectifier, the slopes and the latch give 0. It is one-sided: it says that a pulse was shorter than
+the step, and a 0 does not say the run is right (a tank at four steps a period gives 0 and loses its amplitude).
+
+**The tests.** `fast_mode` is now a module of the target `analyses`, six tests in place of ten: the pins are held by every
+normal run the others make, and the report is read on the buck that is run anyway.
+
+**Found, not of this feature.** The normal mode of `main` damps a small delay oscillator to nothing without a word: a node
+of 1 nF and 1 kohm fed back through `tanh` and a `delay` of 1 us. At the default largest step of a stop of 400 us (4 us) it
+ends at 2e-46 V; with a `max_step` of 50 ns it holds an oscillation of volts. The step control is frozen, so nothing was changed.

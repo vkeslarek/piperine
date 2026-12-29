@@ -33,8 +33,8 @@ Rules every task follows:
 - **The normal mode does not move.** No task changes a step, a table, a record or an error text of a run that gives no
   fast step. T2 pins it before T3 changes anything; a difference is a defect of the task.
 - **No case for one device or circuit.** The fast rules read the step, its kind and the bound (LF-F12).
-- **Tests are few and take seconds.** No new target: `fast_mode` is a module of the target `analyses`, and `live_rows` one of the target
-  `host`; each under 20 s in a dev build with a warm compile cache; no test compares wall time.
+- **Tests are few and take seconds.** No new target: `fast_mode` is a module of the target `analyses`, and
+  `live_rows` one of `host`; each under 20 s in a dev build with a warm compile cache; no test compares wall time.
 - **Code rules of `CLAUDE.md`**: no free function, full words, a doc comment on every item, no macro, no `unwrap` on a
   user path.
 
