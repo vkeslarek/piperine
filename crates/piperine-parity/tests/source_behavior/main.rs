@@ -14,6 +14,7 @@ mod derivative;
 mod device_templates;
 mod environment;
 mod flow_inputs;
+mod inner_solves;
 mod last_accepted;
 mod local_values;
 mod multiplicity;

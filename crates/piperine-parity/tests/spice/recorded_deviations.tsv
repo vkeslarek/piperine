@@ -790,3 +790,158 @@ hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 6.30957344e10 Hz	1
 hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 7.94328235e10 Hz	1.246133e-9	1.236490e-9
 hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e11 Hz	1.246222e-9	1.236548e-9
 hisim/hisim2/pmos_noise_induced_gate_reverse	onoise_total	band 1e3 to 1e11 Hz	3.961657e-4	3.933753e-4
+hisim/hisim_hv1/nmos_ac_overlap_source_doping	arg i(vs)	frequency 1e3 Hz	-1.575490e0	-1.573377e0
+hisim/hisim_hv1/nmos_ac_overlap_source_doping	arg i(vs)	frequency 1.58489319e3 Hz	-1.573758e0	-1.572425e0
+hisim/hisim_hv1/nmos_ac_overlap_source_doping	arg i(vs)	frequency 2.51188643e3 Hz	-1.572665e0	-1.571824e0
+hisim/hisim_hv1/nmos_ac_overlap_source_doping	arg i(vs)	frequency 3.98107171e3 Hz	-1.571975e0	-1.571445e0
+hisim/hisim_hv1/nmos_ac_overlap_source_doping	arg i(vs)	frequency 6.30957344e3 Hz	-1.571540e0	-1.571205e0
+hisim/hisim_hv1/nmos_ac_overlap_source_doping	arg i(vs)	frequency 1e4 Hz	-1.571266e0	-1.571054e0
+hisim/hisim_hv1/nmos_ac_overlap_source_doping	arg i(vs)	frequency 1.58489319e4 Hz	-1.571093e0	-1.570959e0
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1e3 Hz	3.461265e-10	4.112447e-10
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e3 Hz	5.485735e-10	6.517789e-10
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e3 Hz	8.694304e-10	1.033000e-9
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e3 Hz	1.377954e-9	1.637195e-9
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e3 Hz	2.183910e-9	2.594779e-9
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1e4 Hz	3.461265e-9	4.112447e-9
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e4 Hz	5.485735e-9	6.517789e-9
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e4 Hz	8.694304e-9	1.033000e-8
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e4 Hz	1.377954e-8	1.637195e-8
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e4 Hz	2.183910e-8	2.594779e-8
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1e5 Hz	3.461265e-8	4.112447e-8
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e5 Hz	5.485735e-8	6.517789e-8
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e5 Hz	8.694304e-8	1.033000e-7
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e5 Hz	1.377954e-7	1.637195e-7
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e5 Hz	2.183910e-7	2.594779e-7
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1e6 Hz	3.461265e-7	4.112447e-7
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e6 Hz	5.485735e-7	6.517789e-7
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e6 Hz	8.694304e-7	1.033000e-6
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e6 Hz	1.377954e-6	1.637195e-6
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e6 Hz	2.183910e-6	2.594779e-6
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1e7 Hz	3.461265e-6	4.112447e-6
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e7 Hz	5.485735e-6	6.517789e-6
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e7 Hz	8.694304e-6	1.033000e-5
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e7 Hz	1.377954e-5	1.637195e-5
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e7 Hz	2.183910e-5	2.594779e-5
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1e8 Hz	3.461265e-5	4.112447e-5
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e8 Hz	5.485735e-5	6.517789e-5
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e8 Hz	8.694304e-5	1.033000e-4
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e8 Hz	1.377954e-4	1.637195e-4
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e8 Hz	2.183910e-4	2.594779e-4
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1e9 Hz	3.461265e-4	4.112447e-4
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e9 Hz	5.485735e-4	6.517789e-4
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e9 Hz	8.694304e-4	1.033000e-3
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e9 Hz	1.377954e-3	1.637195e-3
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e9 Hz	2.183910e-3	2.594779e-3
+hisim/hisim2/nmos_ac_lateral_field	|i(vg)|	frequency 1e10 Hz	3.461265e-3	4.112447e-3
+hisim/hisim2/nmos_ac_lateral_field	arg i(vd)	frequency 1.58489319e8 Hz	3.140386e0	3.140282e0
+hisim/hisim2/nmos_ac_lateral_field	arg i(vd)	frequency 2.51188643e8 Hz	3.139680e0	3.139516e0
+hisim/hisim2/nmos_ac_lateral_field	arg i(vd)	frequency 3.98107171e8 Hz	3.138562e0	3.138301e0
+hisim/hisim2/nmos_ac_lateral_field	arg i(vd)	frequency 6.30957344e8 Hz	3.136789e0	3.136375e0
+hisim/hisim2/nmos_ac_lateral_field	arg i(vd)	frequency 1e9 Hz	3.133979e0	3.133324e0
+hisim/hisim2/nmos_ac_lateral_field	arg i(vd)	frequency 1.58489319e9 Hz	3.129526e0	3.128488e0
+hisim/hisim2/nmos_ac_lateral_field	arg i(vd)	frequency 2.51188643e9 Hz	3.122470e0	3.120825e0
+hisim/hisim2/nmos_ac_lateral_field	arg i(vd)	frequency 3.98107171e9 Hz	3.111291e0	3.108685e0
+hisim/hisim2/nmos_ac_lateral_field	arg i(vd)	frequency 6.30957344e9 Hz	3.093590e0	3.089466e0
+hisim/hisim2/nmos_ac_lateral_field	arg i(vd)	frequency 1e10 Hz	3.065602e0	3.059090e0
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 2.51188643e7 Hz	6.724549e-4	8.206216e-4
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 3.98107171e7 Hz	1.065769e-3	1.300597e-3
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 6.30957344e7 Hz	1.689129e-3	2.061306e-3
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 1e8 Hz	2.677085e-3	3.266943e-3
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 1.58489319e8 Hz	4.242879e-3	5.177727e-3
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 2.51188643e8 Hz	6.724449e-3	8.206034e-3
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 3.98107171e8 Hz	1.065729e-2	1.300525e-2
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 6.30957344e8 Hz	1.688970e-2	2.061017e-2
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 1e9 Hz	2.676452e-2	3.265793e-2
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 1.58489319e9 Hz	4.240361e-2	5.173154e-2
+hisim/hisim2/nmos_ac_lateral_field	|i(vs)|	frequency 2.51188643e9 Hz	9.958041e-3	9.969001e-3
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 2.51188643e9 Hz	6.714442e-2	8.187871e-2
+hisim/hisim2/nmos_ac_lateral_field	|i(vs)|	frequency 3.98107171e9 Hz	9.991871e-3	1.001928e-2
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 3.98107171e9 Hz	1.061761e-1	1.293338e-1
+hisim/hisim2/nmos_ac_lateral_field	|i(vs)|	frequency 6.30957344e9 Hz	1.007635e-2	1.014449e-2
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 6.30957344e9 Hz	1.673336e-1	2.032836e-1
+hisim/hisim2/nmos_ac_lateral_field	|i(vs)|	frequency 1e10 Hz	1.028548e-2	1.045238e-2
+hisim/hisim2/nmos_ac_lateral_field	arg i(vs)	frequency 1e10 Hz	2.615754e-1	3.157646e-1
+hisim/hisim_hv1/pmos_ac_overlap_source_doping	arg i(vs)	frequency 1e3 Hz	-1.575490e0	-1.573377e0
+hisim/hisim_hv1/pmos_ac_overlap_source_doping	arg i(vs)	frequency 1.58489319e3 Hz	-1.573758e0	-1.572425e0
+hisim/hisim_hv1/pmos_ac_overlap_source_doping	arg i(vs)	frequency 2.51188643e3 Hz	-1.572665e0	-1.571824e0
+hisim/hisim_hv1/pmos_ac_overlap_source_doping	arg i(vs)	frequency 3.98107171e3 Hz	-1.571975e0	-1.571445e0
+hisim/hisim_hv1/pmos_ac_overlap_source_doping	arg i(vs)	frequency 6.30957344e3 Hz	-1.571540e0	-1.571205e0
+hisim/hisim_hv1/pmos_ac_overlap_source_doping	arg i(vs)	frequency 1e4 Hz	-1.571266e0	-1.571054e0
+hisim/hisim_hv1/pmos_ac_overlap_source_doping	arg i(vs)	frequency 1.58489319e4 Hz	-1.571093e0	-1.570959e0
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1e3 Hz	3.119516e-10	4.280630e-10
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e3 Hz	4.944100e-10	6.784341e-10
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e3 Hz	7.835871e-10	1.075246e-9
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e3 Hz	1.241902e-9	1.704149e-9
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e3 Hz	1.968282e-9	2.700895e-9
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1e4 Hz	3.119516e-9	4.280630e-9
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e4 Hz	4.944100e-9	6.784341e-9
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e4 Hz	7.835871e-9	1.075246e-8
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e4 Hz	1.241902e-8	1.704149e-8
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e4 Hz	1.968282e-8	2.700895e-8
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1e5 Hz	3.119516e-8	4.280630e-8
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e5 Hz	4.944100e-8	6.784341e-8
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e5 Hz	7.835871e-8	1.075246e-7
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e5 Hz	1.241902e-7	1.704149e-7
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e5 Hz	1.968282e-7	2.700895e-7
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1e6 Hz	3.119516e-7	4.280630e-7
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e6 Hz	4.944100e-7	6.784341e-7
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e6 Hz	7.835871e-7	1.075246e-6
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e6 Hz	1.241902e-6	1.704149e-6
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e6 Hz	1.968282e-6	2.700895e-6
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1e7 Hz	3.119516e-6	4.280630e-6
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e7 Hz	4.944100e-6	6.784341e-6
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e7 Hz	7.835871e-6	1.075246e-5
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e7 Hz	1.241902e-5	1.704149e-5
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e7 Hz	1.968282e-5	2.700895e-5
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1e8 Hz	3.119516e-5	4.280630e-5
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e8 Hz	4.944100e-5	6.784341e-5
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e8 Hz	7.835871e-5	1.075246e-4
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e8 Hz	1.241902e-4	1.704149e-4
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e8 Hz	1.968282e-4	2.700895e-4
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1e9 Hz	3.119516e-4	4.280630e-4
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1.58489319e9 Hz	4.944100e-4	6.784341e-4
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 2.51188643e9 Hz	7.835871e-4	1.075246e-3
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 3.98107171e9 Hz	1.241902e-3	1.704149e-3
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 6.30957344e9 Hz	1.968282e-3	2.700895e-3
+hisim/hisim2/pmos_ac_lateral_field	|i(vg)|	frequency 1e10 Hz	3.119516e-3	4.280630e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 3.98107171e7 Hz	3.140464e0	3.140309e0
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 6.30957344e7 Hz	3.139804e0	3.139558e0
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 1e8 Hz	3.138758e0	3.138369e0
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 1.58489319e8 Hz	3.137100e0	3.136483e0
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 2.51188643e8 Hz	3.134473e0	3.133495e0
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 3.98107171e8 Hz	3.130309e0	3.128759e0
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 6.30957344e8 Hz	3.123710e0	3.121254e0
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 1e9 Hz	3.113255e0	3.109364e0
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 1.58489319e9 Hz	3.096698e0	3.090541e0
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 2.51188643e9 Hz	3.070512e0	3.060787e0
+hisim/hisim2/pmos_ac_lateral_field	|i(vd)|	frequency 3.98107171e9 Hz	3.000891e-3	3.006425e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 3.98107171e9 Hz	3.029222e0	3.013943e0
+hisim/hisim2/pmos_ac_lateral_field	|i(vd)|	frequency 6.30957344e9 Hz	3.029281e-3	3.043034e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 6.30957344e9 Hz	2.964615e0	2.940914e0
+hisim/hisim2/pmos_ac_lateral_field	|i(vd)|	frequency 1e10 Hz	3.099447e-3	3.133104e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vd)	frequency 1e10 Hz	2.865382e0	2.829719e0
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 3.98107171e6 Hz	3.007897e-4	4.403027e-4
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 6.30957344e6 Hz	4.767195e-4	6.978327e-4
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 1e7 Hz	7.555494e-4	1.105990e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 1.58489319e7 Hz	1.197465e-3	1.752875e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 2.51188643e7 Hz	1.897852e-3	2.778115e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 3.98107171e7 Hz	3.007888e-3	4.402999e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 6.30957344e7 Hz	4.767159e-3	6.978214e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 1e8 Hz	7.555352e-3	1.105945e-2
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 1.58489319e8 Hz	1.197408e-2	1.752697e-2
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 2.51188643e8 Hz	1.897627e-2	2.777408e-2
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 3.98107171e8 Hz	3.006990e-2	4.400185e-2
+hisim/hisim2/pmos_ac_lateral_field	|i(vs)|	frequency 6.30957344e8 Hz	2.985351e-3	2.989216e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 6.30957344e8 Hz	4.763589e-2	6.967033e-2
+hisim/hisim2/pmos_ac_lateral_field	|i(vs)|	frequency 1e9 Hz	2.990464e-3	3.000147e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 1e9 Hz	7.541168e-2	1.101514e-1
+hisim/hisim2/pmos_ac_lateral_field	|i(vs)|	frequency 1.58489319e9 Hz	3.003268e-3	3.027429e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 1.58489319e9 Hz	1.191791e-1	1.735248e-1
+hisim/hisim2/pmos_ac_lateral_field	|i(vs)|	frequency 2.51188643e9 Hz	3.035192e-3	3.094899e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 2.51188643e9 Hz	1.875549e-1	2.709788e-1
+hisim/hisim2/pmos_ac_lateral_field	|i(vs)|	frequency 3.98107171e9 Hz	3.113940e-3	3.258219e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 3.98107171e9 Hz	2.921811e-1	4.147605e-1
+hisim/hisim2/pmos_ac_lateral_field	|i(vs)|	frequency 6.30957344e9 Hz	3.303475e-3	3.636249e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 6.30957344e9 Hz	4.448504e-1	6.092700e-1
+hisim/hisim2/pmos_ac_lateral_field	|i(vs)|	frequency 1e10 Hz	3.737408e-3	4.446243e-3
+hisim/hisim2/pmos_ac_lateral_field	arg i(vs)	frequency 1e10 Hz	6.470434e-1	8.356838e-1
