@@ -1,8 +1,8 @@
 //! Scope: the parity of the HiSIM transistors of `std::spice::hisim` with ngspice-47 (design §6.2): the matrix of `Hisim2`
 //! and of the HiSIM_HV models, and the smoke matrix of each model of the family, walked against the real oracle, every
 //! cell compared under its contract; the cells a recorded deviation of ngspice-47 touches are `reason` cells of their matrix
-//! (`.specs/features/spice-models/deviations.md`, its `HSM` rows).
-//! A matrix of many compiles is walked over its covering set (`spice::covering`); `full_matrices` walks it whole.
+//! (`.specs/features/spice-models/deviations.md`, its `HSM` rows). A large matrix is walked over its covering set
+//! (`spice::covering`); `full_matrices` walks it whole.
 
 use super::family_matrix::{FamilyMatrix, Pinned};
 
@@ -36,15 +36,15 @@ fn every_terminal_list_of_the_hisim_hv2_transistor_solves_its_smoke_operating_po
 
 #[test]
 fn the_hisim_hv1_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("hisim", "hisim_hv1", &[], Pinned { cells: 749, features: 1532, walked: 118 });
+    FamilyMatrix::covered("hisim", "hisim_hv1", &[], Pinned { cells: 748, features: 25, walked: 12 });
 }
 
 #[test]
 fn the_hisim_hv2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("hisim", "hisim_hv2", &[], Pinned { cells: 811, features: 1805, walked: 146 });
+    FamilyMatrix::covered("hisim", "hisim_hv2", &[], Pinned { cells: 812, features: 806, walked: 61 });
 }
 
 #[test]
 fn the_hisim2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("hisim", "hisim2", &[], Pinned { cells: 861, features: 976, walked: 147 });
+    FamilyMatrix::covered("hisim", "hisim2", &[], Pinned { cells: 860, features: 617, walked: 51 });
 }

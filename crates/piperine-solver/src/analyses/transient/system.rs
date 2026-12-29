@@ -67,6 +67,12 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         self.circuit.netlist()
     }
 
+    fn seed_known(&self, guess: &mut ndarray::Array1<f64>) {
+        if let Some(guess) = guess.as_slice_mut() {
+            self.circuit.abi.analog.seed_last_accepted(guess);
+        }
+    }
+
     fn defined_unknowns(&self) -> std::sync::Arc<std::collections::BTreeSet<usize>> {
         self.circuit.abi.analog.plan().outputs()
     }

@@ -72,6 +72,11 @@ pub trait NonLinearSystem<A: AsIndex + Clone, E: NumberScalar> {
     /// each iteration without aliasing the `&mut system` borrow.
     fn netlist(&self) -> &crate::netlist::AnalogNetlist;
 
+    /// Writes to `guess`, the iterate a solve starts from, the unknowns whose value the system knows before it solves: those
+    /// a history gives (`last_accepted`, §14.15.6), which the line of a predictor or the latest accepted point would give
+    /// the value of another point. No system but that of a transient stage has any.
+    fn seed_known(&self, _guess: &mut Array1<E>) {}
+
     /// Notifies the system before an iteration is assembled.
     fn before_iter_callback(&mut self, _state: &CircularArrayBuffer2<E>, _iteration_number: usize) {
     }
@@ -611,6 +616,7 @@ where
     ) -> crate::error::Result<()> {
         let WorkingIterates { next: guess, before, rounding } = iterates;
         self.seed(guess);
+        system.seed_known(guess);
         self.state.push(&guess.view());
         self.timer.enable(policy.trace.timing);
         self.row_scale = policy.row_scale;

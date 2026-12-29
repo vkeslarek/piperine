@@ -3823,8 +3823,14 @@ analog for Bsim3SoiDdDevice {
     } else {
         i(d, s) +> 0.0;
     }
+    // b3soiddld.c 3620-3621, 3800-3801, 3833-3846: with debug -1 the load computes the charges, to observe them, and loads none
+    let charges_loaded = debug != -1;
     charge(stored_drain_charge) +> qdrn;
-    i(drain, source) +> multiplier * type_sign * (drain_current + ddt(stored_drain_charge));
+    i(drain, source) +> multiplier * type_sign * (drain_current + if charges_loaded {
+        ddt(stored_drain_charge)
+    } else {
+        0.0
+    });
     i(drain, source) +> noise(channel_noise, "id");
     i(drain, source) +> noise(flicker_noise_density, "1overf");
     if ic[1].is_some() && held {
@@ -3833,14 +3839,22 @@ analog for Bsim3SoiDdDevice {
         i(g, s) +> 0.0;
     }
     charge(stored_gate_charge) +> qgate;
-    i(g, source) +> multiplier * type_sign * ddt(stored_gate_charge);
+    i(g, source) +> multiplier * type_sign * if charges_loaded {
+        ddt(stored_gate_charge)
+    } else {
+        0.0
+    };
     if ic[2].is_some() && held {
         v(body_node, s) +> initial_voltages[2];
     } else {
         i(body_node, s) +> 0.0;
     }
     charge(stored_body_charge) +> qbody;
-    i(body_node, source) +> multiplier * type_sign * (body_current + ddt(stored_body_charge));
+    i(body_node, source) +> multiplier * type_sign * (body_current + if charges_loaded {
+        ddt(stored_body_charge)
+    } else {
+        0.0
+    });
     i(body_node, source) +> noise(body_noise, "fb");
     if ic[3].is_some() && held {
         v(e, s) +> initial_voltages[3];
@@ -3848,7 +3862,11 @@ analog for Bsim3SoiDdDevice {
         i(e, s) +> 0.0;
     }
     charge(stored_back_gate_charge) +> qsub;
-    i(e, source) +> multiplier * type_sign * ddt(stored_back_gate_charge);
+    i(e, source) +> multiplier * type_sign * if charges_loaded {
+        ddt(stored_back_gate_charge)
+    } else {
+        0.0
+    };
     if body_mod == 1 {
         i(body_node, p) +> multiplier * type_sign * ibp;
         if ic[4].is_some() && held {
@@ -3863,7 +3881,11 @@ analog for Bsim3SoiDdDevice {
     // b3soiddld.c 2579-2593, 3792-3793, 4023-4024, 4140-4155: self-heating: the channel power into the temperature node,
     // its thermal resistance and capacitance
     if selfheat {
-        flow(temperature_node) +> multiplier * (-ids_m * vds_m + potential(temperature_node) / rth + ddt(stored_heat));
+        flow(temperature_node) +> multiplier * (-ids_m * vds_m + potential(temperature_node) / rth + if charges_loaded {
+            ddt(stored_heat)
+        } else {
+            0.0
+        });
     }
 
     // b3soiddld.c 875-881, 4026-4077, 4157-4206: the observation nodes of debug above 1 or -1, each at its value over m;

@@ -438,13 +438,14 @@ struct ChannelCharges {
     drain_end: f64,
 }
 
-/// A normalised channel charge kept below zero by `-sigmaC ln(1 + exp(-q / sigmaC))`, or the charge itself when it is far
-/// below zero. From ngspice-47 `soi3cap.c` 152-159, 165-171.
+/// A normalised channel charge kept below zero by `-sigmaC ln(1 + exp(-q / sigmaC))`. Below zero it is written `q - sigmaC
+/// ln(1 + exp(q / sigmaC))`, the same function: its exponential does not pass one, where that of `-q / sigmaC` times the slope
+/// of the charge passes the largest number. From ngspice-47 `soi3cap.c` 152-159, 165-171, which writes the slope as `E / (1 + E)`.
 fn smooth_negative_charge(charge: f64) -> f64 {
-    if (-charge / CHARGE_SMOOTHING) < MAXIMUM_EXPONENT {
-        -CHARGE_SMOOTHING * (1.0 + (-charge / CHARGE_SMOOTHING).exp()).ln()
+    if charge < 0.0 {
+        charge - CHARGE_SMOOTHING * (charge / CHARGE_SMOOTHING).exp().ln_1p()
     } else {
-        charge
+        -CHARGE_SMOOTHING * (-charge / CHARGE_SMOOTHING).exp().ln_1p()
     }
 }
 

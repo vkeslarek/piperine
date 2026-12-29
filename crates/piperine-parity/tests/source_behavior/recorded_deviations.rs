@@ -4,6 +4,7 @@
 //! proof under `ngspice-faults/`, the twin is run against ngspice itself and each point that differs is held to both numbers
 //! (`tests/spice/recorded_deviations.tsv`).
 
+use std::f64::consts::TAU;
 use std::path::Path;
 
 use piperine_api::{Project, RequestOverrides, Session, TableCell};
@@ -186,6 +187,9 @@ fn the_gmin_of_the_silicon_on_insulator_models_responds() {
     }
     // BSIM3V1-2
     RecordedSlope { twin: RecordedTwin { file: "soi/soi3/noise_nlev0.msl", top: "NoiseNlev0" }, probe: "d", frequency: 1e-3, slope: 1.62378082, ngspice: 1.62844941 }.hold();
+    RecordedSlope { twin: RecordedTwin { file: "soi/soi3/noise_nlev1.msl", top: "NoiseNlev1" }, probe: "d", frequency: 1e-3, slope: 1.62378082, ngspice: 1.62844941 }.hold();
+    RecordedSlope { twin: RecordedTwin { file: "soi/soi3/noise_nlev2.msl", top: "NoiseNlev2" }, probe: "d", frequency: 1e-3, slope: 1.62378082, ngspice: 1.62844941 }.hold();
+    RecordedSlope { twin: RecordedTwin { file: "soi/soi3/turned_noise_nlev2.msl", top: "TurnedNoiseNlev2" }, probe: "d", frequency: 1e-3, slope: 1.62378097, ngspice: 1.62844941 }.hold();
 }
 
 #[test]
@@ -259,6 +263,26 @@ fn the_noise_of_a_self_heating_device_is_referred_by_the_slope_of_its_operating_
 }
 
 #[test]
+fn the_field_charge_of_hisim2_responds_with_its_own_slope() {
+    // HSM-9: the central difference of ngspice-47's own `@m1[qg]` over 2 mV is 6.545159e-14 F, its `@m1[cgg]` 5.508774e-14 F
+    let slope = TAU * 1e3 * 6.545159e-14;
+    RecordedSlope { twin: RecordedTwin { file: "hisim/hisim2/nmos_ac_lateral_field.msl", top: "NmosAcLateralField" }, probe: "i(vg)", frequency: 1e3, slope, ngspice: 3.46126478e-10 }.hold();
+    RecordedCase::small_signal("hisim/hisim2", "nmos_ac_lateral_field", &["i(vg)", "i(vd)", "i(vs)", "i(vb)"]).hold();
+    // the pmos twin: 6.812900e-14 F against 4.968390e-14 F, at the mirrored bias
+    let slope = TAU * 1e3 * 6.812900e-14;
+    RecordedSlope { twin: RecordedTwin { file: "hisim/hisim2/pmos_ac_lateral_field.msl", top: "PmosAcLateralField" }, probe: "i(vg)", frequency: 1e3, slope, ngspice: 3.1195164e-10 }.hold();
+    RecordedCase::small_signal("hisim/hisim2", "pmos_ac_lateral_field", &["i(vg)", "i(vd)", "i(vs)", "i(vb)"]).hold();
+}
+
+#[test]
+fn the_source_overlap_of_hisim_hv1_keeps_the_current_law() {
+    // HSM-10: with the real parts of `i(vd)` and `i(vg)` 0, the current law gives `Re i(vs) = -Re i(vb) = -gmin`;
+    // ngspice-47 prints -1.818989e-12 = -2^-39 beside `Re i(vb) = 1e-12`
+    RecordedCase::small_signal("hisim/hisim_hv1", "nmos_ac_overlap_source_doping", &["i(vs)", "i(vg)"]).hold();
+    RecordedCase::small_signal("hisim/hisim_hv1", "pmos_ac_overlap_source_doping", &["i(vs)", "i(vg)"]).hold();
+}
+
+#[test]
 fn the_noise_of_hisim2_under_forward_body_bias_is_referred_by_the_whole_body_transconductance() {
     // HSM-2: `hsm2eval.c` 1861-1880 drops the body slope of `Vzadd`, in the reverse mode too
     RecordedCase::noise("hisim/hisim2", "pmos_noise_induced_gate_reverse", &["onoise", "onoise_total"]).hold();
@@ -309,4 +333,29 @@ fn the_noise_of_a_diode_with_a_separate_side_wall_is_referred_by_its_own_gain() 
     // DIO-6, ngspice-faults/diode_noise_sidewall: `dioload.c` 387 reads the sidewall's voltage on one node and 828-832 stamp
     // its slope on another
     RecordedCase::noise("diode/diodes", "noise_sidewall", &["onoise", "inoise", "onoise_total"]).hold();
+}
+
+#[test]
+fn the_capacitances_of_the_partially_depleted_soi_transistor_are_those_its_charges_give() {
+    // B3SOIPD-8: the small-signal load of `b3soipdld.c` with capMod 3 is not the slope of its charges; ngspice's own
+    // small-signal transient gives the library's numbers
+    RecordedCase::small_signal("soi/bsim3_soi_pd", "binned_charge_inversion", &["v(g)", "v(d)"]).hold();
+    RecordedCase::small_signal("soi/bsim3_soi_pd", "full_card_ac", &["v(g)", "v(d)"]).hold();
+}
+
+#[test]
+fn the_known_limit_of_the_dynamically_depleted_soi_body_at_the_clamp_keeps_its_two_numbers() {
+    // L120: not a fault of ngspice. A junction's slope through `vbs.max(0.0)` cannot be declared, so the body rests
+    // elsewhere; both numbers are held until the library can
+    RecordedCase::small_signal("soi/bsim3_soi_dd", "ac_accumulation", &["v(g)", "v(d)"]).hold();
+}
+
+#[test]
+fn the_capacitances_of_the_soi3_transistor_are_those_its_charges_give() {
+    // SOI3-2: Part 8 of `soi3cap.c` differentiates the body charge of the saturated region, `-gamma csf (..)`, without
+    // `gamma`, in the small-signal load; ngspice's own small-signal transient gives the library's phase. The points near
+    // the body's pole are BSIM3V1-2
+    for case in ["ac_depletion", "ac_junction_given", "ac_junction_grading", "ac_linear", "ac_overlaps", "ac_overlaps_derived", "ac_pinched_off", "ac_reverse", "ac_saturation", "psoi_ac_saturation", "turned_ac_overlaps"] {
+        RecordedCase::small_signal("soi/soi3", case, &["v(g)", "v(d)"]).hold();
+    }
 }

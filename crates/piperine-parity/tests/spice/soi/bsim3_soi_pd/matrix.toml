@@ -593,21 +593,29 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, w 10 um, l 0.25 um), the l, w and p binning terms of the inversion charge of moin, delvt in capmod 3 alone: the capacitances in moderate inversion, the drain fed from 0.1 V through 10 kOhm and the gate from 0.6 V through 100 kOhm: the gate and drain voltages, magnitude and phase; held as well (ldelvt, lmoin, pdelvt, pmoin, wdelvt, wmoin)"
 analysis = "ac"
-case = "binned_charge_inversion"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (the case binned_charge_inversion, kept as written): B3SOIPD-8: the capMod 3 small-signal load mixes derivatives of two overdrives and is not the slope of the charges: v(g) at 7.94 MHz has the phase -2.637292e-2 rad in ngspice's small-signal load, where ngspice's own transient of a 1 mV sine there gives -2.648074e-2 and the library -2.647965e-2; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, w 50 um, l 2 um), the l, w and p binning terms of the accumulation charge centroid of acde in capmod 3 with nch 1e17 alone: the capacitances in accumulation, the drain fed from 0 V through 10 kOhm and the gate from -0.95 V through 100 kOhm: the gate and drain voltages, magnitude and phase; held as well (lacde, pacde, wacde)"
 analysis = "ac"
-case = "binned_charge_accumulation"
+reason = "recorded deviation of ngspice-47, not of the library (the case binned_charge_accumulation, kept as written): SOI-1: the load stamps gmin from the gate to the drain and the small-signal load does not: |v(d)| at 1 kHz 3.207013e-7 where the library gives 3.223219e-7, the difference being 1e-8 in the real part, gmin times 10 kOhm; the case binned_charge_accumulation_small_gmin compares the rest"
+
+[[cell]]
+condition = "an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, w 50 um, l 2 um), the l, w and p binning terms of the accumulation charge centroid of acde in capmod 3 with nch 1e17 alone: the capacitances in accumulation, the drain fed from 0 V through 10 kOhm and the gate from -0.95 V through 100 kOhm: the gate and drain voltages, magnitude and phase; held as well (lacde, pacde, wacde); gmin 1e-18 on both sides (deviation SOI-1)"
+analysis = "ac"
+case = "binned_charge_accumulation_small_gmin"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the back-gate coupling kb1 alone: the capacitances in accumulation, the drain fed from 0 V through 10 kOhm and the gate from -0.95 V through 100 kOhm: the gate and drain voltages, magnitude and phase; held as well (lkb1, pkb1, wkb1)"
 analysis = "ac"
-case = "binned_back_gate_coupling"
+reason = "recorded deviation of ngspice-47, not of the library (the case binned_back_gate_coupling, kept as written): SOI-1: the load stamps gmin from the gate to the drain and the small-signal load does not: |v(d)| at 1 kHz 6.378477e-9 where the library gives 1.245074e-8, the difference being 1e-8 in the real part, gmin times 10 kOhm; the case binned_back_gate_coupling_small_gmin compares the rest"
+
+[[cell]]
+condition = "an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the back-gate coupling kb1 alone: the capacitances in accumulation, the drain fed from 0 V through 10 kOhm and the gate from -0.95 V through 100 kOhm: the gate and drain voltages, magnitude and phase; held as well (lkb1, pkb1, wkb1); gmin 1e-18 on both sides (deviation SOI-1)"
+analysis = "ac"
+case = "binned_back_gate_coupling_small_gmin"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
@@ -698,9 +706,7 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "the capacitances of an n-channel floating-body device of every param of the module the cards of tests/bsim3soipd leave at their defaults given another value (the full card), the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; held as well (cf, clc, cle, dtoxcv, dwbc, kt1, nbc, pdbcp, prt, psbcp, ua1, ute, xj)"
 analysis = "ac"
-case = "full_card_ac"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (the case full_card_ac, kept as written): B3SOIPD-8: the capMod 3 small-signal load mixes derivatives of two overdrives and is not the slope of the charges: v(g) at 7.94 MHz is 0.993396-0.080942j in ngspice's small-signal load, where ngspice's own transient of a 1 mV sine there gives 0.993397-0.080935j and the library 0.993397-0.080935j; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "an n-channel floating-body device of every param of the module the cards of tests/bsim3soipd leave at their defaults given another value (the full card), ad, as 2e-11, pd, ps 2e-4 and the binning terms lvsdfb, lvsdth 0.02, wvsdfb, wvsdth 0.5 and pvsdfb, pvsdth 0.2, vds 1 V and vgs 1 V, shmod 0, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall: the back gate voltage"
@@ -792,7 +798,12 @@ reason = "recorded deviation of ngspice-47, not of the library (NOISE of the cas
 [[cell]]
 condition = "the capacitances of two parallel n-channel floating-body devices (the card of tests/bsim3soipd/nmospd.mod, m 2) in the linear region, the drain at 3.7 mV, the drain fed from 0.5 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
-case = "ac_multiplier"
+reason = "recorded deviation of ngspice-47, not of the library (the case ac_multiplier, kept as written): B3SOIPD-1: one stamp of the body row is without the multiplier, so the operating point of m 2 is not that of two devices: arg v(g) at 7.94 GHz is -1.494699 with m 2 and -1.494816 with two instances of m 1, the library's; the case ac_multiplier_two_instances compares the rest"
+
+[[cell]]
+condition = "the capacitances of two parallel n-channel floating-body devices (the card of tests/bsim3soipd/nmospd.mod, m 2) in the linear region, the drain at 3.7 mV, the drain fed from 0.5 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; ngspice given two instances of m 1 in parallel (deviation B3SOIPD-1)"
+analysis = "ac"
+case = "ac_multiplier_two_instances"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
@@ -855,7 +866,12 @@ contract = "AC_MAGNITUDE"
 [[cell]]
 condition = "the gate-side junction capacitance of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod with cjswg 1e-9, tcjswg 2e-3, tpbswg 2e-3, mjswg 0.4) at 125 °C, the drain fed from 1 V through 10 kOhm and the gate from -1 V through 100 kOhm: the gate and drain voltages, magnitude and phase; held as well (ntrecf, ntrecr, pbswg, xbjt, xdif, xrec)"
 analysis = "ac"
-case = "ac_junction_sidewall_hot"
+reason = "recorded deviation of ngspice-47, not of the library (the case ac_junction_sidewall_hot, kept as written): SOI-1: the load stamps gmin from the gate to the drain and the small-signal load does not: arg v(d) at 1 kHz -1.695016 where the library gives -1.692090, the difference being 1e-8 in the real part, gmin times 10 kOhm; the case ac_junction_sidewall_hot_small_gmin compares the rest"
+
+[[cell]]
+condition = "the gate-side junction capacitance of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod with cjswg 1e-9, tcjswg 2e-3, tpbswg 2e-3, mjswg 0.4) at 125 °C, the drain fed from 1 V through 10 kOhm and the gate from -1 V through 100 kOhm: the gate and drain voltages, magnitude and phase; held as well (ntrecf, ntrecr, pbswg, xbjt, xdif, xrec); gmin 1e-18 on both sides (deviation SOI-1)"
+analysis = "ac"
+case = "ac_junction_sidewall_hot_small_gmin"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 

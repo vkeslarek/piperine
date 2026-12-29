@@ -1,9 +1,16 @@
 //! Scope: the parity of the silicon-on-insulator transistors of `std::spice::soi` with ngspice-47 (design §6.2): the matrix
 //! of `Soi3`, of each BSIM3SOI model and of `Bsim4Soi`, and the smoke matrix of each model of the family, walked against the real oracle,
-//! every cell compared under its contract, and the records of the safe-operating-area check of `Bsim4Soi`.
-//! A matrix of many compiles is walked over its covering set (`spice::covering`); `full_matrices` walks it whole.
+//! every cell compared under its contract, the refusals of the twins whose search the library does not finish, and the records of the
+//! safe-operating-area check of `Bsim4Soi`. A large matrix is walked over its covering set (`spice::covering`);
+//! `full_matrices` walks it whole.
 
 use std::path::{Path, PathBuf};
+
+use piperine_parity::contract::ToleranceContract;
+use piperine_parity::deep_stack::DeepStack;
+use piperine_parity::ngspice::Ngspice;
+use piperine_parity::spice::recorded::RecordedPoints;
+use piperine_parity::spice::walker::{MatrixWalker, TwinRun};
 
 use super::family_matrix::{FamilyMatrix, Pinned};
 use super::host_operating_point::ExceededLimit;
@@ -19,13 +26,7 @@ impl SoiMatrix {
 
     /// Walks the matrix `name` and returns the number of cells and of comparisons.
     pub(super) fn walk(name: &str) -> (usize, usize) {
-        Self::walk_without(name, &[])
-    }
-
-    /// Walks the matrix `name` but for the ring oscillators `split`, whose runs are tests of their own ([`ring`](Self::ring)),
-    /// and returns the number of cells and of comparisons.
-    fn walk_without(name: &str, split: &[&str]) -> (usize, usize) {
-        FamilyMatrix::totals(FamilyMatrix::walk("soi", name).without(split).unwrap_or_else(|refusal| panic!("{refusal}")))
+        FamilyMatrix::totals(FamilyMatrix::walk("soi", name))
     }
 
     /// Walks the one ring oscillator `case` of the matrix `name`, the heaviest of its cells, and returns the number of
@@ -37,22 +38,22 @@ impl SoiMatrix {
 
 #[test]
 fn the_soi3_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("soi", "soi3", &[], Pinned { cells: 83, features: 213, walked: 40 });
+    FamilyMatrix::covered("soi", "soi3", &[], Pinned { cells: 72, features: 128, walked: 32 });
 }
 
 #[test]
 fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but_the_rings() {
-    FamilyMatrix::covered("soi", "bsim3_soi_pd", &["ring51_transient", "ring51_dc"], Pinned { cells: 128, features: 924, walked: 55 });
+    FamilyMatrix::covered("soi", "bsim3_soi_pd", &["ring51_transient", "ring51_dc"], Pinned { cells: 126, features: 533, walked: 34 });
 }
 
 #[test]
 fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but_the_rings() {
-    FamilyMatrix::covered("soi", "bsim3_soi_fd", &["ring51_transient"], Pinned { cells: 100, features: 751, walked: 45 });
+    FamilyMatrix::covered("soi", "bsim3_soi_fd", &["ring51_transient"], Pinned { cells: 100, features: 444, walked: 29 });
 }
 
 #[test]
 fn the_dynamically_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("soi", "bsim3_soi_dd", &[], Pinned { cells: 114, features: 761, walked: 52 });
+    FamilyMatrix::covered("soi", "bsim3_soi_dd", &[], Pinned { cells: 110, features: 445, walked: 31 });
 }
 
 #[test]
@@ -81,12 +82,12 @@ fn every_terminal_list_of_the_dynamically_depleted_bsim3soi_transistor_solves_it
 
 #[test]
 fn every_terminal_list_of_the_bsim4soi_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
-    FamilyMatrix::covered("soi", "smoke_bsim4_soi", &[], Pinned { cells: 72, features: 648, walked: 42 });
+    FamilyMatrix::covered("soi", "smoke_bsim4_soi", &[], Pinned { cells: 72, features: 214, walked: 12 });
 }
 
 #[test]
 fn the_bsim4soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but_the_rings() {
-    FamilyMatrix::covered("soi", "bsim4_soi", &["ring_oscillator"], Pinned { cells: 604, features: 2598, walked: 138 });
+    FamilyMatrix::covered("soi", "bsim4_soi", &["ring_oscillator"], Pinned { cells: 604, features: 991, walked: 75 });
 }
 
 #[test]
@@ -111,23 +112,24 @@ fn the_ring_of_three_bsim4soi_stages_oscillates_as_ngspice_s_does() {
 
 /// The safe-operating-area records of `Bsim4Soi` (`b4soisoachk.c`) on the twins of the `bsim4_soi` matrix: the warnings
 /// ngspice-47 prints for the n-channel decks under `.options warn=1`. For the p-channel ones it prints the same messages
-/// with the voltages negated.
+/// with the voltages negated. A record carries the instance path of its site (§19 rule 1): the twins place `Bsim4SoiBodyNode`,
+/// whose transistor is its instance `device`, a level ngspice's card does not have.
 struct Bsim4SoiSafeOperatingArea;
 
 impl Bsim4SoiSafeOperatingArea {
     /// `nmos_safe_operating_area.cir`: every limit given, at vds 1.5 V, vgs 1 V, vbs 0.5 V.
     const EVERY_LIMIT: [ExceededLimit<'static>; 6] = [
-        ExceededLimit { instance: "m1", quantity: "vbd", voltage: -1.0, limit_name: "vbdr_max", limit: 0.8 },
-        ExceededLimit { instance: "m1", quantity: "vbs", voltage: 0.5, limit_name: "vbs_max", limit: 0.4 },
-        ExceededLimit { instance: "m1", quantity: "vds", voltage: 1.5, limit_name: "vds_max", limit: 1.0 },
-        ExceededLimit { instance: "m1", quantity: "vgb", voltage: 0.5, limit_name: "vgb_max", limit: 0.4 },
-        ExceededLimit { instance: "m1", quantity: "vgd", voltage: -0.5, limit_name: "vgdr_max", limit: 0.4 },
-        ExceededLimit { instance: "m1", quantity: "vgs", voltage: 1.0, limit_name: "vgs_max", limit: 0.8 },
+        ExceededLimit { instance: "m1.device", quantity: "vbd", voltage: -1.0, limit_name: "vbdr_max", limit: 0.8 },
+        ExceededLimit { instance: "m1.device", quantity: "vbs", voltage: 0.5, limit_name: "vbs_max", limit: 0.4 },
+        ExceededLimit { instance: "m1.device", quantity: "vds", voltage: 1.5, limit_name: "vds_max", limit: 1.0 },
+        ExceededLimit { instance: "m1.device", quantity: "vgb", voltage: 0.5, limit_name: "vgb_max", limit: 0.4 },
+        ExceededLimit { instance: "m1.device", quantity: "vgd", voltage: -0.5, limit_name: "vgdr_max", limit: 0.4 },
+        ExceededLimit { instance: "m1.device", quantity: "vgs", voltage: 1.0, limit_name: "vgs_max", limit: 0.8 },
     ];
 
     /// `nmos_safe_operating_area_soimod2.cir`: with `soimod` 2 the body is no node of the device and stands at 0 V
     /// (`b4soiset.c` 2267-2270) though its terminal is driven at 0.5 V, so `vgb` is 1 V and `vbs` exceeds nothing.
-    const IDEAL_FULL_DEPLETION: [ExceededLimit<'static>; 1] = [ExceededLimit { instance: "m1", quantity: "vgb", voltage: 1.0, limit_name: "vgb_max", limit: 0.7 }];
+    const IDEAL_FULL_DEPLETION: [ExceededLimit<'static>; 1] = [ExceededLimit { instance: "m1.device", quantity: "vgb", voltage: 1.0, limit_name: "vgb_max", limit: 0.7 }];
 
     /// Holds both polarities of the twin `case` (its top `top` behind the polarity) to `wanted`.
     fn hold(case: &str, top: &str, wanted: &[ExceededLimit]) {
@@ -142,4 +144,47 @@ impl Bsim4SoiSafeOperatingArea {
 fn the_bsim4_soi_writes_a_record_for_each_limit_ngspice_warns_of() {
     Bsim4SoiSafeOperatingArea::hold("safe_operating_area", "SafeOperatingArea", &Bsim4SoiSafeOperatingArea::EVERY_LIMIT);
     Bsim4SoiSafeOperatingArea::hold("safe_operating_area_soimod2", "SafeOperatingAreaSoimod2", &Bsim4SoiSafeOperatingArea::IDEAL_FULL_DEPLETION);
+}
+
+/// A twin of the dynamically depleted SOI transistor whose search the solver does not finish: ngspice-47 solves it, the
+/// library refuses it by name. The day it solves, or fails otherwise, this fails and the twin goes back to its matrix.
+struct RefusedSearch {
+    /// The `.cir` and `.msl` of the matrix.
+    case: &'static str,
+    /// The analysis, as a matrix names it.
+    analysis: &'static str,
+    /// What the twin compares.
+    quantities: &'static [&'static str],
+    /// The contract of the cell.
+    contract: ToleranceContract,
+    /// What the refusal says: the code of the solve, or where the transient stops.
+    refusal: &'static str,
+}
+
+impl RefusedSearch {
+    /// The currents of the seven transistors of the full card.
+    const FULL_CARD_CURRENTS: &'static [&'static str] = &["i(vd1)", "i(vd2)", "i(vd3)", "i(vd4)", "i(vd5)", "i(vd6)", "i(vd7)"];
+
+    /// The transient that stops at the foot of the gate pulse, under either name.
+    const fn self_heating(case: &'static str) -> RefusedSearch {
+        RefusedSearch { case, analysis: "tran", quantities: &["v(d)"], contract: ToleranceContract::TRAN_VOLTAGE, refusal: "64 consecutive rejected attempts from t = 2.299997e-9 s" }
+    }
+
+    /// Runs the twin and requires its refusal.
+    fn hold(self) {
+        DeepStack::run(move || {
+            let walker = MatrixWalker::new(&SoiMatrix::directory("bsim3_soi_dd"), Ngspice::from_environment()).unwrap_or_else(|refusal| panic!("{refusal}"));
+            let quantities: Vec<String> = self.quantities.iter().map(|quantity| quantity.to_string()).collect();
+            let twin = TwinRun { analysis: self.analysis, case: self.case, quantities: &quantities, contract: self.contract, input: None };
+            let refusal = walker.walk_recorded(&twin, RecordedPoints::default()).expect_err("the twin solves: move it back to its matrix");
+            assert!(refusal.contains(self.refusal), "{}: the refusal is another one: {refusal}", self.case);
+        });
+    }
+}
+
+#[test]
+fn the_searches_the_library_does_not_finish_are_refused_by_name() {
+    RefusedSearch { case: "full_card_transfer", analysis: "op", quantities: RefusedSearch::FULL_CARD_CURRENTS, contract: ToleranceContract::DC_CURRENT, refusal: "E0505" }.hold();
+    RefusedSearch::self_heating("self_heating_transient").hold();
+    RefusedSearch::self_heating("self_heating_transient_card").hold();
 }

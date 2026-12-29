@@ -48,9 +48,14 @@ struct IntrinsicRun;
 impl IntrinsicRun {
     /// The table of a run of `SOURCE` under `overrides`, its top `Top`.
     fn table(overrides: RequestOverrides) -> Table {
+        IntrinsicRun::table_of(SOURCE, overrides)
+    }
+
+    /// The table of a run of `source` under `overrides`, its top `Top`.
+    fn table_of(source: &str, overrides: RequestOverrides) -> Table {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("intrinsics.msl");
-        std::fs::write(&file, SOURCE).expect("write");
+        std::fs::write(&file, source).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -84,6 +89,48 @@ fn sm23_ac2_last_accepted_let_reads_ddx_outer_ddx_is_second() {
     assert!(table.rows.len() > 1, "{table:?}");
     for row in &table.rows {
         assert_eq!((&row[1], &row[2]), (&TableCell::Real(12.0), &TableCell::Real(6.0)), "{row:?}");
+    }
+}
+
+/// `held` is `1 + v(a)`, at or above 1 while the pulse on `a` runs from 0 to 1 V, and the current of `R` takes the root of
+/// what `last_accepted` reads of it less a half: an iterate that read anything but the kept value (§14.15.6), the 0 of the
+/// operating point among them, would be a `NaN` there.
+const KEPT: &str = "use std::spice::source::{VoltageSource, pulse};
+pub module Held(a: Electrical) {
+    signal held: Tracked;
+    signal seen: Electrical;
+}
+analog for Held {
+    potential(held) +> 1.0 + v(a);
+    let previous = last_accepted(held).unwrap_or(2.0);
+    v(seen) +> previous;
+    i(a) +> 1.0e-3 * (previous - 0.5).sqrt();
+}
+module Top() {
+    signal a: Electrical;
+    let v1 = VoltageSource(a, gnd) { dc: Some(0.0), waveform: pulse { v1: 0.0, v2: 1.0, td: 2.0e-9, tr: 1.0e-9, tf: 1.0e-9, pw: Some(3.0e-9), per: Some(1.0) } };
+    let d = Held(a);
+}
+";
+
+#[test]
+fn every_iterate_of_a_transient_reads_the_kept_value_of_last_accepted() {
+    // §14.15.6: at its time point n >= 1 the result is the value at the last solution of point n - 1, at the first iterate
+    // of a step, of the stage inside a step and of the step after a corner as at any other
+    let print = vec!["Top.d.seen".to_string(), "Top.d.held".to_string()];
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-8), max_step: Some(1e-9), print, ..RequestOverrides::default() };
+    let table = IntrinsicRun::table_of(KEPT, overrides);
+    assert!(table.rows.len() > 10, "{table:?}");
+    let real = |cell: &TableCell| match cell {
+        TableCell::Real(value) => *value,
+        other => panic!("{other:?}"),
+    };
+    // the operating point reads `None`, the default
+    assert_eq!(real(&table.rows[0][1]), 2.0, "{table:?}");
+    // the first step reads the operating point, where `v(a)` is 0 (§14.15.6)
+    assert_eq!(real(&table.rows[1][1]), 1.0, "{table:?}");
+    for row in table.rows.iter().skip(1) {
+        assert!((1.0..=2.0).contains(&real(&row[1])), "{row:?}");
     }
 }
 

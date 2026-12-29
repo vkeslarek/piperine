@@ -1213,16 +1213,12 @@ contract = "AC_MAGNITUDE"
 [[cell]]
 condition = "nmos, the lateral-field-induced charge (corecip 0, coqy 1, clm1 = 0.9, xqy = 20 nm, xqy1 = 1e-16, qyrat = 0.1, xqy2 moved): the admittances from the gate at vgs = 1.5 V, vds = 1 V, vbs = -0.5 V"
 analysis = "ac"
-case = "nmos_ac_lateral_field"
-quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47 (HSM-9 of .specs/features/spice-models/deviations.md): with coqy = 1 the gate admittances of its AC load are not the derivative of the gate charge it computes. Measured in ngspice-47 on this circuit: @m1[cgg] = 5.508774e-14 F and |i(vg)| = 3.46126478e-10 A at 1 kHz, against 6.545159e-14 F, the central difference of its own @m1[qg] over 2 mV of the gate, which its own transient ramp gives too; with coqy = 0 its AC and its transient agree. Held by source_behavior: recorded_deviations"
 
 [[cell]]
 condition = "pmos, the lateral-field-induced charge (corecip 0, coqy 1, clm1 = 0.9, xqy = 20 nm, xqy1 = 1e-16, qyrat = 0.1, xqy2 moved): the admittances from the gate at vgs = 1.5 V, vds = 1 V, vbs = -0.5 V"
 analysis = "ac"
-case = "pmos_ac_lateral_field"
-quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47 (HSM-9 of .specs/features/spice-models/deviations.md), the pmos twin: @m1[cgg] = 4.968e-14 F at the card's bias and |i(vg)| = 3.1195164e-10 A at 1 kHz, against 6.813e-14 F, the central difference of its own @m1[qg] over 2 mV of the gate. Held by source_behavior: recorded_deviations"
 
 [[cell]]
 condition = "nmos, coovlp 0: the admittances from the gate at vgs = 1.2 V, vds = 1 V"
@@ -6104,3 +6100,10 @@ reason = "recorded deviation of ngspice-47 (HSM-6 of .specs/features/spice-model
 condition = "the induced gate noise with corsrd 1, rd = 1e-3 and rs = 0 (nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1)"
 analysis = "noise"
 reason = "recorded deviation of ngspice-47 (HSM-1 of .specs/features/spice-models/deviations.md): with rs = 0 the internal Gs is 0, so hsm2noi.c lines 185-196 set the channel noise conductance G to 0 though Gd > 0, and ngspice books no channel noise under id while lines 237-249 keep in ign the cross part 2 w ci sigma sid Im(conj(Xds) Xgs) of the unreduced sid = 4 k T noithrml; the C density is that of the spectral matrix 4 k T [[0, ci noithrml], [ci noithrml, noithrml]], which is indefinite, so no set of sources gives it and the library drops the cross part. Measured in ngspice-47 on this circuit: onoise.m1.id is 0 and onoise.m1.ign prints nan (its density is negative, -7.1e-20 V^2/Hz at 100 GHz against a total output density of 9.15e-19 V^2/Hz); the cross part, fitted to ngspice's ign over gate resistors of 300 Ohm to 10 kOhm and both outputs, is -1.0e-19 V^2/Hz at 100 GHz, so the library's output density lies above ngspice's by 0.05 % at 1 GHz, 3.5 % at 10 GHz and 10.9 % at 100 GHz (5.3 % on onoise)"
+
+[[cell]]
+condition = "nmos at vds = 0 and vgs = 1.5 V, the channel conducting: the admittances from the drain (the output conductance and the drain capacitances where the drain end of the channel is the source end)"
+analysis = "ac"
+case = "nmos_ac_zero_drain_bias"
+quantities = ["i(vd)", "i(vs)", "i(vg)"]
+contract = "AC_MAGNITUDE"

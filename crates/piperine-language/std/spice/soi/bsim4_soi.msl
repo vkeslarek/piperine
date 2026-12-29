@@ -6386,7 +6386,8 @@ analog for Bsim4SoiDevice {
                 } else {
                     1.0 / t2
                 };
-                t0 = binned_arfabjt * ien_source;
+                // the drain side's current, b4soild.c 4778 (`Ien` is then the drain's): the two differ with `idbjt` given
+                t0 = binned_arfabjt * ien_drain;
                 collector_current = t0 * (exp_vbs_nvtm - exp_vbd_nvtm) * e2nd_factor;
             }
         }
