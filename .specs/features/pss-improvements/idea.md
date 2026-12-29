@@ -48,9 +48,8 @@ the history over the reach of its term, and the queue, part of what the shooting
 
 ## An orbit where a period's change is lost in rounding (2026-12-29)
 
-`E0514` refuses an orbit found where the value of a state, times the rounding of a float and the steps of a period, is at
-least what a period adds to it from the start. Below that bound a wrong orbit is still accepted: 1 uF charged by 10 uA
-with 1e15 ohm across it gives -1.6e8 V, where the change (5e-6 V a period) is just above the bound (3.5e-6). Shooting's
-Jacobian is finite differences of 1e-10 around a state near zero and is noise for a state with a slow leak or none, which
-is what carries Newton that far; a better Jacobian along a slowly moving state is the repair to study. A leak of 1e7
-periods on 1 kH also ends there, refused with the same code.
+`E0514` refuses an orbit to which shooting carried a state so far that a period's change is lost in rounding, and an orbit
+is taken only once the Newton step left there is within what an orbit may move (§16.3 rule 5). What stays is `GAPS.md` H28:
+a start state that moves by less than the tolerance is taken for the orbit, and true orbits that shooting does not reach are
+refused. Shooting's Jacobian is finite differences of 1e-10 around a state near zero and is noise for a state with a slow
+leak or none, which is what carries Newton that far; a better Jacobian along a slowly moving state is the repair to study.

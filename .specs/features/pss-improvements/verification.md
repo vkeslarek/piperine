@@ -45,3 +45,11 @@ Until it is in, `GAPS.md` H28 holds both faults.
 ## Not checked
 
 Records and model prints (these circuits have none), `idtmod`, a floating node that keeps its charge, the test suite but for the guards.
+
+## The repair, by the verifier
+
+The criterion is in, in a sharper form: the Newton step of the residual is held to the size of each unknown, or to the step
+that rounding alone makes of it, and only that last one to the size of the whole state. The two integrators run again, and
+the small unknown beside a large one is held to its own size but for the rounding. The rounding of `lost_in_rounding` is
+of the way from the start state. `Reached` is `PeriodDrift`. What is left is H28, narrowed. The verifier wrote it, so it is the
+coordinator who reads it.
