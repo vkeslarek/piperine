@@ -116,23 +116,24 @@ fn the_ring_of_three_bsim4soi_stages_oscillates_as_ngspice_s_does() {
 
 /// The safe-operating-area records of `Bsim4Soi` (`b4soisoachk.c`) on the twins of the `bsim4_soi` matrix: the warnings
 /// ngspice-47 prints for the n-channel decks under `.options warn=1`. For the p-channel ones it prints the same messages
-/// with the voltages negated.
+/// with the voltages negated. A record carries the instance path of its site (§19 rule 1): the twins place `Bsim4SoiBodyNode`,
+/// whose transistor is its instance `device`, a level ngspice's card does not have.
 struct Bsim4SoiSafeOperatingArea;
 
 impl Bsim4SoiSafeOperatingArea {
     /// `nmos_safe_operating_area.cir`: every limit given, at vds 1.5 V, vgs 1 V, vbs 0.5 V.
     const EVERY_LIMIT: [ExceededLimit<'static>; 6] = [
-        ExceededLimit { instance: "m1", quantity: "vbd", voltage: -1.0, limit_name: "vbdr_max", limit: 0.8 },
-        ExceededLimit { instance: "m1", quantity: "vbs", voltage: 0.5, limit_name: "vbs_max", limit: 0.4 },
-        ExceededLimit { instance: "m1", quantity: "vds", voltage: 1.5, limit_name: "vds_max", limit: 1.0 },
-        ExceededLimit { instance: "m1", quantity: "vgb", voltage: 0.5, limit_name: "vgb_max", limit: 0.4 },
-        ExceededLimit { instance: "m1", quantity: "vgd", voltage: -0.5, limit_name: "vgdr_max", limit: 0.4 },
-        ExceededLimit { instance: "m1", quantity: "vgs", voltage: 1.0, limit_name: "vgs_max", limit: 0.8 },
+        ExceededLimit { instance: "m1.device", quantity: "vbd", voltage: -1.0, limit_name: "vbdr_max", limit: 0.8 },
+        ExceededLimit { instance: "m1.device", quantity: "vbs", voltage: 0.5, limit_name: "vbs_max", limit: 0.4 },
+        ExceededLimit { instance: "m1.device", quantity: "vds", voltage: 1.5, limit_name: "vds_max", limit: 1.0 },
+        ExceededLimit { instance: "m1.device", quantity: "vgb", voltage: 0.5, limit_name: "vgb_max", limit: 0.4 },
+        ExceededLimit { instance: "m1.device", quantity: "vgd", voltage: -0.5, limit_name: "vgdr_max", limit: 0.4 },
+        ExceededLimit { instance: "m1.device", quantity: "vgs", voltage: 1.0, limit_name: "vgs_max", limit: 0.8 },
     ];
 
     /// `nmos_safe_operating_area_soimod2.cir`: with `soimod` 2 the body is no node of the device and stands at 0 V
     /// (`b4soiset.c` 2267-2270) though its terminal is driven at 0.5 V, so `vgb` is 1 V and `vbs` exceeds nothing.
-    const IDEAL_FULL_DEPLETION: [ExceededLimit<'static>; 1] = [ExceededLimit { instance: "m1", quantity: "vgb", voltage: 1.0, limit_name: "vgb_max", limit: 0.7 }];
+    const IDEAL_FULL_DEPLETION: [ExceededLimit<'static>; 1] = [ExceededLimit { instance: "m1.device", quantity: "vgb", voltage: 1.0, limit_name: "vgb_max", limit: 0.7 }];
 
     /// Holds both polarities of the twin `case` (its top `top` behind the polarity) to `wanted`.
     fn hold(case: &str, top: &str, wanted: &[ExceededLimit]) {
