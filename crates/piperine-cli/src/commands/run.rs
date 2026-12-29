@@ -228,14 +228,18 @@ impl RunCommand {
         {
             spec.options.table_file = Some(base.join(file));
         }
+        let delivery = Delivery { base: &base, standard: out };
+        Self::single(&project, spec, &settings, delivery, &report, err)
+    }
+
+    /// The run that is no batch: its session opened and run to `delivery`, under the status line of a terminal.
+    fn single(project: &Project, mut spec: RunSpec, settings: &Settings, delivery: Delivery, report: &Out, err: &mut dyn Write) -> Result<CliExit, CommandRunStop> {
         let line = StatusLine::on_terminal();
         let interrupt = Interrupt::handled()?;
         spec.options.cancel = Some(interrupt.token());
-        let mut session = Self::open(&project, &spec, &settings, line.as_ref(), err)?;
+        let mut session = Self::open(project, &spec, settings, line.as_ref(), err)?;
         Self::around(line.as_ref(), || Warnings::write(session.warnings(), err));
-        let delivery = Delivery { base: &base, standard: out };
-        let outputs = RunOutputs { spec: &spec, delivery, report: &report };
-        outputs.run(interrupt, &mut session, line, err)
+        RunOutputs { spec: &spec, delivery, report }.run(interrupt, &mut session, line, err)
     }
 
     /// The session of `spec`, saying on `line`, else on `err`, what `rustc` builds while the user waits for it.
