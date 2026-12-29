@@ -328,6 +328,19 @@ impl<'design> Classifier<'design> {
     // ---- `Name { .. }` expressions ----------------------------------------------------------------
 
 
+    /// The names, quoted, of the children of `owner` of the kind `want`, entering generation.
+    fn children_of_kind(&self, owner: DeclarationId, want: fn(&DeclarationKind) -> bool, names: &mut Vec<String>) {
+        for child in &self.design.declaration_data(owner).children {
+            let data = self.design.declaration_data(*child);
+            if want(&data.kind) {
+                names.extend(data.name.as_ref().map(|name| format!("`{}`", name.text)));
+            }
+            if matches!(data.kind, DeclarationKind::Generation(_)) {
+                self.children_of_kind(*child, want, names);
+            }
+        }
+    }
+
     /// The first declaration of kind `want` named `name` among the children of
     /// `owner`, entering generation.
     fn child_named(&self, owner: DeclarationId, name: &str, want: fn(&DeclarationKind) -> bool) -> Option<DeclarationId> {
@@ -348,10 +361,15 @@ impl<'design> Classifier<'design> {
 
     /// The diagnostic `code` for a name written for something `owner` does not
     /// have: a port, a param, a field or a function parameter.
-    fn missing_binding(&self, code: &'static str, owner: DeclarationId, what: &str, name: &Name, from: DeclarationId) -> (FileId, Diagnostic) {
-        let owner_name = self.design.declaration_data(owner).name.as_ref().map_or("", |n| n.text.as_str());
+    fn missing_binding(&self, code: &'static str, owner: DeclarationId, (what, is_one): (&str, fn(&DeclarationKind) -> bool), name: &Name, from: DeclarationId) -> (FileId, Diagnostic) {
+        let data = self.design.declaration_data(owner);
+        let owner_name = data.name.as_ref().map_or("", |n| n.text.as_str());
         let message = format!("no {what} `{}` in `{owner_name}`", name.text);
-        (self.design.declaration_data(from).file, Diagnostic::new(code, message, name.span, "not found"))
+        // the set is closed: the help is the set
+        let mut held = Vec::new();
+        self.children_of_kind(owner, is_one, &mut held);
+        let help = if held.is_empty() { format!("`{owner_name}` has no {what}s") } else { format!("its {what}s are {}", held.join(", ")) };
+        (self.design.declaration_data(from).file, Diagnostic::new(code, message, name.span, "not found").with_help(help))
     }
 
 
@@ -452,11 +470,11 @@ impl<'design> Classifier<'design> {
                 (Some(_), StructClass::Template(_)) if repeated => out.diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
                 (Some(_), StructClass::BundleLiteral) if repeated => out.diagnostics.push(self.repeated_binding("E0263", "field", &f.name, from)),
                 (Some(d), _) => named.push((k, PomResolution::Declaration(d))),
-                (None, StructClass::Template(_)) => out.diagnostics.push(self.missing_binding("E0320", target, "param", &f.name, from)),
-                (None, StructClass::BundleLiteral) => out.diagnostics.push(self.missing_binding("E0263", target, "field", &f.name, from)),
+                (None, StructClass::Template(_)) => out.diagnostics.push(self.missing_binding("E0320", target, ("param", want), &f.name, from)),
+                (None, StructClass::BundleLiteral) => out.diagnostics.push(self.missing_binding("E0263", target, ("field", want), &f.name, from)),
                 (None, StructClass::Unclassified) => {}
                 // A field a struct literal names that the type lacks (§1.3.3).
-                (None, _) => out.diagnostics.push(self.missing_binding("E0186", target, "field", &f.name, from)),
+                (None, _) => out.diagnostics.push(self.missing_binding("E0186", target, ("field", want), &f.name, from)),
             }
         }
         if class == StructClass::BundleLiteral {
@@ -505,7 +523,7 @@ impl<'design> Classifier<'design> {
             for (k, f) in fields.iter().enumerate() {
                 match self.child_named(target, &f.name.text, Self::is_field) {
                     Some(d) => out.pattern_fields.push((id, k, PomResolution::Declaration(d))),
-                    None => out.diagnostics.push(self.missing_binding("E0186", target, "field", &f.name, node.owner)),
+                    None => out.diagnostics.push(self.missing_binding("E0186", target, ("field", Self::is_field), &f.name, node.owner)),
                 }
             }
         }
@@ -866,7 +884,7 @@ impl<'design> Classifier<'design> {
             match self.child_named(module, &f.name.text, Self::is_param) {
                 Some(_) if params[..k].iter().any(|e| e.name.text == f.name.text) => diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
                 Some(d) => links.push((k, PomResolution::Declaration(d))),
-                None => diagnostics.push(self.missing_binding("E0320", module, "param", &f.name, from)),
+                None => diagnostics.push(self.missing_binding("E0320", module, ("param", Self::is_param), &f.name, from)),
             }
         }
         links

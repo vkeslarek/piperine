@@ -1193,6 +1193,10 @@ impl<'text> NumberLiteral<'text> {
 
     /// `E0900`: a suffix that is neither a type nor an SI letter.
     fn unknown_suffix(&self, span: Span) -> Diagnostic {
-        Diagnostic::new("E0900", format!("invalid literal `{}`", self.text), span, "unknown literal suffix")
+        let letters: Vec<String> = SI_SUFFIXES.iter().map(|(letter, _)| letter.to_string()).collect();
+        Diagnostic::new("E0900", format!("invalid literal `{}`", self.text), span, "unknown literal suffix").with_help(format!(
+            "a number takes one SI suffix of {} (`M` is mega, and no unit follows: `1k`, `1u`), or a type: f16, f32, f64, f128, i8, u8 and the other widths",
+            letters.join(" ")
+        ))
     }
 }
