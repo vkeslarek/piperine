@@ -1,6 +1,6 @@
 # Source Edits Design
 
-Short, and before the user's answers: the shape, the reuse, and the risks. No tasks yet. Names are proposals.
+Short: the shape, the reuse, and the risks. The spec is approved (2026-12-29); the tasks are in `tasks.md`. Names are proposals.
 
 ## Shape
 
@@ -46,10 +46,10 @@ one row per item in `host_surface.tsv`.
 | ---- | ------ | --- |
 | Where a declaration, expression, type, path is in the text | `span` on every POM node | The span of a list's delimiters and of each separator: read by `ListLayout` from the tokens between two known spans, not stored in the POM |
 | Text of a new node | `SyntaxPrinter`, `SyntaxShape` | Building the syntax node of a `NewMember` |
-| Which comments belong to a member | `Comments::attach`, `Anchor` | Only the choice of Q2 |
+| Which comments belong to a member | `Comments::attach`, `Anchor` | SED-23: the doc comment and the `After` comment of the last line |
 | Every use of a declaration | resolution links of the POM | A reverse walk (uses of a declaration) if reflection has none for a kind |
 | "Parses to what was meant" check | the formatter's guard (`P0004`) | The same idea over the model, not the tree: `EditGuard` |
-| Shortest path that resolves at a place | scopes of the resolver | A query "what name reaches this declaration from here" |
+| A written name that is not found | the resolver's `E0161` in reading B | Telling the names the batch wrote from the ones the text had: by the changed ranges |
 | Raw names | the lexer's word table (`SourceWord`) | none |
 
 ## How each verb finds its bytes
@@ -60,14 +60,14 @@ one row per item in `host_surface.tsv`.
   separation; `MemberText` gives the text. An instance with no `{}` that gets its first binding gets ` { r: 1k }`
   before its `;`.
 - `Remove`: from the start of the member's first line (or of its doc comment) to the end of its last line when it
-  stands on lines of its own; else the member and one separator. Comments per Q2.
+  stands on lines of its own; else the member and one separator. Comments per SED-23.
 - `Rename`: the name's span at the declaration and at each path segment that resolves to it; a segment written
   `r#x` or reached through a glob is found by the link, not by the spelling.
 
 ## The guard is the specification of correctness
 
 Reading B is built anyway (the answer returns it), so the guard costs a comparison, not a second parse. It checks
-three things: the asked members are there with the asked content (their printed text equals the text given); the
+four things: no name inside a changed range is unresolved (else the resolver's own `E0161` is the refusal); the asked members are there with the asked content (their printed text equals the text given); the
 pairing by edit covers every declaration of A that was not removed; every path of A outside the changed ranges
 resolves in B to the pair of what it resolved to in A. A failure with a cause the request explains (a signal still
 in use) is a refusal of SED-07; a failure without one is `P0004`, a bug that fails loud.
@@ -89,13 +89,6 @@ incremental reading is not part of this feature.
 | Attribute edits land before `design-attributes` | They are syntactic and proven as such; meaning arrives with that feature |
 | The formatter's blank line between `use` lines makes edited files look odd | Noted in the spec; a formatter change, one rule, outside this feature unless the user asks |
 
-## Order (for the tasks, after the answers)
+## Order
 
-1. `TextChange`, splice, inverse, `ListLayout`, with P2 and P3 on hand-made changes.
-2. `Set` and `Insert`/`Remove` in a module's body, the guard, P1; the example's steps 1 to 8.
-3. The other lists; `Rename`; the refusals (P7).
-4. The pairing (P5); the elaborated-path answer.
-5. The random run over the corpus (P4).
-6. `piperine-api`, Python, the POM guide (`docs/pom/`), a Book section.
-
-Implementation by Sonnet, verification by Opus, Book text by Fable, as the project's rule says.
+In `tasks.md`. Implementation by Sonnet, verification by Opus, Book text by Fable, as the project's rule says.

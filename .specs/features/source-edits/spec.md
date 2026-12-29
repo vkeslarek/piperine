@@ -1,10 +1,10 @@
 # Source Edits Specification
 
-**Approved**: not yet. First draft, 2026-12-29. Three questions are open (at the end); each criterion that an answer
-changes names its question: (Q1).
+**Approved**: yes, by the user's answers to the three questions (2026-12-29); the answers, in the user's words, are
+at the end. The reading of the third answer is the coordinator's and is marked there. A criterion that an answer
+shaped names its question: (Q1).
 
-Plan only, for v0.6. Nothing of v0.5.0 changes. No code and no tasks are written from this file before the user
-approves it.
+For v0.6. Nothing of v0.5.0 changes. The tasks are in `tasks.md`.
 
 ## Problem Statement
 
@@ -89,7 +89,7 @@ the table is the measure of what is proven.
 | Verb | Asks | Text answer |
 | ---- | ---- | ----------- |
 | `Insert` | a new member in a list, after a named sibling or at the list's natural place | the new member's text and its separator, nothing else |
-| `Remove` | a member out of its list | its bytes and its separator out (comments: Q2) |
+| `Remove` | a member out of its list | its bytes and its separator out (comments: SED-23) |
 | `Set` | a new content for a slot; for a slot that may be left out, `Set` writes it and `Clear` takes it out | the bytes of that slot replaced |
 | `Rename` | a new name for a declaration | the name at its declaration and at every place of this package that resolves to it |
 
@@ -106,24 +106,26 @@ A new member is given in the terms of the model, never as a line of text:
 | Member | Given as |
 | ------ | -------- |
 | signal | name, type |
-| instance | name, module (a declaration of the reading, of any package), connections, bindings |
+| instance | name, module (a path), connections, bindings |
 | port | name, direction when the grammar wants one, type, default |
 | param | name, type, default, `where` condition |
 | module, alias | name, visibility, and its own lists |
 | generation | `for` with pattern and range, or `if` with its condition; its body list |
-| `use` leaf | a declaration of the reading |
-| attribute | the attribute's declaration, its arguments |
+| `use` leaf | a path |
+| attribute | the attribute (a path), its arguments |
 | connection, binding | an expression; a binding also names its param |
 
-An **expression** or a **type** is given as MSL text of exactly one expression or type (`2.2k`, `vout`,
-`pulse { v1: 0.0, v2: 1.0 }`). It is parsed alone; text that is not exactly one is refused. Its bytes are written as
+An **expression**, a **type** or a **path** is given as MSL text of exactly one expression, type or path (`2.2k`,
+`vout`, `pulse { v1: 0.0, v2: 1.0 }`, `Resistor`). It is parsed alone; text that is not exactly one is refused. Its bytes are written as
 given: the language does not choose how a number is spelled.
 
 A **name** is given as the name; a reserved word is written raw (`out` becomes `r#out`) by the edit, not by the
 application.
 
-A **module named by an instance** is written as the shortest path that resolves to it at that place. When no name in
-scope reaches it, the edit adds what brings it into scope (Q3).
+**An edit never writes a `use` by itself** (Q3). The module of an instance is written as the path given. A name
+the batch writes that is not found in the new text is an error, and the batch is refused (SED-06). An application
+that wants `Resistor` in scope puts the `use` in the same batch, as an `Insert` of its own; a batch is judged as a
+whole, so the order of the two inside it does not matter.
 
 ### Why this is enough
 
@@ -144,7 +146,7 @@ scope reaches it, the edit adds what brings it into scope (Q3).
 | What a code editor does | Edits |
 | ----------------------- | ----- |
 | rename a symbol | `Rename` |
-| add the missing import | `Insert` `use` leaf |
+| add the missing import | `Insert` `use` leaf (asked by the tool, never added by an edit) |
 | remove an unused import | `Remove` `use` leaf |
 
 ---
@@ -170,15 +172,25 @@ scope reaches it, the edit adds what brings it into scope (Q3).
   formatter's order of kinds puts it. The order of the members that exist never changes.
 - **SED-05 A formatted file stays formatted.** IF a file was unchanged by `piperine fmt` before an edit THEN it
   SHALL be unchanged by `piperine fmt` after it.
+- **SED-23 The comments of a removed member.** (Q2) WHEN a member is removed THEN its doc comment and the plain
+  comment at the end of its last line go with it; a plain comment on a line of its own stays, above or below. The
+  answer lists the comments taken, and the inverse brings them back.
 - **SED-06 What was not asked keeps its meaning.** The edit reads the new text again before it answers. Every
   declaration that the batch did not remove SHALL be there, and every name that the batch did not touch SHALL
   resolve to the declaration it resolved to (or to nothing, as before). IF it does not THEN the batch is refused
   and each place that would change is listed. This is the one rule behind three refusals: removing a signal still
   in use, renaming onto a name that would capture another, inserting a name that hides one in use.
 
+  **Every name the batch writes SHALL be found** (Q3): the module of a new instance, a net in a connection, a
+  param in a binding, a type, a `use` leaf. IF one is not found in the new text THEN the batch is refused with the
+  checker's own diagnostic for a name not found (`E0161`) and its help line, which names the `use` to add when a
+  module of that name exists in a package the design can reach. The batch is judged after all its edits, so a `use`
+  and the instance that needs it may stand in any order.
+
   Errors of type are not part of this rule. A batch that connects a `Bit` signal to an `Electrical` port is
   applied, and the diagnostics of the new reading come with the answer: a drawing passes through wrong states, and
-  the checker already says them.
+  the checker already says them. A name that was not found before the batch, in text the batch does not touch, does
+  not stop it either.
 
 ### What cannot be edited (c)
 
@@ -194,6 +206,7 @@ scope reaches it, the edit adds what brings it into scope (Q3).
   | not one expression, not one type, not a name | the text given is something else | the offending part of the given text |
   | name taken | the list's scope already declares that name | the other declaration |
   | meaning would change | SED-06 | each use that would change |
+  | name not found | SED-06: a name the batch writes resolves to nothing in the new text | where the name would stand, as `E0161` shows it; its help line (the `use` to add) |
   | no such member | a connection past the module's ports, a binding of a param the module does not have, a second binding of one param | the module's declaration |
   | two edits on one place | a batch sets one slot twice, or edits inside something it removes | both |
   | internal | the guard of SED-06 finds text that does not hold what was asked | `P0004`, as the formatter does; nothing is answered |
@@ -231,8 +244,8 @@ scope reaches it, the edit adds what brings it into scope (Q3).
   be, byte for byte, the text before the batch. An inverse given a text that is not the one the batch produced is
   refused ("the reading is old"); it is never applied by guess. The application keeps the inverses as its undo
   stack; a text changed by hand ends the stack, as in any editor.
-- **SED-14 A text with errors.** Errors of names and types do not stop an edit: a design half drawn is edited
-  like any other. A syntax error stops edits of that file only; the other files of the package are still edited.
+- **SED-14 A text with errors.** Errors of names and types that the text already has do not stop an edit: a design
+  half written is edited like any other. A syntax error stops edits of that file only; the other files of the package are still edited.
   An edit never leaves a file that does not parse.
 
 ### Identity across versions (d)
@@ -244,10 +257,14 @@ scope reaches it, the edit adds what brings it into scope (Q3).
   pairing of their declarations, in three steps, each one only over what the step before left:
   1. **Same path.** `crate::Top::R1` in both, of the same kind: the same declaration. (A member of a generation is
      in the path of its module; two members with one name in two arms are told apart by their order.)
-  2. **Same content, one candidate.** A declaration that is gone and one that is new, in the same module, of the
-     same kind, whose text is the same except for the name (a rename by hand), or the same with the same name in
-     another module or file (a move by hand): paired, and marked "renamed" or "moved". With two candidates,
-     nothing is paired.
+  2. **Everything the same, one candidate.** A declaration that is gone and one that is new are paired only when
+     all of it matches: the same kind, the same module named, every connection, every binding, every attribute, the
+     same type and default for a signal, a port or a param. Either the name alone differs, in the same module (a
+     rename by hand), or the place alone differs, with the same name (a move by hand). And only when exactly one
+     gone and exactly one new declaration match so: with two candidates on either side, nothing is paired. Layout
+     and plain comments are not compared. Whatever differs in anything else is **not** a pair: the old one is gone
+     and the new one is new, placed anew by the application (the user: "só troca se tudo bater certinho, senão faz
+     dele e placements novos").
   3. **The rest** is listed: gone, and new.
 
   The pairing is a function of the two texts alone: the same two texts always give the same pairing.
@@ -287,8 +304,9 @@ pub module Top() {}
 
 **2. A resistor is dropped on the sheet.** Its pins touch nothing yet, so Volterine gives each a net of its own.
 One batch: `Insert` signal `n1`, `Insert` signal `n2`, `Insert` instance `R1` of `std::spice::passive::Resistor`
-with connections `n1`, `n2` and binding `r: 1k`. `Resistor` is not in scope, so the edit brings it (Q3). The body
-needed lines, so the braces were opened.
+with connections `n1`, `n2` and binding `r: 1k`, and `Insert` `use` leaf `std::spice::passive::Resistor`. Volterine
+knows the path from its catalogue of parts and sends the `use` because the reading says `Resistor` is not in scope
+here; without it the batch is refused (Q3; step 9). The body needed lines, so the braces were opened.
 
 ```
 use std::spice::passive::Resistor;
@@ -300,7 +318,8 @@ pub module Top() {
 }
 ```
 
-**3. The capacitor and the source are dropped, the wires drawn, the nets named.** Each drop is a batch like step 2.
+**3. The capacitor and the source are dropped, the wires drawn, the nets named.** Each drop is a batch like step 2,
+with its `use`; a second resistor would need none.
 A wire from `R1`'s second pin to `C1`'s first is: `Set` both connections to one signal, `Remove` the other signal.
 A pin taken to the ground symbol is `Set` to `gnd`. Naming a net is `Rename`. After all of it:
 
@@ -386,15 +405,18 @@ pub module Top() {
 **8. Undo, once.** Volterine applies the inverse of the batch of step 7. The text is, byte for byte, the text
 after step 6: one undo for the two edits.
 
-**9. Three things that are refused, or not.**
+**9. Four things that are refused, or not.**
 
 - The person selects the net `vout` and presses delete. Volterine asks `Remove` signal `vout`. Refused, "meaning
   would change", pointing at `vout` in the lines of `R1`, `C1` and `Rprobe`. Volterine instead sends the batch a
   schematic means by it: a fresh net for each of the three pins, then the `Remove`.
 - The person double-clicks `Resistor` and changes its default `r`. Refused, "not of this package", pointing at
   `std::spice::passive::Resistor`: "make an alias or a copy in this package".
-- The person deletes `Rprobe` on the drawing. `Remove` instance `Rprobe` takes its line out. With the recommended
-  answer to Q2, the comment at the end of that line goes with the line, and the comment on the line above stays.
+- A tool drops an inductor and forgets the `use`: `Insert` instance `L1` of `Inductor`. Refused, "name not found":
+  `E0161`, cannot find `Inductor` in this scope, with the help line `use std::spice::passive::Inductor;`. Nothing is
+  written. The same batch with that `use` inserted is applied.
+- The person deletes `Rprobe` on the drawing. `Remove` instance `Rprobe` takes its line out. The comment at the
+  end of that line goes with the line, and the comment on the line above stays (SED-23).
 
 **Note, found while writing this.** `piperine fmt` puts a blank line between two `use` lines. This draft follows
 the formatter, because one layout rule is better than two. If the user prefers `use` lines together, the change
@@ -440,6 +462,7 @@ runs in seconds.
 | On | Why |
 | -- | --- |
 | nothing, for the edits themselves | The spans, the comments, the printer and the resolution are on `main` |
+| the help line of `E0161` (the `use` to add) | Finding 1 of the polish survey of v0.5.0. If the base does not have it, task T6 adds it to the checker, for every reader, not for edits alone |
 | `design-attributes` | Only for attribute edits to mean anything; until it lands, an attribute outside Appendix A.1 is `E0904` in the new reading, as it is when typed by hand |
 | `lang-server` | Stands on this (SED-22), comes after |
 | Volterine | Uses SED-12, SED-16 and the elaborated-path answer of SED-08; its `design.json` then holds positions only |
@@ -453,37 +476,16 @@ runs in seconds.
 
 ---
 
-## Questions for the user
+## The user's answers (2026-12-29)
 
-### Q1. After a change by hand, who finds which declaration is which?
+| Q | Asked | Answer, in the user's words | Where it is now |
+| - | ----- | --------------------------- | --------------- |
+| Q1 | After a change typed by hand, who finds which declaration is which? (a) the path only; (b) the language pairs two readings; (c) an id written in the source | (b): "Aceito sua recomendação, só troca se tudo bater certinho, senão faz dele e placements novos" | SED-16: a pair only when everything matches and there is one candidate; otherwise gone and new |
+| Q2 | What happens to the comments beside a removed member? (a) all stay; (b) all anchored go; (c) the doc comment and the end-of-line comment go, comments on their own lines stay | (c): "Ok!" | SED-23 |
+| Q3 | An instance names a module that is not in scope: (a) a new `use` line; (b) joined into a group; (c) the full path | None of the three: "Módulo não encontrado é erro!" | SED-06, SED-07 "name not found", the example's steps 2 and 9 |
 
-Positions live beside the source, keyed to declarations. A rename through the drawing or the code editor's rename
-is always exact (SED-15). The question is only the text changed by typing: `R1` retyped as `Rload`.
-
-| | Option | For | Against |
-| - | ------ | --- | ------- |
-| a | The path is the identity; nothing more. `Rload` is a new part and `R1`'s position is lost | Simplest; no guess ever | Every rename by typing throws a part to the automatic placement |
-| b | **The language pairs two readings**: same path, then same content with one candidate (SED-16); the rest is listed for the application | Rename and move by hand keep their positions in the common case; never a wrong pair, because two candidates give none; every tool gets the same answer | One more piece to build and prove |
-| c | An identity written in the source, an attribute on every instance (`#[Id("7f3a")]`) | Survives anything | Noise on every line a person reads; a copied line carries a second copy of the id; the source stops being what a person would write |
-
-**Recommended: (b).** It keeps the source clean, and what it cannot decide it says.
-
-### Q2. When a member is removed, what happens to the comments beside it?
-
-| | Option | For | Against |
-| - | ------ | --- | ------- |
-| a | Every comment stays; a comment at the end of the removed line gets a line of its own | No text of a person is ever deleted by a click | Leaves orphans: `// by hand` alone on a line means nothing |
-| b | Every comment anchored to the member goes with it (the formatter's anchors) | No orphans | A heading written right above the first part of a group (`// ---- filter ----`) is anchored to that part and dies with it |
-| c | **The doc comment and the comment at the end of its line go with it; plain comments on lines of their own stay** | What goes is what is part of the line; a heading is never lost; undo brings back all of it anyway | A note written above one part outlives the part |
-
-**Recommended: (c).** The answer of the batch lists the comments it takes, so an application can show them.
-
-### Q3. An instance names a module that is not in scope. What is written?
-
-| | Option | Text | For / against |
-| - | ------ | ---- | ------------- |
-| a | **A new `use` line after the last one; the instance uses the short name.** On a clash of names, the full path at the instance | `use std::spice::passive::Capacitor;` then `Capacitor(…)` | The module reads as a person writes it; never touches a `use` that exists. One `use` line per module |
-| b | The same, but joined into a group of the same namespace when one exists | `use std::spice::passive::{Capacitor, Resistor};` | Tidier; changes a line the person may have written and ordered |
-| c | Always the full path at the instance, never a `use` | `let C1 = std::spice::passive::Capacitor(…)` | One change in one place; long lines in every schematic |
-
-**Recommended: (a)**, and (b) as an edit the application may ask for by itself (`Insert` a leaf in a group).
+**The reading of Q3 is the coordinator's, not the user's words:** an edit never writes a `use` by itself; a name the
+batch writes that is not found refuses the batch with the ordinary not-found error and its help line; an
+application that wants the module inserts the `use` in the same batch, and the batch is judged as a whole. The
+coordinator tells the user so. If the user meant otherwise, SED-06's second paragraph and one row of SED-07 change,
+and nothing else.
