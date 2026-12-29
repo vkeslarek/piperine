@@ -1,8 +1,6 @@
 //! The scattering matrix of an `sp` run as rows: one row per frequency, the magnitude and the phase of each entry.
 
-use ndarray::Array2;
-use num_complex::Complex64;
-use piperine_solver::prelude::SpResult;
+use piperine_solver::prelude::{ScatteringMatrix, SpResult};
 
 use crate::table::{TableColumn, TableRows, Table, TableCell};
 
@@ -31,7 +29,7 @@ impl Table {
     }
 
     /// The row of [`Table::scattering`] at `frequency`, from the scattering matrix there.
-    pub(crate) fn scattering_row(frequency: f64, matrix: &Array2<Complex64>) -> Vec<TableCell> {
+    pub(crate) fn scattering_row(frequency: f64, matrix: &ScatteringMatrix) -> Vec<TableCell> {
         let mut row = vec![TableCell::Real(frequency)];
         for i in 0..matrix.nrows() {
             for j in 0..matrix.ncols() {
@@ -47,7 +45,8 @@ impl Table {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ndarray::arr2;
+    use ndarray::{Array2, arr2};
+    use num_complex::Complex64;
 
     /// A result of one frequency.
     struct SampleScattering;
