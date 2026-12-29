@@ -1884,6 +1884,8 @@ fn an_unresolved_name_says_what_the_author_likely_meant() {
     for (body, help) in [
         ("module Top() { signal a: Electrical; let r = Resistor(a, gnd); }", "`Resistor` is not in scope here: add `use std::spice::passive::Resistor;`"),
         ("module Top() { } analog for Top { let y = exp(1.0); }", "`exp` is a method: write it after a value, `x.exp(..)`"),
+        ("module Top() { } analog for Top { let y = logical_or(1.0); }", "`logical_or` is a method: write it after a value, `x.logical_or(..)`"),
+        ("module Top() { } analog for Top { let y = len(1.0); }", "`len` is a method: write it after a value, `x.len(..)`"),
         ("module Top() { signal mid: Electrical; signal a: Electrical = mdi; }", "did you mean `mid`?"),
         // a name of the prelude needs no `use`, and a variant is a name of its enum
         ("module Top() { signal a: Electrcal; }", "did you mean `Electrical`?"),

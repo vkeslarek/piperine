@@ -86,7 +86,6 @@ impl<'t> DeclaredNames<'t> {
                     depth += 1;
                 }
                 Token::Punctuation(Punctuation::RightBrace) => depth = depth.saturating_sub(1),
-                Token::Punctuation(Punctuation::Semi) if depth == 0 => head = false,
                 Token::Keyword(Keyword::Impl | Keyword::Trait) if depth == 0 => head = true,
                 Token::Keyword(Keyword::Pub) if depth == 0 => {
                     head |= self.public_item(names, namespace);
@@ -137,20 +136,21 @@ impl<'t> DeclaredNames<'t> {
         }
     }
 
-    /// The function after an `fn` of an `impl` or `trait` block, when its first parameter is `self`.
+    /// The function after an `fn` of an `impl` or `trait` block, when its first parameter is `self`: the word opens a list of
+    /// parameters, while the lists of a bound such as `F: Fn(T)`, written before it, hold types.
     fn method(&mut self, names: &mut StandardNames) {
         let Some(name) = Self::word(self.next()) else { return };
-        while let Some(token) = self.next() {
+        while let Some((token, _)) = self.tokens.get(self.at)
+            && !matches!(token, Token::Punctuation(Punctuation::LeftBrace | Punctuation::Semi))
+        {
+            self.at += 1;
             if matches!(token, Token::Punctuation(Punctuation::LeftParenthesis)) {
-                break;
+                let first = self.tokens[self.at..].iter().map(|(token, _)| token).find(|token| !matches!(token, Token::Keyword(Keyword::Mut)));
+                if matches!(first, Some(Token::Keyword(Keyword::SelfLower))) {
+                    names.methods.insert(name.to_string());
+                    return;
+                }
             }
-        }
-        let mut first = self.next();
-        if matches!(first, Some(Token::Keyword(Keyword::Mut))) {
-            first = self.next();
-        }
-        if matches!(first, Some(Token::Keyword(Keyword::SelfLower))) {
-            names.methods.insert(name.to_string());
         }
     }
 }
