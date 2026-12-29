@@ -9,15 +9,17 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use piperine_api::{Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{RenderNumber, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
 use crate::commands::batch::BatchCommand;
 use crate::exit::CliExit;
+use crate::interrupt::Interrupt;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::delivery::Delivery;
 use crate::render::gradients::GradientTable;
+use crate::render::live_csv::LiveCsv;
 use crate::render::record::RecordLine;
 use crate::render::plot_output::PlotOutput;
 use crate::render::table::TextTable;
@@ -79,9 +81,25 @@ struct LiveRecords {
     closed: Option<io::Error>,
     /// The first `sim` record whose `failed` is true: a `fatal` of the model.
     fatal: Option<Record>,
+    /// The CSV on standard output, when `csv` is `-`.
+    csv: Option<LiveCsv>,
 }
 
 impl RunSink for LiveRecords {
+    /// Takes the columns of a CSV written as the run goes.
+    fn columns(&mut self, columns: &[String]) {
+        if let Some(csv) = &mut self.csv {
+            csv.columns(columns);
+        }
+    }
+
+    /// Writes a row of a CSV written as the run goes.
+    fn row(&mut self, row: &[TableCell]) {
+        if let Some(csv) = &mut self.csv {
+            csv.row(row);
+        }
+    }
+
     /// Writes a record to its destination and retains the first fatal record or write error.
     fn record(&mut self, record: &Record) {
         if self.fatal.is_none() && Verdict::is_fatal(record) {
@@ -183,6 +201,8 @@ impl RunCommand {
         {
             spec.options.table_file = Some(base.join(file));
         }
+        let interrupt = Interrupt::handled()?;
+        spec.options.cancel = Some(interrupt.token());
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let mut session = Session::open_announced(&project, &spec, &settings, &mut |top| Self::announce(err, &spec.name, top))?;
         Warnings::write(session.warnings(), err);
@@ -193,16 +213,67 @@ impl RunCommand {
             writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
             out.flush()?;
         }
-        let mut live = LiveRecords { to, closed: None, fatal: None };
-        let table = session.run(&mut live);
+        Self::run_watched(interrupt, &spec, &mut session, to, &delivery, &report, err)
+    }
+
+    /// Runs the open session, watched by `interrupt`, and writes what it made: to its outputs as it goes and at its end,
+    /// or where an interrupt stopped it.
+    fn run_watched(interrupt: &'static Interrupt, spec: &RunSpec, session: &mut Session, to: Destination, delivery: &Delivery, report: &Out, err: &mut dyn Write) -> Result<CliExit, CommandRunStop> {
+        let csv = match &spec.csv {
+            Some(path) if OutputDestination::read(path) == OutputDestination::StandardOutput => Some(LiveCsv::new(delivery.stream(path)?)),
+            _ => None,
+        };
+        let mut live = LiveRecords { to, closed: None, fatal: None, csv };
+        let ran = {
+            let _watched = interrupt.watch();
+            session.run(&mut live)
+        };
         live.finish()?;
-        let table = table?;
+        let table = match ran {
+            Err(Failure::Cancelled) => return Self::write_stopped(spec, session, &mut live, delivery, report),
+            ran => ran?,
+        };
         let fatal = live.fatal.clone();
-        Self::write_result(&spec, &session, &table, &delivery, &report)?;
+        if let Some(csv) = &mut live.csv {
+            csv.finish(&table)?;
+        }
+        Self::write_result(spec, session, &table, delivery, report)?;
         let Some(fatal) = fatal else { return Ok(CliExit::Done) };
         // a closed standard error leaves nothing to tell; the command fails either way
         let _ = writeln!(err, "{}", Self::fatal_line(&fatal));
         Ok(CliExit::Failed)
+    }
+
+    /// What a run an interrupt stopped made, to every output the run names, with a line that says where it stopped: exit
+    /// 130.
+    fn write_stopped(spec: &RunSpec, session: &mut Session, live: &mut LiveRecords, delivery: &Delivery, report: &Out) -> Result<CliExit, CommandRunStop> {
+        let at = match session.state() {
+            SessionState::Suspended(at) => {
+                session.end_here(live)?;
+                Some(format!("stopped at t = {:e} s", at.time))
+            }
+            // cancelled inside its operating point: nothing began
+            SessionState::Ready => Some("stopped inside the operating point".to_string()),
+            SessionState::Finished(_) | SessionState::Failed => None,
+        };
+        let table = session.table().clone();
+        if let Some(csv) = &mut live.csv {
+            csv.finish(&table)?;
+        }
+        let line = at.unwrap_or_else(|| match table.rows.last() {
+            Some(row) => format!("stopped at {} = {}", table.columns[0], RenderNumber::text(&row[0])),
+            None => "stopped before the first row".to_string(),
+        });
+        // an analysis that was ended has its outputs; one that never gave a row has no plot to draw
+        // a table that went to its file as the run went holds no row here, and the file is still reported
+        let has_rows = !table.rows.is_empty() || session.table_file_rows().is_some_and(|rows| rows > 0);
+        if matches!(session.state(), SessionState::Finished(_)) && has_rows {
+            Self::write_result(spec, session, &table, delivery, report)?;
+        }
+        let mut out = report.borrow_mut();
+        writeln!(out, "{line}")?;
+        out.flush()?;
+        Ok(CliExit::Interrupted)
     }
 
     /// Where the report of the run goes (its header, records, table and `wrote` lines): `out`, but standard error
@@ -232,8 +303,12 @@ impl RunCommand {
     fn write_result(spec: &RunSpec, session: &Session, table: &Table, delivery: &Delivery, report: &Out) -> Result<(), CommandRunStop> {
         let mut out = report.borrow_mut();
         writeln!(out)?;
+        // LF-L7: an output on standard output as the run went takes the place of the table
+        let records_alone = spec.records.as_ref().is_some_and(|path| OutputDestination::read(path) == OutputDestination::StandardOutput);
         match (&spec.csv, session.table_file_rows()) {
             (Some(file), Some(rows)) => writeln!(out, "wrote {} ({rows} rows)", file.display())?,
+            // already written, a row at a time (`LiveCsv`)
+            (Some(file), None) if OutputDestination::read(file) == OutputDestination::StandardOutput => {}
             (Some(file), None) => {
                 let mut text = Vec::new();
                 CsvTable::write(table, &mut text)?;
@@ -242,7 +317,9 @@ impl RunCommand {
                 }
             }
             (None, _) => {
-                TextTable::write(table, &mut *out)?;
+                if !records_alone {
+                    TextTable::write(table, &mut *out)?;
+                }
                 if let Some(noise) = session.outcome().noise.as_ref() {
                     TextTable::write_summary(&Table::summary(noise), &mut *out)?;
                 }

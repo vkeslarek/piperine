@@ -9,6 +9,7 @@ mod external;
 mod gradients;
 mod info;
 mod integrated;
+mod interrupt;
 mod options;
 mod packages;
 mod plot_png;

@@ -13,7 +13,7 @@ tasks are written for the recommended answers to Q1 to Q5. **Base**: `fix/after-
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run guards**: `cargo test -p piperine-repository-guards`
 **Run solver**: `cargo test -p piperine-solver`
-**Run api**: `cargo test -p piperine-api --test session` (name the test; the target is long)
+**Run api**: (name the test; the target is long) `cargo test -p piperine-api --test session`
 **Run fast**: `cargo test -p piperine-api --test fast_mode`
 **Run live**: `cargo test -p piperine-api --test live_rows`
 **Run cli**: `cargo test -p piperine-cli`
@@ -99,7 +99,7 @@ table's, in order; a `dc` sweep cancelled from the sink after its third row has 
 transient suspended twice and gone on with has the table and records of one never suspended, normal and fast.
 **Gate**: Build; Run live. Covers LF-L1 to LF-L4.
 
-### T9: the command (S) [P with T10, T11; after T5]
+### T9: the command (S) [P with T10, T11; after T5]  -- DONE
 The interrupt handler (design D1) that cancels the run's token, a second interrupt ends the process; on a stopped run
 the outputs are flushed, the table made is printed with `stopped at t = ...`, status 130; `--csv -` and `--records -`.
 One test that sends the interrupt to a child process running a long transient. **Gate**: Run cli; Run guards (the new

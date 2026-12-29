@@ -273,7 +273,7 @@ impl RequestAnalysis {
 
     /// Whether the analysis solves points one after another, whose rows a stopped run keeps. A transient is one, and is
     /// suspended rather than ended.
-    pub fn has_points(&self) -> bool {
+    pub(crate) fn has_points(&self) -> bool {
         match self {
             RequestAnalysis::Dc { .. } | RequestAnalysis::Ac { .. } | RequestAnalysis::Noise { .. } | RequestAnalysis::Sp { .. } | RequestAnalysis::Transient { .. } | RequestAnalysis::Pss { .. } => true,
             RequestAnalysis::Op | RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } => false,

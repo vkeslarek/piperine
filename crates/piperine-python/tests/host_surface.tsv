@@ -257,7 +257,7 @@ Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
 Record::analysis_name	Record.analysis	bound	the name of the analysis that wrote the record
 Record::stamp	-	exception	the text a record line starts with is the command line's; Python reads `time` and `point`
 Record::is_passing_check	-	exception	verdict judging is internal to Verdict
-RunSink	Session.records	bound	a sink is any object with `row`, `record` or `progress`; the records it is handed are kept here too
+RunSink	Session.records	bound	a sink is any object with `row`, `record`, `progress` or `columns`; the records it is handed are kept here too
 RequestAnalysis	-	exception	the analysis is a request keyword, not a Python class
 RequestAnalysis::NAMES	-	exception	the analysis names are request keywords
 RequestAnalysis::name	-	exception	the analysis name is a request keyword
@@ -608,3 +608,4 @@ CircuitFault	-	exception	a circuit fault reaches Python as its text, in `Checked
 CircuitFaultKind	-	exception	the kind of a circuit fault is told by the words of its text, in `Checked.warnings` and `SolverError`
 CircuitFaultText	-	exception	the library's renderer of the text of a circuit fault; Python reads the rendered text
 ParamStructure	-	exception	Python reads it as the string `ParamInfo.structure`: `free`, `variant` or `whole`
+Session::end_here	-	exception	the command line ends for good a run an interrupt stopped; a Python host keeps the suspended session and its table
