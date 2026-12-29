@@ -142,37 +142,24 @@ fn one_coupled_line_equals_the_single_lossy_line() {
 }
 
 #[test]
-fn a_symmetric_lossy_pair_equals_its_even_and_odd_lines() {
+fn a_coupled_loss_beyond_the_stated_accuracy_is_refused() {
     DeepStack::run(|| {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_pair_even_odd.msl");
-        let nodes: Vec<String> = ["ae1", "ae2", "be1", "be2", "ao1", "ao2", "bo1", "bo2", "ae", "be", "ao", "bo"].iter().map(|node| node.to_string()).collect();
-        // the run ends once the far ends have settled (10 ns): the fall of the pulse and what follows it are not compared
-        let traces = TwinTrace::load("cpl_pair_even_odd", path).waveforms(&nodes, 10.05e-9, 0.05e-9);
-        let trace = |node: &str| &traces[nodes.iter().position(|name| name == node).expect("a node of the twin")];
-        // line 1 and line 2 of each pair against the single line of its mode: the even mode drives both lines alike, the odd mode oppositely
-        let pairs = [("ae1", "ae", 1.0), ("ae2", "ae", 1.0), ("be1", "be", 1.0), ("be2", "be", 1.0), ("ao1", "ao", 1.0), ("ao2", "ao", -1.0), ("bo1", "bo", 1.0), ("bo2", "bo", -1.0)];
-        for index in 1..=200 {
-            let time = index as f64 * 0.05e-9;
-            for (coupled, single, sign) in pairs {
-                let quantity = format!("v({coupled})");
-                let point = Point::new("cpl_pair_even_odd", &quantity, Coordinate::Time(time));
-                ToleranceContract::TRAN_VOLTAGE.assert(&point, sign * trace(single).at(time).expect("inside"), trace(coupled).at(time).expect("inside"));
-            }
-        }
-        // the loss is held, not only the skeleton: a lossless pair settles at half the source, these at 0.482 (even) and 0.496
-        // (odd), outside TRAN_VOLTAGE of it; dropping r12 alone moves them by 9 bounds, g12 alone by 4.6, both by 13.5
-        let lossless = 0.5;
-        for single in ["be", "bo"] {
-            let settled = trace(single).at(10e-9).expect("inside");
-            assert!(!ToleranceContract::TRAN_VOLTAGE.holds(lossless, settled), "the far end of the {single} line settles at {settled}, the value of a lossless line");
-        }
+        // `cpl_lossy_ac` at 3 m misses by 2.023e-2 V in the reference circuits (measure.py lossy_3m), at the edge of two bands:
+        // refused by name, the band either of the two it borders, which one a rounding may move (finding 66)
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_refused.msl");
+        let text = ParityProject::new(&path).operating_point("CplRefused").expect_err("a coupled loss beyond the stated accuracy is refused");
+        let bands = ["1e-2 to 2e-2 V", "2e-2 to 5e-2 V"];
+        assert!(text.contains("cpl: the fitted line misses the exact line by "), "{text}");
+        assert!(bands.iter().any(|band| text.contains(&format!("by {band} in the reference circuit"))), "{text}");
     });
 }
 
 #[test]
 fn the_lossy_line_matches_ngspice_in_the_covering_set_of_its_matrix() {
     DeepStack::run(|| {
-        FamilyMatrix::covered("line", "lossy", &[], Pinned { cells: 21, features: 43, walked: 7 });
+        // the inverter decks are walked by `every_line_cell_matches_ngspice` alone (`measurements`): what the gate loses is a
+        // nonlinear driver and load on the line
+        FamilyMatrix::covered("line", "lossy", &["inverter_one_line", "inverter_two_lines"], Pinned { cells: 19, features: 23, walked: 5 });
     });
 }
 
@@ -790,8 +777,7 @@ fn a_lossless_mode_among_coupled_lossy_ones_runs() {
         // finding 72: the odd mode of the first two lines carries no series loss, so it has no Padé form of its own
         let l = "[[3e-7, 6e-8, 3e-8], [6e-8, 3e-7, 3e-8], [3e-8, 3e-8, 2.8e-7]]";
         let c = "[[1e-10, -1e-11, -5e-12], [-1e-11, 1e-10, -5e-12], [-5e-12, -5e-12, 1.1e-10]]";
-        // one singular `R` with such a mode: the block form (the third line apart from the first two) is no other behaviour
-        // and would double the minute this setup takes
+        // one singular `R` with such a mode; the block form, the third line apart from the first two, is run in `measurements`
         LineRefusal::runs(&LineRefusal::three("[[5.0, 5.0, 5.0], [5.0, 5.0, 5.0], [5.0, 5.0, 13.0]]", l, c, "0.3"));
     });
 }

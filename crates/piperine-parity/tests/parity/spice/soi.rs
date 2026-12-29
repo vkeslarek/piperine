@@ -2,7 +2,8 @@
 //! of `Soi3`, of each BSIM3SOI model and of `Bsim4Soi`, and the smoke matrix of each model of the family, walked against the real oracle,
 //! every cell compared under its contract, the refusals of the twins whose search the library does not finish, and the records of the
 //! safe-operating-area check of `Bsim4Soi`. A large matrix is walked over its covering set (`spice::covering`);
-//! `full_matrices` walks it whole.
+//! `full_matrices` walks it whole, and alone walks the ring oscillators (51 partially depleted stages over the supply, 3
+//! BSIM4SOI ones in time): the gate holds no SOI circuit of many stages.
 
 use std::path::{Path, PathBuf};
 
@@ -24,11 +25,6 @@ impl SoiMatrix {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/soi").join(name)
     }
 
-    /// Walks the one ring oscillator `case` of the matrix `name`, the heaviest of its cells, and returns the number of
-    /// comparisons.
-    fn ring(name: &str, case: &str) -> usize {
-        FamilyMatrix::totals(FamilyMatrix::walk("soi", name).only(case).unwrap_or_else(|refusal| panic!("{refusal}"))).1
-    }
 }
 
 #[test]
@@ -79,16 +75,6 @@ fn every_terminal_list_of_the_bsim4soi_transistor_solves_its_smoke_operating_poi
 #[test]
 fn the_bsim4soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but_the_rings() {
     FamilyMatrix::covered("soi", "bsim4_soi", &["ring_oscillator"], Pinned { cells: 604, features: 904, walked: 27 });
-}
-
-#[test]
-fn the_ring_of_fifty_one_partially_depleted_stages_follows_its_supply_as_ngspice_s_does() {
-    assert!(SoiMatrix::ring("bsim3_soi_pd", "ring51_dc") > 0, "the ring compared nothing");
-}
-
-#[test]
-fn the_ring_of_three_bsim4soi_stages_oscillates_as_ngspice_s_does() {
-    assert!(SoiMatrix::ring("bsim4_soi", "ring_oscillator") > 0, "the ring compared nothing");
 }
 
 /// The safe-operating-area records of `Bsim4Soi` (`b4soisoachk.c`) on the twins of the `bsim4_soi` matrix: the warnings
