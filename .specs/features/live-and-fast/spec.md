@@ -1,10 +1,10 @@
 # Live and Fast Specification
 
-**Status**: DRAFT for the user's approval, 2026-12-29. Asked by the user for v0.5.0, before the rest of Volterine:
+**Status**: APPROVED by the user, 2026-12-29, with the recommended answers to Q1 to Q5 and the dependency of D1. Asked by the user for v0.5.0, before the rest of Volterine:
 "coloca essa feature "live" onde vai emitindo enquanto roda e "modo rápido" para simular o mais rápido possivel de maneira
 imprecisa"; "as vezes a gnt não quer precisão, a gnt quer velocidade para ver o comportamento do circuito"; on the ringing:
 "é legal essa precisão de oscilação... Mas não necessariamente em TODAS as simulações". Design: `design.md`; tasks:
-`tasks.md`. Five questions are open (last section), each with a recommendation; the tasks are written for the recommended
+`tasks.md`. The five questions of the last section are answered as recommended; the tasks are written for these
 answers.
 
 **Measured**: 2026-12-29 on `plan/live-and-fast` (from `fix/after-closing` 59f4c3bfb), this machine, other work running.

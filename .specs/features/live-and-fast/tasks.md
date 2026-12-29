@@ -7,7 +7,7 @@ Rules. If the skill cannot be activated, STOP and tell the user.
 
 ---
 
-**Spec**: `spec.md`. **Design**: `design.md`. **Amendments, ready to apply**: `amendments.md`. **Status**: DRAFT; the
+**Spec**: `spec.md`. **Design**: `design.md`. **Amendments, ready to apply**: `amendments.md`. **Status**: APPROVED (user, 2026-12-29); the
 tasks are written for the recommended answers to Q1 to Q5. **Base**: `fix/after-closing` (or `main` once it holds it).
 
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
