@@ -9,9 +9,9 @@ use std::sync::OnceLock;
 use super::super::declaration::{DeclarationKind, FnParamData};
 use super::super::ids::DeclarationId;
 use super::super::standard_library::StandardLibrary;
-use super::super::standard_parses::StandardParses;
 use super::ResolveContext;
-use crate::msl::ast::{ImplItemKind, Item, ItemKind, SyntaxFnParam, UseKind, UseTree};
+use crate::msl::lexer::{Keyword, Lexer, Punctuation, Token};
+use crate::msl::Span;
 use crate::msl::words::PathWord;
 
 /// The public names of `std` and the methods it declares, read from its own source once for the process.
@@ -29,8 +29,7 @@ impl StandardNames {
             let mut names = StandardNames { items: BTreeMap::new(), methods: BTreeSet::new() };
             for path in StandardLibrary::paths() {
                 let Some(text) = StandardLibrary::file(path) else { continue };
-                let namespace = StandardNames::namespace_of(path);
-                names.add(&namespace, &StandardParses::of(text.as_bytes()).file.items);
+                DeclaredNames { tokens: &Lexer::tokenize(text).0, at: 0 }.read_into(&mut names, &StandardNames::namespace_of(path));
             }
             names
         })
@@ -43,65 +42,116 @@ impl StandardNames {
         stem.replace('/', Suggestion::SEPARATOR)
     }
 
-    /// Takes the public items and the methods of `items`, those of the namespace `namespace`.
-    fn add(&mut self, namespace: &str, items: &[Item]) {
-        for item in items {
-            match &item.kind {
-                ItemKind::Impl(block) => {
-                    for member in &block.items {
-                        if let ImplItemKind::Fn(function) = &member.kind
-                            && matches!(function.params.first(), Some(SyntaxFnParam::SelfValue(_)))
-                        {
-                            self.methods.insert(function.name.name.clone());
-                        }
-                    }
-                }
-                ItemKind::Trait(declared) => {
-                    for member in &declared.items {
-                        if let ImplItemKind::Fn(function) = &member.kind
-                            && matches!(function.params.first(), Some(SyntaxFnParam::SelfValue(_)))
-                        {
-                            self.methods.insert(function.name.name.clone());
-                        }
-                    }
-                }
-                _ => {}
-            }
-            if !item.public {
-                continue;
-            }
-            match &item.kind {
-                ItemKind::Fn(declared) => self.item(namespace, &declared.name.name),
-                ItemKind::Struct(declared) => self.item(namespace, &declared.name.name),
-                ItemKind::Enum(declared) => self.item(namespace, &declared.name.name),
-                ItemKind::Trait(declared) => self.item(namespace, &declared.name.name),
-                ItemKind::Const(declared) => self.item(namespace, &declared.name.name),
-                ItemKind::Module(declared) => self.item(namespace, &declared.name.name),
-                ItemKind::Alias(declared) => self.item(namespace, &declared.name.name),
-                ItemKind::Use(tree) => self.reexport(namespace, tree),
-                _ => {}
-            }
-        }
-    }
-
-    /// The names a `pub use` of `namespace` brings into it.
-    fn reexport(&mut self, namespace: &str, tree: &UseTree) {
-        match &tree.kind {
-            UseKind::Simple { alias } => {
-                if let Some(name) = alias.as_ref().or(tree.path.last())
-                    && !PathWord::is_relative_head(&name.name)
-                {
-                    self.item(namespace, &name.name);
-                }
-            }
-            UseKind::Group(trees) => trees.iter().for_each(|inner| self.reexport(namespace, inner)),
-            UseKind::Glob => {}
-        }
-    }
-
     /// Takes the public item `name` of `namespace`.
     fn item(&mut self, namespace: &str, name: &str) {
         self.items.entry(name.to_string()).or_default().insert(format!("{namespace}{}{name}", Suggestion::SEPARATOR));
+    }
+}
+
+/// A walk over the tokens of a file of `std` for the names it declares. A name is all a suggestion needs, and the
+/// library is megabytes of model code: parsing it whole for them cost seconds at the first unknown name.
+struct DeclaredNames<'t> {
+    tokens: &'t [(Token, Span)],
+    at: usize,
+}
+
+impl<'t> DeclaredNames<'t> {
+    /// The next token, and moves past it.
+    fn next(&mut self) -> Option<&'t Token> {
+        let token = self.tokens.get(self.at).map(|(token, _)| token);
+        self.at += 1;
+        token
+    }
+
+    /// The word `token` is, when it is an identifier.
+    fn word(token: Option<&Token>) -> Option<&str> {
+        match token {
+            Some(Token::Identifier(word) | Token::RawIdentifier(word)) => Some(word),
+            _ => None,
+        }
+    }
+
+    /// Takes into `names` the public items written outside every body, as items of `namespace`, and the methods of the
+    /// `impl` and `trait` blocks.
+    fn read_into(mut self, names: &mut StandardNames, namespace: &str) {
+        let mut depth = 0usize;
+        // whether the head being read, and then the body it opens, is of an `impl` or a `trait`
+        let (mut head, mut holds_methods) = (false, false);
+        while let Some(token) = self.next() {
+            match token {
+                Token::Punctuation(Punctuation::LeftBrace) => {
+                    if depth == 0 {
+                        holds_methods = std::mem::take(&mut head);
+                    }
+                    depth += 1;
+                }
+                Token::Punctuation(Punctuation::RightBrace) => depth = depth.saturating_sub(1),
+                Token::Punctuation(Punctuation::Semi) if depth == 0 => head = false,
+                Token::Keyword(Keyword::Impl | Keyword::Trait) if depth == 0 => head = true,
+                Token::Keyword(Keyword::Pub) if depth == 0 => {
+                    head |= self.public_item(names, namespace);
+                }
+                Token::Keyword(Keyword::Fn) if depth == 1 && holds_methods => self.method(names),
+                _ => {}
+            }
+        }
+    }
+
+    /// The item after a `pub`; whether its body holds methods.
+    fn public_item(&mut self, names: &mut StandardNames, namespace: &str) -> bool {
+        let mut kind = self.next();
+        if matches!(kind, Some(Token::Keyword(Keyword::Extern))) {
+            kind = self.next();
+            if matches!(kind, Some(Token::Str { .. })) {
+                kind = self.next();
+            }
+        }
+        if matches!(kind, Some(Token::Keyword(Keyword::Use))) {
+            self.reexport(names, namespace);
+            return false;
+        }
+        // a namespace is reached by its path and offered for no name
+        if matches!(kind, Some(Token::Keyword(Keyword::Mod))) {
+            return false;
+        }
+        let holds_methods = matches!(kind, Some(Token::Keyword(Keyword::Trait)));
+        if let Some(name) = Self::word(self.next()) {
+            names.item(namespace, name);
+        }
+        holds_methods
+    }
+
+    /// The names a `pub use` brings into `namespace`: each identifier a `,`, a `}` or the `;` follows.
+    fn reexport(&mut self, names: &mut StandardNames, namespace: &str) {
+        let mut last = None;
+        while let Some(token) = self.next() {
+            if matches!(token, Token::Punctuation(Punctuation::Comma | Punctuation::RightBrace | Punctuation::Semi))
+                && let Some(name) = last
+            {
+                names.item(namespace, name);
+            }
+            if matches!(token, Token::Punctuation(Punctuation::Semi)) {
+                return;
+            }
+            last = Self::word(Some(token));
+        }
+    }
+
+    /// The function after an `fn` of an `impl` or `trait` block, when its first parameter is `self`.
+    fn method(&mut self, names: &mut StandardNames) {
+        let Some(name) = Self::word(self.next()) else { return };
+        while let Some(token) = self.next() {
+            if matches!(token, Token::Punctuation(Punctuation::LeftParenthesis)) {
+                break;
+            }
+        }
+        let mut first = self.next();
+        if matches!(first, Some(Token::Keyword(Keyword::Mut))) {
+            first = self.next();
+        }
+        if matches!(first, Some(Token::Keyword(Keyword::SelfLower))) {
+            names.methods.insert(name.to_string());
+        }
     }
 }
 
