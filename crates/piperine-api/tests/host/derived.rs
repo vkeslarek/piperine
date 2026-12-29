@@ -206,11 +206,11 @@ fn instances_of_one_body_derive_each_from_its_own_params() {
     let mut session = DerivedSession::open(&text, shown);
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
     DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.5, "`m` as placed");
-    DerivedReading::close(DerivedReading::real(&table.rows[0][2]), 0.75, "`k` as placed");
+    DerivedReading::close(DerivedReading::real(&table.rows[1][1]), 0.75, "`k` as placed");
     session.set("Top.k.rr", HostValue::Real(2000.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
     DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.5, "`m` is untouched");
-    DerivedReading::close(DerivedReading::real(&table.rows[0][2]), 0.8, "`k` follows its own `rr`");
+    DerivedReading::close(DerivedReading::real(&table.rows[1][1]), 0.8, "`k` follows its own `rr`");
 }
 
 /// `Mid` is a resistor of `rr` written through a body `let`: `g = 1 / rr` inside its behavior.

@@ -152,12 +152,12 @@ impl RepeatedDesign {
     }
 
     /// An array of instances.
-    fn arrayed(count: usize) -> String {
+    fn array_form(count: usize) -> String {
         RepeatedDesign::top("", &format!("    for k in 0..{count} {{ pub let cells = Leaf(s, gnd) {}; }}", RepeatedDesign::GIVEN))
     }
 
     /// An alias card of every param of a module that passes them down to its device.
-    fn carded(count: usize) -> String {
+    fn alias_card(count: usize) -> String {
         let names: Vec<String> = (0..40).map(|k| format!("q{k}")).collect();
         let declared: String = names.iter().map(|name| format!("{name}: f64 = 1.0; ")).collect();
         let passed: Vec<String> = names.iter().map(|name| format!("{name}: {name}")).collect();
@@ -191,7 +191,7 @@ fn the_source_does_not_grow_with_the_instances_that_derive_alike() {
     // the source holds one function for what the design says, however many instances it places: twice the instances
     // print a source of the same length
     let forms: [(&str, fn(usize) -> String, usize); 5] =
-        [("written", RepeatedDesign::written, 3), ("for", RepeatedDesign::looped, 3), ("array", RepeatedDesign::arrayed, 3), ("card", RepeatedDesign::carded, 40), ("nested", RepeatedDesign::nested, 0)];
+        [("written", RepeatedDesign::written, 3), ("for", RepeatedDesign::looped, 3), ("array", RepeatedDesign::array_form, 3), ("card", RepeatedDesign::alias_card, 40), ("nested", RepeatedDesign::nested, 0)];
     let mut found = Vec::new();
     for (form, design, functions) in forms {
         let (few, many) = (RepeatedDesign::printed(&design(4)), RepeatedDesign::printed(&design(8)));

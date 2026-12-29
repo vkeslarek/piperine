@@ -6,7 +6,8 @@
 //! - `plan`, `pin`, `resolved`, `array`: the plan of one body and the layouts of its pins, of a resolved net and of an array
 //!   of carriers; `digital`, `composite`, `widths`: the digital half of a plan and the layouts of aggregates and number widths;
 //! - `prepared`: the values of a body that params alone give, computed once per change of them: a side table beside the `Ir`;
-//! - `derive`, `child_index`: the params a design derives from other params, and a child of a body by name; `netlist`, `bind_index`: the circuit of a design and the tables its bind reads; `fusion`: which
+//! - `derive`, `expression_shape`, `child_index`: the params a design derives from other params, which of them compute
+//!   the same, and a child of a body by name; `netlist`, `bind_index`: the circuit of a design and the tables its bind reads; `fusion`: which
 //!   instances run as one fused unit, a side table beside the `Ir`; `placement`: a fused domain as the netlist places it;
 //! - `circuit_faults`: the faults of a circuit no value can cure (`E0503`), judged from the `Ir` alone;
 //! - `net_change`: how the change of a net is measured, for a type its layout does not tell;
