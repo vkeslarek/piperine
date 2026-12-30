@@ -16,7 +16,7 @@ Verifier, discrimination sensor).
 **Status**: Approved
 **Approved**: 2026-12-03 - user: "o outro modelo estava fazendo a feature python-host [...] Eu gostaria que dispare um agent para fazer um audit se o código do outro modelo está bom, como um verifier independente. [...] terminou a feature, faz merge na main e manda para upstream."
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-api --test buck_long --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-cli --test buck --test book_buck --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine --test buck_scenarios --test book_buck --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
-**Run py**: `rm -f /var/tmp/piperine-python-host-wheels/*.whl && CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/maturin build --manifest-path /home/keslarek/Git/piperine-python-host/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-python-host-wheels && /var/tmp/piperine-python-venv/bin/pip install --force-reinstall --no-deps /var/tmp/piperine-python-host-wheels/*.whl && cd /var/tmp && CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider --ignore=/home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_setup.py /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests`
+**Run py**: `rm -f /var/tmp/piperine-python-host-wheels/*.whl && CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/maturin build --profile dev --manifest-path /home/keslarek/Git/piperine-python-host/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-python-host-wheels && /var/tmp/piperine-python-venv/bin/pip install --force-reinstall --no-deps /var/tmp/piperine-python-host-wheels/*.whl && cd /var/tmp && CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider --ignore=/home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_setup.py /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests`
 **Run setup**: `cd /var/tmp && CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_setup.py`
 **Run api**: `cargo test -p piperine-api --lib`
 **Run cli**: `cargo test -p piperine-cli --test commands`
@@ -92,8 +92,9 @@ Verifier, discrimination sensor).
 python3 -m venv /var/tmp/piperine-python-venv
 /var/tmp/piperine-python-venv/bin/pip install maturin pytest numpy pandas polars matplotlib
 CARGO_TARGET_DIR=/var/tmp/piperine-python-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
-  /var/tmp/piperine-python-venv/bin/maturin develop --manifest-path crates/piperine-python/Cargo.toml --features python
-/var/tmp/piperine-python-venv/bin/pytest crates/piperine-python/tests
+  /var/tmp/piperine-python-venv/bin/maturin develop --profile dev --manifest-path crates/piperine-python/Cargo.toml --features python
+# an editable install has no wheel: `test_setup.py` takes one built with `maturin build --profile dev --out <dir>`
+PIPERINE_WHEEL=<dir>/<the wheel> /var/tmp/piperine-python-venv/bin/pytest crates/piperine-python/tests
 ```
 
 **Installed-package gate** (fresh venv, import from outside the checkout):
@@ -102,7 +103,8 @@ CARGO_TARGET_DIR=/var/tmp/piperine-python-target CARGO_INCREMENTAL=0 CARGO_PROFI
 python3 -m venv /var/tmp/piperine-python-install-venv
 /var/tmp/piperine-python-install-venv/bin/pip install "./crates/piperine-python[all]" pytest
 cd /var/tmp
-/var/tmp/piperine-python-install-venv/bin/pytest /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests
+# installed from a directory, so `test_setup.py` is told which wheel to set a project up with
+PIPERINE_WHEEL=<a wheel of `maturin build --profile dev`> /var/tmp/piperine-python-install-venv/bin/pytest /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests
 ```
 
 The paths above are the planned worktree; adjust them to the actual worktree at Execute. The

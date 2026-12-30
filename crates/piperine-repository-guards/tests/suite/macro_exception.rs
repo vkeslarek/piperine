@@ -79,7 +79,7 @@ impl MacroExceptionRules {
 
 #[test]
 fn only_the_abi_authoring_crate_defines_a_macro() {
-    assert_eq!(MacroExceptionRules::macro_definitions(&SourceTree::of_workspace()), Vec::<String>::new(), "no source defines a macro_rules! macro");
+    assert_eq!(SourceTree::with_workspace(MacroExceptionRules::macro_definitions), Vec::<String>::new(), "no source defines a macro_rules! macro");
     assert_eq!(
         MacroExceptionRules::proc_macro_manifests(&MacroExceptionRules::workspace_manifests()),
         Vec::<String>::new(),
@@ -90,7 +90,7 @@ fn only_the_abi_authoring_crate_defines_a_macro() {
 #[test]
 fn the_attributes_are_used_only_where_allowed() {
     assert_eq!(
-        MacroExceptionRules::attribute_users(&SourceTree::of_workspace()),
+        SourceTree::with_workspace(MacroExceptionRules::attribute_users),
         Vec::<String>::new(),
         "only the authoring crate's tests and the Book's listings name its attributes"
     );

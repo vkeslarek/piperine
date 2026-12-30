@@ -115,8 +115,10 @@ impl ItemScan {
     /// The scan of the workspace, made once in a process and shared by its checks: the syntax of the whole tree is large
     /// and is let go as soon as it is scanned.
     pub fn of_workspace() -> &'static ItemScan {
+        // before the lock: a read that waited here for a scan would wait for itself
+        SourceTree::assert_off_the_tree_thread();
         static WORKSPACE: OnceLock<ItemScan> = OnceLock::new();
-        WORKSPACE.get_or_init(|| ItemScan::of(&SourceTree::of_workspace()))
+        WORKSPACE.get_or_init(|| SourceTree::with_workspace(ItemScan::of))
     }
 
     /// Scans every file of the tree; a file that does not parse is listed in `unparsed`.
