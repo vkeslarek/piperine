@@ -305,7 +305,7 @@ impl Session {
         self.take_due_sets()?;
         let resolution = self.digital_plan().ok_or_else(Session::ran)?.resolution;
         let tick = resolution.tick_of(set.at).map_err(|error| Failure::Host { code: "E0806", message: format!("the set of `{}` is scheduled at {}: {error}", set.path.label(), Seconds(set.at)) })?;
-        set.at = tick.0 as f64 * resolution.seconds_per_tick;
+        set.at = resolution.seconds_of(tick.0);
         let mut sets = self.timed_sets.clone();
         sets.push(set);
         let params = self.params.clone();

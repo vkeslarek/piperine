@@ -49,6 +49,25 @@ impl TickResolution {
         if 1.0 / per_second == self.seconds_per_tick { seconds * per_second } else { quotient }
     }
 
+    /// Whether the half between two ticks that `quotient`, the count of `seconds`, lies on was made by the rounding of
+    /// that count, the true one lying under it: past [`Self::QUOTIENT_LIMIT`] numbers are half a tick apart, so the count of
+    /// the number nearest a tick can round up to the half over that tick.
+    fn is_a_half_from_under(&self, seconds: f64, quotient: f64) -> bool {
+        let per_second = (1.0 / self.seconds_per_tick).round();
+        quotient.abs() >= TickResolution::QUOTIENT_LIMIT
+            && quotient - quotient.floor() == 0.5
+            && 1.0 / per_second == self.seconds_per_tick
+            && seconds.mul_add(per_second, -quotient) < 0.0
+    }
+
+    /// The time of the tick `ticks`, in seconds: the `f64` nearest it, which dividing by the whole number of ticks in a
+    /// second gives when the tick is such a part of one (1e-15 is no `f64`, and a product by it is one off for half of all
+    /// ticks); the product otherwise. Every tick told as a time goes through here.
+    pub fn seconds_of(&self, ticks: i64) -> f64 {
+        let per_second = (1.0 / self.seconds_per_tick).round();
+        if 1.0 / per_second == self.seconds_per_tick { ticks as f64 / per_second } else { ticks as f64 * self.seconds_per_tick }
+    }
+
     /// The tick nearest `seconds`, a half-tick tie toward the later tick (§15 T2); E0502 when it
     /// is not a representable count.
     pub fn tick_of(&self, seconds: f64) -> Result<DigitalTick, DigitalError> {
@@ -56,6 +75,7 @@ impl TickResolution {
         let nearest = exact.round();
         // `round` goes away from zero, which under zero is the earlier tick
         let count = if exact - nearest == 0.5 { nearest + 1.0 } else { nearest };
+        let count = if self.is_a_half_from_under(seconds, exact) { count - 1.0 } else { count };
         // `i64::MAX as f64` is 2^63, which is itself out of range.
         if !count.is_finite() || count >= i64::MAX as f64 || count < i64::MIN as f64 {
             return Err(DigitalError::TickRange { code: "E0502", seconds, instance: String::new(), statement: 0, tick: 0, arms: false });

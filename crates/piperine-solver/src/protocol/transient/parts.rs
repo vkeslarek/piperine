@@ -65,7 +65,7 @@ impl<D, A> ProtocolParts<D, A> {
 
     /// The time `time` of the tick `tick` as the analog side counts it: from the epoch, once a run past 2^52 ticks has one.
     pub(crate) fn from_epoch(&self, time: f64, tick: Tick) -> f64 {
-        if self.epoch == 0 { time } else { (tick - self.epoch) as f64 * self.options.seconds_per_tick }
+        if self.epoch == 0 { time } else { self.options.step_seconds(tick - self.epoch) }
     }
 
     /// The same state, of a run that carries `gradients`.

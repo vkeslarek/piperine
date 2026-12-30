@@ -92,3 +92,14 @@ impl TickCounts {
         TickResolution { seconds_per_tick }
     }
 }
+
+#[test]
+fn the_time_of_a_tick_is_the_number_nearest_it_and_names_the_tick_again() {
+    let r = TickResolution::default();
+    let ticks = (0..1_000_000_i64).map(|k| k * 1_000_003).chain((-500..500).map(|k| (1 << 52) + k));
+    for tick in ticks {
+        assert_eq!(r.tick_of(r.seconds_of(tick)), Ok(DigitalTick(tick)));
+    }
+    // a whole number of nanoseconds is told as it is written
+    assert!((0..1_000_000_i64).all(|k| r.seconds_of(k * 1_000_000) == k as f64 / 1e9));
+}

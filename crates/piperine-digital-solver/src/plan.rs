@@ -696,6 +696,9 @@ pub struct DigitalPlan {
     pub instances: Vec<DigitalInstancePlan>,
     /// The duration of a digital tick.
     pub resolution: TickResolution,
+    /// Whether the analog side computes with some device of the design too: the times of a run of it are then all counted
+    /// as that side counts them ([`Self::time_of`]).
+    pub analog: bool,
     pub(crate) analysis: PlanAnalysis,
     pub(crate) dag: Dag,
     /// What the view says of each instance's shape, in instance order.
@@ -791,6 +794,16 @@ impl NetLayouts {
 }
 
 impl DigitalPlan {
+    /// The time of the tick `tick` as this design's runs count it, seconds: what a reaction reads with `now()` and what a
+    /// record of it is told at. A design the discrete side holds alone takes the nearest number
+    /// (`TickResolution::seconds_of`); one with a device the analog side computes with takes the product
+    /// `tick * resolution`, one bit off for half of all ticks, as that side does: its step sizes are differences of these
+    /// times, so another rounding moves its numbers, and one instant of a run has one number. Not to be united with
+    /// `TickResolution::seconds_of`.
+    pub fn time_of(&self, tick: i64) -> f64 {
+        if self.analog { tick as f64 * self.resolution.seconds_per_tick } else { self.resolution.seconds_of(tick) }
+    }
+
     /// Checks and binds `instances` over `nets`.
     pub fn bind(nets: Vec<DigitalNetSpec>, instances: Vec<DigitalInstancePlan>, resolution: TickResolution) -> Result<DigitalPlan, DigitalError> {
         DigitalPlan::bind_fused(nets, instances, resolution, Vec::new())
@@ -802,6 +815,7 @@ impl DigitalPlan {
         let inputs: Vec<ShapeInput<'_>> =
             instances.iter().map(|i| ShapeInput { path: &i.path, shape: i.handle.shape(), pins: &i.pins }).collect();
         let readings = Self::read_shapes(&inputs)?;
+        let analog = readings.iter().any(|reading| !reading.pins.continuous.is_empty());
         let analysis = Self::analyze_readings(&nets, &inputs, &readings, resolution)?;
         let fused = FusedTable::bind(&nets, &instances, &readings, units)?;
         let dag = Dag::build(analysis.functions(), &nets)?;
@@ -824,7 +838,7 @@ impl DigitalPlan {
         let plan = DigitalPlan {
             nets,
             instances,
-            resolution,
+            resolution, analog,
             analysis,
             dag,
             readings,

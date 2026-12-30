@@ -76,6 +76,9 @@ impl LastRejection {
 pub struct ProtocolOptions {
     /// The session resolution: seconds per tick.
     pub seconds_per_tick: f64,
+    /// Whether the analog side computes with a device of the design (`DigitalPlan::analog`), which says how the time of a
+    /// tick is counted.
+    pub analog: bool,
     /// The bound on the equilibrium solves of an operating point (`E0506`).
     pub max_rounds: u32,
     /// The bound on consecutive rejected attempts from one accepted time;
@@ -89,7 +92,24 @@ impl ProtocolOptions {
 
     /// Options with the default bounds: 20 rounds, 64 rejections.
     pub fn new(seconds_per_tick: f64) -> ProtocolOptions {
-        ProtocolOptions { seconds_per_tick, max_rounds: 20, max_rejections: Self::MAX_REJECTIONS }
+        ProtocolOptions { seconds_per_tick, analog: true, max_rounds: 20, max_rejections: Self::MAX_REJECTIONS }
+    }
+
+    /// The time of the tick `ticks` as this run counts it: the discrete side's `DigitalPlan::time_of`, the product where
+    /// the analog side computes with the design (`analog`) and the nearest `f64` where it does not. Not to be united with
+    /// `TickResolution::seconds_of`, which tells a time a host asked for.
+    pub fn step_seconds(&self, ticks: Tick) -> f64 {
+        let per_second = (1.0 / self.seconds_per_tick).round();
+        if !self.analog && 1.0 / per_second == self.seconds_per_tick { ticks as f64 / per_second } else { ticks as f64 * self.seconds_per_tick }
+    }
+
+    /// The tick nearest `t` seconds, by the rule of the discrete side's own clock (`TickResolution::tick_of`): past 2^50
+    /// ticks a count can round up to the half over a tick its true value lies under, and that half is the tick under it.
+    pub fn nearest_tick(&self, t: f64) -> Tick {
+        let count = self.count(t);
+        let per_second = (1.0 / self.seconds_per_tick).round();
+        let half_from_under = count.abs() >= (1_i64 << 50) as f64 && count - count.floor() == 0.5 && 1.0 / per_second == self.seconds_per_tick && t.mul_add(per_second, -count) < 0.0;
+        if half_from_under { count.floor() as Tick } else { count.round() as Tick }
     }
 
     /// `t` seconds as a count of ticks, not rounded, by the rule of the discrete side's own clock
@@ -314,7 +334,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
 
     /// Rounds a time in seconds to the nearest protocol tick.
     pub(super) fn tick(&self, t: f64) -> Tick {
-        self.options.count(t).round() as Tick
+        self.options.nearest_tick(t)
     }
 
     /// The last tick not after `t` (a step never ends past what was proposed): `ProtocolOptions::floor_tick`.
@@ -324,7 +344,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
 
     /// Converts a protocol tick to seconds from the start of the run.
     pub(super) fn time(&self, tick: Tick) -> f64 {
-        tick as f64 * self.options.seconds_per_tick
+        self.options.step_seconds(tick)
     }
 
     /// The most ticks an `f64` count of seconds holds exactly: past it neighbouring ticks are closer
@@ -335,7 +355,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     /// `tick` as seconds since the epoch: what the analog side is told of an instant. With the
     /// epoch at 0 it is `time(tick)`, bit for bit.
     pub(super) fn offset(&self, tick: Tick) -> f64 {
-        (tick - self.epoch) as f64 * self.options.seconds_per_tick
+        self.options.step_seconds(tick - self.epoch)
     }
 
     /// The last tick not after the time `offset` seconds since the epoch.
@@ -361,8 +381,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         if self.now_tick < Self::EXACT_TICKS || self.epoch == self.now_tick {
             return;
         }
-        let spt = self.options.seconds_per_tick;
-        let moved = (self.now_tick - self.epoch) as f64 * spt;
+        let moved = self.offset(self.now_tick);
         self.epoch = self.now_tick;
         self.analog.rebase(SideOrigin { moved, time: self.now, stop: self.offset(stop_tick) });
     }

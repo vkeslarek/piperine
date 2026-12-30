@@ -54,6 +54,9 @@ pub(crate) struct DeviceRun {
     pub(super) net_names: std::sync::Arc<[String]>,
     /// Whether each digital net is a record stream's, by net id.
     pub(super) net_records: std::sync::Arc<[bool]>,
+    /// Whether the analog side computes with a device of the design (`DigitalPlan::analog`): kept here because the engine
+    /// is out of the circuit while the run is on.
+    pub(super) analog_devices: bool,
     /// The param nets among the run's nets.
     pub(super) net_params: std::sync::Arc<piperine_digital_solver::param_block::ParamBlocks>,
     /// A crossing is located, of a `CROSS` watch of the circuit or one the host waits for: every step ends on its tick.
@@ -117,6 +120,7 @@ impl DeviceRun {
             host_crossings: HostCrossings::default(),
             closed: Vec::new(),
             located: None,
+            analog_devices: true,
             missed: None,
             retaken: None,
             undo: None,
