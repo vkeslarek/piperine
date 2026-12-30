@@ -9,7 +9,7 @@ use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::initial_value::InitialValue;
-use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, SlotMotion, StepBudget, TangentSolve, VariableReading};
+use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, RefusingTest, SlotMotion, StepBudget, TangentSolve, VariableReading};
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
 
@@ -17,7 +17,7 @@ use super::pulses::{AcceptedPoint, PulseWatch};
 use super::{Keep, StopTick, TransientAnalysisOptions, TransientSolver};
 use piperine_digital_solver::tick::TickResolution;
 use super::host_crossing::HostCrossings;
-use super::step_control::{StepControlRejection, StepKind, StepPrediction, TimeLoop};
+use super::step_control::{StepKind, StepPrediction, TimeLoop};
 
 /// What the protocol's analog side of a circuit of devices carries between
 /// its calls (design "The two adapters"): the time loop, the recorded steps,
@@ -36,6 +36,8 @@ pub(crate) struct DeviceRun {
     pub(super) last_time_step: f64,
     /// Attempts made (the `max_steps` budget).
     pub(super) attempts: usize,
+    /// The test that refused the last refused attempt.
+    pub(super) refused_by: RefusingTest,
     /// The last operating-point solution.
     pub(super) op: Option<ndarray::Array1<f64>>,
     /// A Newton failure at the step floor: reported by the next attempt, after
@@ -78,6 +80,11 @@ pub(crate) struct DeviceRun {
 }
 
 impl DeviceRun {
+    /// The test that refused the last refused attempt.
+    pub(crate) fn refusing_test(&self) -> RefusingTest {
+        self.refused_by
+    }
+
     /// The crossings the attempts from now on do not locate.
     pub(crate) fn close_crossings(&mut self, closed: &[crate::protocol::EventNetId]) {
         self.closed.clear();
@@ -96,6 +103,7 @@ impl DeviceRun {
             attempted: options.start_time,
             last_time_step: 0.0,
             attempts: 0,
+            refused_by: RefusingTest::default(),
             op: None,
             failed: None,
             delivered: Vec::new(),
@@ -554,12 +562,12 @@ impl TransientSolver<'_> {
                 return Ok(AttemptOutcome::Converged);
             }
             self.trace_rejection(run, &prediction, assessment.milne);
-            self.cut_after_failure(run, &prediction, StepControlRejection::Truncation);
+            self.cut_after_failure(run, &prediction, RefusingTest::Truncation);
             return Ok(AttemptOutcome::Rejected);
         }
         // A Newton failure: ngspice cuts the step to an eighth; one that would fall to the floor is
         // retaken there once, and the attempt at the floor that fails again is "Timestep too small".
-        let spent = self.cut_after_failure(run, &prediction, StepControlRejection::Newton);
+        let spent = self.cut_after_failure(run, &prediction, RefusingTest::Newton);
         if spent && let Err(e) = outcome {
             run.failed = Some(run.floor_error(e, t_next, prediction.kind.reads_jump()));
         }

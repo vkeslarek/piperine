@@ -45,11 +45,31 @@ use retake::JumpRetake;
 use super::cancel::CancelFlags;
 use super::gradient::TangentSolve;
 use super::sides::{
-    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, RefusingTest, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
 use super::step::{StepObserver, StepView};
+
+/// What rejected the last attempt of a run of rejections.
+#[derive(Clone, Copy)]
+enum LastRejection {
+    /// A test of the analog side.
+    Test(RefusingTest),
+    /// The attempt was made again to land on a crossing found inside it.
+    Crossing,
+}
+
+impl LastRejection {
+    /// What the failure of the run says of it.
+    fn sentence(self) -> &'static str {
+        match self {
+            LastRejection::Test(RefusingTest::Truncation) => "the truncation-error test refused the last one",
+            LastRejection::Test(RefusingTest::Newton) => "Newton did not converge in the last one",
+            LastRejection::Crossing => "the last one was made again to land on a crossing inside it",
+        }
+    }
+}
 
 /// How the protocol maps time and bounds its loops.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -361,13 +381,17 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     /// Puts both sides back where `checkpoint` found them after an attempt that is made again: toward the instant
     /// `target` names, or counted against the rejections one time point allows.
     fn drop_attempt(&mut self, checkpoint: TransientCheckpoint<D::Mark, A::Mark>, target: Option<Tick>, rejections: &mut u32, t_c: f64) -> Result<()> {
+        let last = match target {
+            Some(_) => LastRejection::Crossing,
+            None => LastRejection::Test(self.analog.refusing_test()),
+        };
         self.restore(&checkpoint)?;
         self.release(checkpoint);
         *rejections += 1;
         if target.is_some() {
             self.statistics.record_retake();
         }
-        self.refuse_rejections(*rejections, t_c)
+        self.refuse_rejections(*rejections, t_c, last)
     }
 
     /// Captures both sides and the buffered observations for a possible retake.
@@ -654,14 +678,15 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     }
 
     /// The failure of a step retaken `rejections` times in a row from the accepted time, last toward `t_c`.
-    fn refuse_rejections(&self, rejections: u32, t_c: f64) -> Result<()> {
+    fn refuse_rejections(&self, rejections: u32, t_c: f64, last: LastRejection) -> Result<()> {
         if rejections >= self.options.max_rejections {
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
-                    "{rejections} consecutive rejected attempts from t = {} (last toward {}): the step does not converge",
+                    "{rejections} consecutive rejected attempts from t = {} (last toward {}): {}",
                     Seconds(self.now),
-                    Seconds(t_c)
+                    Seconds(t_c),
+                    last.sentence()
                 ),
             ));
         }
