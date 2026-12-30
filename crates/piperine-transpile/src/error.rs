@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use piperine_ir::{Broken, IrOrigin};
 use piperine_plan::PlanError;
 
+use crate::linker::{Linker, LinkerChoice, LinkerHost};
+
 /// A failure to print, compile, cache, load, or configure a transpiled design.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TranspileError {
@@ -77,7 +79,8 @@ pub enum TranspileError {
         /// The underlying unpacking failure.
         cause: String,
     },
-    /// The compiler refused generated source: a transpiler defect, the source kept on disk.
+    /// The compiler refused generated source, a transpiler defect, or could not link what it made of it; the source is
+    /// kept on disk.
     CompileFailed {
         /// The compiler's standard error.
         stderr: String,
@@ -151,6 +154,24 @@ impl TranspileError {
         write!(f, "Piperine needs the system linker and none was found (looked for {looked_for}); install it with `{hint}`")
     }
 
+    /// Writes what a `CompileFailed` says: a link that failed is the machine's matter, not the source's, and where the
+    /// system's linker failed the compiler's own may link.
+    fn write_refused(f: &mut fmt::Formatter<'_>, stderr: &str, source: &std::path::Path) -> fmt::Result {
+        if !stderr.contains("error: linking with `") {
+            return write!(f, "rustc refused the generated source {} (a transpiler defect):\n{stderr}", source.display());
+        }
+        write!(f, "the linker failed on the library of {}", source.display())?;
+        if stderr.contains("error: linking with `cc` failed") && LinkerHost::current().own_target().is_ok() {
+            write!(
+                f,
+                "; the C toolchain of this machine may be incomplete: install the whole of it ({}), or set `{}=own` to link with the compiler's own linker",
+                Linker::INSTALL,
+                LinkerChoice::SETTING
+            )?;
+        }
+        write!(f, ":\n{stderr}")
+    }
+
     /// Writes what a `CompilerKilled` says.
     fn write_killed(f: &mut fmt::Formatter<'_>, signal: i32, source: &std::path::Path, bytes: u64) -> fmt::Result {
         write!(
@@ -200,7 +221,7 @@ impl fmt::Display for TranspileError {
             ),
             TranspileError::Unpack { file, cause } => write!(f, "cannot unpack {}: {cause}", file.display()),
             TranspileError::CompileFailed { stderr, source } => {
-                write!(f, "rustc refused the generated source {} (a transpiler defect):\n{stderr}", source.display())
+                TranspileError::write_refused(f, stderr, source)
             }
             TranspileError::CompilerKilled { signal, source, bytes } => TranspileError::write_killed(f, *signal, source, *bytes),
             TranspileError::Cache { directory: dir, cause } => write!(f, "the cache directory {} cannot be used: {cause}", dir.display()),

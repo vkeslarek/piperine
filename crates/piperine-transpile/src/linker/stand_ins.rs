@@ -25,6 +25,12 @@ impl StandIns {
         ("c", "libc.so.6"),
     ];
 
+    /// The names a C library may have merged into itself and ship no file for: only their entry may be an empty archive.
+    const MERGED: [&'static str; 4] = ["util", "rt", "pthread", "dl"];
+
+    /// What `/proc/self/maps` adds to the path of a library replaced since it was loaded.
+    const REPLACED: &'static str = " (deleted)";
+
     /// An archive with no member.
     const EMPTY_ARCHIVE: &'static str = "!<arch>\n";
 
@@ -33,11 +39,12 @@ impl StandIns {
         StandIns { folder, loaded }
     }
 
-    /// The stand-ins in `folder` of the libraries this process has loaded (`/proc/self/maps`).
+    /// The stand-ins in `folder` of the libraries this process has loaded (`/proc/self/maps`); one an upgrade of the
+    /// system replaced meanwhile is looked for where it was.
     pub fn of_this_process(folder: PathBuf) -> Result<StandIns, TranspileError> {
         let maps = std::fs::read_to_string("/proc/self/maps")
             .map_err(|error| TranspileError::Cache { directory: folder.clone(), cause: format!("/proc/self/maps: {error}") })?;
-        let loaded = maps.lines().filter_map(|line| line.find('/').map(|at| PathBuf::from(&line[at..]))).collect();
+        let loaded = maps.lines().filter_map(|line| line.find('/').map(|at| PathBuf::from(line[at..].trim_end_matches(StandIns::REPLACED)))).collect();
         Ok(StandIns::new(folder, loaded))
     }
 
@@ -79,8 +86,8 @@ impl StandIns {
         folder.join(format!("lib{name}.so")).is_file() || folder.join(format!("lib{name}.a")).is_file()
     }
 
-    /// Places the entry of `name` in `folder`: a link to its library, else an empty archive (a C library that merged it
-    /// and ships no file). It is written under another name and renamed over what was there.
+    /// Places the entry of `name` in `folder`: a link to its library, else an empty archive for one of
+    /// [`StandIns::MERGED`]; any other that is missing is refused by name. It is written under another name and renamed over what was there.
     fn place(&self, folder: &Path, name: &str, file: &str) -> Result<(), TranspileError> {
         let (link, archive) = (folder.join(format!("lib{name}.so")), folder.join(format!("lib{name}.a")));
         let made = folder.join(StandIns::temporary());
@@ -88,6 +95,12 @@ impl StandIns {
             Some(library) => {
                 StandIns::link(&library, &made).map_err(|error| self.failed(&error))?;
                 (link, archive)
+            }
+            None if !StandIns::MERGED.contains(&name) => {
+                return Err(TranspileError::NoLinker {
+                    looked_for: format!("`{file}`, which this process neither has loaded nor finds beside its C library"),
+                    hint: "",
+                });
             }
             None => {
                 std::fs::write(&made, StandIns::EMPTY_ARCHIVE).map_err(|error| self.failed(&error))?;

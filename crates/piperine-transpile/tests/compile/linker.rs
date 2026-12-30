@@ -86,6 +86,11 @@ fn each_setting_gives_its_linker_or_says_why_not() {
     let error = Settings::resolve(&lookup).expect_err("no third linker");
     assert!(matches!(error, TranspileError::Setting { name: "PIPERINE_LINKER", .. }), "{error}");
     assert_eq!(OwnLinkerReason::Asked.to_string(), "`PIPERINE_LINKER=own`");
+    // a `cc` that answers and cannot link: the source is not at fault, and the way out is named where there is one
+    let stderr = "error: linking with `cc` failed: exit status: 1\ncannot find crti.o".to_string();
+    let text = TranspileError::CompileFailed { stderr, source: PathBuf::from("/s/design.rs") }.to_string();
+    assert!(text.starts_with("the linker failed on the library of /s/design.rs") && text.ends_with("cannot find crti.o"), "{text}");
+    assert_eq!(text.contains("PIPERINE_LINKER=own"), LinkerHost::current().own_target().is_ok(), "{text}");
 }
 
 /// What the stand-ins of a folder lead to.
@@ -126,10 +131,15 @@ fn the_stand_ins_point_at_the_libraries_of_this_machine_or_are_empty_files() {
     assert_eq!(Entries::of(&folder), expected);
 
     // a library that is gone: its entry is made again, here from the archive's side
-    std::fs::remove_file(&loaded[1]).expect("libm goes");
+    std::fs::remove_file(&loaded[4]).expect("libpthread goes");
     stand_ins.make().expect("made again");
-    assert_eq!(Entries::of(&folder), ["libc.so", "libdl.a", "libgcc_s.so", "libm.a", "libpthread.so", "librt.a", "libutil.so"]);
-    assert_eq!(std::fs::read(folder.join("libm.a")).expect("an archive"), b"!<arch>\n");
+    assert_eq!(Entries::of(&folder), ["libc.so", "libdl.a", "libgcc_s.so", "libm.so", "libpthread.a", "librt.a", "libutil.so"]);
+    assert_eq!(std::fs::read(folder.join("libpthread.a")).expect("an archive"), b"!<arch>\n");
+
+    // no C library merges `libm`: without it nothing is made that would link and lack its functions
+    std::fs::remove_file(&loaded[1]).expect("libm goes");
+    let error = stand_ins.make().expect_err("no libm");
+    assert!(error.to_string().starts_with("Piperine cannot link: `libm.so.6`"), "{error}");
 }
 
 /// One design built under a choice of linker, and what it gives.
@@ -182,5 +192,6 @@ fn a_design_linked_by_the_compilers_own_linker_is_the_same_design() {
     rustc.cdylib(&design, &abi, &cache.path().join("libarchive.so")).expect("an empty archive is a stand-in");
     std::fs::remove_file(linker.stand_ins.join("libm.so")).expect("the stand-in of libm");
     let error = rustc.cdylib(&design, &abi, &cache.path().join("libdesign.so")).expect_err("no libm to link");
-    assert!(error.to_string().contains("unable to find library -lm"), "{error}");
+    let text = error.to_string();
+    assert!(text.contains("unable to find library -lm") && !text.contains("defect") && !text.contains("PIPERINE_LINKER"), "{text}");
 }

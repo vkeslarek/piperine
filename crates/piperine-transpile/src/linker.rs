@@ -240,7 +240,7 @@ impl Linker {
     const OTHER_WAY: &'static str = "a compiler that carries its linker, as the one Piperine fetches does, would do instead";
 
     /// The commands that install a C toolchain on Linux.
-    const INSTALL: &'static str = "sudo apt install build-essential (Debian, Ubuntu) or sudo dnf install gcc (Fedora)";
+    pub(crate) const INSTALL: &'static str = "sudo apt install build-essential (Debian, Ubuntu) or sudo dnf install gcc (Fedora)";
 
     /// `Ok` when the system's linker answers; Windows has nothing to ask.
     fn system(search: &LinkerSearch) -> Result<(), TranspileError> {
