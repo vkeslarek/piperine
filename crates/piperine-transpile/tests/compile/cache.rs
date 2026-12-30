@@ -15,7 +15,7 @@ use piperine_transpile::print::PrintOptions;
 use piperine_transpile::print::fused::FusedUnits;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
-use piperine_transpile::{AbiSource, Cache, CacheEntry, Compiled, CacheLimit, DesignDigest, TranspileError, Key, Settings, Transpiler};
+use piperine_transpile::{AbiSource, Cache, CacheEntry, Compiled, CacheLimit, DesignDigest, TranspileError, Key, Settings, Transpiler, Linker};
 
 use piperine_ir_fixtures::devices;
 use piperine_plan::GradientReads;
@@ -204,8 +204,8 @@ fn an_entry_of_the_earlier_contract_is_rebuilt() {
     assert_ne!(current, earlier, "the earlier contract's `Field` is found in `raw/shape.rs` to be replaced");
 
     let cache = Cache::at(root.path()).unwrap();
-    let (current_key, _) = Transpiler::cache_keys(&digest, &runtime, &version, &current);
-    let (earlier_key, _) = Transpiler::cache_keys(&digest, &runtime, &version, &earlier);
+    let (current_key, _) = Transpiler::cache_keys(&digest, &runtime, &version, &Linker::Cc, &current);
+    let (earlier_key, _) = Transpiler::cache_keys(&digest, &runtime, &version, &Linker::Cc, &earlier);
     assert_ne!(current_key, earlier_key, "a changed contract is a changed key");
     assert!(cache.entry(&current_key).is_some(), "`compile` placed its entry under the key that holds the ABI source");
     assert!(cache.entry(&earlier_key).is_none(), "an entry of the earlier contract is not there: the library is rebuilt, never loaded");
@@ -260,8 +260,8 @@ fn a_library_compiled_before_the_layout_changed_has_another_key() {
     assert!(base.iter().any(|(_, text)| text.contains("CallModule")), "the base tag holds the previous layout");
     assert!(AbiSource::FILES.iter().all(|(_, text)| !text.contains("CallModule")), "the present sources hold the layout of the specification");
     let before: Vec<(&str, &str)> = base.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
-    let (present_key, present_abi_key) = Transpiler::cache_keys(&digest, &runtime, &version, AbiSource::FILES);
-    let (before_key, before_abi_key) = Transpiler::cache_keys(&digest, &runtime, &version, &before);
+    let (present_key, present_abi_key) = Transpiler::cache_keys(&digest, &runtime, &version, &Linker::Cc, AbiSource::FILES);
+    let (before_key, before_abi_key) = Transpiler::cache_keys(&digest, &runtime, &version, &Linker::Cc, &before);
     assert_ne!(before_key, present_key, "a library of the previous layout is keyed apart");
     assert_ne!(before_abi_key, present_abi_key, "and so is the ABI rlib it linked");
     let cache = Cache::at(root.path()).unwrap();
@@ -379,12 +379,12 @@ fn each_input_of_the_text_changes_the_key() {
     }
     let files = [("lib.rs", "// abi")];
     let runtime = [("runtime.rs", "// runtime")];
-    let (key, abi_key) = Transpiler::cache_keys(&base, &runtime, "rustc 1", &files);
+    let (key, abi_key) = Transpiler::cache_keys(&base, &runtime, "rustc 1", &Linker::Cc, &files);
     for (parts, input) in [
-        (Transpiler::cache_keys(&digest("w", &ir, &none, plain), &runtime, "rustc 1", &files), "the design"),
-        (Transpiler::cache_keys(&base, &[("runtime.rs", "// changed")], "rustc 1", &files), "the runtime"),
-        (Transpiler::cache_keys(&base, &runtime, "rustc 2", &files), "the compiler"),
-        (Transpiler::cache_keys(&base, &runtime, "rustc 1", &[("lib.rs", "// changed")]), "the ABI"),
+        (Transpiler::cache_keys(&digest("w", &ir, &none, plain), &runtime, "rustc 1", &Linker::Cc, &files), "the design"),
+        (Transpiler::cache_keys(&base, &[("runtime.rs", "// changed")], "rustc 1", &Linker::Cc, &files), "the runtime"),
+        (Transpiler::cache_keys(&base, &runtime, "rustc 2", &Linker::Cc, &files), "the compiler"),
+        (Transpiler::cache_keys(&base, &runtime, "rustc 1", &Linker::Cc, &[("lib.rs", "// changed")]), "the ABI"),
     ] {
         assert_ne!(key, parts.0, "{input} changes the key");
         assert_eq!(abi_key == parts.1, input == "the design" || input == "the runtime", "{input} and the ABI library's key");
@@ -406,7 +406,7 @@ fn a_design_the_cache_holds_is_neither_derived_nor_printed() {
     assert_eq!((second.derivation_count(), second.prints()), (0, 0), "a hit derives and prints nothing");
     assert_eq!(found.entry(), built.entry());
     assert!(found.circuit().is_ok(), "the library found binds");
-    let (key, _) = Transpiler::cache_keys(&KeyedDesign::of(&second), &piperine_transpile::runtime::Runtime::files(), &piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string(), AbiSource::FILES);
+    let (key, _) = Transpiler::cache_keys(&KeyedDesign::of(&second), &piperine_transpile::runtime::Runtime::files(), &piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string(), &Linker::Cc, AbiSource::FILES);
     assert_eq!(found.entry().directory().file_name().and_then(|name| name.to_str()), Some(key.as_str()), "`compile` keys its entry by the design's digest");
 }
 

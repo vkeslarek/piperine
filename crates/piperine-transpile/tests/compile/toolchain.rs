@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use piperine_transpile::{Component, CompilerSearch, TranspileError, Mirror, Rustc, Settings, Toolchain};
+use piperine_transpile::{Component, CompilerSearch, TranspileError, Mirror, Rustc, Settings, Toolchain, LinkerSearch};
 use sha2::{Digest, Sha256};
 
 /// Writing an executable and exec'ing it races with another thread's `fork` (ETXTBSY).
@@ -71,7 +71,7 @@ impl Fixture {
             Some((mirror, toolchain)) => (mirror, Some(toolchain)),
             None => (Mirror::new("file:///nowhere"), None),
         };
-        CompilerSearch { on_path, toolchain, mirror }
+        CompilerSearch { on_path, toolchain, mirror, linker: LinkerSearch::from_environment() }
     }
 
     fn toolchain_root(&self) -> PathBuf {

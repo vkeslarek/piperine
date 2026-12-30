@@ -4,8 +4,15 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use piperine_transpile::{Linker, LinkerChoice, LinkerHost, LinkerSearch, OwnLinkerReason, Settings, StandIns, TranspileError};
+use piperine_ir::Ir;
+use piperine_ir_fixtures::circuits::HandCircuits;
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
+use piperine_transpile::{
+    AbiSource, CompilerSearch, Linker, LinkerChoice, LinkerHost, LinkerSearch, OwnLinkerReason, Rustc, Settings, StandIns, TranspileError,
+    Transpiler,
+};
 
 /// A folder with a `cc` that answers and a compiler sysroot that carries `rust-lld` for both targets.
 struct LinkerPlaces {
@@ -123,4 +130,53 @@ fn the_stand_ins_lead_to_the_libraries_of_this_machine_or_are_empty_archives() {
     stand_ins.make().expect("made again");
     assert_eq!(Entries::of(&folder), ["libc.so", "libdl.a", "libgcc_s.so", "libm.a", "libpthread.so", "librt.a", "libutil.so"]);
     assert_eq!(std::fs::read(folder.join("libm.a")).expect("an archive"), b"!<arch>\n");
+}
+
+/// One design built under a choice of linker, and what it gives.
+struct Built {
+    /// The voltage of the divider's middle node.
+    mid: f64,
+    /// The cache entry it was built into, named by its key.
+    entry: PathBuf,
+    /// How many times the compiler ran for it.
+    invocations: u32,
+}
+
+impl Built {
+    fn of(ir: &Ir, cache: &Path, linker: LinkerChoice) -> Built {
+        let settings = Settings { linker: Some(linker), ..Settings::new(None, cache.to_path_buf()) };
+        let compiled = Transpiler::new(Arc::new(ir.clone())).and_then(|transpiler| transpiler.compile(&settings)).unwrap_or_else(|error| panic!("{error}"));
+        let mid = NodeIdentifier::Anonymous(ir.node_at("Divider.mid").expect("node mid").id().index());
+        let mut circuit = compiled.circuit().expect("a circuit");
+        let mid = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
+        let entry = compiled.source_path().parent().expect("its entry").to_path_buf();
+        Built { mid, entry, invocations: compiled.report().rustc_invocations }
+    }
+}
+
+// LW-01, LW-05, LW-08
+#[test]
+fn a_design_linked_by_the_compilers_own_linker_is_the_same_design() {
+    let cache = tempfile::tempdir().expect("tmp");
+    let ir = HandCircuits::divider();
+    let system = Built::of(&ir, cache.path(), LinkerChoice::Cc);
+    let own = Built::of(&ir, cache.path(), LinkerChoice::Own);
+    assert_eq!(own.mid.to_bits(), system.mid.to_bits(), "{} and {}", own.mid, system.mid);
+    assert_ne!(own.entry, system.entry);
+    assert_eq!(own.invocations, 3, "nothing linked by `cc` is taken for it");
+
+    // with no `cc` the compiler's own linker is found; a name it has no stand-in for fails the link by that name
+    let mut search = CompilerSearch::from_environment();
+    search.linker.cc = cache.path().join("no-cc");
+    let rustc = Rustc::locate_with(&Settings::new(None, cache.path().to_path_buf()), &search).expect("no cc is needed");
+    let Linker::Own(linker) = rustc.linker() else { panic!("{:?}", rustc.linker()) };
+    assert_eq!(linker.reason, OwnLinkerReason::NoCc);
+    let source = cache.path().join("abi");
+    AbiSource::write_to(&source).expect("the ABI's source");
+    let (abi, design) = (cache.path().join("libpiperine_abi.rlib"), cache.path().join("design.rs"));
+    rustc.rlib(&source.join("lib.rs"), &abi).expect("the ABI builds");
+    std::fs::write(&design, "pub extern \"C\" fn one() -> u8 { 1 }\n").expect("a source");
+    std::fs::remove_file(linker.stand_ins.join("libm.so")).expect("the stand-in of libm");
+    let error = rustc.cdylib(&design, &abi, &cache.path().join("libdesign.so")).expect_err("no libm to link");
+    assert!(error.to_string().contains("unable to find library -lm"), "{error}");
 }

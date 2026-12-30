@@ -6,7 +6,7 @@ use std::process::{Command, ExitStatus};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::error::TranspileError;
-use crate::linker::Linker;
+use crate::linker::{Linker, LinkerSearch, StandIns};
 use crate::settings::{Mirror, Settings};
 use crate::spawn_gate::SpawnGate;
 use crate::toolchain::Toolchain;
@@ -21,13 +21,15 @@ pub struct CompilerSearch {
     pub toolchain: Option<Toolchain>,
     /// The source of the pinned toolchain archives.
     pub mirror: Mirror,
+    /// Where the system's linker is looked for.
+    pub linker: LinkerSearch,
 }
 
 impl CompilerSearch {
     /// The search this process uses: `rustc` on `PATH`, the toolchain pinned for this host and the
     /// mirror `PIPERINE_TOOLCHAIN_MIRROR` names.
     pub fn from_environment() -> CompilerSearch {
-        CompilerSearch { on_path: PathBuf::from("rustc"), toolchain: Toolchain::host(), mirror: Mirror::from_environment() }
+        CompilerSearch { on_path: PathBuf::from("rustc"), toolchain: Toolchain::host(), mirror: Mirror::from_environment(), linker: LinkerSearch::from_environment() }
     }
 }
 
@@ -36,6 +38,7 @@ impl CompilerSearch {
 pub struct Rustc {
     program: PathBuf,
     version_text: String,
+    linker: Linker,
     builds: AtomicU32,
 }
 
@@ -58,15 +61,26 @@ impl Rustc {
     /// `toolchain/` (see [`CompilerSearch`]). A named compiler is used or refused, never passed
     /// over: one that cannot be run is `TranspileError::NoCompiler`, one below [`Rustc::MINIMUM`]
     /// `TranspileError::CompilerTooOld`. A `PATH` compiler that is missing or too old falls through to the
-    /// pinned toolchain; on a host none is pinned for, its error stands. The system linker is
-    /// checked first (`TranspileError::NoLinker`), so nothing is downloaded that could not link.
+    /// pinned toolchain; on a host none is pinned for, its error stands. That a linker will be
+    /// there is checked first ([`Linker::expect`]), so nothing is downloaded that could not link;
+    /// the compiler's own linker is then looked for in its sysroot and its stand-ins are made.
     pub fn locate(settings: &Settings) -> Result<Rustc, TranspileError> {
         Rustc::locate_with(settings, &CompilerSearch::from_environment())
     }
 
     /// [`Rustc::locate`] with the `PATH` program, the pinned toolchain and its mirror given.
     pub fn locate_with(settings: &Settings, search: &CompilerSearch) -> Result<Rustc, TranspileError> {
-        Linker::require()?;
+        let expected = Linker::expect(settings, &search.linker)?;
+        let mut rustc = Rustc::find(settings, search)?;
+        rustc.linker = Linker::settle(expected, settings, &search.linker, || rustc.sysroot())?;
+        if let Linker::Own(own) = &rustc.linker {
+            StandIns::of_this_process(own.stand_ins.clone())?.make()?;
+        }
+        Ok(rustc)
+    }
+
+    /// The compiler of [`Rustc::locate`], its linker not yet settled.
+    fn find(settings: &Settings, search: &CompilerSearch) -> Result<Rustc, TranspileError> {
         if let Some(path) = &settings.rustc {
             return Rustc::probe(path, &format!("PIPERINE_RUSTC={}", path.display()));
         }
@@ -98,7 +112,7 @@ impl Rustc {
         if !Rustc::accepts(&release) {
             return Err(TranspileError::CompilerTooOld { found: release, required: Rustc::MINIMUM });
         }
-        Ok(Rustc { program: program.to_path_buf(), version_text, builds: AtomicU32::new(0) })
+        Ok(Rustc { program: program.to_path_buf(), version_text, linker: Linker::Cc, builds: AtomicU32::new(0) })
     }
 
     /// How many times [`Rustc::version_output`] starts a program the kernel finds busy before it reports the error.
@@ -130,6 +144,21 @@ impl Rustc {
     /// The compiler this runs.
     pub fn program(&self) -> &Path {
         &self.program
+    }
+
+    /// What links the `cdylib`s this builds.
+    pub fn linker(&self) -> &Linker {
+        &self.linker
+    }
+
+    /// The compiler's sysroot (`--print sysroot`), where its own linker is.
+    fn sysroot(&self) -> Result<PathBuf, TranspileError> {
+        let failed = |cause: String| TranspileError::NoCompiler { looked_for: format!("{} --print sysroot: {cause}", self.program.display()) };
+        let output = SpawnGate::output(Command::new(&self.program).args(["--print", "sysroot"])).map_err(|error| failed(error.to_string()))?;
+        if !output.status.success() {
+            return Err(failed(format!("exited with {}", output.status)));
+        }
+        Ok(PathBuf::from(String::from_utf8_lossy(&output.stdout).trim()))
     }
 
     /// Whether `release` (`1.98.0`, `1.86.0-nightly`) is at least [`Rustc::MINIMUM`].
@@ -196,6 +225,9 @@ impl Rustc {
             if let Some(dir) = rlib.parent() {
                 command.arg("-L").arg(format!("dependency={}", dir.display()));
             }
+        }
+        if kind.contains(&"cdylib") {
+            command.args(self.linker.arguments());
         }
         command.arg(src).arg("-o").arg(out);
         let output = SpawnGate::output(&mut command)

@@ -1,11 +1,12 @@
-//! The system linker `rustc` drives on Linux and macOS. A `cdylib` cannot be linked there with
-//! the compiler's bundled `rust-lld` alone (it needs the C library's link-time files, which come
-//! with the system C toolchain), so the C toolchain is required and its absence is named with
-//! the command that installs it. On Windows the pinned `x86_64-pc-windows-gnu` toolchain carries
-//! its own linker and nothing is checked.
+//! What links the `cdylib`s of a design. On Linux and macOS `rustc` drives the system's `cc`; on Linux with the GNU C
+//! library, x86-64 and AArch64, a compiler that carries `rust-lld` links with it and needs no C toolchain: the
+//! link-time names `std` asks for are stand-ins that lead to the libraries the machine runs with ([`StandIns`]).
+//! `PIPERINE_LINKER` chooses; unset, `cc` when it answers, else the compiler's own. On Windows the pinned
+//! `x86_64-pc-windows-gnu` toolchain carries its linker and nothing is checked.
 
 mod stand_ins;
 
+use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -146,13 +147,45 @@ impl Linker {
         }
     }
 
+    /// The arguments that make `rustc` link a `cdylib` with this linker; none for the one it drives by itself.
+    pub fn arguments(&self) -> Vec<OsString> {
+        let Linker::Own(own) = self else { return Vec::new() };
+        let mut program = OsString::from("linker=");
+        program.push(&own.program);
+        let mut libraries = OsString::from("native=");
+        libraries.push(&own.stand_ins);
+        let words: [OsString; 6] = ["-C".into(), "linker-flavor=ld.lld".into(), "-C".into(), program, "-L".into(), libraries];
+        words.into()
+    }
+
+    /// `flags` as a cache key holds them: with the linker's name when it is not the system's, so a library linked one way
+    /// is never taken for the other. The system's linker adds nothing: every library cached before there was a choice
+    /// was linked by it.
+    pub fn key_flags(&self, flags: &[&str]) -> String {
+        let flags = flags.join(" ");
+        match self {
+            Linker::Cc => flags,
+            Linker::Own(_) => format!("{flags} linker=own"),
+        }
+    }
+
     /// The linker of a build by the compiler whose sysroot is `sysroot`, asked for only when its own is wanted.
     pub fn locate(
         settings: &Settings,
         search: &LinkerSearch,
         sysroot: impl FnOnce() -> Result<PathBuf, TranspileError>,
     ) -> Result<Linker, TranspileError> {
-        let Some(reason) = Linker::expect(settings, search)? else { return Ok(Linker::Cc) };
+        Linker::settle(Linker::expect(settings, search)?, settings, search, sysroot)
+    }
+
+    /// [`Linker::locate`] once [`Linker::expect`] said what to expect.
+    pub(crate) fn settle(
+        expected: Option<OwnLinkerReason>,
+        settings: &Settings,
+        search: &LinkerSearch,
+        sysroot: impl FnOnce() -> Result<PathBuf, TranspileError>,
+    ) -> Result<Linker, TranspileError> {
+        let Some(reason) = expected else { return Ok(Linker::Cc) };
         let target = search.host.own_target().map_err(|cause| TranspileError::OwnLinker { reason: cause.to_string() })?;
         let program = sysroot()?.join("lib/rustlib").join(target).join("bin/rust-lld");
         if !program.is_file() {
@@ -193,11 +226,6 @@ impl Linker {
                 own_possible: search.host.own_target().is_ok(),
             }),
         }
-    }
-
-    /// `Ok` when this host can link what `rustc` builds; `TranspileError::NoLinker` otherwise.
-    pub fn require() -> Result<(), TranspileError> {
-        Linker::system(&LinkerSearch::from_environment())
     }
 
     /// Whether `program arguments` runs and exits with success, its output discarded.
