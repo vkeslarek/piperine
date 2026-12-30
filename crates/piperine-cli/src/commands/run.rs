@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
-use piperine_api::{BuildStep, CancelToken, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
+use piperine_api::{BuildStep, OwnLinkerReason, CancelToken, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -304,8 +304,8 @@ impl RunCommand {
     /// The line on standard error that says the run's design is being compiled, written at the build's first step and
     /// flushed before the compiler starts; a closed standard error leaves nothing to tell.
     pub(crate) fn announce(err: &mut dyn Write, run: &str, top: &str, step: BuildStep) {
-        if step == BuildStep::Started {
-            let _ = writeln!(err, "compiling run `{run}` (top {top}) with rustc").and_then(|()| err.flush());
+        if let BuildStep::Started { own_linker } = step {
+            let _ = writeln!(err, "compiling run `{run}` (top {top}) with rustc{}", OwnLinkerReason::note(own_linker)).and_then(|()| err.flush());
         }
     }
 

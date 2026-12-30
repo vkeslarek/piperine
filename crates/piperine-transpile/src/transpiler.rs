@@ -19,7 +19,7 @@ use crate::error::TranspileError;
 use crate::load::{ExternalLibraries, Loaded};
 use crate::print::{LibraryPrinter, PrintOptions, PrintedDesign};
 use crate::runtime::Runtime;
-use crate::linker::Linker;
+use crate::linker::{Linker, OwnLinkerReason};
 use crate::rustc::Rustc;
 use crate::settings::Settings;
 use crate::written_design::WrittenDesign;
@@ -28,7 +28,10 @@ use crate::written_design::WrittenDesign;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildStep {
     /// The cache does not hold the design: `rustc` is about to run. Told once, before it does.
-    Started,
+    Started {
+        /// Why the build is linked by the compiler's own linker; `None` when the system's links it.
+        own_linker: Option<OwnLinkerReason>,
+    },
     /// Building the ABI and runtime libraries, which the cache keeps for every design after.
     Runtime,
     /// Building the design's library.
@@ -306,7 +309,7 @@ impl Transpiler {
                         if present {
                             cache.remove(&key)?;
                         }
-                        building(BuildStep::Started);
+                        building(BuildStep::Started { own_linker: rustc.linker().own_reason() });
                         let compiler = &mut Compiler { rustc: &rustc, building };
                         let (found, built_shapes) = self.built_anew(&cache, (&key, &abi_key), compiler, &printed, runtime, &mut report)?;
                         cache.point(&text_key, &found.0)?;
@@ -317,6 +320,7 @@ impl Transpiler {
             }
         };
         report.rustc_invocations = rustc.invocations();
+        report.own_linker = rustc.linker().own_reason().filter(|_| !report.cache_hit);
         report.build = started.elapsed().saturating_sub(report.transpile + report.load);
         let built = !report.cache_hit;
         let bound = Compiled::bind(self.given.clone(), (&self.planned_bodies, &shapes, &self.derived, external_libraries), entry, loaded, report);

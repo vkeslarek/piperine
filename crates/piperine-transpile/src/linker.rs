@@ -49,6 +49,13 @@ pub enum OwnLinkerReason {
     Asked,
 }
 
+impl OwnLinkerReason {
+    /// What the line that says a design is being compiled adds for `own`: nothing for the system's linker.
+    pub fn note(own: Option<OwnLinkerReason>) -> String {
+        own.map_or_else(String::new, |reason| format!(", linked by the compiler's own linker: {reason}"))
+    }
+}
+
 impl fmt::Display for OwnLinkerReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
@@ -144,6 +151,14 @@ impl Linker {
                 Err(_) if own.is_ok() => Ok(Some(OwnLinkerReason::NoCc)),
                 Err(error) => Err(error),
             },
+        }
+    }
+
+    /// Why the compiler's own linker is used; `None` for the system's.
+    pub fn own_reason(&self) -> Option<OwnLinkerReason> {
+        match self {
+            Linker::Cc => None,
+            Linker::Own(own) => Some(own.reason),
         }
     }
 

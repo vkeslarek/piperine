@@ -36,6 +36,7 @@ CompiledDesign	CompiledDesign	bound	the design built once
 CompiledDesign::build	Project.compile	bound	the project builds the design of the selected run
 CompiledDesign::build_announced	-	exception	the progress announcement is the command line's
 CompiledDesign::built	CompiledDesign.built	bound	the Built of the design
+CompiledDesign::own_linker	Built.own_linker	bound	why the compiler's own linker linked the build
 CompiledDesign::compile_timing	-	exception	the stages of a compile are the benches'; `CompiledDesign.built` says how the design was built
 CompiledDesign::session	CompiledDesign.session	bound	a session on the design
 CompiledDesign::shares_state_between_sessions	-	exception	the batch engine reads it to choose its threads; a Python caller names a thread count
@@ -290,6 +291,7 @@ Session	Session.__exit__	bound	the context manager exit closes
 Session	Session.close	bound	the idempotent close
 Session	Session.closed	bound	the idempotent lifecycle property
 Session::built	Session.built	bound	a property of type Built
+Session::own_linker	Built.own_linker	bound	why the compiler's own linker linked the build
 Session::context	-	exception	the solver analysis context is internal
 Session::describe	-	exception	metadata without a session is the CLI info path
 Session::drive	Session.drive	bound	a drive of a top input or a sourced node port; a str is read as the port's type reads it
@@ -311,6 +313,7 @@ Session::top	Session.top	bound	a property
 SessionBuilt	Built	bound	the build-provenance dataclass
 SessionBuilt	Built.kind	bound	compiled or cached
 SessionBuilt	Built.source	bound	the generated source, when there is one
+OwnLinkerReason	-	exception	a Python host reads its words in `Built.own_linker`
 Settings	-	exception	compiler and cache settings are read from the environment by the session
 StreamInfo	StreamInfo	bound	the record stream
 StreamInfo	StreamInfo.fields	bound	a field of the record stream

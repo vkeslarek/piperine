@@ -1,6 +1,7 @@
 //! A design built and loaded (design "Transpiler and Compiled"): the library the solver binds
 //! its modules from, the source kept beside it, and what the build cost.
 
+use crate::linker::OwnLinkerReason;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -71,6 +72,9 @@ pub struct CompiledReport {
     pub rustc_invocations: u32,
     /// Whether the entry was already in the cache and loaded as it was.
     pub cache_hit: bool,
+    /// Why this compile's build was linked by the compiler's own linker; `None` when the system's linked it, and on a
+    /// cache hit, which builds nothing.
+    pub own_linker: Option<OwnLinkerReason>,
     /// The compiler's standard error for the design's build: its warnings. On a cache hit, the
     /// warnings of the build that made the entry, kept beside the library.
     pub warnings: String,

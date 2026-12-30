@@ -76,6 +76,7 @@ use sensitivity::SensitivityRunner;
 use small_signal::SmallSignalRunner;
 use sweep::DcSweepRunner;
 
+use piperine_transpile::OwnLinkerReason;
 use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
 use crate::composite::OptionType;
@@ -1141,6 +1142,11 @@ impl Session {
     /// How the design was built: compiled now, or found in the cache.
     pub fn built(&self) -> SessionBuilt {
         self.design.built()
+    }
+
+    /// Why the design was linked by the compiler's own linker when it was built now ([`CompiledDesign::own_linker`]).
+    pub fn own_linker(&self) -> Option<OwnLinkerReason> {
+        self.design.own_linker()
     }
 
     /// The bound circuit, for a host that runs an analysis of its own; `None` once the

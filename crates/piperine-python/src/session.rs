@@ -190,6 +190,8 @@ pub(crate) struct OpenedSession {
     built_kind: String,
     /// The generated Rust source, when the design was compiled or found in the cache.
     built_source: Option<PathBuf>,
+    /// Why the build was linked by the compiler's own linker, when it was.
+    built_own_linker: Option<String>,
 }
 
 /// One owned message from the session worker.
@@ -339,7 +341,8 @@ impl SessionThread {
     fn keep(&mut self, opened: Result<Session, Failure>) -> Result<OpenedSession, MappedFailure> {
         let session = opened.map_err(|failure| MappedFailure::of(&failure))?;
         let (built_kind, built_source) = NativeCompiledDesign::provenance(session.built());
-        let opened = OpenedSession { top: session.top().to_string(), built_kind, built_source };
+        let built_own_linker = session.own_linker().map(|reason| reason.to_string());
+        let opened = OpenedSession { top: session.top().to_string(), built_kind, built_source, built_own_linker };
         self.session = Some(session);
         Ok(opened)
     }
@@ -400,6 +403,8 @@ pub(crate) struct NativeSession {
     built_kind: String,
     /// The generated Rust source, when there is one; kept after `close`.
     built_source: Option<PathBuf>,
+    /// Why the build was linked by the compiler's own linker, when it was.
+    built_own_linker: Option<String>,
     /// The token an interrupt cancels, the session's own: nested in the caller's `cancel`, which stops the run too.
     interrupt: CancelToken,
 }
@@ -442,6 +447,7 @@ impl NativeSession {
                 top: opened.top,
                 built_kind: opened.built_kind,
                 built_source: opened.built_source,
+                built_own_linker: opened.built_own_linker,
                 interrupt,
             }),
             Answer::Opened(Err(mapped)) => {
@@ -547,8 +553,8 @@ impl NativeSession {
 
     /// How the design was built and the generated source, when it was compiled or cached.
     #[getter]
-    fn built(&self) -> (String, Option<PathBuf>) {
-        (self.built_kind.clone(), self.built_source.clone())
+    fn built(&self) -> (String, Option<PathBuf>, Option<String>) {
+        (self.built_kind.clone(), self.built_source.clone(), self.built_own_linker.clone())
     }
 
     /// Whether `close` has released the Rust session.
