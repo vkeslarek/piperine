@@ -79,4 +79,11 @@ mod tests {
             assert_eq!(RenderNumber::text(&cell), want, "{cell:?}");
         }
     }
+
+    #[test]
+    fn rows_of_one_text_take_the_digits_that_tell_them_apart() {
+        // two corners of a source 1 ps apart at 1 us, the rows of the ramp between them 0.1 ps apart
+        let times = [1e-6, 1.000_000_1e-6, 1.000_001e-6];
+        assert_eq!(RenderNumber::told_apart(&times), ["1.0000000e-6", "1.0000001e-6", "1.0000010e-6"]);
+    }
 }
