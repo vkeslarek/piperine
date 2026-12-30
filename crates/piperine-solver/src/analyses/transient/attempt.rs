@@ -540,7 +540,7 @@ impl TransientSolver<'_> {
             // The floor rule, ngspice's (`dctran.c`, "Timestep too small"): nothing smaller than
             // `dt_min` is tried, so an attempt already at it that only fails the truncation test
             // is accepted and counted; a Newton failure there ends the run (below).
-            let over_error_at_floor = !assessment.accept && self.is_at_floor(run, prediction.time_step_actual);
+            let over_error_at_floor = !assessment.accept && self.is_at_floor(run, &prediction);
             if assessment.accept || over_error_at_floor {
                 let (origin, start, length) = (run.time_loop.origin, run.time_loop.current_time, prediction.time_step_actual);
                 self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, origin + (start + TrBdf2::GAMMA * length)), (TrBdf2Phase::Bdf2, origin + (start + length))]);

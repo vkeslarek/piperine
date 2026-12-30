@@ -49,6 +49,15 @@ pub(super) struct StepPrediction {
     pub(super) kind: StepKind,
 }
 
+impl StepPrediction {
+    /// Whether the step is one at `floor`: asked no longer than it, or come out no longer than it within a `tick`. The
+    /// step asked for decides first: far from t = 0 neighbouring times are a good part of a tick apart, and the length
+    /// of a step asked at the floor comes out more than a tick longer than it.
+    fn is_at(&self, floor: f64, tick: f64) -> bool {
+        self.time_step_proposed <= floor || self.time_step_actual <= floor + tick
+    }
+}
+
 /// Why an attempt was rejected.
 #[derive(Clone, Copy)]
 pub(super) enum StepControlRejection {
@@ -306,8 +315,9 @@ impl TransientSolver<'_> {
     /// no `ddt` state has no truncation error, so the controller grows the step. Every step is
     /// tested, whether or not it ends on a landing; the step that reads a jump is tested with the
     /// first-order estimate of its own two stages (`TrBdf2::jump_lte`) against the same `trtol`.
-    /// A fast run does not test a step no longer than its fast step (within a `tick`, as `is_at_floor`): the step is
-    /// accepted and counted, and the controller reads no more than the error it aims at.
+    /// A fast run does not test a step at its fast step, as `is_at_floor` says of `dt_min`: one asked no longer than it,
+    /// whatever the rounding of its two times makes of its length, or one that came out no longer (within a `tick`).
+    /// The step is accepted and counted, and the controller reads no more than the error it aims at.
     pub(super) fn assess_step(&self, prediction: &StepPrediction, tick: f64) -> StepAssessment {
         let tolerances = &self.system.context.tolerances;
         let states = self.system.circuit.abi.analog.ddt_states();
@@ -317,7 +327,7 @@ impl TransientSolver<'_> {
             StepKind::Retake => return StepAssessment { milne: 0.0, accept: true, untested: false },
         };
         let floor = self.options.truncation_floor();
-        if floor > 0.0 && prediction.time_step_actual <= floor + tick {
+        if floor > 0.0 && prediction.is_at(floor, tick) {
             return StepAssessment { milne: error.min(1.0), accept: true, untested: true };
         }
         StepAssessment { milne: error, accept: error <= tolerances.trtol, untested: false }
@@ -426,10 +436,10 @@ impl TransientSolver<'_> {
         run.proposed
     }
 
-    /// Whether a step of `dt_actual` is at the floor: within one tick of `dt_min` (a step on the
-    /// tick grid cannot be told apart from it).
-    pub(super) fn is_at_floor(&self, run: &DeviceRun, dt_actual: f64) -> bool {
-        dt_actual <= self.options.min_time_step + run.sample_point
+    /// Whether the step `prediction` is at the floor `dt_min`: asked no longer than it, or within one tick of it (a step on
+    /// the tick grid cannot be told apart from it).
+    pub(super) fn is_at_floor(&self, run: &DeviceRun, prediction: &StepPrediction) -> bool {
+        prediction.is_at(self.options.min_time_step, run.sample_point)
     }
 
     /// The step after a failed attempt (Newton, or the truncation test above the floor): the
@@ -438,7 +448,7 @@ impl TransientSolver<'_> {
     /// `min_time_step_floor_hits`, once; `true` when the failed attempt was itself at the floor, which has
     /// no retake left.
     pub(super) fn cut_after_failure(&mut self, run: &mut DeviceRun, prediction: &StepPrediction, cause: StepControlRejection) -> bool {
-        let at_floor = self.is_at_floor(run, prediction.time_step_actual);
+        let at_floor = self.is_at_floor(run, prediction);
         let st = &mut run.time_loop;
         match cause {
             StepControlRejection::Truncation => st.rejected_truncation += 1,
