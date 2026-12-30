@@ -590,7 +590,7 @@ impl TransientSolver<'_> {
     /// left is of another time. `time` is where the protocol ended.
     fn keep_end(&mut self, run: &mut DeviceRun, time: f64) {
         let time = if self.device_has_unknowns() {
-            run.time_loop.origin + run.time_loop.current_time
+            run.time_loop.since_start(run.time_loop.current_time)
         } else if self.stop().reaches(time, run.time_loop.stop_instant) {
             // §15: a run ends at the stop itself, not at the product of its tick
             self.stop().seconds()

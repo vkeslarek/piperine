@@ -55,7 +55,6 @@ impl RunParts {
         self.solver.tfinal = stop;
         // the loop counts from the epoch, which the next step moves on when the run passed 2^52 ticks since
         let from_epoch = self.protocol.from_epoch(stop, tick);
-        self.device.time_loop.stop = from_epoch;
-        self.device.time_loop.stop_instant = from_epoch;
+        self.device.time_loop.move_stop(from_epoch, stop);
     }
 }
