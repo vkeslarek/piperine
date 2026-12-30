@@ -112,24 +112,24 @@ impl LinkerHost {
 
 /// Why a system linker did not answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Silence {
+enum LinkerAnswer {
     /// No program of its name runs.
     Missing,
     /// It ran and failed: how it ended and the last lines it wrote.
     Failed(String),
 }
 
-impl Silence {
+impl LinkerAnswer {
     /// How many of its last lines a failure is told with.
     const LINES: usize = 5;
 
     /// What the program of `output`, which did not succeed, said.
-    fn of(output: &std::process::Output) -> Silence {
+    fn of(output: &std::process::Output) -> LinkerAnswer {
         let written = [&output.stderr, &output.stdout].into_iter().find(|bytes| !bytes.trim_ascii().is_empty());
         let text = written.map_or_else(Default::default, |bytes| String::from_utf8_lossy(bytes).into_owned());
         let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
-        let last = &lines[lines.len().saturating_sub(Silence::LINES)..];
-        Silence::Failed(format!("{}{}", output.status, last.iter().map(|line| format!("\n  {line}")).collect::<String>()))
+        let last = &lines[lines.len().saturating_sub(LinkerAnswer::LINES)..];
+        LinkerAnswer::Failed(format!("{}{}", output.status, last.iter().map(|line| format!("\n  {line}")).collect::<String>()))
     }
 }
 
@@ -306,16 +306,16 @@ impl Linker {
             _ => Linker::succeeds(&search.cc, &["--version"]).map_err(|silence| {
                 let other_way = search.host.own_target().map(|_| format!("; {}", Linker::OTHER_WAY)).unwrap_or_default();
                 match silence {
-                    Silence::Missing => TranspileError::NoLinker { looked_for: format!("`cc` on PATH{other_way}"), hint: Linker::INSTALL },
-                    Silence::Failed(said) => TranspileError::LinkerFails { said, other_way, hint: Linker::INSTALL },
+                    LinkerAnswer::Missing => TranspileError::NoLinker { looked_for: format!("`cc` on PATH{other_way}"), hint: Linker::INSTALL },
+                    LinkerAnswer::Failed(said) => TranspileError::LinkerFails { said, other_way, hint: Linker::INSTALL },
                 }
             }),
         }
     }
 
     /// `Ok` when `program arguments` runs and exits with success, else why it did not.
-    fn succeeds(program: &Path, arguments: &[&str]) -> Result<(), Silence> {
-        let output = SpawnGate::output(Command::new(program).args(arguments)).map_err(|_| Silence::Missing)?;
-        if output.status.success() { Ok(()) } else { Err(Silence::of(&output)) }
+    fn succeeds(program: &Path, arguments: &[&str]) -> Result<(), LinkerAnswer> {
+        let output = SpawnGate::output(Command::new(program).args(arguments)).map_err(|_| LinkerAnswer::Missing)?;
+        if output.status.success() { Ok(()) } else { Err(LinkerAnswer::of(&output)) }
     }
 }
