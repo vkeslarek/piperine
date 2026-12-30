@@ -309,9 +309,9 @@ impl Delayed {
     }
 
     /// Whether the accepted values since `from`, the one the line between its neighbours gives at `from` among them, span
-    /// more than `bound`. The newest is read first: the span only grows against
-    /// that bound, so a moving value is told at once. A span found at rest is kept, and answers without a read while every
-    /// value accepted after it lies inside it, so a long history at rest is not read again at every step.
+    /// more than `bound`. The newest is read first: the span only grows against that bound, so a moving value is told at once.
+    /// A span found at rest is kept, and answers without a read while every value accepted after it lies inside it, so a long
+    /// history at rest is not read again at every step.
     pub(super) fn moves(&mut self, from: f64, bound: RestBound) -> bool {
         if self.still.is_some_and(|still| still.from <= from) {
             return false;

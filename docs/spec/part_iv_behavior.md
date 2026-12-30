@@ -1238,8 +1238,10 @@ operating point.
   tolerance of §17.1 rule 1 for it (`reltol` of the largest of those values' magnitudes plus its `ABSTOL`). What such a
   step reads is accepted history; read on the line to its own end instead, the potential of a longer step would lose its
   delay with no error the truncation test measures. A value at rest within that bound, and `td == 0`, cap nothing. The
-  level a potential rides on is no part of its motion: a loop keeps its swing at any bias. An oscillation that starts under
-  the bound may die: with the defaults, one under 1 nV plus a millionth of the level. *(PARA REVISÃO)*
+  level a potential has at the operating point is no part of its motion; how far it went from there is, even once it is
+  back. An oscillation that starts under the bound may die: with the defaults, one that moves over a delay by less than
+  1 nV plus a millionth of the level, or by less than 0.7 % of the farthest the potential went before, as behind a supply
+  that ramped up.
 
 > **Resolution.** §14.6.2 and §14.6.4 complete "with `max`, `td` may vary up to it" in the way
 > Verilog-AMS LRM 2.4 §4.5.7 does for `absdelay`.
