@@ -20,6 +20,7 @@ mod host_crossing;
 mod live;
 mod options;
 mod record_waits;
+mod pulses;
 mod step_control;
 mod stop;
 mod snapshot_values;

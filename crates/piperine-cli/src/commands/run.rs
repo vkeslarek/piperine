@@ -268,6 +268,14 @@ impl RunCommand {
         }
     }
 
+    /// What a fast run did not check, on standard error after what it made.
+    fn write_fast(session: &Session, err: &mut dyn Write) {
+        if let Some(fast) = &session.outcome().fast {
+            // a closed standard error leaves nothing to tell, as for any line said there
+            let _ = writeln!(err, "{}", fast.closing_lines());
+        }
+    }
+
     /// Where the report of the run goes (its header, records, table and `wrote` lines): `out`, but standard error
     /// when an output takes standard output, which holds nothing else.
     fn report_stream(spec: &RunSpec, out: &Out) -> Out {
@@ -362,13 +370,18 @@ impl RunOutputs<'_> {
         let status = live.stop_line();
         live.finish()?;
         let table = match ran {
-            Err(Failure::Cancelled) => return self.write_stopped(session, &mut live),
+            Err(Failure::Cancelled) => {
+                let stopped = self.write_stopped(session, &mut live);
+                RunCommand::write_fast(session, err);
+                return stopped;
+            }
             ran => ran?,
         };
         if let Some(csv) = &mut live.csv {
             csv.finish(&table)?;
         }
         self.write_result(session, &table)?;
+        RunCommand::write_fast(session, err);
         if let Some(status) = status {
             // a closed standard error leaves nothing to tell
             let _ = writeln!(err, "{}", RunSummary::of(&status, session, elapsed).line());
@@ -393,7 +406,7 @@ impl RunOutputs<'_> {
     fn head(&self, session: &Session, line: Option<&StatusLine>) -> io::Result<()> {
         RunCommand::around(line, || {
             let mut out = self.report.borrow_mut();
-            writeln!(out, "run {}: {}, top {}", self.spec.name, self.spec.analysis.name(), session.top())?;
+            writeln!(out, "{}", self.spec.heading(session.top()))?;
             out.flush()
         })?;
         if let Some(line) = line {

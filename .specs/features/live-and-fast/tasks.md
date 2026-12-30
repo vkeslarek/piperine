@@ -79,16 +79,16 @@ LF-F9 and LF-F10; `FastReport` in `RunOutcome` with the state's path resolved; `
 `fast_mode`: the report's fields on the buck, the three refusals. **Gate**: Build; Run fast; Run api (the request
 tests). Covers LF-F7, LF-F9 to LF-F11.
 
-### T5: the command (S) [P with T6, T7]
+### T5: the command (S) [P with T6, T7]  -- DONE
 `--fast`, `--fast-step <SECONDS>` in the argument table; the header says `fast (step ...)`; the closing lines of
 design §4 on standard error; the raw file's title and the plot's title say it; `piperine test` prints `fast` on the
 verdict line. **Gate**: Run cli. Covers LF-F8 for the command.
 
-### T6: Python (S) [P with T5, T7]
+### T6: Python (S) [P with T5, T7]  -- DONE
 `fast=True` or `fast=<seconds>` among the overrides; `Outcome.fast`; rows in `host_surface.tsv`. **Gate**: Run python.
 Covers LF-F8 for Python.
 
-### T7: the REPL (S) [P with T5, T6]
+### T7: the REPL (S) [P with T5, T6]  -- DONE
 `fast <seconds>`, `fast on`, `fast off` before `run`; the header line says it. **Gate**: Run cli.
 
 ## Phase 3: live
@@ -149,10 +149,14 @@ One claim a requirement, each with the test that proves it. The lines of phase 1
   Proof: run fast | test fast_mode::a_fast_oscillator_keeps_what_its_steps_see_and_loses_the_rest ... ok
 - C9 (LF-F12): one rule serves a switching stage, a ring and an oscillator.
   Proof: run fast | test fast_mode::a_fast_ring_keeps_its_frequency ... ok
-- C10 (LF-F7, LF-F11): a fast run reports what it did not check with the state's path, its table says the step, and `fast` alone is the stop time over 1000; a normal run does neither.
+- C10 (LF-F7, LF-F11): a fast run reports what it did not check, its table says the step, and `fast` alone is the stop time over 1000; a normal run does neither.
   Proof: run fast | test fast_mode::a_fast_buck_keeps_its_mean_and_instants_and_reports_what_it_did_not_check ... ok
 - C11 (LF-F9, LF-F10): a run that cannot be fast is refused before it starts with `P0010` naming the key.
   Proof: run fast | test fast_mode::a_run_that_cannot_be_fast_is_refused_before_it_starts ... ok
+- C13 (LF-F8): every result the command line shows of a fast run says that it is one and at which step: header, closing lines, raw title, plot, verdict line and shell.
+  Proof: run cli | test fast::every_result_of_a_fast_run_says_it_is_fast ... ok
+- C14 (LF-F7): a fast run counts a pulse shorter than its fast step, warns of it with the time and node of the first, and counts none of the same circuit at its honest duty.
+  Proof: run fast | test fast_mode::a_fast_run_counts_a_pulse_shorter_than_its_fast_step ... ok
 
 ## How Volterine takes it
 

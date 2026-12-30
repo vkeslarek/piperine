@@ -17,6 +17,7 @@ stopped: the exception follows it.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from os import PathLike
@@ -67,6 +68,25 @@ class TransientStatistics:
 
 
 @dataclass(frozen=True)
+class FastReport:
+    """What a fast transient did not check (Rust ``FastReport``): the fast ``step``, the ``untested_steps`` among all
+    ``steps`` and the share of the run's time they cover, the step bounds raised, the time points closer than the step, and
+    the ``pulses`` shorter than the step with the ``first_pulse`` (time, node). ``warning`` says them; ``None`` does not say
+    that the run is right: an oscillation of four or five steps a period loses its size and leaves no pulse."""
+
+    step: float
+    untested_steps: int
+    steps: int
+    untested_time: float
+    raised_bounds: int
+    close_points: int
+    closest: float
+    pulses: int
+    first_pulse: tuple[float, str] | None
+    warning: str | None
+
+
+@dataclass(frozen=True)
 class NoiseReport:
     """The report of a noise run: densities, band totals, groups and unit, beside its table."""
 
@@ -94,23 +114,25 @@ class NoiseReport:
 
 @dataclass(frozen=True)
 class Outcome:
-    """What a run gives beside its table: ``noise`` of a noise run, ``fourier`` by signal, ``statistics`` of a transient and
-    ``gradients`` of a run with the key ``gradients``."""
+    """What a run gives beside its table: ``noise`` of a noise run, ``fourier`` by signal, ``statistics`` of a transient,
+    ``gradients`` of a run with the key ``gradients`` and ``fast`` of a fast transient."""
 
     noise: NoiseReport | None
     fourier: Mapping[str, FourierTable]
     statistics: TransientStatistics | None
     gradients: Gradients | None
+    fast: FastReport | None
 
     @classmethod
     def _from_native(cls, sections: tuple[object, ...]) -> Outcome:
-        """The outcome of the native ``(noise, tables, counts, gradients)`` of a session or of a point of a batch."""
-        report, tables, counts, derivatives = sections
+        """The outcome of the native ``(noise, tables, counts, gradients, fast)`` of a session or of a point of a batch."""
+        report, tables, counts, derivatives, unchecked = sections
         noise = NoiseReport._from_native(report) if report is not None else None
         statistics = TransientStatistics(StepCounts(**counts[0]), AnalogCounts(**counts[1])) if counts is not None else None
         fourier = {table.signal: table for table in map(FourierTable._from_native, tables)}
         gradients = None if derivatives is None else Gradients._from_native(derivatives)
-        return cls(noise, MappingProxyType(fourier), statistics, gradients)
+        fast = None if unchecked is None else FastReport(*unchecked)
+        return cls(noise, MappingProxyType(fourier), statistics, gradients, fast)
 
 
 class Session:
@@ -199,13 +221,22 @@ class Session:
 
     def run(self, sink: object = None) -> Table:
         """Run the selected analysis to its end, a suspended transient from where it is, and return its typed table."""
-        return Table(self._native.run(_Arguments.sink(sink)))
+        table = Table(self._native.run(_Arguments.sink(sink)))
+        self._warn_of_pulses()
+        return table
 
     def run_until(self, waits: Wait | Iterable[Wait] = (), stop: float | None = None, sink: object = None) -> Stop:
         """Run the transient until the first of ``waits`` fires or to ``stop`` (the run's own when ``None``) and suspend
         it there."""
         time, microstep, reason, index, record = self._native.run_until(_Arguments.waits(waits), stop, _Arguments.sink(sink))
+        self._warn_of_pulses()
         return Stop(Instant(time, microstep), reason, index, None if record is None else Record._from_native(record))
+
+    def _warn_of_pulses(self) -> None:
+        """Gives ``warnings`` the text of a fast run whose points show pulses shorter than its fast step."""
+        fast = self.outcome.fast
+        if fast is not None and fast.warning is not None:
+            warnings.warn(fast.warning, stacklevel=3)
 
     def continue_to(self, stop: float) -> None:
         """Move the stop of a finished transient to the later time ``stop``; nothing runs until the next run."""

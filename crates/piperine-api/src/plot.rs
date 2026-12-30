@@ -9,6 +9,7 @@
 
 use crate::failure::Failure;
 use crate::request::{RequestAnalysis, ResultAxis};
+use crate::statistics::FastReport;
 use crate::table::{TableCell, Table};
 
 mod family;
@@ -107,6 +108,8 @@ pub struct Plot {
     pub panels: Vec<Panel>,
     /// Discrete signal lanes.
     pub lanes: Vec<Lane>,
+    /// What the plot says of its run beside its curves: that it is fast and at which step; `None` for a normal run.
+    pub note: Option<String>,
 }
 
 impl Axis {
@@ -259,13 +262,15 @@ impl Plot {
 
     /// The curves of `members` on one set of axes, each member over its own abscissae.
     fn drawn(members: &[PlotMember], analysis: &RequestAnalysis) -> Result<Plot, Failure> {
-        match analysis.axis() {
+        let note = members.first().and_then(|member| member.table.fast_step).map(FastReport::label);
+        let drawn = match analysis.axis() {
             ResultAxis::Point => Err(Failure::Host { code: "P0010", message: "an operating point has nothing to plot".into() }),
             ResultAxis::Frequency { log, phasors: true } => Plot::frequency(members, log),
             ResultAxis::Frequency { log, phasors: false } => Plot::against_first_column(members, log),
             ResultAxis::Swept | ResultAxis::Time => Plot::against_first_column(members, false),
             ResultAxis::Values => Err(Failure::Host { code: "P0010", message: format!("a `{}` run has nothing to plot: its result is a table of values, not a curve", analysis.name()) }),
-        }
+        };
+        drawn.map(|plot| Plot { note, ..plot })
     }
 
     /// Classifies a column as discrete if any of its cells is boolean or integer.
@@ -324,7 +329,7 @@ impl Plot {
                 steps: xs[m].iter().zip(&members[m].table.rows).map(|(x, r)| (*x, r[c].clone())).collect(),
             })
             .collect();
-        Ok(Plot { width: WIDTH, height: HEIGHT_ONE, panels: vec![Panel { area, horizontal_axis: x, vertical_axis: y, series }], lanes })
+        Ok(Plot { width: WIDTH, height: HEIGHT_ONE, panels: vec![Panel { area, horizontal_axis: x, vertical_axis: y, series }], lanes, note: None })
     }
 
     /// The runs of the real column `column`, mapped by `value` (which may refuse a point, as a
@@ -388,7 +393,7 @@ impl Plot {
                 Panel { area, horizontal_axis: x.clone(), vertical_axis: y, series }
             })
             .collect();
-        Ok(Plot { width: WIDTH, height: HEIGHT_TWO, panels, lanes: Vec::new() })
+        Ok(Plot { width: WIDTH, height: HEIGHT_TWO, panels, lanes: Vec::new(), note: None })
     }
 }
 

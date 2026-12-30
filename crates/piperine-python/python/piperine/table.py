@@ -61,6 +61,11 @@ class Table:
         return tuple(self._native.columns)
 
     @property
+    def fast_step(self) -> float | None:
+        """The fast step of the fast run whose table this is, in seconds; ``None`` for any other."""
+        return self._native.fast_step
+
+    @property
     def row_count(self) -> int:
         """The number of rows."""
         return self._native.row_count

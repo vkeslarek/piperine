@@ -9,6 +9,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use piperine_api::{
+    FastReport,
     Batch, BatchOptions, BatchReport, BatchSink, CancelledBatch, Code, CompiledDesign, CsvTable, CutPoint, Failure, HostValue, JsonRecord,
     MonteCarloReport, OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweepReport, SweptReport, Table, TargetMargin,
 };
@@ -198,6 +199,15 @@ impl BatchCommand<'_> {
 
     /// The first line of a shown batch.
     fn header(&self, design: &CompiledDesign) -> Result<String, Failure> {
+        let header = self.points_header(design)?;
+        Ok(match self.spec.fast_step() {
+            Some(step) => format!("{header}, {}", FastReport::label(step)),
+            None => header,
+        })
+    }
+
+    /// The header of the batch but for the speed of its points.
+    fn points_header(&self, design: &CompiledDesign) -> Result<String, Failure> {
         let (run, analysis, top) = (&self.spec.name, self.spec.analysis.name(), design.top());
         let what = match self.batch {
             Batch::Sweep(sweep) => Self::counted(sweep.point_count()?, "point"),

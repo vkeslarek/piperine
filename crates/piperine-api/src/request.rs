@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_ir::Ir;
 use piperine_language::msl::Span;
+use piperine_solver::prelude::{Seconds, TransientAnalysisOptions};
 use toml::de::DeTable;
 
 mod batch_keys;
@@ -22,7 +23,8 @@ mod rules;
 mod run_table;
 
 pub use grid::RequestGrid;
-pub use options::RequestOptions;
+pub(crate) use options::FastStepRange;
+pub use options::{FastChoice, RequestOptions};
 pub use overrides::RequestOverrides;
 pub use plot_target::PlotTarget;
 pub use output_destination::OutputDestination;
@@ -35,6 +37,7 @@ use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::session::ParamTarget;
+use crate::statistics::FastReport;
 
 /// The analysis of a run, with the numbers it reads.
 #[derive(Debug, Clone, PartialEq)]
@@ -332,6 +335,51 @@ pub struct RunSpec {
     keys: Keys,
     /// The manifest the keys were read from; `None` for a request made from flags.
     source: Option<RequestSource>,
+}
+
+impl RunSpec {
+    /// The fast step of the run, seconds; `None` for a normal run and for any analysis but a transient.
+    pub fn fast_step(&self) -> Option<f64> {
+        match self.analysis {
+            RequestAnalysis::Transient { stop, .. } => self.options.fast_step_for(stop),
+            _ => None,
+        }
+    }
+
+    /// The line that says what runs on the top `top`: `run <name>: <analysis>, top <top>`, and for a fast run its fast
+    /// step.
+    pub fn heading(&self, top: &str) -> String {
+        let fast = self.fast_step().map(|step| format!(", {}", FastReport::label(step))).unwrap_or_default();
+        format!("run {}: {}, top {top}{fast}", self.name, self.analysis.name())
+    }
+
+    /// This request as `choice` asks its speed; `P0010`, naming the key, where no fast run is (§17.2).
+    pub fn with_fast(&self, choice: FastChoice) -> Result<RunSpec, Failure> {
+        let mut spec = self.clone();
+        let (key, fast, fast_step) = match choice {
+            FastChoice::Off => ("fast", None, None),
+            FastChoice::On => ("fast", Some(true), None),
+            FastChoice::Step(step) => ("fast_step", None, Some(step)),
+        };
+        (spec.options.fast, spec.options.fast_step) = (fast, fast_step);
+        if choice == FastChoice::Off {
+            return Ok(spec);
+        }
+        let refused = |why: String| Failure::Host { code: "P0010", message: format!("run `{}`: {why}", self.name) };
+        let RequestAnalysis::Transient { stop, max_step, .. } = self.analysis else {
+            return Err(refused(format!("`{key}` is a key of a transient, and this run is a `{}`", self.analysis.name())));
+        };
+        if !self.gradients.is_empty() {
+            return Err(refused(format!("`{key}` does not go with `gradients`")));
+        }
+        let tick = self.options.resolution.unwrap_or(TransientAnalysisOptions::SMALLEST_STEP);
+        if let Some(step) = spec.fast_step()
+            && let Some(why) = FastStepRange::new(stop, max_step, self.options.dt_min, tick).refusal(step)
+        {
+            return Err(refused(format!("the fast step of `{key}` is {step}, {why}", step = Seconds(step))));
+        }
+        Ok(spec)
+    }
 }
 
 /// The manifest a request was read from: where a `P0010` points.

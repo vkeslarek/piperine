@@ -350,8 +350,8 @@ impl Session {
     fn keep(&mut self, mut run: LiveRun, end: CallEnd, file_rows: Option<u64>) -> Result<Stop, Failure> {
         if let Some((steps, analog)) = run.transient.statistics() {
             self.outcome.fast = run.fast_step.map(|step| {
-                let state = analog.fast.worst_state.and_then(|place| run.transient.ddt_state_path(place));
-                FastReport::new(step, &analog, run.transient.at().time, state)
+                let first = analog.fast.first_pulse.and_then(|(time, place)| Some((time, run.transient.node_path(place)?)));
+                FastReport::new(step, &analog, run.transient.at().time, first)
             });
             self.outcome.statistics = Some(TransientStatistics::new(steps, analog));
         }
