@@ -113,6 +113,23 @@ impl HostWrite {
         changes.iter().filter(|change| !Session::unwritten(circuit, change, table.absorbs(&change.instance, &change.param))).cloned().collect()
     }
 
+    /// The condition `text` of the `where` of `instance` and the value of each param in `reads` that did not meet it: the
+    /// one the refused write gave it, else the one it stands at.
+    fn condition_said(table: &Params, written: &[Changed], instance: &str, reads: &[String], text: &str) -> String {
+        let values: Vec<String> = reads
+            .iter()
+            .filter_map(|read| {
+                let given = written.iter().find(|change| change.instance == instance && change.param == *read).map(Changed::shown);
+                let value = given.or_else(|| table.standing(instance, read).map(|standing| standing.shown()))?;
+                Some(format!("{read} = {value}"))
+            })
+            .collect();
+        match values.is_empty() {
+            true => format!(": `{text}` does not hold"),
+            false => format!(": `{text}` does not hold for {}", values.join(", ")),
+        }
+    }
+
     /// `change` as the circuit takes it.
     pub(crate) fn param_write(change: &Changed) -> ParamWrite {
         ParamWrite { path: change.instance.clone(), param: change.param.clone(), value: change.param_value() }
@@ -125,17 +142,18 @@ impl HostWrite {
         let message = match refusal {
             WriteRefusal::Where { check } => {
                 let condition = table.condition(&check);
-                let name = condition.as_ref().map_or_else(|| check.clone(), |(name, _, _)| name.clone());
+                let name = condition.as_ref().map_or_else(|| check.clone(), |(name, ..)| name.clone());
+                let written_as = condition.as_ref().map_or_else(String::new, |(_, instance, reads, text)| HostWrite::condition_said(table, written, instance, reads, text));
                 let mut reaching: Vec<&Given> = condition
                     .as_ref()
-                    .map(|(_, instance, reads)| given.iter().filter(|entry| reads.iter().any(|read| HostWrite::reaches(table, &entry.2, instance, read))).collect())
+                    .map(|(_, instance, reads, _)| given.iter().filter(|entry| reads.iter().any(|read| HostWrite::reaches(table, &entry.2, instance, read))).collect())
                     .unwrap_or_default();
                 if reaching.is_empty() {
                     reaching = given.iter().collect();
                 }
                 match reaching.as_slice() {
-                    [(label, shown, _)] => format!("`{label}` refuses the value {shown}: where condition {name} is false"),
-                    several => format!("{} are refused together: where condition {name} is false", several.iter().map(|(label, shown, _)| format!("`{label}` = {shown}")).collect::<Vec<_>>().join(" and ")),
+                    [(label, shown, _)] => format!("`{label}` refuses the value {shown}: where condition {name} is false{written_as}"),
+                    several => format!("{} are refused together: where condition {name} is false", several.iter().map(|(label, shown, _)| format!("`{label}` = {shown}")).collect::<Vec<_>>().join(" and ")) + &written_as,
                 }
             }
             WriteRefusal::Value { index, error } => {

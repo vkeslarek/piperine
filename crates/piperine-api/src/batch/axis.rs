@@ -101,6 +101,8 @@ pub(crate) struct SweepGrid {
     labels: Vec<String>,
     /// The values of each axis.
     values: Vec<Vec<HostValue>>,
+    /// Whether each axis is over a param of an integer type, whose column holds integers.
+    whole: Vec<bool>,
     /// The number of the next point.
     next: usize,
 }
@@ -115,6 +117,7 @@ impl SweepGrid {
         }
         let mut targets: Vec<ParamTarget> = Vec::with_capacity(sweep.axes.len());
         let mut values = Vec::with_capacity(sweep.axes.len());
+        let mut whole = Vec::with_capacity(sweep.axes.len());
         let mut points = 1;
         for axis in &sweep.axes {
             let target = ParamTarget::resolve(ir, top, axis.param(), None)?;
@@ -126,10 +129,16 @@ impl SweepGrid {
             axis.refuse_rounded(&target, ir)?;
             points = PointLimit::product(points, axis_values.len())
                 .ok_or_else(|| refused(format!("the sweep axis of `{}`: the grid has more than {} points", axis.param(), PointLimit::MOST)))?;
+            whole.push(target.leaf.is_none() && target.holds_an_integer(ir));
             targets.push(target);
             values.push(axis_values);
         }
-        Ok(SweepGrid { labels: targets.iter().map(ParamTarget::label).collect(), values, next: 0 })
+        Ok(SweepGrid { labels: targets.iter().map(ParamTarget::label).collect(), values, whole, next: 0 })
+    }
+
+    /// Whether each axis is over a param of an integer type.
+    pub(crate) fn whole(&self) -> &[bool] {
+        &self.whole
     }
 
     /// The full path of each axis's param, outermost first.
@@ -263,6 +272,7 @@ mod tests {
     fn the_last_axis_of_a_grid_moves_fastest() {
         let grid = SweepGrid {
             labels: vec!["Top.a".into(), "Top.b".into()],
+            whole: vec![false, false],
             values: vec![
                 vec![HostValue::Integer(10), HostValue::Integer(11)],
                 vec![HostValue::Integer(20), HostValue::Integer(21), HostValue::Integer(22)],

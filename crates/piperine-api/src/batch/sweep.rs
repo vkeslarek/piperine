@@ -9,7 +9,7 @@ use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::request::{PointLimit, RunSpec};
 use crate::session::ParamTrial;
-use crate::table::{TableColumn, Table};
+use crate::table::{Table, TableCell, TableColumn};
 
 impl Sweep {
     /// How many points the sweep has, the product of its axes' values, read without a design: what a host says before it
@@ -41,7 +41,7 @@ impl Sweep {
     pub(crate) fn report(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<SweepReport, Failure> {
         let mut grid = SweepGrid::of(self, design.ir(), design.ir().top().path())?;
         grid.refuse_unreadable(&ParamTrial::of(design, &spec.point())?)?;
-        let mut table = SweepTable::new(grid.labels());
+        let mut table = SweepTable::new(grid.labels()).with_whole(grid.whole());
         let mut report = SweepReport::default();
         let runner = BatchRunner::new(design, spec, options);
         let ran = runner.run(&mut grid, &mut |outcome: PointOutcome| {
@@ -120,6 +120,8 @@ impl SweepReport {
 struct SweepTable {
     /// The columns of the axes.
     labels: Vec<String>,
+    /// Whether each axis column is of integers.
+    whole: Vec<bool>,
     /// The columns of the first point that ran; `None` before it.
     columns: Option<Vec<String>>,
     /// The rows so far.
@@ -129,7 +131,21 @@ struct SweepTable {
 impl SweepTable {
     /// A table with the axis columns `labels` and no row.
     fn new(labels: &[String]) -> SweepTable {
-        SweepTable { labels: labels.to_vec(), columns: None, rows: Table::new(labels.to_vec(), Default::default()) }
+        SweepTable { labels: labels.to_vec(), whole: Vec::new(), columns: None, rows: Table::new(labels.to_vec(), Default::default()) }
+    }
+
+    /// The same table, whose axis column `i` holds integers where `whole[i]`.
+    fn with_whole(mut self, whole: &[bool]) -> SweepTable {
+        self.whole = whole.to_vec();
+        self
+    }
+
+    /// The cell of the value `value` of the axis `axis`.
+    fn axis_cell(&self, axis: usize, value: &HostValue) -> TableCell {
+        match value {
+            HostValue::Real(real) if self.whole.get(axis).is_some_and(|whole| *whole) => TableCell::Integer(*real as i128),
+            _ => value.cell(),
+        }
     }
 
     /// Adds the rows of `point`, the table of the point that sets `values`, each after those values. `P0010` naming both
@@ -152,7 +168,7 @@ impl SweepTable {
             Some(_) => {}
         }
         for (at, row) in point.rows.iter().enumerate() {
-            let cells = values.iter().map(|(_, value)| value.cell()).chain(row.iter().cloned()).collect();
+            let cells = values.iter().enumerate().map(|(axis, (_, value))| self.axis_cell(axis, value)).chain(row.iter().cloned()).collect();
             self.rows.push_row(cells, point.row_shown(at).clone());
         }
         Ok(())
