@@ -59,6 +59,15 @@ Files: `crates/piperine-transpile/`, `crates/piperine-abi/src/` (the table of na
 the top's name left out. `diode` 82 and 36, `bipolar` 180 and 59, `mosfet` 361 and 104 (each whole), and samples of
 `bsim` 70 and 18, `soi` 30 and 4, `hisim` 40 and 12. The table file was the same wherever the code was.
 
+**C3, narrowed.** The table file is brought into the library by `include_bytes!`, so a row read by index changes the
+library as a literal does. To share one library across moved positions it would have to take its tables when loaded,
+from a copy of the file per design (a linked file is one image, and two designs of one process would read one set of
+tables), with a new load export; over the twins it gains nothing. Done: the library's own name is one constant (no host
+reads it). Left out, and why it stays in the key: the position texts and the pins' origins of a body that runs; a
+message always cites the design in hand. Owner `module-libraries` (`GAPS.md` V45). C2 keys the text without its
+comments, keeps no link between entries (the alias names an entry; eviction removes it with its target), and a new
+entry's `design.rs` is the first builder's, comments included.
+
 ## Lane T: the tests (guards, fixtures, Python). Waits for choice 7 only in T4
 
 Files: `crates/piperine-repository-guards/`, `crates/piperine-mcu-fixtures/`, `crates/piperine-python/`,
