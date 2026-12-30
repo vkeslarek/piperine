@@ -620,6 +620,9 @@ FastReport	FastReport.steps	bound	a field of the report
 FastReport	FastReport.untested_steps	bound	a field of the report
 FastReport	FastReport.untested_time	bound	a field of the report
 RunOutcome	Outcome.fast	bound	the report of a fast transient, `None` for another run
+FastPoints	-	exception	the one warning of a fast batch, which Python gives to `warnings`
+FastPoints::take	-	exception	the one warning of a fast batch, which Python gives to `warnings`
+FastPoints::warning	-	exception	the one warning of a fast batch, which Python gives to `warnings`
 FastReport::label	-	exception	what the command line and the plots say of a fast run; a Python host reads `Outcome.fast.step`
 FastReport::closing_lines	-	exception	the lines the command line says after a fast run; a Python host reads the fields of `Outcome.fast`
 FastChoice	-	exception	how the shell of the command line changes an open session; Python gives `fast` when it opens the session

@@ -5,6 +5,8 @@
 use piperine_solver::prelude::SolverStats;
 use piperine_solver::protocol::StepStatistics;
 
+use crate::outcome::RunOutcome;
+
 /// The counts of one transient run.
 #[derive(Debug, Clone)]
 pub struct TransientStatistics {
@@ -53,6 +55,31 @@ pub struct FastReport {
     pub pulses: usize,
     /// The time of the first of them, seconds, and the path of its node.
     pub first_pulse: Option<(f64, String)>,
+}
+
+/// The points of a fast batch whose runs show pulses shorter than their fast step, for the one warning of the batch.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FastPoints {
+    /// How many points show such pulses.
+    points: usize,
+    /// The number of the first of them, and the warning of its run.
+    first: Option<(u32, String)>,
+}
+
+impl FastPoints {
+    /// Takes the outcome of the point `index`.
+    pub fn take(&mut self, index: u32, outcome: &RunOutcome) {
+        let Some(warning) = outcome.fast.as_ref().and_then(FastReport::warning) else { return };
+        self.points += 1;
+        self.first.get_or_insert((index, warning));
+    }
+
+    /// The warning of the batch: how many points show such pulses, and what the first of them says; `None` when no point does.
+    pub fn warning(&self) -> Option<String> {
+        let (index, warning) = self.first.as_ref()?;
+        let (points, show) = if self.points == 1 { ("point", "shows") } else { ("points", "show") };
+        Some(format!("{} {points} {show} pulses shorter than the fast step; point {index}: {warning}", self.points))
+    }
 }
 
 impl FastReport {

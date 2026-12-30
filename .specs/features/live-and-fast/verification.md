@@ -78,3 +78,42 @@ normal run the others make, and the report is read on the buck that is run anywa
 **Found, not of this feature.** The normal mode of `main` damps a small delay oscillator to nothing without a word: a node
 of 1 nF and 1 kohm fed back through `tanh` and a `delay` of 1 us. At the default largest step of a stop of 400 us (4 us) it
 ends at 2e-46 V; with a `max_step` of 50 ns it holds an oscillation of volts. The step control is frozen, so nothing was changed.
+
+## Verdict on T5, T6, T7 and the pulses: PASS after repairs (an independent verifier, 2026-12-29, over `b23f3996b`)
+
+**The count.** The rule was run on 14 circuits. It is one-sided, as `spec.md` and `amendments.md` say.
+
+| Circuit | Pulses |
+| --- | --- |
+| Buck with on-times of 100 ns and 30 ns at a fast step of 2 us | 79 each: two devices' nodes a period; the first is an inner node, `Top.d1.ai` |
+| A clock of 100 MHz on an analog edge, fast steps of 20 ns, 200 ns, 2 us | 904, 100, 100 |
+| Honest: buck, ring, tank at 50 steps a period, watched tank, exponential, slow slope with its corners, digital edges of 7 us | 0 |
+| Tank at 5 steps a period (the blind spot, written in `spec.md`, `amendments.md` and the help) | 0 |
+| Buck with a snubber; buck with 10 nH in its supply | 1 in 40 periods each: a node ringing down is thrown up again within one step. True, and harmless |
+
+A spike seen at one point only, which the next full step finds gone, is not counted: leaving and coming back then take a
+fast step and the landing. A node of 1 pF and 1 kohm at a switching node does it at every edge, on an honest run.
+
+**Repaired.**
+
+- The shell said nothing after a fast run: neither the closing lines nor the warning.
+- `piperine test` gave its verdict on a run with lost pulses with no warning; a sweep, a Monte Carlo run and a search neither.
+  A batch now warns once: how many points, and what the first says. The verdict lines of a batch and of a `fatal` did not say `fast`.
+- The table of a sweep had no `fast_step`.
+- `--fast-step` over a table's `fast = false`, and Python's `fast=False` over a table's `fast_step`, were refused with no way
+  round in Python, which has one keyword for the two. The one given now replaces the other. Both written in one place are still refused.
+- Python warned at every `run_until`, each time with another count: now once a session.
+- The count looked back over every point of the last fast step for every node at every step: with a clock much faster than the
+  step, a third of a run. It now looks only at a node that has moved by more than the threshold. Same counts.
+
+**Judged.** `P0010` names the key for `op`, `ac`, 0, NaN and `fast = false` beside `fast_step`, in the table (with a frame) and as
+flags. A run suspended three times has the rows, the untested steps and the pulses of one never suspended. An interrupt of a
+fast run gives its rows, its closing lines, its warning and 130; the shell goes on with `continue`.
+Normal mode: table, records and output of ten designs equal by bytes to a binary with no fast mode.
+
+**Left.** The candidates of a yield optimization are many runs and carry no report, so that search does not warn. The times of
+the texts are bare numbers (`first at 4.990100e-5`) until `Seconds` is there at the join.
+
+**Run.** The guards, whole; `fast_mode`; the api's tests named fast, batch, sweep, overrides, live rows or suspended (lib, `analyses`,
+`host`); the command's named fast, repl, batch or test; seven files of the Python suite, all but the one test that asks for a
+wheel installed outside the tree. That suite was red as it came: thirteen members had no row in `api_cases.tsv`. No whole suite.

@@ -263,6 +263,7 @@ impl ReplShell {
         if let Some(line) = stopped {
             writeln!(out.borrow_mut(), "{line}")?;
         }
+        RunCommand::write_fast(&open.session, err);
         if let Some(fatal) = records.fatal {
             self.failed = true;
             let _ = writeln!(err, "{}", RunCommand::fatal_line(&fatal));

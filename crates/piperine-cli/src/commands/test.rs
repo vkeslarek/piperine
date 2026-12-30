@@ -61,18 +61,18 @@ impl TestCommand {
             }
             let verdict = settings.as_ref().map_err(|e| Failure::Backend(e.to_string())).and_then(|settings| Self::judge(&project, spec, settings, err));
             let (held, text) = match verdict {
-            Ok(verdict) => (verdict.fatal().is_none() && verdict.passed(), Self::judged_lines(spec, &verdict)),
-            Err(failure) => {
-                let _ = DiagnosticReport::write(&failure, err);
-                (false, format!("FAIL {} (did not run)\n", spec.name).into_bytes())
+                Ok(verdict) => (verdict.fatal().is_none() && verdict.passed(), Self::judged_lines(spec, &verdict)),
+                Err(failure) => {
+                    let _ = DiagnosticReport::write(&failure, err);
+                    (false, format!("FAIL {} (did not run)\n", spec.name).into_bytes())
+                }
+            };
+            if held {
+                passed += 1;
+            } else {
+                failed += 1;
             }
-        };
-        if held {
-            passed += 1;
-        } else {
-            failed += 1;
-        }
-        if let Err(error) = Self::print(out, &text) {
+            if let Err(error) = Self::print(out, &text) {
                 let _ = writeln!(err, "error: cannot write to standard output: {error}");
                 return CliExit::Failed;
             }
@@ -88,27 +88,25 @@ impl TestCommand {
     /// What `test` prints of a run that was judged: its `PASS` or `FAIL` line, the records that failed and the margins
     /// of its targets.
     fn judged_lines(spec: &RunSpec, verdict: &Verdict) -> Vec<u8> {
-        let fast = spec.fast_step().map(|step| format!(", {}", FastReport::label(step))).unwrap_or_default();
-            let mut text = Vec::new();
-            if let Some(fatal) = verdict.fatal() {
-                    let _ = writeln!(text, "FAIL {} ({})", spec.name, RunCommand::fatal_line(fatal));
-                for record in verdict.failed() {
-                    let _ = RecordLine::write(record, &mut text);
-                }
-            } else if verdict.passed() {
-                    let _ = writeln!(text, "PASS {} ({} checks){fast}", spec.name, verdict.checks());
-            } else {
-                    let _ = writeln!(text, "FAIL {} ({} of {} checks failed){fast}", spec.name, verdict.failed().len(), verdict.checks());
-                for record in verdict.failed() {
-                    let _ = RecordLine::write(record, &mut text);
-                }
-            }
-            // HII-16 AC 2: a target only informs, whatever its sign (decision X3)
-            let margins: Vec<(String, f64)> = verdict.targets().iter().map(|target| (target.label(), target.margin)).collect();
-            if !margins.is_empty() {
-                let _ = writeln!(text, "  {}", BatchLines::targets(&margins));
-            }
-            text
+        let fast = RunCommand::fast_label(spec);
+        let mut text = Vec::new();
+        let _ = if let Some(fatal) = verdict.fatal() {
+            writeln!(text, "FAIL {} ({}){fast}", spec.name, RunCommand::fatal_line(fatal))
+        } else if verdict.passed() {
+            writeln!(text, "PASS {} ({} checks){fast}", spec.name, verdict.checks())
+        } else {
+            writeln!(text, "FAIL {} ({} of {} checks failed){fast}", spec.name, verdict.failed().len(), verdict.checks())
+        };
+        // a verdict that passed has no failed record
+        for record in verdict.failed() {
+            let _ = RecordLine::write(record, &mut text);
+        }
+        // HII-16 AC 2: a target only informs, whatever its sign (decision X3)
+        let margins: Vec<(String, f64)> = verdict.targets().iter().map(|target| (target.label(), target.margin)).collect();
+        if !margins.is_empty() {
+            let _ = writeln!(text, "  {}", BatchLines::targets(&margins));
+        }
+        text
     }
 
     /// Writes and flushes a verdict or summary, returning any output error.
@@ -140,6 +138,10 @@ impl TestCommand {
         // a `fatal` ends the run with a verdict of its own; any other failure is a run that did not run
         if verdict.fatal().is_none() {
             ran?;
+        }
+        if let Some(warning) = session.outcome().fast.as_ref().and_then(FastReport::warning) {
+            // a closed standard error leaves nothing to tell
+            let _ = writeln!(err, "warning: run `{}`: {warning}", spec.name);
         }
         Ok(verdict)
     }

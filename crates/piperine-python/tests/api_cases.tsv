@@ -303,3 +303,16 @@ NoGradient::code	NoGradient.code	test_the_outcome_holds_numbers_and_no_gradient	
 ParamInfo	ParamInfo.gradient	test_metadata_says_which_params_have_a_gradient	yes, or excluded
 RunOutcome	Outcome.gradients	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
 GradientEntry	Gradient.point	test_a_dc_gradient_carries_its_point	the point of a sweep, and no time
+FastReport	FastReport	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	the report of a fast run
+FastReport	FastReport.step	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	500 ns at the stop time over 1000
+FastReport	FastReport.untested_steps	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	above 0 and no more than the steps
+FastReport	FastReport.steps	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	no fewer than the untested ones
+FastReport	FastReport.untested_time	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	a share from 0 to 1
+FastReport	FastReport.raised_bounds	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	0 where no device bounds the step
+FastReport	FastReport.close_points	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	above 0 at the ramps
+FastReport	FastReport.closest	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	the 1 ns of a ramp
+FastReport	FastReport.pulses	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	one a period, and 0 at a fast step of 1 ns
+FastReport	FastReport.first_pulse	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	its node is `Top.o`
+FastReport::warning	FastReport.warning	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	given to `warnings`, and `None` with no pulse
+RunOutcome	Outcome.fast	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	the report of a fast run, `None` for a normal one
+Table	Table.fast_step	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	the fast step of the run

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
-use piperine_api::{BuildStep, CancelToken, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
+use piperine_api::{BuildStep, CancelToken, FastReport, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -268,8 +268,13 @@ impl RunCommand {
         }
     }
 
+    /// What a verdict line says of a fast run after its counts: `, fast (step ...)`; nothing for a normal run.
+    pub(super) fn fast_label(spec: &RunSpec) -> String {
+        spec.fast_step().map(|step| format!(", {}", FastReport::label(step))).unwrap_or_default()
+    }
+
     /// What a fast run did not check, on standard error after what it made.
-    fn write_fast(session: &Session, err: &mut dyn Write) {
+    pub(super) fn write_fast(session: &Session, err: &mut dyn Write) {
         if let Some(fast) = &session.outcome().fast {
             // a closed standard error leaves nothing to tell, as for any line said there
             let _ = writeln!(err, "{}", fast.closing_lines());

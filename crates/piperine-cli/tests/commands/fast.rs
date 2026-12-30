@@ -6,6 +6,7 @@ use crate::interrupt::Running;
 /// A package of one fast run and the same run left normal.
 const MANIFEST: &str = "[package]\nname = \"speed\"\nversion = \"0.1.0\"\n\n\
 [run.quick]\nanalysis = \"transient\"\nstop = 2e-6\nfast = true\nprint = [\"b\"]\n\n\
+[run.slow]\nanalysis = \"transient\"\nstop = 2e-6\nfast = false\nprint = [\"b\"]\n\n\
 [run.plain]\nanalysis = \"transient\"\nstop = 2e-6\nprint = [\"b\"]\n";
 
 /// What a run fast at the step of `quick` says of it.
@@ -31,6 +32,10 @@ fn every_result_of_a_fast_run_says_it_is_fast() {
     assert!(left.out.lines().any(|line| line == format!("PASS quick (0 checks), {SAID}")), "{}", left.out);
     assert!(left.out.lines().any(|line| line == "PASS plain (0 checks)"), "{}", left.out);
 
+    // a flag goes over the table's `fast = false`
+    let (left, _) = Running::package(MANIFEST, &["run", "slow", "--fast-step", "1e-8"]).end(String::new());
+    assert_eq!(left.out.lines().next(), Some("run slow: transient, top Top, fast (step 1.000000e-8)"), "{}", left.errors);
+
     // the flags, and the shell, which chooses before `run` and no later
     let (left, _) = Running::package(MANIFEST, &["run", "plain", "--fast-step", "1e-8"]).end(String::new());
     assert_eq!(left.out.lines().next(), Some("run plain: transient, top Top, fast (step 1.000000e-8)"));
@@ -43,4 +48,32 @@ fn every_result_of_a_fast_run_says_it_is_fast() {
     assert_eq!(headers, ["run plain: transient, top Top", "run plain: transient, top Top, fast (step 1.000000e-8)", "run plain: transient, top Top, fast (step 2.000000e-9)", "run plain: transient, top Top"]);
     assert!(left.errors.contains("P0010: run `plain`: the fast step of `fast_step` is 1 s, above the largest step"), "{}", left.errors);
     assert!(left.errors.contains("P0012: the run has begun"), "{}", left.errors);
+}
+
+/// A pulse of 100 ns every 50 us on the node of a driver.
+const PULSE: &str = r#"
+module Clock(out q: Bit = false) { high: f64 = 100n; }
+digital for Clock { on q.changed() { q <- !q after if q { high } else { 50u - high }; } }
+module Drive(in d: Bit, y: Electrical) { let ramp = transition(if d { 5.0 } else { 0.0 }, 0.0, 1n, 1n); }
+analog for Drive { i(y) +> (v(y) - ramp) / 50.0; }
+pub module Top() { signal b: Electrical; signal q: Bit; let c = Clock(q); let d = Drive(q, b); }
+"#;
+
+/// The pulse at a fast step of a microsecond, alone and at two widths.
+const PULSED: &str = "[package]\nname = \"pulsed\"\nversion = \"0.1.0\"\n\n\
+[run.narrow]\nanalysis = \"transient\"\nstop = 2e-4\nfast_step = 1e-6\nprint = [\"b\"]\n\n\
+[run.widths]\nanalysis = \"transient\"\nstop = 2e-4\nfast_step = 1e-6\nprint = [\"b\"]\nsweeps = [{ param = \"c.high\", values = [1e-5, 1e-7] }]\n";
+
+#[test]
+fn a_verdict_and_the_shell_warn_of_the_pulses_a_fast_run_shows() {
+    let warning = "pulses shorter than the fast step, first at 5.000000e-5 on Top.b";
+    let (left, _) = Running::sources(PULSED, PULSE, &["test"]).end(String::new());
+    assert!(left.errors.lines().any(|line| line.starts_with("warning: run `narrow`: ") && line.ends_with(warning)), "{}", left.errors);
+    assert!(left.errors.lines().any(|line| line.starts_with("warning: run `widths`: 1 point shows pulses") && line.contains("point 1: ") && line.ends_with(warning)), "{}", left.errors);
+    assert!(left.out.lines().any(|line| line == "PASS widths (2 points), fast (step 1.000000e-6)"), "{}", left.out);
+    let mut shell = Running::sources(PULSED, PULSE, &["repl"]);
+    shell.say("open narrow");
+    shell.say("run");
+    let (left, _) = shell.end(String::new());
+    assert!(left.errors.lines().any(|line| line.starts_with("fast: ")) && left.errors.lines().any(|line| line.starts_with("warning: ") && line.ends_with(warning)), "{}", left.errors);
 }
