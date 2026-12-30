@@ -10,10 +10,11 @@
 
 use crate::support;
 
-use piperine::RequestOverrides;
+use piperine::{FastReport, RequestOverrides, Table, TableCell, Unobserved};
+use piperine_parity::table_columns::TableColumns;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
-use support::model::Ran;
+use support::model::{Model, Ran};
 use support::printed::Printed;
 use support::records::Fields;
 use support::refusal::Refusal;
@@ -51,6 +52,53 @@ impl Divider {
     /// Where the middle node passes 2 V by the formula: `tau * ln 2`.
     fn crossing_by_the_formula() -> f64 {
         Self::TAU * std::f64::consts::LN_2
+    }
+}
+
+/// The filtered square wave of the chapter's fast run, run as the chapter runs it.
+struct SquareWave;
+
+impl SquareWave {
+    /// A square wave whose corners are only a formula of `now()`: no scheduled time tells the solver of them.
+    const FORMULA_SOURCE: &str = "module Formula(p: Electrical) {}\nanalog for Formula {\n    let ph = now() - 10u * (now() / 10u).floor();\n    let level = if ph < 10n { ph / 10n } else if ph < 4u { 1.0 } else if ph < 4u + 10n { 1.0 - (ph - 4u) / 10n } else { 0.0 };\n    v(p) +> 5.0 * level;\n}\n";
+
+    /// The overrides of the chapter's transient, one row per accepted step, `fast` and `fast_step` as given.
+    fn asked(fast: Option<bool>, fast_step: Option<f64>) -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), stop: Some(1e-3), print: vec!["load".to_string()], fast, fast_step, ..RequestOverrides::default() }
+    }
+
+    /// The table of `model` run as `asked`, and what the run did not check when it is fast.
+    fn run(model: &Model, asked: RequestOverrides) -> (Table, Option<FastReport>) {
+        let mut session = model.opened(asked).unwrap_or_else(|failure| panic!("{failure}"));
+        let table = session.run(&mut Unobserved).unwrap_or_else(|failure| panic!("{failure}"));
+        (table, session.outcome().fast.clone())
+    }
+
+    /// The same circuit with the source of `FORMULA_SOURCE` in place of the library's pulse source.
+    fn with_a_formula_source(chapter: &Chapter) -> Model {
+        let text = chapter.text("simulation#38");
+        let placed = text.lines().find(|line| line.contains("let src = ")).expect("the line that places the source");
+        Model::written("chopper.msl", &format!("{}{}", Self::FORMULA_SOURCE, text.replace(placed, "    let src = Formula(vin);")))
+    }
+
+    /// The real number of `row` in the column at `column` of `table`.
+    fn real(table: &Table, row: usize, column: usize) -> f64 {
+        match TableColumns::cell(table, row, &table.columns[column]) {
+            TableCell::Real(value) => *value,
+            other => panic!("row {row}, column {column}: a real number, found {other:?}"),
+        }
+    }
+
+    /// The value of the last row of `table`.
+    fn end(table: &Table) -> f64 {
+        Self::real(table, table.rows.len() - 1, 1)
+    }
+
+    /// The mean over time of the printed node in the last fifth of `table`.
+    fn mean(table: &Table) -> f64 {
+        let points: Vec<(f64, f64)> = (0..table.rows.len()).map(|row| (Self::real(table, row, 0), Self::real(table, row, 1))).collect();
+        let late: Vec<&[(f64, f64)]> = points.windows(2).filter(|pair| pair[0].0 >= 0.8e-3).collect();
+        late.iter().map(|pair| (pair[0].1 + pair[1].1) / 2.0 * (pair[1].0 - pair[0].0)).sum::<f64>() / 0.2e-3
     }
 }
 
@@ -177,4 +225,38 @@ fn a_transient_out_of_attempts_says_where_it_was_and_how_small_its_step_had_beco
     assert!(said.contains("with dt = ") && said.contains("smallest dt seen"), "how small the step had become: {said}");
     assert!(said.contains("accepted ") && said.contains("rejected "), "the attempts accepted and rejected: {said}");
     assert!(!said.contains("E05"), "the message has no code: {said}");
+}
+
+#[test]
+fn a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check() {
+    // simulation#38, simulation#43; simulation~c33a13f7 "That run took 18 708 steps."; simulation~f68668c1 "This run took
+    // 1 200 steps, and its rows agree with the rows above to three digits."; simulation~88c56eaa "... --fast takes a
+    // thousandth of stop, here 1 us ..."; simulation~fb715095 "... with --fast-step 5e-6, longer than the 4 us pulse, it
+    // ends with warning: 300 pulses shorter than the fast step, first at 4.01 us on Chopper.vin."
+    let chapter = Chapter::read();
+    let model = chapter.marked("chopper.msl", "simulation#38");
+    let normal = model.run(SquareWave::asked(None, None)).unwrap_or_else(|failure| panic!("{failure}")).table;
+    let (fast, report) = SquareWave::run(&model, SquareWave::asked(Some(true), None));
+    let report = report.expect("the report of a fast run");
+    assert_eq!((normal.rows.len() - 1, fast.rows.len() - 1), (18_708, 1_200), "the steps of the two runs");
+    assert!((SquareWave::end(&fast) / SquareWave::end(&normal) - 1.0).abs() < 1e-3, "three digits: {} and {}", SquareWave::end(&fast), SquareWave::end(&normal));
+    Printed::holds("1.000000e-6", report.step, "a thousandth of the stop");
+    assert_eq!(report.closing_lines(), chapter.text("simulation#43"), "what the run says at its end");
+    assert_eq!(report.warning(), None, "no pulse is shorter than 1 us");
+
+    let (_, longer) = SquareWave::run(&model, SquareWave::asked(None, Some(5e-6)));
+    let warning = longer.expect("the report of a fast run").warning();
+    assert_eq!(warning.as_deref(), Some("300 pulses shorter than the fast step, first at 4.01 us on Chopper.vin"));
+}
+
+#[test]
+fn a_fast_run_steps_over_the_corners_of_a_source_that_schedules_none() {
+    // simulation~3d868ae6 "... a fast run steps over its edges and says nothing: this chopper with such a source reads
+    // 2.24 V on average at its output where the normal run reads 2.00 V."
+    let model = SquareWave::with_a_formula_source(&Chapter::read());
+    let (normal, _) = SquareWave::run(&model, SquareWave::asked(None, None));
+    let (fast, report) = SquareWave::run(&model, SquareWave::asked(Some(true), None));
+    assert!((SquareWave::mean(&normal) - 2.00).abs() < 0.005, "the normal run: {}", SquareWave::mean(&normal));
+    assert!((SquareWave::mean(&fast) - 2.24).abs() < 0.005, "the fast run: {}", SquareWave::mean(&fast));
+    assert_eq!(report.expect("the report of a fast run").warning(), None, "the run says nothing");
 }

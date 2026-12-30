@@ -131,7 +131,7 @@ fast: 874 of 916 steps untested (93.1 % of the time);
 warning: 40 pulses shorter than the fast step, first at 1.250000e-4 on Top.sw
 ```
 
-Rule of thumb for the Book and the help: *an oscillation needs twenty fast steps a period to keep its size; what is
+Rule of thumb for the Book and the help: *a ringing loses about 3 % at twenty fast steps a period; what is
 shorter than one fast step is not there; means and slow envelopes hold.*
 
 **Pulses shorter than the step.** After each accepted step shorter than the fast step, the solver looks back one fast step: a node that

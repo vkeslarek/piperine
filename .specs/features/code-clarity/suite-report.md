@@ -85,7 +85,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 
 | Crate | Integration targets | Tests in them | Run s |
 |---|---|---|---|
-| `piperine` | -22 | +153 | -136 |
+| `piperine` | -22 | +155 | -136 |
 | `piperine-abi` | -9 | +65 | +0 |
 | `piperine-abi-conformance` | +1 | +19 | +0 |
 | `piperine-conformance` | +1 | +152 | +0 |
