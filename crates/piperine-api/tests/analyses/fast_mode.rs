@@ -6,6 +6,7 @@
 mod circuit;
 
 use piperine_api::{Failure, HostValue, RequestOverrides};
+use piperine_solver::prelude::Seconds;
 
 use circuit::{Circuit, Ran};
 
@@ -90,7 +91,7 @@ fn a_fast_run_counts_a_pulse_shorter_than_its_fast_step() {
     // one a period and a node at most: ten periods
     assert!(report.pulses >= 9 && node.starts_with("Buck.") && time < 60e-6, "{report:?}");
     let pulses = report.pulses;
-    assert_eq!(report.warning(), Some(format!("{pulses} pulses shorter than the fast step, first at {time:.6e} on {node}")));
+    assert_eq!(report.warning(), Some(format!("{pulses} pulses shorter than the fast step, first at {} on {node}", Seconds(time))));
 }
 
 #[test]

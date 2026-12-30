@@ -35,7 +35,7 @@ pub use stop::StopTick;
 pub use system::TransientSystem;
 
 use piperine_analog_solver::error::Seconds;
-use piperine_analog_solver::device::{CompactionTolerances, JumpPosition, VariableValue};
+use piperine_analog_solver::device::{CompactionTolerances, JumpPosition, RestTolerances, VariableValue};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::tolerances::UnknownTolerances;
 use crate::analyses::AnalysisContext;
@@ -160,6 +160,8 @@ impl<'a> TransientSolver<'a> {
         bound.tighten(&mut tolerances);
         let compaction = CompactionTolerances { relative: tolerances.reltol, absolute: tolerances.abstol };
         system.circuit.abi.analog.set_compaction_tolerances(compaction);
+        let rest = RestTolerances { truncation: tolerances.trtol, relative: tolerances.reltol, potential: tolerances.vntol };
+        system.circuit.abi.analog.set_rest_tolerances(rest);
         let absolute = tolerances.absolute(system.circuit.netlist());
         system.circuit.abi.analog.set_unknown_tolerances(absolute);
         let unknown_tolerances = tolerances.of_unknowns(system.circuit.netlist());

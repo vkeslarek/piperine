@@ -26,7 +26,7 @@ use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 use super::cell::RealCell;
 use super::ddt::{DdtStamp, History, DdtStage, JumpPosition};
 use super::convolution::{CompactionTolerances, ConvolutionStamp, ConvolutionStep, Convolved};
-use super::delay::{DelayStamp, Delayed};
+use super::delay::{DelayStamp, Delayed, RestBound};
 use super::history_period::PeriodRepeat;
 use super::dependence::TranscendentalEntry;
 use super::differentiation::{DerivativeClassification, HostReads};
@@ -35,7 +35,7 @@ use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
 use super::workers::{PassTime, Workers};
-use super::watch::{RunWarning, VariableValue, WatchAccepted, TraceRecord, Watched, Watches};
+use super::watch::{RestTolerances, RunWarning, VariableValue, WatchAccepted, TraceRecord, Watched, Watches};
 use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, TermPlan};
 use super::read_table::ReadTable;
 use crate::error::{AnalogError, RunCode, SolverDomain};
@@ -447,6 +447,8 @@ pub struct Assembly {
     pub(super) stage: Option<DdtStage>,
     /// The run's compaction tolerances: those of a `CONVOLUTION` term that names none of its own.
     pub(super) compaction: CompactionTolerances,
+    /// The run's tolerances a delayed value is at rest by.
+    rest: RestTolerances,
     /// The absolute tolerance Newton holds each unknown to, which measures a change of one that is near 0; empty before a run says it.
     pub(super) tolerances: Vec<f64>,
     /// Whether the last assembly was a stage of a step that reads a jump: what a `CONVOLUTION` term's
@@ -504,7 +506,7 @@ impl Assembly {
             })
             .collect();
         Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, param_slots, equal, table_key,
-            plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false, noise_analysis: false, workers: Workers::alone(), pass: PassTime::default(), parts: Vec::new(), forks: 0 }
+            plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, rest: RestTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false, noise_analysis: false, workers: Workers::alone(), pass: PassTime::default(), parts: Vec::new(), forks: 0 }
     }
 
     /// Sets the threads the instances are evaluated on.
@@ -527,6 +529,11 @@ impl Assembly {
     /// uses (ABI §6.1.1, `SESSION_DEFAULT`).
     pub fn set_compaction_tolerances(&mut self, tolerances: CompactionTolerances) {
         self.compaction = tolerances;
+    }
+
+    /// Sets the run's tolerances a delayed value is at rest by (§14.6.6).
+    pub fn set_rest_tolerances(&mut self, tolerances: RestTolerances) {
+        self.rest = tolerances;
     }
 
     /// Sets the absolute tolerance the run holds each unknown to, by index ([`Tolerances::absolute`](crate::tolerances::Tolerances::absolute)).
@@ -771,6 +778,11 @@ impl Assembly {
                 if t.operator == TermOperator::Delay {
                     let v = Limits::new(inst).linear(t, st).value;
                     st.delay[ti].push(amb.time, v, slots.bound_of(t));
+                    // §14.6.6: a longer step would read the value inside itself; a value at rest reads the same there
+                    let delay = t.delay.map_or(0.0, |(f, w)| st.functions[f].f64(w));
+                    if delay > 0.0 && delay < acc.cap && Self::delayed_moves(&mut st.delay[ti], t, amb.time - delay, self.rest, &self.tolerances) {
+                        acc.cap = delay;
+                    }
                 }
                 if t.operator == TermOperator::Convolution {
                     let v = Limits::new(inst).linear(t, st).value;
@@ -789,6 +801,17 @@ impl Assembly {
             }
         }
         Ok(acc)
+    }
+
+    /// Whether the value of the delay term `term`, whose accepted points are `history`, moved since `from` by more than what
+    /// counts as rest: `trtol` x `reltol` of how far it went since the analysis began, or of its magnitude where that is less,
+    /// plus `reltol` times the tolerance Newton holds it to, which is `reltol` of its magnitude plus the absolute tolerance of
+    /// what it reads. `unknowns` are the run's absolute tolerances by index.
+    fn delayed_moves(history: &mut Delayed, term: &TermPlan, from: f64, rest: RestTolerances, unknowns: &[f64]) -> bool {
+        let read = term.direct.iter().filter_map(|(_, reference)| unknowns.get(reference.index()?).copied());
+        let absolute = read.reduce(f64::min).unwrap_or(rest.potential);
+        let bound = RestBound { of_travel: rest.truncation * rest.relative, of_magnitude: rest.relative * rest.relative, absolute: rest.relative * absolute };
+        history.moves(from, bound)
     }
 
     /// Evaluates again, at the accepted solution `x` at `amb.time`, the functions that write operating-point variables, on the

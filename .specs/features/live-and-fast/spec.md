@@ -85,8 +85,8 @@ Where fast lies, measured:
   every step no longer than the fast step.
 - **LF-F2.** Where a transient run gives a fast step, the step control shall propose no step shorter than the fast step,
   except to land on a time point of §17.2 rule 2, on a located crossing, on the stop, or after Newton failed to converge.
-- **LF-F3.** Where a transient run gives a fast step, a `bound_step` shorter than the fast step shall bind as the fast
-  step.
+- **LF-F3.** Where a transient run gives a fast step, a `bound_step` shorter than the fast step, and the cap of a
+  moving delay (§14.6.6), shall bind as the fast step: a delay shorter than the fast step is read inside the step.
 - **LF-F4.** While a run is fast, the solver shall land on every time point of §17.2 rule 2 and locate every crossing of
   §17.3 exactly as a normal run does.
 - **LF-F5.** While a run is fast, Newton shall converge every step to the tolerances of a normal run; when it does not

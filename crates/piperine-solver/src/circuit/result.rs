@@ -111,7 +111,7 @@ pub struct FastCounts {
     pub untested_steps: usize,
     /// The time those steps cover, in seconds.
     pub untested_time: f64,
-    /// Accepted steps taken under a `bound_step` that was raised to the fast step.
+    /// Accepted steps taken under a `bound_step`, and the cap of a moving delay (§14.6.6), raised to the fast step.
     pub raised_bounds: usize,
     /// Accepted steps shorter than the fast step: time points closer to the one before than it.
     pub close_points: usize,

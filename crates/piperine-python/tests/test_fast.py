@@ -48,7 +48,7 @@ def test_a_session_and_a_batch_warn_once(tmp_path: Path, recwarn: pytest.Warning
     with project.session("slow", fast=1e-6) as session:  # the keyword goes over the table's `fast = false`
         session.run_until(stop=120e-6)
         session.run()
-    assert [str(told.message) for told in recwarn] == ["2 pulses shorter than the fast step, first at 5.000000e-5 on Top.o"]
+    assert [str(told.message) for told in recwarn] == ["2 pulses shorter than the fast step, first at 50 us on Top.o"]
     recwarn.clear()
     table = project.sweep("quick", axes=[piperine.Axis.values("c.high", [10e-6, 100e-9])])
     assert table.fast_step == 1e-6

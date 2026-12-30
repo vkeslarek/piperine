@@ -12,7 +12,8 @@ amendments. Nothing in the language, the IR or the ABI changes.
 
 **Rule 5**, a new last sentence:
 
-> In a transient that gives a fast step, a cap shorter than the fast step is the fast step.
+> In a transient that gives a fast step, a cap shorter than the fast step is the fast step, that of a moving delay
+> (§14.6.6) too: a delay shorter than the fast step is read inside the step.
 
 **After the Advance procedure**, a new paragraph:
 

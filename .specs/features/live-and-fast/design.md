@@ -116,7 +116,7 @@ documentation says the rule of thumb.
 | `step` | the fast step, seconds |
 | `untested_steps`, `steps` | steps accepted without the truncation test, of all accepted |
 | `untested_time` | the share of the run's time those steps cover |
-| `raised_bounds` | how many times a `bound_step` was raised to the fast step |
+| `raised_bounds` | how many times a `bound_step`, and the cap of a moving delay (§14.6.6), was raised to the fast step |
 | `close_points`, `closest` | time points closer than the fast step to the one before, and the shortest such distance |
 | `pulses`, `first_pulse` | pulses shorter than the fast step (below), and the time and node of the first |
 

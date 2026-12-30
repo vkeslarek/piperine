@@ -2,7 +2,7 @@
 //! each accepted step and the analog side's count of its rejections and jump steps. No run key
 //! and no flag names it; a session returns it after its transient (`RunOutcome::statistics`).
 
-use piperine_solver::prelude::SolverStats;
+use piperine_solver::prelude::{Seconds, SolverStats};
 use piperine_solver::protocol::StepStatistics;
 
 use crate::outcome::RunOutcome;
@@ -43,7 +43,7 @@ pub struct FastReport {
     pub steps: usize,
     /// The share of the run's time the untested steps cover, from 0 to 1.
     pub untested_time: f64,
-    /// Accepted steps taken under a `bound_step` that was raised to the fast step.
+    /// Accepted steps taken under a `bound_step`, and the cap of a moving delay (§14.6.6), raised to the fast step.
     pub raised_bounds: usize,
     /// Accepted steps shorter than the fast step: time points closer to the one before than it.
     pub close_points: usize,
@@ -83,9 +83,9 @@ impl FastPoints {
 }
 
 impl FastReport {
-    /// What whatever shows a result of a run fast at `step` says of it: `fast (step 2.000000e-6)`.
+    /// What whatever shows a result of a run fast at `step` says of it: `fast (step 2 us)`.
     pub fn label(step: f64) -> String {
-        format!("fast (step {step:.6e})")
+        format!("fast (step {})", Seconds(step))
     }
 
     /// The warning of a run whose points show pulses shorter than its fast step; `None` when they show none, which does
@@ -93,14 +93,14 @@ impl FastReport {
     pub fn warning(&self) -> Option<String> {
         let (time, node) = self.first_pulse.as_ref()?;
         let pulses = if self.pulses == 1 { "pulse" } else { "pulses" };
-        Some(format!("{} {pulses} shorter than the fast step, first at {time:.6e} on {node}", self.pulses))
+        Some(format!("{} {pulses} shorter than the fast step, first at {} on {node}", self.pulses, Seconds(*time)))
     }
 
     /// The lines that close what the command line says of a fast run: what was accepted untested, and the warning of the
     /// pulses when there is one.
     pub fn closing_lines(&self) -> String {
         let share = self.untested_time * 100.0;
-        let closest = if self.close_points > 0 { format!(", the closest {:.6e}", self.closest) } else { String::new() };
+        let closest = if self.close_points > 0 { format!(", the closest {}", Seconds(self.closest)) } else { String::new() };
         let warning = self.warning().map(|warning| format!("\nwarning: {warning}")).unwrap_or_default();
         format!(
             "fast: {} of {} steps untested ({share:.1} % of the time);\n      {} step bounds raised; {} time points closer than the step{closest}{warning}",
