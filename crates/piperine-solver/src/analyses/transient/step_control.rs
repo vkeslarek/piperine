@@ -87,6 +87,11 @@ pub(super) struct TimeLoop {
     /// The time of the tick whose instant runs at the stop, in seconds since `origin`: `stop` itself but for an exact
     /// stop, which may lie to either side of it (§15).
     pub(super) stop_instant: f64,
+    /// The stop since the start of the run, as the run is asked for it: what `stop` reads as, which `origin + stop`
+    /// misses by rounding once the origin has moved (§15: a run ends at the stop itself).
+    stop_seconds: f64,
+    /// What `current_time` was told as when it was accepted: a stop the run moved on from keeps the time it was asked for.
+    accepted_seconds: f64,
     pub(super) time_step: f64,
     pub(super) steps_accepted: usize,
     /// Attempts rejected by the truncation-error test.
@@ -121,6 +126,41 @@ pub(super) struct TimeLoop {
 }
 
 impl TimeLoop {
+    /// The time `at` of this clock since the start of the run: the one rule for what a time of the loop is told as. The
+    /// stop is told as the run was asked for it, bit for bit, and the accepted time as it was told. Past 2^52 ticks a number
+    /// of seconds is wider than a tick: a time after the accepted one is told at least one number after it, and one before
+    /// the stop before the stop, so no step is told as earlier than the one before it. With the origin at 0 it is `at`.
+    pub(super) fn since_start(&self, at: f64) -> f64 {
+        if at == self.current_time {
+            return self.accepted_seconds;
+        }
+        if at == self.stop {
+            return self.stop_seconds;
+        }
+        let mut told = self.origin + at;
+        if at > self.current_time {
+            told = told.max(self.accepted_seconds.next_up());
+        }
+        if at < self.stop { told.min(self.stop_seconds.next_down()) } else { told }
+    }
+
+    /// The step to `at` is accepted.
+    pub(super) fn accept(&mut self, at: f64) {
+        (self.current_time, self.accepted_seconds) = (at, self.since_start(at));
+    }
+
+    /// The run ends later: at `stop` of this clock, `seconds` since the start.
+    pub(super) fn move_stop(&mut self, stop: f64, seconds: f64) {
+        (self.stop, self.stop_instant, self.stop_seconds) = (stop, stop, seconds);
+    }
+
+    /// The origin moves `moved` seconds on, to `origin` since the start, with the stop at `stop` from there.
+    pub(super) fn rebase(&mut self, moved: f64, origin: f64, stop: f64) {
+        self.current_time -= moved;
+        self.origin = origin;
+        (self.stop, self.stop_instant) = (stop, stop);
+    }
+
     /// The attempts rejected, by either cause.
     pub(super) fn steps_rejected(&self) -> usize {
         self.rejected_truncation + self.rejected_newton
@@ -156,6 +196,8 @@ impl TimeLoop {
             origin: 0.0,
             stop: stop_time,
             stop_instant: stop_time,
+            stop_seconds: stop_time,
+            accepted_seconds: start_time,
             time_step,
             steps_accepted: 0,
             rejected_truncation: 0,
@@ -177,7 +219,7 @@ impl TimeLoop {
 
 impl TransientSolver<'_> {
     /// Advance one TR-BDF2 step over `[t_n, t_n + dt]`, times in seconds since the clock's `origin`
-    /// (devices and the recorded step read `origin` added back). Two Newton solves:
+    /// (devices read `origin` added back); the step it gives is told as at `told` ([`TimeLoop::since_start`]). Two Newton solves:
     /// phase 1 (Trapezoidal over `γ·dt`) → `x_{n+γ}`; phase 2 (BDF2 over
     /// `(1−γ)·dt`) → `x_{n+1}`. Each starts from the line through the two points before it. Either phase
     /// failing rejects the whole step. The Newton buffer's push
@@ -189,6 +231,7 @@ impl TransientSolver<'_> {
         t_n: f64,
         dt: f64,
         use_predictor: bool,
+        told: f64,
     ) -> crate::circuit::result::Result<Option<TransientStep>> {
         let t_next = t_n + dt;
 
@@ -221,7 +264,7 @@ impl TransientSolver<'_> {
         self.solve_stage()?;
 
         // `prev_h` is set by the caller once the global-LTE accept gate passes.
-        Ok(Some(self.snapshot(origin + t_next)))
+        Ok(Some(self.snapshot(told)))
     }
 
     /// What the rows of the stage the system stands at are judged against (§17.1 rule 2). The line of an ordinary stage
@@ -433,7 +476,7 @@ impl TransientSolver<'_> {
             run.located = None;
         }
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = SolveEnvironment { time: run.time_loop.origin + t1, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: run.time_loop.since_start(t1), ..self.system.ambient() };
         let (ttol, etol) = (self.options.ttol, self.system.context.tolerances.vntol);
         let mut rising = self.device_bound().analog.rising(&x, amb)?;
         let silent = self.silent_crossings(run, &rising)?;
@@ -496,7 +539,7 @@ impl TransientSolver<'_> {
         if self.system.context.policy.trace.transient {
             self.system.context.policy.trace.sink.write(format!(
                 "REJECT t={:.3e} dt={:.3e} milne={:.3e} (trtol={})",
-                run.time_loop.origin + run.time_loop.current_time,
+                run.time_loop.since_start(run.time_loop.current_time),
                 prediction.time_step_actual,
                 milne,
                 self.system.context.tolerances.trtol
@@ -511,4 +554,26 @@ impl TransientSolver<'_> {
     /// The step that reads a host write restarts at this fraction of the last step, floored at
     /// `dt_min` (ngspice's first step after a breakpoint is about a sixth of the one before it, and the same tenth the landing restart takes).
     pub(super) const HOST_RESTART_FRACTION: f64 = 0.1;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TimeLoop;
+
+    #[test]
+    fn a_stop_keeps_its_time_and_no_later_one_is_told_before_it() {
+        // past 2^52 ticks the origin and the time on the clock add up to a rounding off the stop: the stop, and the stop the
+        // run moved on from, are still told as the run was asked for them, and the ticks beside it on their side of it
+        let (origin, stop) = (9.035_f64, 9.035000000000007_f64);
+        let mut clock = TimeLoop::new(0.0, 1.0, 1e-3);
+        clock.rebase(0.0, origin, 6.0e-15);
+        clock.move_stop(6.0e-15, stop);
+        assert_ne!(origin + 6.0e-15, stop, "the sum is off the stop, or this tells nothing");
+        assert!(clock.since_start(5.9e-15) < stop);
+        clock.accept(6.0e-15);
+        clock.move_stop(1e-3, 9.036);
+        assert_eq!((clock.since_start(6.0e-15), clock.since_start(1e-3)), (stop, 9.036));
+        clock.rebase(6.0e-15, stop.next_down(), 1e-3);
+        assert_eq!((clock.since_start(0.0), clock.since_start(1.0e-15)), (stop, stop.next_up()));
+    }
 }

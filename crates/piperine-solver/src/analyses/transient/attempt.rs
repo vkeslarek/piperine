@@ -366,7 +366,7 @@ impl TransientSolver<'_> {
         let waited = self.crossing_values_here(run, &run.host_crossings)?;
         run.host_crossings.follow(&waited);
         let start_time = self.options.start_time;
-        run.time_loop.pulse_watch = self.watch_pulses(run.time_loop.origin + run.time_loop.current_time);
+        run.time_loop.pulse_watch = self.watch_pulses(run.time_loop.since_start(run.time_loop.current_time));
         if self.options.keep == Keep::Every && start_time >= self.options.record_from {
             run.steps.push(self.snapshot(start_time));
             // the start follows the operating point (or the captured step a shot re-enters from), already accepted
@@ -477,7 +477,7 @@ impl TransientSolver<'_> {
     /// moved since): the discrete side's settled state, the assembly's and the
     /// step bound. A step already carrying one, or a time not recorded, is left.
     pub(crate) fn device_capture(&mut self, run: &mut DeviceRun, digital: piperine_digital_solver::engine::EngineCheckpoint, nets: Vec<Vec<u8>>) {
-        let due = self.options.reenters_every_step() && run.steps.last().is_some_and(|s| s.reentry().is_none() && s.time() == run.time_loop.origin + run.time_loop.current_time);
+        let due = self.options.reenters_every_step() && run.steps.last().is_some_and(|s| s.reentry().is_none() && s.time() == run.time_loop.since_start(run.time_loop.current_time));
         if due {
             let state = self.device_reentry_state(run, digital, nets);
             run.steps.last_mut().expect("a recorded step").set_reentry(Some(state));
@@ -532,7 +532,8 @@ impl TransientSolver<'_> {
         let prediction = self.predict(run, t_next)?;
         let before = self.before_solve();
         let st = &mut run.time_loop;
-        let outcome = self.execute_time_step(st.origin, st.current_time, prediction.time_step_actual, st.last_step_accepted);
+        let told = st.since_start(t_next);
+        let outcome = self.execute_time_step(st.origin, st.current_time, prediction.time_step_actual, st.last_step_accepted, told);
         if let Ok(Some(snapshot)) = outcome {
             let kind = prediction.kind;
             let assessment = self.assess_step(&prediction, run.sample_point);
@@ -603,7 +604,7 @@ impl TransientSolver<'_> {
         let st = &run.time_loop;
         Some(StepBudget {
             attempts: self.options.max_steps,
-            time: st.origin + st.current_time,
+            time: st.since_start(st.current_time),
             start: self.options.start_time,
             stop: self.options.stop_time,
             time_step: st.time_step,
@@ -664,18 +665,18 @@ impl TransientSolver<'_> {
         st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         self.count_fast(run, dt_actual, t_next, &x, untested);
-        let amb = SolveEnvironment { time: run.time_loop.origin + t_next, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: run.time_loop.since_start(t_next), ..self.system.ambient() };
         let (mut accepted, cap) = self.device_bound().accepted(&x, amb)?;
         let waited = self.crossing_values(&run.host_crossings, &x, amb)?;
         accepted.host_crossings = run.host_crossings.accept(&waited);
         run.cap = cap;
         let st = &mut run.time_loop;
         self.terms_evaluated = true;
-        self.record_step(&mut run.steps, st.origin + t_next, snapshot);
-        self.keep_variables(&mut run.steps, run.time_loop.origin + t_next);
-        self.keep_terms(&mut run.steps, run.time_loop.origin + t_next);
+        self.record_step(&mut run.steps, st.since_start(t_next), snapshot);
+        self.keep_variables(&mut run.steps, run.time_loop.since_start(t_next));
+        self.keep_terms(&mut run.steps, run.time_loop.since_start(t_next));
         let st = &mut run.time_loop;
-        st.current_time = t_next;
+        st.accept(t_next);
         self.system.prev_time_step = dt_actual;
         self.system.last_read_jump = st.next_step.reads_jump();
         // A design that locates crossings ends a step on the tick below the controller's
@@ -706,8 +707,9 @@ impl TransientSolver<'_> {
             let tick = run.sample_point;
             let time_loop = &mut run.time_loop;
             time_loop.fast.count(length, floor, tick, run.cap, untested);
+            let time = time_loop.since_start(t_next);
             if let Some(pulse_watch) = &mut time_loop.pulse_watch {
-                let point = AcceptedPoint { time: time_loop.origin + t_next, solution: x, short: length + tick < floor, tick };
+                let point = AcceptedPoint { time, solution: x, short: length + tick < floor, tick };
                 pulse_watch.take(point, &self.system.context.tolerances, &mut time_loop.fast);
             }
         }
@@ -743,7 +745,7 @@ impl TransientSolver<'_> {
         &mut self,
         run: &mut DeviceRun,
     ) -> crate::circuit::result::Result<Option<crate::protocol::AcceptedSolution>> {
-        let time = run.time_loop.origin + run.time_loop.current_time;
+        let time = run.time_loop.since_start(run.time_loop.current_time);
         self.system.phase = TrBdf2Phase::Trapezoidal;
         self.system.time_step = Self::ZERO_WIDTH_TICKS * run.sample_point / TrBdf2::GAMMA;
         self.system.prev_time_step = 0.0;
@@ -903,12 +905,12 @@ impl DeviceRun {
 
     /// The time of the last attempt, in seconds since the run's start.
     pub(crate) fn attempted(&self) -> f64 {
-        self.time_loop.origin + self.attempted
+        self.time_loop.since_start(self.attempted)
     }
 
     /// The time of the last accepted step (the start before any), as the step records it.
     pub(crate) fn accepted_time(&self) -> f64 {
-        self.time_loop.origin + self.time_loop.current_time
+        self.time_loop.since_start(self.time_loop.current_time)
     }
 
     /// Whether the host waits on a crossing of a signal that has no unknown.
@@ -936,10 +938,7 @@ impl DeviceRun {
     /// back. A step's history of times (`Located`) moves with them.
     pub(crate) fn rebase(&mut self, origin: crate::protocol::SideOrigin) {
         let moved = origin.moved;
-        self.time_loop.current_time -= moved;
-        self.time_loop.origin = origin.time;
-        self.time_loop.stop = origin.stop;
-        self.time_loop.stop_instant = origin.stop;
+        self.time_loop.rebase(moved, origin.time, origin.stop);
         self.proposed -= moved;
         self.attempted -= moved;
         let moved_ticks = (moved / self.sample_point).round();
