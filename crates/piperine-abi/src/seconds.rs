@@ -10,13 +10,19 @@ impl Seconds {
     const FIGURES: i32 = 7;
     /// The figures that tell any two numbers of 64 bits apart.
     const EVERY_FIGURE: i32 = 17;
+    /// The tick of the finest time resolution, in seconds: two times closer than it are one time of a run.
+    const FINEST_TICK: f64 = 1e-15;
 
     /// The times `one` and `other` for a text that sets them against each other: with as many figures over seven as it
-    /// takes for two that differ to read differently (`1 ms` and `1.0000000004 ms`).
+    /// takes for two that differ to read differently (`1 ms` and `1.0000000004 ms`). Two closer than the finest tick are
+    /// one time, and both read as `one` does.
     pub fn apart(one: f64, other: f64) -> [String; 2] {
+        if (one - other).abs() < Self::FINEST_TICK {
+            return [Seconds(one).to_string(), Seconds(one).to_string()];
+        }
         (Self::FIGURES..=Self::EVERY_FIGURE)
             .map(|figures| [one, other].map(|time| Seconds(time).written(figures)))
-            .find(|[first, second]| first != second || one == other)
+            .find(|[first, second]| first != second)
             .unwrap_or_else(|| [one, other].map(|time| format!("{time:e} s")))
     }
 
@@ -56,11 +62,13 @@ mod tests {
         for (seconds, want) in cases {
             assert_eq!(Seconds(seconds).to_string(), want);
         }
-        // two times a text compares never read alike when they differ, to the last bit
+        // two times a text compares never read alike when they differ by a tick or more
         assert_eq!(Seconds::apart(1e-3, 2e-6), ["1 ms", "2 us"]);
         assert_eq!(Seconds::apart(1e-3, 1.000_000_000_4e-3), ["1 ms", "1.0000000004 ms"]);
-        assert_eq!(Seconds::apart(0.999_999_999_9e-9, 1e-9), ["999.9999999 ps", "1 ns"]);
-        for time in [1e-3, 0.1, 3e-15, 7.3e5] {
+        assert_eq!(Seconds::apart(0.999_999_999_9e-9, 1e-9), ["1 ns", "1 ns"]);
+        // a rounding is not a second time
+        assert_eq!(Seconds::apart(1e-6, 1.000_000_000_000_000_2e-6), ["1 us", "1 us"]);
+        for time in [10.0, 7.3e5] {
             let [one, next] = Seconds::apart(time, f64::from_bits(time.to_bits() + 1));
             assert_ne!(one, next);
         }
