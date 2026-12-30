@@ -72,12 +72,12 @@ fn each_setting_gives_its_linker_or_says_why_not() {
         let neither = places.found(None, host, false, false);
         assert!(neither.contains("build-essential") && neither.contains("bin/rust-lld") && neither.contains("a compiler that carries its linker"), "{neither}");
         let refused = places.found(own, host, true, false);
-        assert!(refused.starts_with("PIPERINE_LINKER=own:") && refused.contains("carries no `rust-lld`") && refused.contains("bare/lib/rustlib"), "{refused}");
+        assert!(refused.starts_with("Piperine cannot link: `PIPERINE_LINKER=own`:") && refused.contains("carries no `rust-lld`") && refused.contains("bare/lib/rustlib"), "{refused}");
     }
     for (host, why) in [(musl, "not GNU's"), (linux("riscv64", true), "neither x86-64 nor AArch64"), (mac, "Apple's SDK")] {
         assert_eq!(places.found(None, host, true, true), "cc");
         let refused = places.found(own, host, true, true);
-        assert!(refused.starts_with("PIPERINE_LINKER=own:") && refused.contains(why), "{refused}");
+        assert!(refused.starts_with("Piperine cannot link: `PIPERINE_LINKER=own`:") && refused.contains(why), "{refused}");
         let missing = places.found(None, host, false, true);
         assert!(missing.contains("needs the system linker") && !missing.contains("carries its linker"), "{missing}");
     }

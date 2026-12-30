@@ -67,7 +67,7 @@ Notes on single rows:
 
 ## C.2 Reference implementation
 
-How the Piperine solver meets Part V. Every number is a default; the host may change those that have a run key (the run keys of §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `threads`, `ttol`, `dt_min`, and a transient request's `max_step`, which is a run key too; `z0` and `harmonics` are run keys of the `sp` analysis and of the Fourier table); the other numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise.
+How the Piperine solver meets Part V. Every number is a default; the host may change those that have a run key (the run keys of §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `threads`, `ttol`, `dt_min`, and a transient request's `max_step`, `fast` and `fast_step`, which are run keys too; `z0` and `harmonics` are run keys of the `sp` analysis and of the Fourier table); the other numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise.
 
 The device contract the solver runs against is the device ABI of [`docs/abi/`](../abi/index.md).
 
@@ -128,6 +128,9 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | iterations of Newton's method in one solve | 500; the run key is none. The next iteration ends the solve with `E0505` at an operating point and `E0508` in a step | §16 step 4, §17.1 |
 | minimum time step | 1 fs; the run key is `dt_min` | §17.2 |
 | maximum time step | the stop time divided by 100, rounded to the nearest tick and never below one; the run key is `max_step`, read by a transient request. A `max_step` and a stop time are each the nearest tick, and only zero ticks is refused | §15, §17.2 |
+| fast step | none: the run is not fast. The run key is `fast_step`, seconds, from the minimum time step to the maximum time step of the run; with `fast = true` and no `fast_step`, the stop time divided by 1000 | §17.2, §23 |
+| step control in a fast transient | the controller of the rows above, its proposal never under the fast step; a step no longer than the fast step is not tested and gives the controller an error of at most 1; a step rejected for its truncation error is retaken at the larger of an eighth of it and the fast step; a step rejected by Newton is divided by 8 with no floor but the minimum time step; the restart step after a delivered change or a host `set` is not under the fast step | §17.2 |
+| pulses a fast transient counts | a node whose potential, at the accepted points of the last fast step, went from a value to another and came back, each way by more than a twentieth of the range the node has covered in the run and by more than `reltol` of its largest magnitude plus `vntol`; read only at a point whose step was shorter than the fast step; at most one a node in one fast step | §23 |
 | budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
 | threads that evaluate the analog devices | one, for a run and for a point of a batch; the run key is `threads`, a whole number of at least 1. A circuit that one thread evaluates in under 400 µs stays on one. The results are the same bits for any number | §23.1 |
 | ports of an `sp` run | none, required; the run key is `ports`, a list of nodes of the top, numbered by their place from 1. Each port is a node to `gnd` terminated in its `z0`, at the operating point too | §16.3 |

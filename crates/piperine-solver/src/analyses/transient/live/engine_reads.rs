@@ -29,9 +29,9 @@ impl LiveTransient {
         Some((parts.protocol.statistics().clone(), parts.device.time_loop.counts(&parts.solver.solver)))
     }
 
-    /// The `ddt` state at `place` among the circuit's, as `<instance>.<term>` (`FastCounts::worst_state`).
-    pub fn ddt_state_path(&self, place: usize) -> Option<String> {
-        self.circuit.abi.analog.ddt_state_path(place)
+    /// The path of the node whose potential is at `place` of a solution (`FastCounts::first_pulse`).
+    pub fn node_path(&self, place: usize) -> Option<String> {
+        self.circuit.abi.names.node_unknowns.get(&place).cloned()
     }
 
     /// The stop of the run on its tick grid: the one it was made with, or the last `extend` gave.

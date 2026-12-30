@@ -1,12 +1,13 @@
 //! The step controller of a transient: the TR-BDF2 step, its truncation test, the next step's size, the cut after a failure and the crossing locator.
 
+use super::pulses::PulseWatch;
 use piperine_analog_solver::crossing::{CrossDirection, Prediction};
 use piperine_analog_solver::device::{JumpPosition, Rising, SolveEnvironment};
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::tolerances::{Policy, RowScale};
-use crate::circuit::result::{FastCounts, SolverStats, UntestedError};
+use crate::circuit::result::{FastCounts, SolverStats};
 use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
 
@@ -66,7 +67,7 @@ pub(super) struct StepAssessment {
     /// Gate verdict: accept the candidate step.
     pub(super) accept: bool,
     /// The error of a step a fast run accepts without testing it.
-    pub(super) untested: Option<UntestedError>,
+    pub(super) untested: bool,
 }
 
 /// The adaptive time loop's mutable state: the clock, the current step
@@ -115,6 +116,8 @@ pub(super) struct TimeLoop {
     pub(super) max_time_step_seen: f64,
     /// What a fast run did not check.
     pub(super) fast: FastCounts,
+    /// What a fast run keeps to count the pulses shorter than its step; `None` in a normal run.
+    pub(super) pulse_watch: Option<Box<PulseWatch>>,
 }
 
 impl TimeLoop {
@@ -167,6 +170,7 @@ impl TimeLoop {
             min_time_step_seen: f64::INFINITY,
             max_time_step_seen: 0.0,
             fast: FastCounts::default(),
+            pulse_watch: None,
         }
     }
 }
@@ -260,21 +264,20 @@ impl TransientSolver<'_> {
     /// tested, whether or not it ends on a landing; the step that reads a jump is tested with the
     /// first-order estimate of its own two stages (`TrBdf2::jump_lte`) against the same `trtol`.
     /// A fast run does not test a step no longer than its fast step (within a `tick`, as `is_at_floor`): the step is
-    /// accepted, its error kept for the run's counts, and the controller reads no more than the error it aims at.
+    /// accepted and counted, and the controller reads no more than the error it aims at.
     pub(super) fn assess_step(&self, prediction: &StepPrediction, tick: f64) -> StepAssessment {
         let tolerances = &self.system.context.tolerances;
         let states = self.system.circuit.abi.analog.ddt_states();
-        let (error, state) = match prediction.kind {
+        let error = match prediction.kind {
             StepKind::Ordinary => TrBdf2::state_lte(&states, tolerances, prediction.time_step_actual),
             StepKind::ReadsJump | StepKind::ReadsJumpInTurn => TrBdf2::jump_lte(&states, tolerances, prediction.time_step_actual),
-            StepKind::Retake => return StepAssessment { milne: 0.0, accept: true, untested: None },
+            StepKind::Retake => return StepAssessment { milne: 0.0, accept: true, untested: false },
         };
         let floor = self.options.truncation_floor();
         if floor > 0.0 && prediction.time_step_actual <= floor + tick {
-            let untested = UntestedError { ratio: error / tolerances.trtol, state };
-            return StepAssessment { milne: error.min(1.0), accept: true, untested: Some(untested) };
+            return StepAssessment { milne: error.min(1.0), accept: true, untested: true };
         }
-        StepAssessment { milne: error, accept: error <= tolerances.trtol, untested: None }
+        StepAssessment { milne: error, accept: error <= tolerances.trtol, untested: false }
     }
 
     /// The next step-size proposal after an accepted step. The PI

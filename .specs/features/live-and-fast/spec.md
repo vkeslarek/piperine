@@ -85,8 +85,8 @@ Where fast lies, measured:
   every step no longer than the fast step.
 - **LF-F2.** Where a transient run gives a fast step, the step control shall propose no step shorter than the fast step,
   except to land on a time point of §17.2 rule 2, on a located crossing, on the stop, or after Newton failed to converge.
-- **LF-F3.** Where a transient run gives a fast step, a `bound_step` shorter than the fast step shall bind as the fast
-  step.
+- **LF-F3.** Where a transient run gives a fast step, a `bound_step` shorter than the fast step, and the cap of a
+  moving delay (§14.6.6), shall bind as the fast step: a delay shorter than the fast step is read inside the step.
 - **LF-F4.** While a run is fast, the solver shall land on every time point of §17.2 rule 2 and locate every crossing of
   §17.3 exactly as a normal run does.
 - **LF-F5.** While a run is fast, Newton shall converge every step to the tolerances of a normal run; when it does not
@@ -94,9 +94,13 @@ Where fast lies, measured:
 - **LF-F6.** When a transient run gives no fast step, the run shall be bit for bit the run of the commit before this
   feature: the same steps, tables, records and error texts.
 - **LF-F7.** When a fast run ends, its outcome shall carry a fast report: the fast step, how many steps were accepted
-  untested and the share of the run's time they cover, the largest truncation error accepted as a multiple of the bound
-  with its state's path and time, how many `bound_step` bounds were raised, and how many time points lie closer than the
-  fast step to the one before with the shortest such distance.
+  untested and the share of the run's time they cover, how many `bound_step` bounds were raised, how many time points lie
+  closer than the fast step to the one before with the shortest such distance, and how many pulses were shorter than the
+  fast step with the time and node of the first: a node that left a value and came back within one fast step by more than
+  a twentieth of the range it had covered, at most one a node a fast step. Where there is such a pulse, the command and
+  Python shall warn. No pulse is no statement that the run is right: an oscillation of four or five steps a period loses
+  its size and leaves none. (2026-12-29: the pulses replace the largest truncation error, which did not tell a run that
+  lost a pulse from one that lost none.)
 - **LF-F8.** Whatever shows a result of a fast run (the header line of the command, the verdict line of `piperine test`,
   the title of a raw file, the plot's title, the REPL, the Python and Rust outcomes) shall say that it is fast and at
   which step.

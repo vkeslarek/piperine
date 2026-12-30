@@ -13,6 +13,7 @@ use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, Slo
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
 
+use super::pulses::{AcceptedPoint, PulseWatch};
 use super::{Keep, StopTick, TransientAnalysisOptions, TransientSolver};
 use piperine_digital_solver::tick::TickResolution;
 use super::host_crossing::HostCrossings;
@@ -190,8 +191,8 @@ pub(super) struct PendingStep {
     pub(super) milne: f64,
     /// The attempt is at the step floor and fails the truncation test: it is accepted anyway.
     pub(super) over_error_at_floor: bool,
-    /// The error of a step a fast run accepts untested.
-    pub(super) untested: Option<crate::circuit::result::UntestedError>,
+    /// A fast run accepts the step without testing its truncation error.
+    pub(super) untested: bool,
 }
 
 /// A checkpoint of the analog side.
@@ -365,6 +366,7 @@ impl TransientSolver<'_> {
         let waited = self.crossing_values_here(run, &run.host_crossings)?;
         run.host_crossings.follow(&waited);
         let start_time = self.options.start_time;
+        run.time_loop.pulse_watch = self.watch_pulses(run.time_loop.origin + run.time_loop.current_time);
         if self.options.keep == Keep::Every && start_time >= self.options.record_from {
             run.steps.push(self.snapshot(start_time));
             // the start follows the operating point (or the captured step a shot re-enters from), already accepted
@@ -373,6 +375,16 @@ impl TransientSolver<'_> {
         }
         self.solver.reset_iteration_counter();
         Ok(())
+    }
+
+    /// The watch of a fast run's nodes from `time`, where it starts; `None` for a normal run.
+    fn watch_pulses(&self, time: f64) -> Option<Box<PulseWatch>> {
+        let window = self.options.truncation_floor();
+        let solution = self.solver.current_guess().filter(|_| window > 0.0)?.to_vec();
+        // the nodes the design names, in the order of their places so that the first pulse does not depend on a hash
+        let mut places: Vec<usize> = self.system.circuit.abi.names.node_unknowns.keys().copied().collect();
+        places.sort_unstable();
+        Some(Box::new(PulseWatch::new(places.into(), window, time, &solution)))
     }
 
     /// Re-entry from a captured step instead of an operating point (the PSS
@@ -650,8 +662,8 @@ impl TransientSolver<'_> {
         st.last_step_accepted = true;
         st.min_time_step_seen = st.min_time_step_seen.min(dt_actual);
         st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
-        self.count_fast(run, dt_actual, t_next, untested);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
+        self.count_fast(run, dt_actual, t_next, &x, untested);
         let amb = SolveEnvironment { time: run.time_loop.origin + t_next, ..self.system.ambient() };
         let (mut accepted, cap) = self.device_bound().accepted(&x, amb)?;
         let waited = self.crossing_values(&run.host_crossings, &x, amb)?;
@@ -686,13 +698,18 @@ impl TransientSolver<'_> {
         Ok(accepted)
     }
 
-    /// What a fast run did not check in the step of `length` seconds it accepts at `t_next`, taken under the `CAP` the run
-    /// still holds. A normal run counts nothing.
-    fn count_fast(&self, run: &mut DeviceRun, length: f64, t_next: f64, untested: Option<crate::circuit::result::UntestedError>) {
+    /// What a fast run did not check in the step of `length` seconds it accepts at `t_next` with the solution `x`, taken
+    /// under the `CAP` the run still holds, and the pulses its points show. A normal run counts nothing.
+    fn count_fast(&self, run: &mut DeviceRun, length: f64, t_next: f64, x: &[f64], untested: bool) {
         let floor = self.options.truncation_floor();
         if floor > 0.0 {
-            let time = run.time_loop.origin + t_next;
-            run.time_loop.fast.count(length, floor, run.sample_point, run.cap, time, untested);
+            let tick = run.sample_point;
+            let time_loop = &mut run.time_loop;
+            time_loop.fast.count(length, floor, tick, run.cap, untested);
+            if let Some(pulse_watch) = &mut time_loop.pulse_watch {
+                let point = AcceptedPoint { time: time_loop.origin + t_next, solution: x, short: length + tick < floor, tick };
+                pulse_watch.take(point, &self.system.context.tolerances, &mut time_loop.fast);
+            }
         }
     }
 

@@ -614,3 +614,37 @@ CircuitFaultKind	-	exception	the kind of a circuit fault is told by the words of
 CircuitFaultText	-	exception	the library's renderer of the text of a circuit fault; Python reads the rendered text
 ParamStructure	-	exception	Python reads it as the string `ParamInfo.structure`: `free`, `variant` or `whole`
 Session::end_here	-	exception	the command line ends for good a run an interrupt stopped; a Python host keeps the suspended session and its table
+FastReport	FastReport	bound	what a fast run did not check
+FastReport	FastReport.close_points	bound	a field of the report
+FastReport	FastReport.closest	bound	a field of the report
+FastReport	FastReport.raised_bounds	bound	a field of the report
+FastReport	FastReport.step	bound	a field of the report
+FastReport	FastReport.steps	bound	a field of the report
+FastReport	FastReport.untested_steps	bound	a field of the report
+FastReport	FastReport.untested_time	bound	a field of the report
+RunOutcome	Outcome.fast	bound	the report of a fast transient, `None` for another run
+FastPoints	-	exception	the one warning of a fast batch, which Python gives to `warnings`
+FastPoints::take	-	exception	the one warning of a fast batch, which Python gives to `warnings`
+FastPoints::warning	-	exception	the one warning of a fast batch, which Python gives to `warnings`
+FastReport::label	-	exception	what the command line and the plots say of a fast run; a Python host reads `Outcome.fast.step`
+FastReport::closing_lines	-	exception	the lines the command line says after a fast run; a Python host reads the fields of `Outcome.fast`
+FastChoice	-	exception	how the shell of the command line changes an open session; Python gives `fast` when it opens the session
+Session::set_fast	-	exception	how the shell of the command line changes an open session; Python gives `fast` when it opens the session
+RunSpec::fast_step	-	exception	the validated request is internal; Python reads `Outcome.fast.step`
+RunSpec::heading	-	exception	the header line of the command line
+RunSpec::with_fast	-	exception	how the shell of the command line changes an open session; Python gives `fast` when it opens the session
+FastReport	FastReport.pulses	bound	a field of the report
+FastReport	FastReport.first_pulse	bound	a field of the report
+FastReport::warning	FastReport.warning	bound	the text of the warning of pulses shorter than the fast step, which Python also gives to `warnings`
+Table	Table.fast_step	bound	the fast step of a fast run's table, `None` for any other
+BuildStep	-	exception	what the build does when it announces itself, for the status line of the command; Python warns of the build by its top alone
+RunPhase	-	exception	what the status line of the command says a run is doing; a Python host has no status line
+RunStatus	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::building	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::line	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::reach	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::running	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::linked_by	-	exception	the command line's status line says the linker; a Python host reads `Built.own_linker`
+RunSummary	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
+RunSummary::line	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
+RunSummary::of	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`

@@ -5,7 +5,7 @@
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 
-use piperine_api::{At, Batch, Failure, HostValue, Project, Record, RenderNumber, RequestOverrides, Resolution, RunSink, Session, SessionState, Settings, Table, Verdict};
+use piperine_api::{At, Batch, Failure, FastChoice, HostValue, Project, Record, RenderNumber, RequestOverrides, Resolution, RunSink, Session, SessionState, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::info::InfoCommand;
@@ -179,6 +179,7 @@ impl ReplShell {
         let done = match line {
             ReplLine::Open(run) => self.open(&run, out, err),
             ReplLine::Set { path, value } => self.set(&path, &value),
+            ReplLine::Fast(choice) => self.fast(choice, out),
             ReplLine::Run => self.run(out, err),
             ReplLine::Continue(stop) => self.continue_to(stop, out, err),
             ReplLine::Print(path) => self.print(&path, out),
@@ -214,12 +215,12 @@ impl ReplShell {
         spec.options.cancel = Some(interrupt.token());
         let opened = {
             let _watched = interrupt.watch();
-            Session::open_announced(&self.project, &spec, &self.settings, &mut |top, step| RunCommand::announce(err, &spec.name, top, step))
+            Session::open_announced(&self.project, &spec, &self.settings, &mut |top, step| RunCommand::announce(err, &spec.name, top, step, &self.settings))
         };
         // an interrupt of the terminal reaches the compiler too, whose complaint of it says nothing of the design
         let session = opened.map_err(|failure| if interrupt.token().is_cancelled() { Failure::Cancelled } else { failure })?;
         Warnings::write(session.warnings(), err);
-        writeln!(out.borrow_mut(), "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
+        writeln!(out.borrow_mut(), "{}", spec.heading(session.top()))?;
         self.open = Some(OpenRun { session, printed: 0 });
         Ok(())
     }
@@ -228,6 +229,14 @@ impl ReplShell {
     /// with the reading `--param` has: the shell reads no value of its own.
     fn set(&mut self, path: &str, value: &str) -> Result<(), CommandRunStop> {
         Self::current(&mut self.open)?.session.set(path, HostValue::Text(value.to_string()), At::Now)?;
+        Ok(())
+    }
+
+    /// `fast`: how the run that has not begun is to go, and its header again, which says it.
+    fn fast(&mut self, choice: FastChoice, out: &Out) -> Result<(), CommandRunStop> {
+        let session = &mut Self::current(&mut self.open)?.session;
+        session.set_fast(choice)?;
+        writeln!(out.borrow_mut(), "{}", session.spec().heading(session.top()))?;
         Ok(())
     }
 
@@ -254,6 +263,7 @@ impl ReplShell {
         if let Some(line) = stopped {
             writeln!(out.borrow_mut(), "{line}")?;
         }
+        RunCommand::write_fast(&open.session, err);
         if let Some(fatal) = records.fatal {
             self.failed = true;
             let _ = writeln!(err, "{}", RunCommand::fatal_line(&fatal));

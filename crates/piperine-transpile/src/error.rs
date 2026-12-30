@@ -46,13 +46,6 @@ pub enum TranspileError {
         looked_for: String,
         /// A command suggesting how to install the linker.
         hint: &'static str,
-        /// Whether a compiler that carries its linker would do instead.
-        own_possible: bool,
-    },
-    /// `PIPERINE_LINKER=own` where the compiler's own linker cannot be used.
-    OwnLinker {
-        /// Why it cannot.
-        reason: String,
     },
     /// The pinned toolchain could not be placed in `directory`.
     Toolchain {
@@ -149,13 +142,13 @@ pub enum TranspileError {
 }
 
 impl TranspileError {
-    /// Writes why nothing can link, and what would: the C toolchain, and where it would do, a compiler with its linker.
-    fn write_no_linker(f: &mut fmt::Formatter<'_>, looked_for: &str, hint: &str, own_possible: bool) -> fmt::Result {
-        write!(f, "Piperine needs the system linker and none was found (looked for {looked_for}); install it with `{hint}`")?;
-        if own_possible {
-            write!(f, ", or use a compiler that carries its linker, as the one Piperine fetches does")?;
+    /// Writes why nothing can link: what was looked for and the command that installs it, or, with no `hint`, the refusal
+    /// alone.
+    fn write_no_linker(f: &mut fmt::Formatter<'_>, looked_for: &str, hint: &str) -> fmt::Result {
+        if hint.is_empty() {
+            return write!(f, "Piperine cannot link: {looked_for}");
         }
-        Ok(())
+        write!(f, "Piperine needs the system linker and none was found (looked for {looked_for}); install it with `{hint}`")
     }
 
     /// Writes what a `CompilerKilled` says.
@@ -191,10 +184,7 @@ impl fmt::Display for TranspileError {
             TranspileError::CompilerTooOld { found, required } => {
                 write!(f, "`rustc` {found} is too old: Piperine needs {required} or newer")
             }
-            TranspileError::NoLinker { looked_for, hint, own_possible } => TranspileError::write_no_linker(f, looked_for, hint, *own_possible),
-            TranspileError::OwnLinker { reason } => {
-                write!(f, "PIPERINE_LINKER=own: the compiler's own linker cannot be used: {reason}")
-            }
+            TranspileError::NoLinker { looked_for, hint } => TranspileError::write_no_linker(f, looked_for, hint),
             TranspileError::Toolchain { directory, cause } => {
                 write!(f, "the Rust toolchain cannot be provisioned in {}: {cause}", directory.display())
             }

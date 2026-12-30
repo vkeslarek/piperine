@@ -116,9 +116,9 @@ documentation says the rule of thumb.
 | `step` | the fast step, seconds |
 | `untested_steps`, `steps` | steps accepted without the truncation test, of all accepted |
 | `untested_time` | the share of the run's time those steps cover |
-| `worst_error`, `worst_state`, `worst_time` | the largest truncation error accepted, as a multiple of `trtol`'s bound, the path of its `ddt` state, the time |
-| `raised_bounds` | how many times a `bound_step` was raised to the fast step |
+| `raised_bounds` | how many times a `bound_step`, and the cap of a moving delay (§14.6.6), was raised to the fast step |
 | `close_points`, `closest` | time points closer than the fast step to the one before, and the shortest such distance |
+| `pulses`, `first_pulse` | pulses shorter than the fast step (below), and the time and node of the first |
 
 The command prints the first line as its header and the others after the table (the figures below only show the
 form; they are not a measurement):
@@ -126,14 +126,22 @@ form; they are not a measurement):
 ```
 run buck: transient, top Top, fast (step 2.000000e-6)
 ...
-fast: 874 of 916 steps untested (93.1 % of the time); worst error 3.1e2 of the bound at 1.250000e-3 on Top.D1.junction;
-      15 607 step bounds raised; 160 time points closer than the step, the closest 1.000000e-9
+fast: 874 of 916 steps untested (93.1 % of the time);
+      15607 step bounds raised; 160 time points closer than the step, the closest 1.000000e-9
+warning: 40 pulses shorter than the fast step, first at 1.250000e-4 on Top.sw
 ```
 
-Rule of thumb for the Book and the help: *an oscillation needs twenty fast steps a period to keep its size; what is
+Rule of thumb for the Book and the help: *a ringing loses about 3 % at twenty fast steps a period; what is
 shorter than one fast step is not there; means and slow envelopes hold.*
 
-Measured at T3: `worst_error` does not tell the lying run from the honest one (55 against 165 on the measured buck, 244 on an honest run of the README's), so the closing lines state the counts and figures, and no text shown to a person suggests that the size of the figure says how right a run is.
+**Pulses shorter than the step.** After each accepted step shorter than the fast step, the solver looks back one fast step: a node that
+left a value and came back, by more than a twentieth of the range it has covered (and by more than `reltol` and `vntol`
+tell apart), is one pulse, at most one a node a fast step. An edge goes and stays and is none. It keeps the node
+potentials of the points of the last fast step, in fast mode alone, and names no device or source. The count is
+one-sided: it says that a pulse was shorter than the step, and 0 does not say that the run is right. The blind spot is
+what no point saw: a tank at four or five steps a period loses its amplitude and counts nothing. The largest truncation
+error accepted was measured at T3 and judged: it did not tell the lying run from the honest one (107 on the honest buck,
+45 on a tank whose amplitude falls), so nothing shows it and the report does not carry it.
 
 ## 5. Live: what exists and what is added
 

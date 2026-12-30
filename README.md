@@ -569,8 +569,8 @@ on the bench, with a scope and a load box. Here it is one run.
 Rust crate `piperine`, or as a Python package (`piperine py init` sets a project up). Both are
 built from a checkout of this repository: the release archive holds the command alone, with no
 wheel, and `py init` looks for the checkout above the project (or takes `--source`). A host opens
-a session, sets params, drives ports, forces nodes, runs a transient in pieces and reads every
-table and record.
+a session, sets params, drives ports, forces nodes, runs a transient in pieces, is handed the rows of
+a run as they are made, and reads every table and record.
 
 ```python
 import piperine
@@ -593,6 +593,8 @@ The command covers the rest of a working day:
 ```sh
 piperine check                      # parse, resolve, type-check and elaborate; simulate nothing
 piperine run step --param r1.r=2200 --plot step.svg --csv step.csv
+piperine run step --csv -           # the rows on standard output as they are made; Ctrl-C stops and keeps them
+piperine run step --fast            # a quick, coarse look: what is shorter than a fast step is not there
 piperine test                       # every run of the manifest, judged by its checks
 piperine info step                  # the params, ports and record streams of a design
 piperine fmt                        # format the sources, keeping every comment

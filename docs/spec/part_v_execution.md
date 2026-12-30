@@ -664,7 +664,7 @@ procedure. No model can observe it.
    operating point, and a commit still pending from the warm-up, however far off, are refused. A
    run that finds no orbit fails with its own error. The report names the instance and the term,
    or the net and its driver.
-5. **A state that only grows has no periodic value** (PARA REVISAO). Where shooting finds no orbit,
+5. **A state that only grows has no periodic value**. Where shooting finds no orbit,
    and a state moves in the second period from the start state as much as in the first and as much
    still in the last period shooting ran (or that period ran so far off that the change of a period
    is under the rounding of the value), such as a phase `idt(f)` that is not wrapped, there is no
@@ -836,6 +836,8 @@ three hold:
    Neither has a `ddt` that only what the host observes reads: its rate is worked out after the step from the accepted history. The
    same holds of a `delay`, a `convolve` and a `last_accepted`: one only the host reads adds no unknown to the solve. So what a run
    prints moves none of its time points.
+   A transient that gives a **fast step** (§23, the run key `fast_step`) measures the truncation error only of a step
+   longer than the fast step: a step no longer than it is accepted untested, and is counted.
 2. **The solver lands exactly on every instant that can touch it.** A **scheduled time** is
    the time of an `at`, of a commit with `after`, or of a host action. A reaction *counts*
    at a scheduled time `t` when its event fires at `(t, 0)` on the discrete state settled
@@ -866,14 +868,18 @@ three hold:
    advances only on accepted steps.
 5. `bound_step(dt)` caps the step that follows the time point at which it was evaluated. The
    cap is the smallest `dt` among the calls executed in that time point's final evaluation of
-   `analog`. It is re-evaluated at every time point. A call not executed imposes no cap.
+   `analog`. It is re-evaluated at every time point. A call not executed imposes no cap. A
+   `delay` or `delay_within` whose delay is above 0 at that time point, and whose value moved over
+   the last delay, caps the step at that delay the same way (§14.6.6).
+   In a transient that gives a fast step, a cap shorter than the fast step is the fast step, that
+   of a moving delay too: a delay shorter than the fast step is read inside the step.
 6. A host `set`, drive, read or probe at a scheduled time is a host action in the sense of
    rule 2. A host action that probes makes its time a time point.
 
 **Advance procedure** (step 5 of §15). From the accepted time point `t`:
 
 - **A1.** Choose a candidate `t_c > t`, no later than the next scheduled time that is a time
-  point, the stop time, and `t` plus the cap of rule 5.
+  point, the stop time, and `t` plus the cap of rule 5 (`bound_step` and the moving delays).
 - **A2.** Perform the transient step to `t_c` (step 1 of §15). It reads the discrete state as
   it stood before `t_c`, the settle commits of `t` included (§15 S2); once it is accepted the
   instant `t_c` runs (§15 step 3).
@@ -888,6 +894,17 @@ three hold:
 How the candidate is chosen is the simulator's (Appendix C.2). The set of times at which the
 solver **MUST** land is rule 2.
 
+**The fast transient.** A fast step is the shortest time whose detail the run keeps. It changes how the candidate of
+A1 is chosen and nothing else: no candidate is shorter than the fast step on behalf of the truncation error (rule 1)
+or of a cap (rule 5), and the step after a jump (§15.2) or after a host action is not shorter than it either. Every
+other bound of A1 holds as written: the next scheduled time that is a time point, the stop time and a located crossing
+(§17.3) are landed on exactly, however close they lie, so the discrete side of a fast run is that of the normal run for
+the same analog values. Convergence (§17.1) is not relaxed: when Newton does not converge at a step, the step is cut as
+in any transient, below the fast step if need be, and `E0508` stands at the smallest step. What a fast run loses is
+what moves within one fast step: the integration method damps it, and a pulse shorter than the fast step delivers the
+wrong amount. A result of a fast run says that it is one and gives the fast step, with what the run did not check
+(§23). The fast step names no device, module or nature: it reads the length of a step and the size of a cap.
+
 | Situation | Time point at `t` | Jump (§15.2) |
 | --- | --- | --- |
 | discrete change that cannot reach `analog` or a probe | no | no |
@@ -899,6 +916,7 @@ solver **MUST** land is rule 2.
 | `on settle()` | runs only at time points; adds none | no |
 | a commit from `on settle()`, read by `analog` | no: it is due at the next one | yes, read by the step that arrives there, a landing (§15 S3) |
 | `bound_step(dt)` | no: caps the step | no |
+| `bound_step(dt)` with `dt` under the fast step of a fast transient | no: caps the step at the fast step | no |
 
 A digital clock that nothing analog depends on costs the solver nothing.
 
@@ -927,6 +945,10 @@ A digital clock that nothing analog depends on costs the solver nothing.
 
 > **Amendment.** (question 43, decided 2026-12-24 by delegation) A `ddt` only the host reads had a state that was tested like any
 > other, so printing it shortened the steps of the run. It is worked out from the accepted history now.
+
+> **Amendment.** (user, 2026-12-29) The fast transient. Until now every transient tested every step above `dt_min`
+> against `trtol`, and a `bound_step` bound whatever its size. A run may now name a fast step below which neither
+> holds. A run that names none is unchanged, step for step.
 
 > **Resolution ("a derivative of a derivative").** A `ddt` **integrates** when its argument
 > depends, through the equations, on the value of that `ddt` (a capacitor, an inductor, an

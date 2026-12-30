@@ -34,6 +34,7 @@ Session options this specification refers to:
 | `reltol`, `trtol` | §17.1, §17.2 | Appendix C.2 |
 | crossing time tolerance (`ttol`): the `ttol` of a `cross` that gives none | §17.3 rule 2 | 1 ps, Appendix C.2 |
 | minimum transient step (`dt_min`) | §17.2 | Appendix C.2.1 |
+| fast step of a transient (`fast_step`, `fast`) | §17.2 | none: the transient is not fast |
 | bounds on microsteps per time and rounds per operating point | §15 I7, §16 step 4 | Appendix C.2 |
 | nodesets, by path | §16 step 3, §18 | none |
 | threads that evaluate the analog devices (`threads`), the results the same for any number | §23.1 | one, for a run and for a point of a batch |
@@ -50,6 +51,27 @@ and
 `ttol` has (§14.9; the `ttol` a `cross` writes is a `param` value and wins), and `dt_min` gives
 the smallest step the transient takes (§17.2, the step floor of Appendix C.2.1). A value that
 is not finite and positive is refused by the host before the run, naming the key.
+
+`fast_step` gives a transient its fast step, in seconds (§17.2): the shortest time whose detail the run keeps.
+`fast = true` gives the stop time divided by 1000 when `fast_step` is not given. The two belong to the analysis
+`transient` alone and do not go with `gradients`: any other run refuses them with `P0010`, as it refuses every key it
+does not read. `fast = false` beside a `fast_step` in one place (the run table, or the request) is refused too: they say opposite
+things. Given in two places, the one nearer the run wins, as for every key: a `fast_step` of the command line makes a
+run fast whose table says `fast = false`, and a `fast = false` there drops the table's `fast_step`. A fast step that is not
+finite and positive, is under `dt_min`, or is above the largest step of the run (`max_step`, else the stop time divided
+by 100) is refused before the run with `P0010`, naming the key; two steps within half a tick of each other are one.
+
+Whatever shows a result of a fast run says that it is fast and at which step. Its outcome carries a **fast report**:
+the fast step; how many of the accepted steps were accepted untested and the share of the run's time they cover; how
+many accepted steps were taken under a `bound_step` cap that was raised to the fast step; how many time points lie
+closer to the one before than the fast step, with the shortest such distance; and how many **pulses** were shorter
+than the fast step, with the time and the node of the first. A pulse is a node that left a value and came back within
+one fast step, by more than a twentieth of the range it has covered; an edge goes and stays, and is none. Where the
+report has a pulse, the command and the Python host warn: once for a run, and once for a batch of runs, naming how
+many of its points show one and the first of them. The count is one-sided. It is taken from the points the run landed on, so it tells
+of a pulse the discrete side commanded and the analog side could not follow. It tells nothing of what no point saw:
+an oscillation of four or five fast steps a period loses its size and leaves no pulse. No pulse is therefore no
+statement that the run is right.
 
 Some run keys name what one analysis the host builds reads (§16.3). The analysis `sp`, the
 scattering matrix over a frequency sweep, reads `ports`, the nodes of the top that are its
@@ -242,10 +264,26 @@ before its end and can go on from there. A **wait** is what the host asks it to 
 
   An analysis that is no transient is never suspended: once run it is finished, and takes reads only.
 
+**Rows as a run goes.** A host that watches a run is told the columns of the run's table once, before its first row,
+and then each row of the table, once and in the table's order, as soon as no later change can reach it: a row told is
+final. An analysis with points (`dc`, `ac`, `noise`, `sp`, `transient`) tells each row as it is made; `op`, `tf`, `pz`,
+`sens` and `pss`, whose orbit is whole only once it is found, tell theirs when they end. Records are told as they are
+written (§19). What the host was told and the table it reads afterwards are the same rows.
+
+A run asked to stop (W8) keeps the rows it made. A transient is suspended and goes on from there: the table and the
+records of the whole run are those of the run never suspended (W1), and no row is told twice. Any other analysis with
+points ends at the point it was at, finished, with the rows of the points before it; it does not go on. A run that fails keeps the
+rows it told, too. A transient
+asked to stop inside the operating point it begins with is **ready** again (W10): it has told no row, and when it is
+run again it tells its columns again.
+
   An analysis at the last instant names what it prints, as the same analysis run alone does, and an
   entry it cannot give is refused. Where it names nothing it prints the entries of the transient's
   `print` that it can give. A `let` is given there only if the transient's `print` names it (PARA
   REVISAO).
+
+> **Amendment.** (user, 2026-12-29) Rows as a run goes, and the fast transient's keys and report. Until now only a
+> transient told its rows while it ran, and a request to stop reached a transient alone.
 
 > **Resolution.** A host action taken in response to an event the host observed at `(t, n)`,
 > with no wait, is due at `(t, n + 1)`, like a commit with no delay (§15 T3). A host action

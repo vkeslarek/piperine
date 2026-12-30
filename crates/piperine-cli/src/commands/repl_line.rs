@@ -1,7 +1,9 @@
 //! `ReplLine`: one line of the shell, read.
 
+use piperine_api::FastChoice;
+
 /// The commands of the shell, as the message of a line that is none of them lists them.
-const COMMANDS: &str = "the commands are `open <run>`, `set <path>=<value>`, `run`, `continue [<stop>]`, `print <path>`, `info` and `quit`";
+const COMMANDS: &str = "the commands are `open <run>`, `set <path>=<value>`, `fast <seconds>|on|off`, `run`, `continue [<stop>]`, `print <path>`, `info` and `quit`";
 
 /// One line of the shell.
 #[derive(Debug, Clone, PartialEq)]
@@ -15,6 +17,8 @@ pub enum ReplLine {
         /// The value as written.
         value: String,
     },
+    /// `fast <seconds>`, `fast on` or `fast off`, before `run`.
+    Fast(FastChoice),
     /// `run`.
     Run,
     /// `continue <stop>`, or `continue` alone: go on to the run's own stop.
@@ -41,6 +45,7 @@ impl ReplLine {
         match word {
             "open" => ReplLine::argument(word, "a run name", rest).map(ReplLine::Open),
             "set" => ReplLine::set(rest),
+            "fast" => ReplLine::fast(rest),
             "run" => ReplLine::alone(word, rest, ReplLine::Run),
             "continue" => ReplLine::stop(rest),
             "print" => ReplLine::argument(word, "a path", rest).map(ReplLine::Print),
@@ -77,6 +82,16 @@ impl ReplLine {
         }
     }
 
+    /// `fast`: `on`, `off` or a fast step in seconds.
+    fn fast(rest: &str) -> Result<ReplLine, String> {
+        let choice = match rest {
+            "on" => FastChoice::On,
+            "off" => FastChoice::Off,
+            _ => FastChoice::Step(rest.parse().map_err(|_| ReplLine::refused("`fast` takes `on`, `off` or a number of seconds"))?),
+        };
+        Ok(ReplLine::Fast(choice))
+    }
+
     /// `continue`: the stop, a number of seconds, when one is given.
     fn stop(rest: &str) -> Result<ReplLine, String> {
         if rest.is_empty() {
@@ -108,6 +123,9 @@ mod tests {
             ("open step", ReplLine::Open("step".into())),
             ("set r1.r=2000", ReplLine::Set { path: "r1.r".into(), value: "2000".into() }),
             ("run", ReplLine::Run),
+            ("fast on", ReplLine::Fast(FastChoice::On)),
+            ("fast off", ReplLine::Fast(FastChoice::Off)),
+            ("fast 2e-6", ReplLine::Fast(FastChoice::Step(2e-6))),
             ("continue 7e-6", ReplLine::Continue(Some(7e-6))),
             ("continue", ReplLine::Continue(None)),
             ("print v(vin, vout)", ReplLine::Print("v(vin, vout)".into())),
@@ -136,7 +154,7 @@ mod tests {
 
     #[test]
     fn a_command_without_its_argument_says_which() {
-        let cases = [("open", "`open` needs a run name"), ("print", "`print` needs a path"), ("set", "`set` needs <path>=<value>"), ("set r1.r", "`set` needs <path>=<value>"), ("set =2", "`set` needs <path>=<value>"), ("set r1.r=", "`set` needs <path>=<value>"), ("run step", "`run` takes no argument"), ("info all", "`info` takes no argument"), ("quit now", "`quit` takes no argument")];
+        let cases = [("open", "`open` needs a run name"), ("print", "`print` needs a path"), ("set", "`set` needs <path>=<value>"), ("set r1.r", "`set` needs <path>=<value>"), ("set =2", "`set` needs <path>=<value>"), ("set r1.r=", "`set` needs <path>=<value>"), ("run step", "`run` takes no argument"), ("fast", "`fast` takes `on`, `off` or a number of seconds"), ("info all", "`info` takes no argument"), ("quit now", "`quit` takes no argument")];
         for (line, why) in cases {
             let message = RefusedLine::of(line);
             assert!(message.starts_with(&format!("{why}: the commands are")), "{line}: {message}");
@@ -146,7 +164,7 @@ mod tests {
     #[test]
     fn an_unknown_word_lists_the_commands() {
         let message = RefusedLine::of("plot out");
-        assert_eq!(message, "`plot` is no command: the commands are `open <run>`, `set <path>=<value>`, `run`, `continue [<stop>]`, `print <path>`, `info` and `quit`");
+        assert_eq!(message, "`plot` is no command: the commands are `open <run>`, `set <path>=<value>`, `fast <seconds>|on|off`, `run`, `continue [<stop>]`, `print <path>`, `info` and `quit`");
     }
 
     #[test]

@@ -137,6 +137,7 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_shar
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::type_item_tables	kept: the diagnostic count of the type item tables a printer built, which proves a body of real params builds none and a composite param one (front-end-scaling T55)
 crates/piperine-transpile/src/print/text.rs::Text::characters_walked	kept: the diagnostic count of the characters the speller walked, which proves each name is walked once (front-end-scaling T20)
+crates/piperine-transpile/src/transpiler.rs::Transpiler::cache_keys	kept: the public key function of 0.5.0, which a patch release keeps; the compile calls `cache_keys_linked`, and the cache tests find entries through this one
 crates/piperine-analog-solver/src/math/faer.rs::FaerSparseLinearSystem::forget_order	kept: the seam a unit test uses to have the column order chosen again without changing the pattern
 crates/piperine-analog-solver/src/tolerances.rs::UnknownTolerances::newton_converged	kept: the convergence criterion as one question, by which sweep_start judges a returned point
 crates/piperine-api/src/outcome.rs::RunOutcome::fourier_of	kept: the public host read of the Fourier table of one signal, which the Book lists

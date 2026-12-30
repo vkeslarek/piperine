@@ -146,6 +146,7 @@ note 14.3/1	definition	81f8b6b3dfa42842	-	-	see 14.3.1, 14.3.3
 14.6.3	value	2d2c156a13dce709	case:behavior/section_14_6.msl;test:piperine-analog-solver/boundary::delay::sm25_ac2_quadratic_order_reads_a_quadratic_back;test:piperine-analog-solver/boundary::delay::sm25_ac3_mixed_order_is_linear_where_the_quadratic_leaves_the_range	value	
 14.6.4	refusable	96a6de9be9a126f3	test:piperine-transpile/analog::operators::the_delay_terms_clamp_delay_to_max;test:piperine-parity/source_behavior::delay::an_operating_point_and_a_zero_delay_give_the_input	test:piperine-transpile/analog::operators::the_delay_function_faults_453	
 14.6.5	value	a070764380921133	case:behavior/section_14_6.msl	value	
+14.6.6	value	b8ca9e495ab45836	test:piperine-api/analyses::a_delayed_loop_keeps_its_swing_and_a_delay_at_rest_adds_no_step	value	
 note 14.6/1	definition	6acf9d11ef796a0b	-	-	see 14.6.2, 14.6.4
 14.7.1	refusable	547917f7c1781c89	test:piperine-language/types_analog::analog::limit_checks_its_input_function_and_seed;test:piperine-api/session::guarded_limits::a_named_function_limits_as_the_closure_that_calls_it	test:piperine-language/types_analog::analog::limit_checks_its_input_function_and_seed	that f keeps no state is rule 3, not judged here
 14.7.2	value	55597f4478713cae	test:piperine-parity/source_behavior::partial::ddx_differentiates_through_limit	value	

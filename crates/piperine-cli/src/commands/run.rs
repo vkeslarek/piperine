@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
-use piperine_api::{BuildStep, OwnLinkerReason, CancelToken, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
+use piperine_api::{BuildStep, OwnLinkerReason, CancelToken, FastReport, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -246,8 +246,13 @@ impl RunCommand {
     fn open(project: &Project, spec: &RunSpec, settings: &Settings, line: Option<&StatusLine>, err: &mut dyn Write) -> Result<Session, CommandRunStop> {
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let session = Session::open_announced(project, spec, settings, &mut |top, step| match line {
-            Some(line) => line.change(|status| status.building(&spec.name, top, step)),
-            None => Self::announce(err, &spec.name, top, step),
+            Some(line) => line.change(|status| {
+                if step == BuildStep::Started {
+                    status.linked_by(OwnLinkerReason::expected(settings));
+                }
+                status.building(&spec.name, top, step);
+            }),
+            None => Self::announce(err, &spec.name, top, step, settings),
         })?;
         Ok(session)
     }
@@ -265,6 +270,19 @@ impl RunCommand {
         match line {
             Some(line) => line.around(write),
             None => write(),
+        }
+    }
+
+    /// What a verdict line says of a fast run after its counts: `, fast (step ...)`; nothing for a normal run.
+    pub(super) fn fast_label(spec: &RunSpec) -> String {
+        spec.fast_step().map(|step| format!(", {}", FastReport::label(step))).unwrap_or_default()
+    }
+
+    /// What a fast run did not check, on standard error after what it made.
+    pub(super) fn write_fast(session: &Session, err: &mut dyn Write) {
+        if let Some(fast) = &session.outcome().fast {
+            // a closed standard error leaves nothing to tell, as for any line said there
+            let _ = writeln!(err, "{}", fast.closing_lines());
         }
     }
 
@@ -303,9 +321,10 @@ impl RunCommand {
 
     /// The line on standard error that says the run's design is being compiled, written at the build's first step and
     /// flushed before the compiler starts; a closed standard error leaves nothing to tell.
-    pub(crate) fn announce(err: &mut dyn Write, run: &str, top: &str, step: BuildStep) {
-        if let BuildStep::Started { own_linker } = step {
-            let _ = writeln!(err, "compiling run `{run}` (top {top}) with rustc{}", OwnLinkerReason::note(own_linker)).and_then(|()| err.flush());
+    pub(crate) fn announce(err: &mut dyn Write, run: &str, top: &str, step: BuildStep, settings: &Settings) {
+        if step == BuildStep::Started {
+            let own = OwnLinkerReason::note(OwnLinkerReason::expected(settings));
+            let _ = writeln!(err, "compiling run `{run}` (top {top}) with rustc{own}").and_then(|()| err.flush());
         }
     }
 
@@ -362,13 +381,18 @@ impl RunOutputs<'_> {
         let status = live.stop_line();
         live.finish()?;
         let table = match ran {
-            Err(Failure::Cancelled) => return self.write_stopped(session, &mut live),
+            Err(Failure::Cancelled) => {
+                let stopped = self.write_stopped(session, &mut live);
+                RunCommand::write_fast(session, err);
+                return stopped;
+            }
             ran => ran?,
         };
         if let Some(csv) = &mut live.csv {
             csv.finish(&table)?;
         }
         self.write_result(session, &table)?;
+        RunCommand::write_fast(session, err);
         if let Some(status) = status {
             // a closed standard error leaves nothing to tell
             let _ = writeln!(err, "{}", RunSummary::of(&status, session, elapsed).line());
@@ -393,7 +417,7 @@ impl RunOutputs<'_> {
     fn head(&self, session: &Session, line: Option<&StatusLine>) -> io::Result<()> {
         RunCommand::around(line, || {
             let mut out = self.report.borrow_mut();
-            writeln!(out, "run {}: {}, top {}", self.spec.name, self.spec.analysis.name(), session.top())?;
+            writeln!(out, "{}", self.spec.heading(session.top()))?;
             out.flush()
         })?;
         if let Some(line) = line {

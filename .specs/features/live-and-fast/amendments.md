@@ -12,7 +12,8 @@ amendments. Nothing in the language, the IR or the ABI changes.
 
 **Rule 5**, a new last sentence:
 
-> In a transient that gives a fast step, a cap shorter than the fast step is the fast step.
+> In a transient that gives a fast step, a cap shorter than the fast step is the fast step, that of a moving delay
+> (§14.6.6) too: a delay shorter than the fast step is read inside the step.
 
 **After the Advance procedure**, a new paragraph:
 
@@ -47,8 +48,11 @@ In the list of run keys, after `dt_min`: `fast` and `fast_step`. After the sente
 > `transient` alone and do not go with `gradients`: any other run refuses them with `P0010`, as it refuses every key it
 > does not read. A fast step that is not finite and positive, is under `dt_min`, or is above the largest step of the
 > run is refused before the run, naming the key. The outcome of a fast run carries a report (§21): the fast step, the
-> steps accepted untested and the share of the run's time they cover, the largest truncation error accepted with its
-> state and time, the caps raised, and the time points that lie closer to the one before than the fast step.
+> steps accepted untested and the share of the run's time they cover, the caps raised, the time points that lie closer
+> to the one before than the fast step, and the pulses shorter than the fast step, with the time and node of the first: a
+> node that left a value and came back within one fast step by more than a twentieth of the range it had covered (and by
+> more than `reltol` and `vntol` tell apart), at most one a node a fast step. A host warns of them. No pulse does not say
+> that the run is right: an oscillation of four or five steps a period loses its size and leaves none.
 
 In §21, a new paragraph (Part VIII has no text on the rows a run hands as it goes; the rule lives only in the doc
 comment of `RunSink::row`, which T8 rewrites to the same words):

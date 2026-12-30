@@ -147,7 +147,7 @@ impl CompiledDesign {
     /// Why the build of this design was linked by the compiler's own linker; `None` when the system's linked it, and
     /// when the cache held the design.
     pub fn own_linker(&self) -> Option<OwnLinkerReason> {
-        self.compiled().report().own_linker
+        self.compiled().own_linker()
     }
 
     /// How long each stage of the build took; its bind stage is the resolution of the request's names alone.

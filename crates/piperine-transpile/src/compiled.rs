@@ -72,9 +72,6 @@ pub struct CompiledReport {
     pub rustc_invocations: u32,
     /// Whether the entry was already in the cache and loaded as it was.
     pub cache_hit: bool,
-    /// Why this compile's build was linked by the compiler's own linker; `None` when the system's linked it, and on a
-    /// cache hit, which builds nothing.
-    pub own_linker: Option<OwnLinkerReason>,
     /// The compiler's standard error for the design's build: its warnings. On a cache hit, the
     /// warnings of the build that made the entry, kept beside the library.
     pub warnings: String,
@@ -104,6 +101,8 @@ pub struct Compiled {
     external_libraries: ExternalLibraries,
     /// The params of the external bodies their descriptors mark `STRUCTURAL`.
     external_structure: ExternalStructure,
+    /// Why this compile's build was linked by the compiler's own linker.
+    own_linker: Option<OwnLinkerReason>,
 }
 
 impl Compiled {
@@ -157,6 +156,7 @@ impl Compiled {
             derived: derived.clone(),
             external_libraries,
             external_structure,
+            own_linker: None,
         })
     }
 
@@ -210,6 +210,17 @@ impl Compiled {
     /// has no binding for, a parent of another width, and a design that derives nothing.
     pub fn derive(&self, k: u32, params: &[u8], width: usize) -> Option<Vec<u8>> {
         self.loaded.derive(k, params, width)
+    }
+
+    /// Why this compile's build was linked by the compiler's own linker; `None` when the system's linked it, and on a
+    /// cache hit, which builds nothing.
+    pub fn own_linker(&self) -> Option<OwnLinkerReason> {
+        self.own_linker
+    }
+
+    /// This design, saying what linked its build.
+    pub(crate) fn linked_by(self, own_linker: Option<OwnLinkerReason>) -> Compiled {
+        Compiled { own_linker, ..self }
     }
 
     /// What this build cost.

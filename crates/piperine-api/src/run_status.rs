@@ -2,11 +2,10 @@
 //! status where a person sees it (the command: standard error, when it is a terminal) and the summary after the run; the
 //! words are here.
 
-use piperine_transpile::OwnLinkerReason;
 use std::time::{Duration, Instant};
 
 use piperine_solver::prelude::Seconds;
-use piperine_transpile::BuildStep;
+use piperine_transpile::{BuildStep, OwnLinkerReason};
 
 use crate::compile_timing::CompileStage;
 use crate::run_control::Progress;
@@ -26,8 +25,6 @@ pub enum RunPhase {
         run: String,
         /// The top module's name.
         top: String,
-        /// Why the build is linked by the compiler's own linker; `None` when the system's links it.
-        own_linker: Option<OwnLinkerReason>,
     },
     /// The analysis is running.
     Running,
@@ -41,7 +38,7 @@ pub struct RunStatus {
     /// When the build of the device runtime began, and how long it took.
     runtime_since: Option<Instant>,
     runtime: Option<Duration>,
-    /// What [`BuildStep::Started`] told of the linker.
+    /// Why the build is linked by the compiler's own linker, when [`RunStatus::linked_by`] was told so.
     own_linker: Option<OwnLinkerReason>,
 }
 
@@ -53,20 +50,18 @@ impl RunStatus {
                 self.runtime_since.get_or_insert_with(Instant::now);
                 self.phase = RunPhase::BuildingRuntime;
             }
-            BuildStep::Started { own_linker } => {
-                self.own_linker = own_linker;
-                self.compiling(run, top);
-            }
-            BuildStep::Design => {
-                self.runtime = self.runtime_since.map(|since| since.elapsed());
-                self.compiling(run, top);
+            BuildStep::Started | BuildStep::Design => {
+                if step == BuildStep::Design {
+                    self.runtime = self.runtime_since.map(|since| since.elapsed());
+                }
+                self.phase = RunPhase::Compiling { run: run.to_string(), top: top.to_string() };
             }
         }
     }
 
-    /// The phase of the design's own build.
-    fn compiling(&mut self, run: &str, top: &str) {
-        self.phase = RunPhase::Compiling { run: run.to_string(), top: top.to_string(), own_linker: self.own_linker };
+    /// The build is linked as `own_linker` says ([`OwnLinkerReason::expected`]): the line of a compile then says so.
+    pub fn linked_by(&mut self, own_linker: Option<OwnLinkerReason>) {
+        self.own_linker = own_linker;
     }
 
     /// The design is open: the analysis runs.
@@ -85,8 +80,8 @@ impl RunStatus {
         match &self.phase {
             RunPhase::Checking => format!("checking, {seconds}"),
             RunPhase::BuildingRuntime => format!("building the device runtime (once for this cache), {seconds}"),
-            RunPhase::Compiling { run, top, own_linker } => {
-                format!("compiling run `{run}` (top {top}) with rustc{}, {seconds}", OwnLinkerReason::note(*own_linker))
+            RunPhase::Compiling { run, top } => {
+                format!("compiling run `{run}` (top {top}) with rustc{}, {seconds}", OwnLinkerReason::note(self.own_linker))
             }
             RunPhase::Running => match &self.progress {
                 Some(progress) => format!(
@@ -156,7 +151,7 @@ mod tests {
         let mut status = RunStatus::default();
         let at = Duration::from_millis(3200);
         assert_eq!(status.line(at), "checking, 3.2 s");
-        status.building("step", "Step", BuildStep::Started { own_linker: None });
+        status.building("step", "Step", BuildStep::Started);
         assert_eq!(status.line(at), "compiling run `step` (top Step) with rustc, 3.2 s");
         status.building("step", "Step", BuildStep::Runtime);
         assert_eq!(status.line(at), "building the device runtime (once for this cache), 3.2 s");

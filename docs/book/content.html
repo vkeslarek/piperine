@@ -6869,6 +6869,75 @@ freq        mag(Divider.b)  phase(Divider.b)
 
 <p>Both cost between three and four times the steps. Capping the step spread that effort evenly over the whole run and barely moved the answer. Tightening <code>reltol</code> spent it where the curve bends and gained almost two digits. When you want more accuracy, ask for accuracy; use <code>max_step</code> when the problem is that something narrow is being stepped over.</p>
 
+<h4>A fast look first, and watching a run</h4>
+
+<p>Not every run is asked for digits. Often the first question is whether the circuit moves the way you expect, and an answer in a moment is worth more than an exact one. Two things serve that question: a <em>fast</em> transient, which gives up fine detail to take fewer steps, and seeing the rows while the run makes them.</p>
+
+<p>Save a chopper as <code>chopper.msl</code>: a 100&nbsp;kHz square wave from the library's pulse source, a small capacitor that rounds each edge within a few nanoseconds, and a filter that takes some hundreds of microseconds to settle.</p>
+
+<!-- cli-file: chopper.msl -->
+<pre data-lang="msl">use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::{VoltageSource, pulse};
+
+module Chopper() {
+    signal vin: Electrical;
+    signal sw: Electrical;
+    signal load: Electrical;
+    let src = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 0.0, tr: 10n, tf: 10n, pw: 4u, per: 10u } };
+    let r0 = Resistor(vin, sw) { r: 50.0 };
+    let c0 = Capacitor(sw, gnd) { c: 100p };
+    let r1 = Resistor(sw, load) { r: 1k };
+    let c1 = Capacitor(load, gnd) { c: 100n };
+}</pre>
+
+<pre data-lang="sh">piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6</pre>
+
+<pre data-lang="text" data-cli-output="piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6">run chopper: transient, top Chopper
+
+time         Chopper.load
+0.000000e0   0.000000e0
+2.500000e-4  1.768044e0
+5.000000e-4  1.931521e0
+7.500000e-4  1.946635e0
+1.000000e-3  1.948033e0</pre>
+
+<p>That run took 18&nbsp;708 steps. Nearly all of them stand next to the 200 edges of the square wave: after each edge the 100&nbsp;pF capacitor settles in about 5&nbsp;ns, and the solver follows it. If all you want is the output of the filter, that is detail you pay for and never look at. Add <code>--fast</code>:</p>
+
+<pre data-lang="sh">piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --fast</pre>
+
+<pre data-lang="text" data-cli-output="piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --fast">run chopper: transient, top Chopper, fast (step 1 us)
+
+time         Chopper.load
+0.000000e0   0.000000e0
+2.500000e-4  1.767170e0
+5.000000e-4  1.930948e0
+7.500000e-4  1.946126e0
+1.000000e-3  1.947532e0</pre>
+
+<p>The first line says that the result is fast, and at which step; a plot or a raw file made from it says so too. This run took 1&nbsp;200 steps, and its rows agree with the rows above to three digits.</p>
+
+<p>A fast run has one number, the <strong>fast step</strong>: the shortest time whose detail you want to keep. <code>--fast</code> takes a thousandth of <code>stop</code>, here 1&nbsp;µs, and <code>--fast-step</code> gives it in seconds; in a run table the keys are <code>fast = true</code> and <code>fast_step</code>. Under the fast step the solver no longer checks the error of a step and no longer shortens a step for it. So what happens inside one fast step is not in the result: the 5&nbsp;ns of settling here, or a ringing with only a few fast steps to a period, which comes out smaller than it is. Two things do not change. The solver still lands on every scheduled time, event and crossing, as a normal run does: the corners of the pulse source are scheduled times, which is why the edges stay where they are. And every point is still solved to the normal tolerances.</p>
+
+<p>On the terminal a fast run ends by saying what it did not check:</p>
+
+<pre data-lang="text">fast: 1098 of 1200 steps untested (84.8 % of the time);
+      0 step bounds raised; 302 time points closer than the step, the closest 10 ns</pre>
+
+<p>Most steps were accepted without the error test. The time points closer together than the fast step are the landings on the corners of the square wave. When a node goes away from a value and comes back within one fast step, the run adds a warning: with <code>--fast-step 5e-6</code>, longer than the 4&nbsp;µs pulse, it ends with <code>warning: 300 pulses shorter than the fast step, first at 4.01 us on Chopper.vin</code>. The warning works one way only. It tells you that something was shorter than the step; a run with no warning is not thereby right. A source whose corners are only a formula of <code>now()</code> has no scheduled time, so a fast run steps over its edges and says nothing: this chopper with such a source reads 2.24&nbsp;V on average at its output where the normal run reads 2.00&nbsp;V. Use a fast run to look, and a normal run for every number you keep.</p>
+
+<p>To watch a run, name <code>-</code> as the CSV file. The rows then go to standard output one at a time, as they are made, in place of the table at the end, so another program can draw them while the run goes:</p>
+
+<pre data-lang="sh">piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -</pre>
+
+<pre data-lang="text" data-cli-output="piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -">time,Chopper.load
+0.000000e0,0.000000e0
+2.500000e-4,1.768044e0
+5.000000e-4,1.931521e0
+7.500000e-4,1.946635e0
+1.000000e-3,1.948033e0</pre>
+
+<p><code>--records -</code> does the same for the records. Every analysis that has points hands its rows this way, not only a transient. Ctrl-C stops a run at its next step or point and keeps what it made: the files the run names are written whole, the table made so far is printed with a line that says where the run stopped, and the command exits with status 130. In the shell of chapter 15, <code>piperine repl</code>, Ctrl-C suspends the run and <code>continue</code> goes on with it, and <code>fast on</code>, <code>fast off</code> or <code>fast 2e-6</code> before <code>run</code> choose how it goes. A program is handed the same rows by its sink (chapter 23).</p>
+
 <h4>Reading a failure</h4>
 
 <div class="table-wrap"><table class="codes">
@@ -8243,6 +8312,8 @@ z0         = 50.0                 # sp: the reference impedance, one or one per 
 <tr><td><code>trtol</code></td><td><code>--trtol</code></td><td><code>transient</code></td><td>The factor on the truncation error a step may have and be accepted, 7 by default.</td></tr>
 <tr><td><code>ttol</code></td><td><code>--ttol</code></td><td><code>transient</code>, <code>pss</code></td><td>How close in time a crossing is located when its <code>cross</code> does not say, in seconds, 1e-12 by default.</td></tr>
 <tr><td><code>dt_min</code></td><td><code>--dt-min</code></td><td><code>transient</code>, <code>pss</code></td><td>The shortest step the solver may take, in seconds, 1e-15 by default.</td></tr>
+<tr><td><code>fast</code></td><td><code>--fast</code></td><td><code>transient</code></td><td>A fast transient at a fast step of a thousandth of <code>stop</code>: what is shorter than one fast step is not in the result (chapter 11).</td></tr>
+<tr><td><code>fast_step</code></td><td><code>--fast-step</code></td><td><code>transient</code></td><td>A fast transient with this fast step, in seconds, from <code>dt_min</code> to the longest step of the run.</td></tr>
 <tr><td><code>temp</code></td><td><code>--temp</code></td><td>all</td><td>The temperature of the run, in degrees Celsius; 27 by default.</td></tr>
 <tr><td><code>resolution</code></td><td><code>--resolution</code></td><td>all</td><td>The tick of the digital engine, in seconds.</td></tr>
 <tr><td><code>maxrounds</code></td><td><code>--maxrounds</code></td><td>all</td><td>The most rounds an operating point may take before it fails, 20 by default.</td></tr>
@@ -8327,7 +8398,7 @@ time         Step.vin    Step.vout
 
 <p>A long run with many unknowns would hold a great deal if it kept every step, so it does not: a run writes each row of its table as the solver reaches it and keeps none of the steps, which makes the memory of a run the size of its table, however long the run is. <code>from</code> trims the start of that table: the solver integrates from 0 as always, and the table starts at <code>from</code>. Records are not affected; every one prints. With <code>print_step</code> too, the first row is the first multiple of <code>print_step</code> at or after <code>from</code>, interpolated between the solver steps around it. The buck converter at the end of this chapter prints its whole start on a grid, with no <code>from</code> at all.</p>
 
-<p><strong>What you can print.</strong> A node gives its voltage, a digital signal its value, and <code>i(&lt;instance&gt;)</code> the current of an instance: for one with two analog terminals, what enters the first, so the current of a source that drives a load is negative. Each is named by its path, written in full or relative to the top: <code>vout</code> and <code>Step.vout</code> are the same signal. A column is always headed by the full path. With no <code>print</code>, the table shows the top module's own signals and ports, in the order they are declared.</p>
+<p><strong>What you can print.</strong> A node gives its voltage, a digital signal its value, and <code>i(&lt;instance&gt;)</code> the current of an instance: for one with two analog terminals, what enters the first, so the current of a source that drives a load is negative. Each is named by its path, written in full or relative to the top: <code>vout</code> and <code>Step.vout</code> are the same signal. A column is always headed by the full path. With no <code>print</code>, the table shows the top module's own signals and ports, in the order they are declared. A name the analysis has no column for is refused: a noise analysis, for one, has columns for its densities and for operating-point variables, not for a node or a current.</p>
 
 <p>The instance does not have to be a source. Any part that joins two nodes can be asked for its current, so there is no need to put a zero-volt source in series only to measure it. Here is the resistor of the step response, beside the voltage it is charging:</p>
 

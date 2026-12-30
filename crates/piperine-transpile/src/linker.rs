@@ -50,6 +50,12 @@ pub enum OwnLinkerReason {
 }
 
 impl OwnLinkerReason {
+    /// Why a build under `settings` will be linked by the compiler's own linker, known before it starts; `None` for the
+    /// system's, and where no linker is there at all, which the build then says.
+    pub fn expected(settings: &Settings) -> Option<OwnLinkerReason> {
+        Linker::expect(settings, &LinkerSearch::from_environment()).ok().flatten()
+    }
+
     /// What the line that says a design is being compiled adds for `own`: nothing for the system's linker.
     pub fn note(own: Option<OwnLinkerReason>) -> String {
         own.map_or_else(String::new, |reason| format!(", linked by the compiler's own linker: {reason}"))
@@ -135,15 +141,20 @@ pub struct OwnLinker {
 }
 
 impl Linker {
+    /// `Ok` when this host's system linker answers; `TranspileError::NoLinker` otherwise.
+    pub fn require() -> Result<(), TranspileError> {
+        Linker::system(&LinkerSearch::from_environment())
+    }
+
     /// Which linker a build will use, known before there is a compiler: `None` is the system's, `Some` the compiler's own
-    /// with the reason. An error is a host on which neither can link (`TranspileError::NoLinker`), or `own` asked where
-    /// it cannot (`TranspileError::OwnLinker`).
+    /// with the reason. An error (`TranspileError::NoLinker`) is a host on which neither can link, or `own` asked where
+    /// it cannot.
     pub fn expect(settings: &Settings, search: &LinkerSearch) -> Result<Option<OwnLinkerReason>, TranspileError> {
         let own = search.host.own_target();
         match settings.linker {
             Some(LinkerChoice::Own) => match own {
                 Ok(_) => Ok(Some(OwnLinkerReason::Asked)),
-                Err(reason) => Err(TranspileError::OwnLinker { reason: reason.to_string() }),
+                Err(reason) => Err(Linker::refused(reason.to_string())),
             },
             Some(LinkerChoice::Cc) => Linker::system(search).map(|()| None),
             None => match Linker::system(search) {
@@ -201,7 +212,7 @@ impl Linker {
         sysroot: impl FnOnce() -> Result<PathBuf, TranspileError>,
     ) -> Result<Linker, TranspileError> {
         let Some(reason) = expected else { return Ok(Linker::Cc) };
-        let target = search.host.own_target().map_err(|cause| TranspileError::OwnLinker { reason: cause.to_string() })?;
+        let target = search.host.own_target().map_err(|cause| Linker::refused(cause.to_string()))?;
         let program = sysroot()?.join("lib/rustlib").join(target).join("bin/rust-lld");
         if !program.is_file() {
             return Err(Linker::not_carried(reason, &program));
@@ -212,16 +223,21 @@ impl Linker {
     /// The refusal of a compiler with no `rust-lld` at `program`.
     fn not_carried(reason: OwnLinkerReason, program: &Path) -> TranspileError {
         match reason {
-            OwnLinkerReason::Asked => {
-                TranspileError::OwnLinker { reason: format!("the compiler carries no `rust-lld` (looked at {})", program.display()) }
-            }
+            OwnLinkerReason::Asked => Linker::refused(format!("the compiler carries no `rust-lld` (looked at {})", program.display())),
             OwnLinkerReason::NoCc => TranspileError::NoLinker {
-                looked_for: format!("`cc` on PATH, and `rust-lld` at {}", program.display()),
+                looked_for: format!("`cc` on PATH, and `rust-lld` at {}; {}", program.display(), Linker::OTHER_WAY),
                 hint: Linker::INSTALL,
-                own_possible: true,
             },
         }
     }
+
+    /// The refusal of `own`, for `cause`: no command installs what would help, so the error has no hint.
+    fn refused(cause: String) -> TranspileError {
+        TranspileError::NoLinker { looked_for: format!("`PIPERINE_LINKER=own`: the compiler's own linker cannot be used: {cause}"), hint: "" }
+    }
+
+    /// The second way out where the compiler's own linker can link.
+    const OTHER_WAY: &'static str = "a compiler that carries its linker, as the one Piperine fetches does, would do instead";
 
     /// The commands that install a C toolchain on Linux.
     const INSTALL: &'static str = "sudo apt install build-essential (Debian, Ubuntu) or sudo dnf install gcc (Fedora)";
@@ -233,12 +249,13 @@ impl Linker {
             "macos" => Linker::succeeds(&search.xcode_select, &["-p"]).then_some(()).ok_or(TranspileError::NoLinker {
                 looked_for: "the Xcode Command Line Tools (`xcode-select -p`)".to_string(),
                 hint: "xcode-select --install",
-                own_possible: false,
             }),
-            _ => Linker::succeeds(&search.cc, &["--version"]).then_some(()).ok_or(TranspileError::NoLinker {
-                looked_for: "`cc` on PATH".to_string(),
+            _ => Linker::succeeds(&search.cc, &["--version"]).then_some(()).ok_or_else(|| TranspileError::NoLinker {
+                looked_for: match search.host.own_target() {
+                    Ok(_) => format!("`cc` on PATH; {}", Linker::OTHER_WAY),
+                    Err(_) => "`cc` on PATH".to_string(),
+                },
                 hint: Linker::INSTALL,
-                own_possible: search.host.own_target().is_ok(),
             }),
         }
     }

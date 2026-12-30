@@ -103,7 +103,7 @@ use crate::table::{TableColumn, Table};
 use crate::table_file::TableFile;
 use crate::project::Project;
 use crate::run_control::{SessionCall, SessionState, StopReason};
-use crate::request::{PointLimit, RequestAnalysis, RequestOptions, RunSpec};
+use crate::request::{FastChoice, PointLimit, RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
 use crate::outcome::RunOutcome;
@@ -1131,6 +1131,16 @@ impl Session {
     /// The request this session runs.
     pub fn spec(&self) -> &RunSpec {
         &self.spec
+    }
+
+    /// Makes the transient of the session fast or normal, before it runs: `P0012` once it has begun, `P0010` where no
+    /// fast run is (§17.2).
+    pub fn set_fast(&mut self, choice: FastChoice) -> Result<(), Failure> {
+        if !matches!(self.state(), SessionState::Ready) {
+            return Err(Failure::Host { code: "P0012", message: "the run has begun: `fast` is chosen before `run`".to_string() });
+        }
+        self.spec = self.spec.with_fast(choice)?;
+        Ok(())
     }
 
     /// The columns the result shows: the run's `print` entries resolved, in order, or the top's

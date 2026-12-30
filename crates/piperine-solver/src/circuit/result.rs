@@ -104,15 +104,6 @@ pub struct SolverStats {
     pub fast: FastCounts,
 }
 
-/// The truncation error of a step accepted untested.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct UntestedError {
-    /// The largest error over the `ddt` states, as a multiple of the bound the test would have held it to (`trtol`).
-    pub(crate) ratio: f64,
-    /// The place of the state with that error among the circuit's `ddt` states; `None` when no state has an error.
-    pub(crate) state: Option<usize>,
-}
-
 /// What a fast transient accepted without testing, and where it raised a bound. All zero for a normal run.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct FastCounts {
@@ -120,35 +111,31 @@ pub struct FastCounts {
     pub untested_steps: usize,
     /// The time those steps cover, in seconds.
     pub untested_time: f64,
-    /// The largest truncation error of those steps, as a multiple of the bound (`trtol`).
-    pub worst_error: f64,
-    /// The place of the `ddt` state of `worst_error` among the circuit's; `None` when no step had an error.
-    pub worst_state: Option<usize>,
-    /// The time of the step of `worst_error`, in seconds.
-    pub worst_time: f64,
-    /// Accepted steps taken under a `bound_step` that was raised to the fast step.
+    /// Accepted steps taken under a `bound_step`, and the cap of a moving delay (§14.6.6), raised to the fast step.
     pub raised_bounds: usize,
     /// Accepted steps shorter than the fast step: time points closer to the one before than it.
     pub close_points: usize,
     /// The shortest of those distances, in seconds; 0 when there is none.
     pub closest: f64,
+    /// Pulses shorter than the fast step: how often a node left a value and came back within one fast step. 0 does
+    /// not say that the run is right: what no point saw is not counted.
+    pub pulses: usize,
+    /// The first of them: its time, in seconds, and the place of its node in a solution.
+    pub first_pulse: Option<(f64, usize)>,
 }
 
 impl FastCounts {
-    /// Counts the accepted step of `length` seconds that ends at `time`: whether it lies closer than `floor` to the point
-    /// before (by more than a `tick`), whether it was under the raised bound `cap`, and the `error` it was not tested for.
-    pub(crate) fn count(&mut self, length: f64, floor: f64, tick: f64, cap: f64, time: f64, error: Option<UntestedError>) {
+    /// Counts the accepted step of `length` seconds: whether it lies closer than `floor` to the point before (by more than
+    /// a `tick`), whether it was under the raised bound `cap`, and whether its truncation error was `untested`.
+    pub(crate) fn count(&mut self, length: f64, floor: f64, tick: f64, cap: f64, untested: bool) {
         if length + tick < floor {
             self.closest = if self.close_points == 0 { length } else { self.closest.min(length) };
             self.close_points += 1;
         }
         self.raised_bounds += usize::from(cap < floor);
-        if let Some(UntestedError { ratio, state }) = error {
+        if untested {
             self.untested_steps += 1;
             self.untested_time += length;
-            if ratio > self.worst_error {
-                (self.worst_error, self.worst_state, self.worst_time) = (ratio, state, time);
-            }
         }
     }
 }

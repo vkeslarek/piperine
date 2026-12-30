@@ -110,7 +110,7 @@ fn smo17_ac3_a_second_session_calls_no_rustc() {
     let cache = tempfile::tempdir().expect("tmp");
     let (project, spec) = DesignRun::step();
     let mut announced = Vec::new();
-    let design = CompiledDesign::build_announced(&project, &spec, &Settings::new(None, cache.path().to_path_buf()), &mut |top, step| announced.extend(matches!(step, BuildStep::Started { .. }).then(|| top.to_string()))).unwrap_or_else(|f| panic!("{f}"));
+    let design = CompiledDesign::build_announced(&project, &spec, &Settings::new(None, cache.path().to_path_buf()), &mut |top, step| announced.extend((step == BuildStep::Started).then(|| top.to_string()))).unwrap_or_else(|f| panic!("{f}"));
     assert!(matches!(design.built(), SessionBuilt::Compiled { .. }), "{:?}", design.built());
     assert!(design.compile_timing().compiler_ran());
     let entries = DesignRun::entries(cache.path());

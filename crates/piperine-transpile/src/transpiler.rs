@@ -19,7 +19,7 @@ use crate::error::TranspileError;
 use crate::load::{ExternalLibraries, Loaded};
 use crate::print::{LibraryPrinter, PrintOptions, PrintedDesign};
 use crate::runtime::Runtime;
-use crate::linker::{Linker, OwnLinkerReason};
+use crate::linker::Linker;
 use crate::rustc::Rustc;
 use crate::settings::Settings;
 use crate::written_design::WrittenDesign;
@@ -28,10 +28,7 @@ use crate::written_design::WrittenDesign;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildStep {
     /// The cache does not hold the design: `rustc` is about to run. Told once, before it does.
-    Started {
-        /// Why the build is linked by the compiler's own linker; `None` when the system's links it.
-        own_linker: Option<OwnLinkerReason>,
-    },
+    Started,
     /// Building the ABI and runtime libraries, which the cache keeps for every design after.
     Runtime,
     /// Building the design's library.
@@ -270,7 +267,7 @@ impl Transpiler {
         let rustc = Rustc::locate(settings)?;
         let runtime = Runtime::files();
         let digest = CompileStack::run(|| DesignDigest::of(DesignDigest::VERSION, &self.given, &self.reads, self.options))?;
-        let (key, abi_key) = Self::cache_keys(&digest, &runtime, rustc.version_text(), rustc.linker(), AbiSource::FILES);
+        let (key, abi_key) = Self::cache_keys_linked(&digest, &runtime, rustc.version_text(), rustc.linker(), AbiSource::FILES);
 
         // RS-04 AC 5: an entry that is incomplete or fails to open is not what it recorded; it
         // is removed and rebuilt. Only what was there at this look is removed: an entry is placed
@@ -309,7 +306,7 @@ impl Transpiler {
                         if present {
                             cache.remove(&key)?;
                         }
-                        building(BuildStep::Started { own_linker: rustc.linker().own_reason() });
+                        building(BuildStep::Started);
                         let compiler = &mut Compiler { rustc: &rustc, building };
                         let (found, built_shapes) = self.built_anew(&cache, (&key, &abi_key), compiler, &printed, runtime, &mut report)?;
                         cache.point(&text_key, &found.0)?;
@@ -320,16 +317,21 @@ impl Transpiler {
             }
         };
         report.rustc_invocations = rustc.invocations();
-        report.own_linker = rustc.linker().own_reason().filter(|_| !report.cache_hit);
         report.build = started.elapsed().saturating_sub(report.transpile + report.load);
         let built = !report.cache_hit;
+        let own_linker = rustc.linker().own_reason().filter(|_| built);
         let bound = Compiled::bind(self.given.clone(), (&self.planned_bodies, &shapes, &self.derived, external_libraries), entry, loaded, report);
         // a library whose shapes are not its plans' is a transpiler defect, which only a build compares: it must not stay
         // for a later run to take as it is
         if built && bound.is_err() {
             cache.remove(&key)?;
         }
-        bound
+        bound.map(|compiled| compiled.linked_by(own_linker))
+    }
+
+    /// [`Transpiler::cache_keys_linked`] for a design the system's linker links.
+    pub fn cache_keys(digest: &DesignDigest, runtime: &[(&str, &str)], version_text: &str, abi_files: &[(&str, &str)]) -> (Key, Key) {
+        Self::cache_keys_linked(digest, runtime, version_text, &Linker::Cc, abi_files)
     }
 
     /// The cache keys of a design: its own, then the ABI library's. A design's key is the SHA-256 of
@@ -338,7 +340,7 @@ impl Transpiler {
     /// two. The ABI
     /// contract is edited in place and stays major 1, so its text is in the key: an entry built against an earlier
     /// contract is never found by the current key.
-    pub fn cache_keys(digest: &DesignDigest, runtime: &[(&str, &str)], version_text: &str, linker: &Linker, abi_files: &[(&str, &str)]) -> (Key, Key) {
+    pub fn cache_keys_linked(digest: &DesignDigest, runtime: &[(&str, &str)], version_text: &str, linker: &Linker, abi_files: &[(&str, &str)]) -> (Key, Key) {
         let flags = linker.key_flags(Rustc::FLAGS);
         let mut abi_parts: Vec<&[u8]> = vec![version_text.as_bytes(), flags.as_bytes()];
         for (name, text) in abi_files {
