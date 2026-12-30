@@ -6921,7 +6921,7 @@ time         Chopper.load
 <p>On the terminal a fast run ends by saying what it did not check:</p>
 
 <pre data-lang="text">fast: 1098 of 1200 steps untested (84.8 % of the time);
-      0 step bounds raised; 302 time points closer than the step, the closest 1.000000e-8</pre>
+      0 step bounds raised; 302 time points closer than the step, the closest 10 ns</pre>
 
 <p>Most steps were accepted without the error test. The time points closer together than the fast step are the landings on the corners of the square wave. When a node goes away from a value and comes back within one fast step, the run adds a warning: with <code>--fast-step 5e-6</code>, longer than the 4&nbsp;µs pulse, it ends with <code>warning: 300 pulses shorter than the fast step, first at 4.01 us on Chopper.vin</code>. The warning works one way only. It tells you that something was shorter than the step; a run with no warning is not thereby right. A source whose corners are only a formula of <code>now()</code> has no scheduled time, so a fast run steps over its edges and says nothing: this chopper with such a source reads 2.24&nbsp;V on average at its output where the normal run reads 2.00&nbsp;V. Use a fast run to look, and a normal run for every number you keep.</p>
 
