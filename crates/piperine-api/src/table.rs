@@ -8,6 +8,7 @@ mod scattering;
 use std::ops::Range;
 
 use piperine_abi::raw::leaf;
+use piperine_digital_solver::tick::TickResolution;
 use piperine_ir::ValueType;
 use piperine_plan::CarrierLayout;
 use piperine_solver::prelude::{AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, FlowTerm, PoleZeroResult, SensitivityResult, VariableValue, TransferFunctionAnalysisResult, TransientAnalysisResult};
@@ -15,6 +16,7 @@ use piperine_solver::prelude::{AcAnalysisResult, AcAnalysisStep, DcAnalysisResul
 use crate::composite::{ArrayPart, CompositeCell};
 use crate::number_cell::{FloatCell, NumberCell, WideCell};
 use crate::failure::Failure;
+use crate::print_grid::PrintGrid;
 use crate::gradients::NoGradient;
 use crate::noise::NoiseReport;
 use crate::probe::Probe;
@@ -137,6 +139,8 @@ pub struct Table {
     /// The fast step of the fast run whose table this is, in seconds, which whatever shows the table says; `None` for any
     /// other. Two tables are compared by names and cells alone.
     pub fast_step: Option<f64>,
+    /// The tick of the session whose run this table is of, by which a print grid compares its rows with the steps.
+    pub(crate) resolution: TickResolution,
 }
 
 impl PartialEq for Table {
@@ -231,13 +235,13 @@ impl TableCell {
 impl Table {
     /// The table of `rows` under the columns `names`, none of which shows a probe.
     pub fn new(names: Vec<String>, rows: TableRows) -> Table {
-        Table { columns: names, rows, shown: Vec::new(), row_shown: Vec::new(), fast_step: None }
+        Table { columns: names, rows, shown: Vec::new(), row_shown: Vec::new(), fast_step: None, resolution: TickResolution::default() }
     }
 
     /// The table of `rows` under `columns`.
     pub fn of(columns: Vec<TableColumn>, rows: TableRows) -> Table {
         let (columns, shown) = columns.into_iter().map(|column| (column.name, column.shown)).unzip();
-        Table { columns, rows, shown, row_shown: Vec::new(), fast_step: None }
+        Table { columns, rows, shown, row_shown: Vec::new(), fast_step: None, resolution: TickResolution::default() }
     }
 
     /// What the column at `column` shows.
@@ -288,7 +292,7 @@ impl Table {
             other => other.clone(),
         };
         let rows = self.rows.iter().map(|row| row.iter().map(plot).collect()).collect();
-        Table { columns: self.columns.clone(), rows, shown: self.shown.clone(), row_shown: self.row_shown.clone(), fast_step: self.fast_step }
+        Table { columns: self.columns.clone(), rows, shown: self.shown.clone(), row_shown: self.row_shown.clone(), fast_step: self.fast_step, resolution: self.resolution }
     }
 
     /// The table with each column that holds composite values replaced by one column per leaf, named
@@ -679,21 +683,19 @@ impl Table {
         };
         let times = self.rows.iter().map(time).collect::<Result<Vec<f64>, Failure>>()?;
         let (Some(&first), Some(&last)) = (times.first(), times.last()) else { return Ok(self.clone()) };
-        // the tolerance on k absorbs the rounding of `stop / step` and `from / step`
-        let kmin = (from / step - 1e-9).ceil().max(0.0) as u64;
-        let kmax = (stop / step + 1e-9).floor() as u64;
-        let slack = 1e-9 * step;
+        let grid = PrintGrid { step, resolution: self.resolution };
         let mut rows = Vec::new();
-        for k in kmin..=kmax {
-            let at = k as f64 * step;
-            if at < first {
+        for k in grid.first_from(from)..=grid.last_to(stop) {
+            let at = grid.time(k);
+            if !grid.takes(at, first) {
                 continue;
             }
-            if at > last + slack {
+            if !grid.takes(last, at) {
                 return Err(Failure::Backend(format!("the print grid reaches {at}, past the last step of the run at {last}")));
             }
-            // the last step at or before `at`
+            // the last step at or before `at`, and the last one on its tick or before, whose values a held column shows
             let lo = times.partition_point(|t| *t <= at).saturating_sub(1);
+            let held = times.partition_point(|t| grid.takes(at, *t)).saturating_sub(1);
             let mut row = vec![TableCell::Real(at)];
             for column in 1..self.columns.len() {
                 let low = &self.rows[lo][column];
@@ -703,13 +705,13 @@ impl Table {
                         TableCell::Real(b) => TableCell::Real(a + (b - a) * (at - times[lo]) / (times[lo + 1] - times[lo])),
                         _ => return Err(Failure::Backend(format!("column `{}` is real at {} and not at the next step: it cannot be interpolated", self.columns[column], times[lo]))),
                     },
-                    (other, _) => other.clone(),
+                    _ => self.rows[held][column].clone(),
                 };
                 row.push(value);
             }
             rows.push(row);
         }
-        Ok(Table { fast_step: self.fast_step, ..Table::of(self.named_columns().collect(), rows.into()) })
+        Ok(Table { fast_step: self.fast_step, resolution: self.resolution, ..Table::of(self.named_columns().collect(), rows.into()) })
     }
 }
 

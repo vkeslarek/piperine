@@ -248,3 +248,23 @@ fn a_record_of_a_dc_sweep_is_stamped_with_its_point() {
         assert!(line.starts_with(&format!("{{\"point\":{{\"Top.v1.dc\":{value:?}}},\"microstep\":0,\"instance\":\"Top.r1\"")), "{line}");
     }
 }
+
+#[test]
+fn every_row_late_in_a_run_shows_one_edge_more_than_the_row_before() {
+    // a row at k * 100 ns from 1 s and the edge at its instant are one tick, though their two times in seconds differ
+    let clock = "module Top() {\n    signal clk: Bit = false;\n    signal n: Bit<u32> = 0;\n}\ndigital for Top {\n    on at(1.0) { clk <- !clk; }\n    on clk.changed() { if now() >= 1.0 - 50n { clk <- !clk after 100n; n <- n + 1; } }\n}\n";
+    let dir = tempfile::tempdir().expect("a directory");
+    let (file, csv) = (dir.path().join("clock.msl"), dir.path().join("table.csv"));
+    std::fs::write(&file, clock).expect("the design is written");
+    let asked = RequestOverrides { top: Some("Top".into()), from: Some(1.0), print_step: Some(1e-7), ..GridRun::tran(1.0 + 1000e-7, &["n"]) };
+    let counts = |table: &Table| table.rows.iter().map(|row| match row[1] { TableCell::Integer(n) => n, ref other => panic!("a count, not {other:?}") }).collect::<Vec<_>>();
+    let shown = counts(&GridRun::run(&file, asked.clone()));
+    let first = shown[0];
+    assert_eq!(shown, (first..first + 1001).collect::<Vec<_>>());
+    // the rows of a table file are the same ones
+    let mut session = GridRun::session(&file, RequestOverrides { table_file: Some(csv.clone()), ..asked });
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let written = std::fs::read_to_string(&csv).expect("the table file");
+    let filed = written.lines().skip(1).map(|line| line.rsplit(',').next().and_then(|cell| cell.parse::<f64>().ok()).expect("a count") as i128);
+    assert_eq!(filed.collect::<Vec<_>>(), shown);
+}

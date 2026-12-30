@@ -65,6 +65,7 @@ pub mod gradients;
 mod held;
 pub mod host_value;
 mod pins;
+mod print_grid;
 pub mod prelude;
 pub mod metadata;
 pub mod noise;

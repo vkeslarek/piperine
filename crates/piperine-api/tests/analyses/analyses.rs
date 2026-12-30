@@ -536,7 +536,7 @@ fn pss_refuses_an_echo_that_has_not_settled_at_any_size_of_the_signal() {
         let message = AnalysisRun::message(&PastBench::run_in_steps(&echo, 50e-6, 1e-8).err().unwrap_or_else(|| panic!("{volts} V: a past that has not settled ran")));
         assert!(message.contains("E0513") && message.contains("in `Top.t`"), "{volts} V: {message}");
         let table = PastBench::run_in_steps(&echo, 100e-6, 1e-8).unwrap_or_else(|f| panic!("{volts} V: {f}"));
-        assert!((TableReading::real(&table.rows[0][1]) / volts - 1.0).abs() < 1e-3, "{volts} V, a quarter of a period in: {table:?}");
+        assert!((TableReading::real(&table.rows[1][1]) / volts - 1.0).abs() < 1e-3, "{volts} V, a quarter of a period in: {table:?}");
     }
 }
 
