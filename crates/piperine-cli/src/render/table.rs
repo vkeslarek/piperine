@@ -13,13 +13,29 @@ impl TextTable {
     /// widest cell, columns separated by two spaces, no trailing space on a line.
     pub fn write(table: &Table, out: &mut dyn Write) -> io::Result<()> {
         let mut lines: Vec<Vec<String>> = vec![table.columns.clone()];
-        lines.extend(table.rows.iter().map(|row| row.iter().map(RenderNumber::text).collect()));
+        lines.extend(table.rows.iter().map(|row| row.iter().map(RenderNumber::text).collect::<Vec<_>>()));
+        TextTable::tell_times_apart(table, &mut lines);
         let widths: Vec<usize> = (0..table.columns.len()).map(|c| lines.iter().map(|l| l.get(c).map_or(0, |cell| cell.chars().count())).max().unwrap_or(0)).collect();
         for line in &lines {
             let padded: Vec<String> = line.iter().zip(&widths).map(|(cell, width)| format!("{cell:<width$}")).collect();
             writeln!(out, "{}", padded.join("  ").trim_end())?;
         }
         Ok(())
+    }
+
+    /// Writes the time column of `lines`, the header first, with the digits that tell its rows apart.
+    fn tell_times_apart(table: &Table, lines: &mut [Vec<String>]) {
+        if table.columns.first().is_none_or(|name| name != "time") {
+            return;
+        }
+        let times = table.rows.iter().map(|row| match row.first() {
+            Some(TableCell::Real(time)) => Some(*time),
+            _ => None,
+        });
+        let Some(times) = times.collect::<Option<Vec<f64>>>() else { return };
+        for (line, time) in lines.iter_mut().skip(1).zip(RenderNumber::told_apart(&times)) {
+            line[0] = time;
+        }
     }
 
     /// The summary lines of a run after its rows, one per line as `name  value`, the value

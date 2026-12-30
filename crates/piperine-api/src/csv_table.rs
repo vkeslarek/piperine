@@ -12,7 +12,7 @@ impl CsvTable {
     /// One header row with the column names, then one row per data row; a column of composite values
     /// is one column per dotted leaf (`Top.pair.a`, `Top.v[1]`; an enum a variant column and its payload
     /// leaves `Top.tx.Data.n`); cells separated by `,`,
-    /// numbers as the text table writes them. A cell holding a comma, a quote or a line break is
+    /// numbers whole (`RenderNumber::exact`). A cell holding a comma, a quote or a line break is
     /// quoted, its quotes doubled (RFC 4180).
     pub fn write(table: &Table, out: &mut dyn Write) -> io::Result<()> {
         // a column of composite values is one column per dotted leaf (D13)
@@ -31,9 +31,9 @@ impl CsvTable {
         writeln!(out, "{}", header.join(","))
     }
 
-    /// One data row, its numbers as the text table writes them.
+    /// One data row, its numbers whole.
     pub fn write_row(row: &[TableCell], out: &mut dyn Write) -> io::Result<()> {
-        let cells: Vec<String> = row.iter().map(|cell| CsvTable::cell(&RenderNumber::text(cell))).collect();
+        let cells: Vec<String> = row.iter().map(|cell| CsvTable::cell(&RenderNumber::exact(cell))).collect();
         writeln!(out, "{}", cells.join(","))
     }
 
@@ -53,7 +53,7 @@ mod tests {
         let table = Table::new(vec!["a,b".into(), "say \"x\"".into()], vec![vec![TableCell::Real(1.0), TableCell::Bool(true)]].into());
         let mut out = Vec::new();
         CsvTable::write(&table, &mut out).expect("a vector takes writes");
-        assert_eq!(String::from_utf8(out).expect("text"), "\"a,b\",\"say \"\"x\"\"\"\n1.000000e0,true\n");
+        assert_eq!(String::from_utf8(out).expect("text"), "\"a,b\",\"say \"\"x\"\"\"\n1.0,true\n");
     }
 
     #[test]

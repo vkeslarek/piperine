@@ -1,4 +1,5 @@
 //! `RenderNumber`: the one place a value of a table or a record becomes text, for the terminal and for the files a run writes.
+//! A terminal shows a real short; a table file holds it whole.
 
 use crate::table::TableCell;
 
@@ -21,6 +22,32 @@ impl RenderNumber {
             TableCell::Text(v) | TableCell::Logic(v) => v.clone(),
             TableCell::Composite(value) => value.literal(&RenderNumber::text),
             TableCell::Absent => String::new(),
+        }
+    }
+
+    /// `cell` as a table file holds it: a real as the shortest text that reads back as the same number, inside a composite
+    /// value too; every other value as [`RenderNumber::text`] writes it, which is whole already.
+    pub fn exact(cell: &TableCell) -> String {
+        match cell {
+            TableCell::Real(v) => format!("{v:?}"),
+            TableCell::Composite(value) => value.literal(&RenderNumber::exact),
+            other => RenderNumber::text(other),
+        }
+    }
+
+    /// The reals of a column that names its rows, each as `{:.6e}` or with as many more digits as make every two
+    /// neighbouring rows that differ read differently.
+    pub fn told_apart(values: &[f64]) -> Vec<String> {
+        let written = |digits: usize| values.iter().map(|value| format!("{value:.digits$e}")).collect::<Vec<_>>();
+        let mut digits = 6;
+        loop {
+            let texts = written(digits);
+            // seventeen significant digits tell any two numbers apart
+            let apart = digits == 16 || values.windows(2).zip(texts.windows(2)).all(|(value, text)| value[0] == value[1] || text[0] != text[1]);
+            if apart {
+                return texts;
+            }
+            digits += 1;
         }
     }
 }

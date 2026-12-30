@@ -235,8 +235,10 @@ fn an_interrupted_sweep_says_its_last_point_and_a_second_interrupt_ends_the_proc
     run.interrupt();
     let (left, _directory) = run.end(read);
     assert_eq!(left.code, Some(130), "{}", left.errors);
-    let last = left.out.lines().last().and_then(|row| row.split(',').next()).expect("a row");
-    assert!(left.errors.lines().any(|line| line == format!("stopped at Top.v1.dc = {last}")), "{}", left.errors);
+    // the CSV holds the point whole and the sentence writes it short: one number
+    let last = left.out.lines().last().and_then(|row| row.split(',').next()).and_then(|cell| cell.parse::<f64>().ok()).expect("a row");
+    let stopped = left.errors.lines().find_map(|line| line.strip_prefix("stopped at Top.v1.dc = ")).and_then(|at| at.parse::<f64>().ok());
+    assert_eq!(stopped, Some(last), "{}", left.errors);
     assert!(left.out.lines().count() < 100_000);
 
     // blocked writing, the run cannot stop: only the second interrupt ends it
