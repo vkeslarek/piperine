@@ -532,7 +532,8 @@ impl TransientSolver<'_> {
         let prediction = self.predict(run, t_next)?;
         let before = self.before_solve();
         let st = &mut run.time_loop;
-        let outcome = self.execute_time_step(st.origin, st.current_time, prediction.time_step_actual, st.last_step_accepted);
+        let told = st.since_start(t_next);
+        let outcome = self.execute_time_step(st.origin, st.current_time, prediction.time_step_actual, st.last_step_accepted, told);
         if let Ok(Some(snapshot)) = outcome {
             let kind = prediction.kind;
             let assessment = self.assess_step(&prediction, run.sample_point);

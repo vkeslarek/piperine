@@ -210,7 +210,7 @@ impl TimeLoop {
 
 impl TransientSolver<'_> {
     /// Advance one TR-BDF2 step over `[t_n, t_n + dt]`, times in seconds since the clock's `origin`
-    /// (devices and the recorded step read `origin` added back). Two Newton solves:
+    /// (devices read `origin` added back); the step it gives is told as at `told` ([`TimeLoop::since_start`]). Two Newton solves:
     /// phase 1 (Trapezoidal over `γ·dt`) → `x_{n+γ}`; phase 2 (BDF2 over
     /// `(1−γ)·dt`) → `x_{n+1}`. Each starts from the line through the two points before it. Either phase
     /// failing rejects the whole step. The Newton buffer's push
@@ -222,6 +222,7 @@ impl TransientSolver<'_> {
         t_n: f64,
         dt: f64,
         use_predictor: bool,
+        told: f64,
     ) -> crate::circuit::result::Result<Option<TransientStep>> {
         let t_next = t_n + dt;
 
@@ -254,7 +255,7 @@ impl TransientSolver<'_> {
         self.solve_stage()?;
 
         // `prev_h` is set by the caller once the global-LTE accept gate passes.
-        Ok(Some(self.snapshot(origin + t_next)))
+        Ok(Some(self.snapshot(told)))
     }
 
     /// What the rows of the stage the system stands at are judged against (§17.1 rule 2). The line of an ordinary stage
