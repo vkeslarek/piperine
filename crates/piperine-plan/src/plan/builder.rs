@@ -236,6 +236,7 @@ impl<'a> BodyPlanBuilder<'a> {
             let linkage = self.shape.next_port();
             let mut pin = ContinuousPinSpecification::new(&n.name, linkage)
                 .origin(&at)
+                .unit(&nature.potential().units)
                 .potential_tolerance(nature.potential().abstol.get())
                 .flow_tolerance(nature.flow().map_or(0.0, |q| q.abstol.get()));
             if let Ok(bytes) = <[u8; 8]>::try_from(init.as_slice()) {

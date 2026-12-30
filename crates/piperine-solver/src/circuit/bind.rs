@@ -9,7 +9,7 @@
 //! The solver creates each placement once; the analog and the digital side
 //! hold shares of the one instance.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use piperine_abi::caller::DeviceHandle;
@@ -24,7 +24,7 @@ use crate::circuit::forceable::{BoundForce, ForceableNode};
 use crate::circuit::fused::{FusedDevice, FusedStateNets, SliceLayout};
 use crate::circuit::param_net::ParamNets;
 use piperine_analog_solver::device::{SolveEnvironment, AnalogBinding, AnalogInstance, AnalogPlan, Assembly, ForceRow};
-use piperine_analog_solver::error::{AnalogError, RunCode, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, RunCode, RunError, SolverDomain};
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::Tolerances;
 use piperine_digital_solver::shared_bytes::{EqualBytes, SharedBytes};
@@ -274,11 +274,21 @@ pub struct NameMap {
     pub nodes: HashMap<NodeIdentifier, String>,
     /// The name of each node's unknown: what names one no pin holds.
     pub node_unknowns: HashMap<usize, String>,
+    /// The unknowns that are the temperature of a thermal node: those a pin in kelvin stands on.
+    pub thermal_unknowns: HashSet<usize>,
     /// The name of each unknown that is the output of a term (ABI §6.1.3), which no pin holds.
     pub definitions: HashMap<usize, String>,
 }
 
 impl NameMap {
+    /// The unit of a temperature (`std`'s `Thermal` nature).
+    const KELVIN: &'static str = "K";
+
+    /// What a singular solve adds when every unknown it could not determine is a temperature: such a node has heat that
+    /// goes in or out and nothing that says at what temperature.
+    const NO_THERMAL_REFERENCE: &'static str = "; the thermal net has no reference, so nothing fixes its temperature: join it \
+        to `gnd` through a thermal resistance (`pwr(t) +> temp(t) / rth;`) or fix a temperature on it (`temp(t) +> 25.0;`)";
+
     /// The id of param `name` of the instance at `path`: its net, or its place in the instance's param net.
     pub fn param(&self, path: &str, name: &str) -> Option<DigitalNetId> {
         self.params.get(&(path.to_string(), name.to_string())).copied().or_else(|| self.blocks.find(path, name))
@@ -700,7 +710,12 @@ impl BindBound {
         if run.unknowns.len() > NAMED_UNKNOWNS {
             names.push(format!("and {} more", run.unknowns.len() - NAMED_UNKNOWNS));
         }
-        error.with_names(names)
+        let thermal = run.code == RunCode::E0503 && run.unknowns.iter().all(|unknown| self.names.thermal_unknowns.contains(unknown));
+        if !thermal {
+            return error.with_names(names);
+        }
+        let detail = format!("{}{}", run.detail, NameMap::NO_THERMAL_REFERENCE);
+        AnalogError::Run(RunError { detail, names, ..run.clone() })
     }
 
     /// The value the analysis global `net` holds in a run whose analyses are `active`: `true` for the global of one of
@@ -1058,6 +1073,12 @@ impl InstanceBinding {
             let (analog_binding, digital_binding) = Self::site_bindings(site, pin, read.get(place).copied().unwrap_or(false), sample, names);
             analog.table_mut(place).push(analog_binding);
             digital.table_mut(place).push(digital_binding);
+            if let BoundNet::Unknown(reference) = site
+                && pin.unit == NameMap::KELVIN
+                && matches!(reference.variable().as_ref(), AnalogVariable::Node(_))
+            {
+                names.thermal_unknowns.extend(reference.index());
+            }
         }
         let pinned = facts.pins().continuous.len();
         let view = ShapeView::of(self.analog.shape()).map_err(|e| Bind::error(&self.path, format!("shape: {e}")))?;
