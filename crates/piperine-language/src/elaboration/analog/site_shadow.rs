@@ -337,7 +337,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return self.walk_plain_value(scope, walk, arm, id, wanted);
             }
             if let Some(call) = self.state.analog.marked_sites.remove(&id) {
-                self.hoist(scope, walk, arm, id, (call.site, wanted));
+                self.hoist(scope, walk, arm, id, (call, wanted));
                 return wanted.then(|| self.copied(scope, walk, arm, id));
             }
             let kind = self.state.builder.expression_kind(id).cloned()?;
@@ -615,12 +615,14 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Moves the inputs of `site`, marked at `id`, ahead of the statement, and leaves at `id` what the call gives, read by a copy too
     /// where it is `wanted`.
-    fn hoist(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, id: LoweredExpr, (site, wanted): (MarkedSite, bool)) {
+    fn hoist(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, id: LoweredExpr, (call, wanted): (SiteCall, bool)) {
+        let site = call.site;
         let Some(kind) = self.state.builder.expression_kind(id).cloned() else { return };
         match kind {
             Expression::Limit { .. } | Expression::Stimulus { .. } => self.hoist_node(scope, walk, arm, id, (site, kind, wanted)),
             Expression::Block { statements, value } => {
                 let inputs: Vec<LoweredExpr> = statements.iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(Statement::operands).collect();
+                self.refuse_delay_time_through_an_arm(scope, arm, call, &inputs);
                 let mut kept = Vec::new();
                 let inputs = inputs.into_iter().map(|input| self.moved(scope, walk, arm, input, &mut kept)).collect();
                 self.give_inputs(scope, walk, arm, site, inputs);
@@ -633,6 +635,30 @@ impl AnalogLowering<'_, '_, '_> {
                 self.state.builder.replace_expression(id, left);
             }
             _ => self.internal_error("a site is marked at an expression that is no call of one"),
+        }
+    }
+
+    /// `P0001` for a `delay` with no greatest time, reached where the solution chooses, whose time reads a value input its
+    /// module was placed with through a `let`: that local is chosen with the arm, and the time is fixed before the run.
+    fn refuse_delay_time_through_an_arm(&mut self, scope: &ElaboratorScope, arm: &ShadowArm, call: SiteCall, inputs: &[LoweredExpr]) {
+        let (MarkedSite::Delay(k), Some(on), Some(time)) = (call.site, arm.on, inputs.get(1)) else { return };
+        let bounded = self.state.digital.structure.history_sites.get(HistoryOperator::Delay.site(k)).is_some_and(|site| site.argument(HistoryRole::Maximum).is_some());
+        let constants = AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values);
+        if bounded || constants.holds_local(on) {
+            return;
+        }
+        let placed: BTreeSet<u32> = self.state.structure.frames.iter().flat_map(|frame| frame.placed_inputs.values().copied()).collect();
+        let mut read = vec![*time];
+        while let Some(at) = read.pop() {
+            let Some(form) = self.state.builder.expression_kind(at) else { continue };
+            if let Expression::Local(local) = form {
+                if placed.contains(local) {
+                    self.report(call.file, Refusal::of(ValueForm::DelayTimeThroughAnArm).diagnostic(call.span).with_help("give the time as a param or a literal"));
+                    return;
+                }
+                read.extend(constants.initializer(*local));
+            }
+            read.extend(form.operands());
         }
     }
 

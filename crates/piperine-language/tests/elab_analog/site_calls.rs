@@ -192,3 +192,14 @@ fn a_body_let_that_calls_a_function_with_a_match_in_it_is_still_one_site() {
         assert_eq!(SiteCounts::of(&SiteDesign::source("", &lets, arms)), [1, 0, 0, 0, 0, 0], "{lets}");
     }
 }
+
+#[test]
+fn a_delay_time_passed_as_a_let_in_an_arm_of_the_solution_is_refused_by_name() {
+    let module = "module Late(x: f64, k: f64) -> f64 { signal y: Electrical; delay(y, k) } analog for Late { v(y) +> x; }";
+    let block = |arm: &str| SiteDesign::source(module, "", &format!("let r = 0.0; let q = 1.0e-6; if {arm} {{ r = Late(v(a), q); }} i(o) +> r + v(o);"));
+    let found = SourceElaboration::run(&block("v(a) > 0.8"), "Top").map(|_| ()).expect_err("V39");
+    assert_eq!(SourceElaboration::codes(&found), ["P0001"]);
+    assert!(found[0].diagnostic.message.contains("(GAPS V39)"), "{}", found[0].diagnostic.message);
+    // an arm the analysis fixes gates nothing the time reads
+    SourceElaboration::ir(&block("1.0 > 0.8"), "Top");
+}

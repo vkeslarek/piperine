@@ -317,9 +317,10 @@ impl RefusalLedger {
     /// family, the record that reads a flow a statement with a later record adds to: the records leave their statements (`record_order.rs`).
     /// Plus the two `GAPS.md` L121 and L122 own: a call of a site in a closure called through its value, and a commit that chooses among
     /// too many elements. Two more, a call of a site in a loop of no known count and a `let` that holds one read in such a loop, went
-    /// when an `ac_stim` there became `E0416` and a `bound_step` came to run (§11 rule 12, question 58).
+    /// when an `ac_stim` there became `E0416` and a `bound_step` came to run (§11 rule 12, question 58). Plus the one of V39: a
+    /// `delay` in an arm the solution chooses whose time is a `let` passed to its module.
     fn family_sums() -> [(&'static str, usize); 1] {
-        [("Value", 6)]
+        [("Value", 7)]
     }
 }
 
@@ -336,7 +337,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 6, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 7, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -348,7 +349,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 6, "the one sum is 6; the table had 510 rows");
+    assert_eq!(total, 7, "the one sum is 7; the table had 510 rows");
 }
 
 /// The rows no sub-family of the design's refusal map names (design item D-1): twenty-one in the table "The twenty-one refusal rows
@@ -432,14 +433,15 @@ fn ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner() {
 }
 
 #[test]
-fn ref10_ac2_pin_guard_count_owner_rows_stay_six() {
-    // REF-10 AC 2: the rows of every owner are six: the four of `extern`, of `foreign-models`, then two of `user`, each with
-    // its row of GAPS
-    let user = ["Value::SiteCallInFunctionValue", "Value::CommitAmongManyElements"];
+fn ref10_ac2_pin_guard_count_owner_rows_stay_seven() {
+    // REF-10 AC 2: the rows of every owner are seven: the four of `extern`, of `foreign-models`, two of `user`, each with
+    // its row of GAPS, then one of V39
+    let user = ["Value::SiteCallInFunctionValue", "Value::CommitAmongManyElements", "Value::DelayTimeThroughAnArm"];
     assert_eq!(EndState::owned_by(|_| true), [EndState::EXTERN.as_slice(), &user].concat());
     assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Feature("foreign-models")), EndState::EXTERN);
     assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Gap("L122")), [user[0]]);
     assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Gap("L121")), [user[1]]);
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Gap("V39")), [user[2]]);
     let gaps = RefusalTable::gaps();
     for id in ["L121", "L122"] {
         assert!(gaps.lines().any(|line| line.starts_with(&format!("| {id} |")) && line.contains("owner `user`")), "GAPS.md has no row {id} of the user");
