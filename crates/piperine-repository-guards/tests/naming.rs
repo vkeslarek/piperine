@@ -34,17 +34,16 @@ fn the_rename_map_is_complete_and_collision_free() {
 
 #[test]
 fn no_renamed_name_survives_in_a_comment() {
-    let tree = SourceTree::of_workspace();
     let msl_texts = SourceTree::msl_texts_of_workspace();
-    let found = RenamedNames::of(&RenameMap::read(), &tree, &msl_texts).mentions(&tree);
+    let map = RenameMap::read();
+    let found = SourceTree::with_workspace(move |tree| RenamedNames::of(&map, tree, &msl_texts).mentions(tree));
     assert!(found.is_empty(), "a comment or message spells a name the rename map retired (spell the new one):\n{}", found.join("\n"));
 }
 
 #[test]
 fn every_member_path_of_a_comment_names_a_member_of_its_type() {
-    let tree = SourceTree::of_workspace();
     let msl_texts = SourceTree::msl_texts_of_workspace();
-    let found = DeclaredMembers::of(&tree, &msl_texts).unresolved_paths(&tree);
+    let found = SourceTree::with_workspace(move |tree| DeclaredMembers::of(tree, &msl_texts).unresolved_paths(tree));
     assert!(found.is_empty(), "a comment names `Type::member` where the workspace's `Type` has no such field, variant, method, const or associated type (name the owner):\n{}", found.join("\n"));
 }
 
@@ -92,6 +91,6 @@ impl ApiPrefixed {
 fn smo20_ac1_no_public_item_of_the_host_keeps_the_api_prefix() {
     let planted = SourceTree::of_sources(&[("crates/piperine-api/src/lib.rs", "pub struct ApiKept;\nstruct ApiPrivate;\npub mod inner { pub trait ApiInner {} }\npub struct Project;\n")]);
     assert_eq!(ApiPrefixed::of(&planted), ["crates/piperine-api/src/lib.rs: ApiKept", "crates/piperine-api/src/lib.rs: ApiInner"], "the scan finds a public name and nothing else");
-    let found = ApiPrefixed::of(&SourceTree::of_workspace());
+    let found = SourceTree::with_workspace(ApiPrefixed::of);
     assert!(found.is_empty(), "a public type of the host library starts with `Api` (drop the prefix):\n{}", found.join("\n"));
 }
