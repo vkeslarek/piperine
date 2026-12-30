@@ -1,5 +1,5 @@
-//! The linker of a design's build (`link-without-cc`, LW-02, LW-06, LW-07): which one each setting gives on each host,
-//! with and without a `cc`, with and without a `rust-lld` in the compiler's sysroot.
+//! The linker of a design's build: which one each setting gives on each host, with and without a `cc`, with and without a
+//! `rust-lld` in the compiler's sysroot; the stand-ins its own linker reads; and a design built by it.
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
@@ -107,7 +107,7 @@ impl Entries {
 
 // LW-04
 #[test]
-fn the_stand_ins_lead_to_the_libraries_of_this_machine_or_are_empty_archives() {
+fn the_stand_ins_point_at_the_libraries_of_this_machine_or_are_empty_files() {
     let cache = tempfile::tempdir().expect("tmp");
     let own = cache.path().join("linker/this-process");
     StandIns::of_this_process(own.clone()).and_then(|stand_ins| stand_ins.make()).expect("made");

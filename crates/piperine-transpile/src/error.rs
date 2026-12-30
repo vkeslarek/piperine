@@ -149,6 +149,15 @@ pub enum TranspileError {
 }
 
 impl TranspileError {
+    /// Writes why nothing can link, and what would: the C toolchain, and where it would do, a compiler with its linker.
+    fn write_no_linker(f: &mut fmt::Formatter<'_>, looked_for: &str, hint: &str, own_possible: bool) -> fmt::Result {
+        write!(f, "Piperine needs the system linker and none was found (looked for {looked_for}); install it with `{hint}`")?;
+        if own_possible {
+            write!(f, ", or use a compiler that carries its linker, as the one Piperine fetches does")?;
+        }
+        Ok(())
+    }
+
     /// Writes what a `CompilerKilled` says.
     fn write_killed(f: &mut fmt::Formatter<'_>, signal: i32, source: &std::path::Path, bytes: u64) -> fmt::Result {
         write!(
@@ -182,13 +191,7 @@ impl fmt::Display for TranspileError {
             TranspileError::CompilerTooOld { found, required } => {
                 write!(f, "`rustc` {found} is too old: Piperine needs {required} or newer")
             }
-            TranspileError::NoLinker { looked_for, hint, own_possible } => {
-                write!(f, "Piperine needs the system linker and none was found (looked for {looked_for}); install it with `{hint}`")?;
-                if *own_possible {
-                    write!(f, ", or use a compiler that carries its linker, as the one Piperine fetches does")?;
-                }
-                Ok(())
-            }
+            TranspileError::NoLinker { looked_for, hint, own_possible } => TranspileError::write_no_linker(f, looked_for, hint, *own_possible),
             TranspileError::OwnLinker { reason } => {
                 write!(f, "PIPERINE_LINKER=own: the compiler's own linker cannot be used: {reason}")
             }

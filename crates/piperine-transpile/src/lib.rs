@@ -2,8 +2,8 @@
 //! source text, built by `rustc` into a `cdylib` that exports `piperine_abi_1`, cached by hash
 //! and loaded into the solver. Each body is planned by `piperine-plan`, the plan the transpiler prints, so pins and
 //! shapes have one source. Module `transpiler` holds the
-//! [`Transpiler`]: planning, printing and compiling a design; module `compiled` holds the [`Compiled`] library it returns. Module `linker` checks that the host
-//! can link a `cdylib`, and module `toolchain` downloads the pinned Rust compiler on first use.
+//! [`Transpiler`]: planning, printing and compiling a design; module `compiled` holds the [`Compiled`] library it returns. Module `linker` finds what links a
+//! `cdylib`, `cc` or the compiler's own, and module `toolchain` downloads the pinned Rust compiler on first use.
 //!
 //! - `transpiler`, `print`, `runtime`, `abi_source`: the design printed as Rust, with the runtime and the ABI sources it links;
 //! - `written_design`: a design with its partials written and its units, made only on a miss;
