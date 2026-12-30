@@ -33,8 +33,9 @@ impl CompileCache {
     /// The file cargo writes at the root of a target directory.
     const TARGET_TAG: &'static str = "CACHEDIR.TAG";
 
-    /// The directory of the cache entries inside a cache directory (`piperine_transpile::Cache`).
-    const ENTRIES: &'static str = "rust";
+    /// What a cache directory holds: the cache entries (`piperine_transpile::Cache`) and the stand-ins of the compiler's
+    /// own linker (`piperine_transpile::StandIns`), which another test process may be linking with.
+    const ENTRIES: [&'static str; 2] = ["rust", "linker"];
 
     /// The cache of the tests of this target directory, opened on first use.
     pub fn shared() -> &'static CompileCache {
@@ -51,7 +52,7 @@ impl CompileCache {
         }
     }
 
-    /// Opens the cache at `path`, bounded by `limit`. Everything in it that is not the cache's own directory (the
+    /// Opens the cache at `path`, bounded by `limit`. Everything in it that is not the cache's own (the
     /// generations of the layout before the cache was bounded by its least recently used entries) is removed.
     pub fn open(path: &Path, limit: CacheLimit) -> CompileCache {
         std::fs::create_dir_all(path).unwrap_or_else(|error| panic!("the compile cache {}: {error}", path.display()));
@@ -80,10 +81,10 @@ impl CompileCache {
             .to_path_buf()
     }
 
-    /// Removes every entry of `path` but the cache's own directory; a failure leaves the entry for the next run.
+    /// Removes every entry of `path` but the cache's own; a failure leaves the entry for the next run.
     fn remove_what_is_not_the_cache(path: &Path) {
         let Ok(entries) = std::fs::read_dir(path) else { return };
-        for entry in entries.flatten().filter(|entry| entry.file_name() != Self::ENTRIES) {
+        for entry in entries.flatten().filter(|entry| !Self::ENTRIES.iter().any(|kept| entry.file_name() == *kept)) {
             let _ = if entry.path().is_dir() { std::fs::remove_dir_all(entry.path()) } else { std::fs::remove_file(entry.path()) };
         }
     }
