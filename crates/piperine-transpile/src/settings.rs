@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use crate::cache::CacheLimit;
 use crate::error::TranspileError;
+use crate::linker::LinkerChoice;
 
 /// The compiler named by the user, if any, the cache directory and the bytes it may hold.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,12 +18,14 @@ pub struct Settings {
     pub cache: PathBuf,
     /// `PIPERINE_CACHE_LIMIT`: the bytes the entries of the cache may hold.
     pub limit: CacheLimit,
+    /// `PIPERINE_LINKER`; `None` means `cc` when it answers, else the compiler's own.
+    pub linker: Option<LinkerChoice>,
 }
 
 impl Settings {
     /// Settings with the compiler `rustc` and the cache directory `cache`, bounded by the default.
     pub fn new(rustc: Option<PathBuf>, cache: PathBuf) -> Settings {
-        Settings { rustc, cache, limit: CacheLimit::DEFAULT }
+        Settings { rustc, cache, limit: CacheLimit::DEFAULT, linker: None }
     }
 
     /// The settings of the process environment.
@@ -57,7 +60,8 @@ impl Settings {
             Some(text) => CacheLimit::parse(&text)?,
             None => CacheLimit::DEFAULT,
         };
-        Ok(Settings { rustc, cache, limit })
+        let linker = get(LinkerChoice::SETTING).map(|text| LinkerChoice::parse(&text)).transpose()?;
+        Ok(Settings { rustc, cache, limit, linker })
     }
 }
 

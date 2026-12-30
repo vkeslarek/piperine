@@ -1,0 +1,82 @@
+//! The linker of a design's build (`link-without-cc`, LW-02, LW-06, LW-07): which one each setting gives on each host,
+//! with and without a `cc`, with and without a `rust-lld` in the compiler's sysroot.
+#![cfg(unix)]
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use piperine_transpile::{Linker, LinkerChoice, LinkerHost, LinkerSearch, OwnLinkerReason, Settings, TranspileError};
+
+/// A folder with a `cc` that answers and a compiler sysroot that carries `rust-lld` for both targets.
+struct LinkerPlaces {
+    folder: tempfile::TempDir,
+}
+
+impl LinkerPlaces {
+    fn new() -> LinkerPlaces {
+        let folder = tempfile::tempdir().expect("tmp");
+        let cc = folder.path().join("cc");
+        std::fs::write(&cc, "#!/bin/sh\nexit 0\n").expect("a cc");
+        std::fs::set_permissions(&cc, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        for target in ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"] {
+            let bin = folder.path().join("sysroot/lib/rustlib").join(target).join("bin");
+            std::fs::create_dir_all(&bin).expect("a sysroot");
+            std::fs::write(bin.join("rust-lld"), "").expect("a rust-lld");
+        }
+        LinkerPlaces { folder }
+    }
+
+    /// What `linker` gives on `host`: the linker in a word, or the error's words.
+    fn found(&self, choice: Option<LinkerChoice>, host: LinkerHost, cc: bool, lld: bool) -> String {
+        let program = self.folder.path().join(if cc { "cc" } else { "no-cc" });
+        let search = LinkerSearch { cc: program.clone(), xcode_select: program, host };
+        let settings = Settings { linker: choice, ..Settings::new(None, PathBuf::from("/cache")) };
+        let sysroot = self.folder.path().join(if lld { "sysroot" } else { "bare" });
+        match Linker::locate(&settings, &search, || Ok(sysroot.clone())) {
+            Ok(Linker::Cc) => "cc".to_string(),
+            Ok(Linker::Own(own)) => {
+                assert_eq!(own.program, sysroot.join("lib/rustlib").join(host.own_target().expect("a target")).join("bin/rust-lld"));
+                assert!(own.stand_ins.starts_with(Path::new("/cache/linker")));
+                format!("own: {}", own.reason)
+            }
+            Err(error) => error.to_string(),
+        }
+    }
+}
+
+// LW-02, LW-06, LW-07
+#[test]
+fn each_setting_gives_its_linker_or_says_why_not() {
+    let places = LinkerPlaces::new();
+    let linux = |architecture, gnu| LinkerHost { operating_system: "linux", architecture, gnu };
+    let (x86, arm, musl) = (linux("x86_64", true), linux("aarch64", true), linux("x86_64", false));
+    let mac = LinkerHost { operating_system: "macos", architecture: "aarch64", gnu: false };
+    let (cc, own) = (Some(LinkerChoice::Cc), Some(LinkerChoice::Own));
+    let no_cc = "own: no `cc` on PATH";
+    let asked = "own: `PIPERINE_LINKER=own`";
+    for host in [x86, arm] {
+        assert_eq!(places.found(None, host, true, true), "cc");
+        assert_eq!(places.found(None, host, false, true), no_cc);
+        assert_eq!(places.found(cc, host, true, true), "cc");
+        assert_eq!(places.found(own, host, true, true), asked);
+        assert_eq!(places.found(own, host, false, true), asked);
+        let missing = places.found(cc, host, false, true);
+        assert!(missing.contains("`cc` on PATH") && missing.contains("build-essential") && missing.contains("a compiler that carries its linker"), "{missing}");
+        let neither = places.found(None, host, false, false);
+        assert!(neither.contains("build-essential") && neither.contains("bin/rust-lld") && neither.contains("a compiler that carries its linker"), "{neither}");
+        let refused = places.found(own, host, true, false);
+        assert!(refused.starts_with("PIPERINE_LINKER=own:") && refused.contains("carries no `rust-lld`") && refused.contains("bare/lib/rustlib"), "{refused}");
+    }
+    for (host, why) in [(musl, "not GNU's"), (linux("riscv64", true), "neither x86-64 nor AArch64"), (mac, "Apple's SDK")] {
+        assert_eq!(places.found(None, host, true, true), "cc");
+        let refused = places.found(own, host, true, true);
+        assert!(refused.starts_with("PIPERINE_LINKER=own:") && refused.contains(why), "{refused}");
+        let missing = places.found(None, host, false, true);
+        assert!(missing.contains("needs the system linker") && !missing.contains("carries its linker"), "{missing}");
+    }
+    // a third value of the setting is refused by name
+    let lookup = |name: &str| [("HOME", "/h"), ("PIPERINE_LINKER", "mold")].iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_string());
+    let error = Settings::resolve(&lookup).expect_err("no third linker");
+    assert!(matches!(error, TranspileError::Setting { name: "PIPERINE_LINKER", .. }), "{error}");
+    assert_eq!(OwnLinkerReason::Asked.to_string(), "`PIPERINE_LINKER=own`");
+}

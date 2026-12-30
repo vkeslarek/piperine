@@ -48,7 +48,7 @@ fn a_missing_compiler_is_named_with_how_to_provide_one() {
 // that installs it, and names no fallback.
 #[test]
 fn a_missing_linker_is_named_with_its_install_hint() {
-    let err = TranspileError::NoLinker { looked_for: "`cc` on PATH".to_string(), hint: "sudo apt install build-essential" };
+    let err = TranspileError::NoLinker { looked_for: "`cc` on PATH".to_string(), hint: "sudo apt install build-essential", own_possible: false };
     let text = err.to_string();
     assert!(text.contains("system linker"), "{text}");
     assert!(text.contains("`cc` on PATH"), "names where it looked: {text}");

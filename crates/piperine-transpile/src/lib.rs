@@ -42,7 +42,7 @@ pub use descriptor_check::{DescriptorCheck, ExternalStructure};
 pub use design_digest::DesignDigest;
 pub use error::TranspileError;
 pub use load::{ExternalLibraries, ExternalLibrary, Loaded};
-pub use linker::Linker;
+pub use linker::{Linker, LinkerChoice, LinkerHost, LinkerSearch, OwnLinker, OwnLinkerReason};
 pub use rustc::{CompilerSearch, Rustc};
 pub use settings::{Mirror, Settings};
 pub use spawn_gate::SpawnGate;

@@ -46,6 +46,13 @@ pub enum TranspileError {
         looked_for: String,
         /// A command suggesting how to install the linker.
         hint: &'static str,
+        /// Whether a compiler that carries its linker would do instead.
+        own_possible: bool,
+    },
+    /// `PIPERINE_LINKER=own` where the compiler's own linker cannot be used.
+    OwnLinker {
+        /// Why it cannot.
+        reason: String,
     },
     /// The pinned toolchain could not be placed in `directory`.
     Toolchain {
@@ -175,11 +182,16 @@ impl fmt::Display for TranspileError {
             TranspileError::CompilerTooOld { found, required } => {
                 write!(f, "`rustc` {found} is too old: Piperine needs {required} or newer")
             }
-            TranspileError::NoLinker { looked_for, hint } => write!(
-                f,
-                "Piperine needs the system linker and none was found (looked for {looked_for}); install it with \
-                 `{hint}`"
-            ),
+            TranspileError::NoLinker { looked_for, hint, own_possible } => {
+                write!(f, "Piperine needs the system linker and none was found (looked for {looked_for}); install it with `{hint}`")?;
+                if *own_possible {
+                    write!(f, ", or use a compiler that carries its linker, as the one Piperine fetches does")?;
+                }
+                Ok(())
+            }
+            TranspileError::OwnLinker { reason } => {
+                write!(f, "PIPERINE_LINKER=own: the compiler's own linker cannot be used: {reason}")
+            }
             TranspileError::Toolchain { directory, cause } => {
                 write!(f, "the Rust toolchain cannot be provisioned in {}: {cause}", directory.display())
             }
