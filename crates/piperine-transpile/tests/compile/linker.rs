@@ -30,6 +30,9 @@ impl LinkerPlaces {
             std::fs::create_dir_all(&bin).expect("a sysroot");
             std::fs::write(bin.join("rust-lld"), "").expect("a rust-lld");
         }
+        let windows = folder.path().join("sysroot/lib/rustlib/x86_64-pc-windows-gnullvm/bin");
+        std::fs::create_dir_all(&windows).expect("a sysroot");
+        std::fs::write(windows.join("rust-lld.exe"), "").expect("a rust-lld");
         LinkerPlaces { folder }
     }
 
@@ -42,8 +45,9 @@ impl LinkerPlaces {
         match Linker::locate(&settings, &search, || Ok(sysroot.clone())) {
             Ok(Linker::Cc) => "cc".to_string(),
             Ok(Linker::Own(own)) => {
-                assert_eq!(own.program, sysroot.join("lib/rustlib").join(host.own_target().expect("a target")).join("bin/rust-lld"));
-                assert!(own.stand_ins.starts_with(Path::new("/cache/linker")));
+                let program = if host.operating_system == "windows" { "bin/rust-lld.exe" } else { "bin/rust-lld" };
+                assert_eq!(own.program, sysroot.join("lib/rustlib").join(host.own_target().expect("a target")).join(program));
+                assert_eq!(own.stand_ins.map(|folder| folder.starts_with(Path::new("/cache/linker"))), (host.operating_system != "windows").then_some(true));
                 format!("own: {}", own.reason)
             }
             Err(error) => error.to_string(),
@@ -81,6 +85,13 @@ fn each_setting_gives_its_linker_or_says_why_not() {
         let missing = places.found(None, host, false, true);
         assert!(missing.contains("needs the system linker") && !missing.contains("carries its linker"), "{missing}");
     }
+    // on Windows a compiler that carries its linker is linked with it, asked or not, and any other by itself
+    let windows = LinkerHost { operating_system: "windows", architecture: "x86_64", gnu: false };
+    assert_eq!(places.found(None, windows, false, true), "own: the compiler carries it");
+    assert_eq!(places.found(None, windows, false, false), "cc");
+    assert_eq!(places.found(cc, windows, false, true), "cc");
+    assert_eq!(places.found(own, windows, false, true), asked);
+    assert!(places.found(own, windows, false, false).contains("carries no `rust-lld`"));
     // a third value of the setting is refused by name
     let lookup = |name: &str| [("HOME", "/h"), ("PIPERINE_LINKER", "mold")].iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_string());
     let error = Settings::resolve(&lookup).expect_err("no third linker");
@@ -181,16 +192,17 @@ fn a_design_linked_by_the_compilers_own_linker_is_the_same_design() {
     let rustc = Rustc::locate_with(&Settings::new(None, cache.path().to_path_buf()), &search).expect("no cc is needed");
     let Linker::Own(linker) = rustc.linker() else { panic!("{:?}", rustc.linker()) };
     assert_eq!(linker.reason, OwnLinkerReason::NoCc);
+    let stand_ins = linker.stand_ins.as_ref().expect("stand-ins on Linux");
     let source = cache.path().join("abi");
     AbiSource::write_to(&source).expect("the ABI's source");
     let (abi, design) = (cache.path().join("libpiperine_abi.rlib"), cache.path().join("design.rs"));
     rustc.rlib(&source.join("lib.rs"), &abi).expect("the ABI builds");
     std::fs::write(&design, "pub extern \"C\" fn one() -> u8 { 1 }\n").expect("a source");
     // an empty archive links for a name whose symbols the C library holds; `std` takes nothing of `libutil`
-    std::fs::remove_file(linker.stand_ins.join("libutil.so")).expect("the stand-in of libutil");
-    std::fs::write(linker.stand_ins.join("libutil.a"), "!<arch>\n").expect("an empty archive");
+    std::fs::remove_file(stand_ins.join("libutil.so")).expect("the stand-in of libutil");
+    std::fs::write(stand_ins.join("libutil.a"), "!<arch>\n").expect("an empty archive");
     rustc.cdylib(&design, &abi, &cache.path().join("libarchive.so")).expect("an empty archive is a stand-in");
-    std::fs::remove_file(linker.stand_ins.join("libm.so")).expect("the stand-in of libm");
+    std::fs::remove_file(stand_ins.join("libm.so")).expect("the stand-in of libm");
     let error = rustc.cdylib(&design, &abi, &cache.path().join("libdesign.so")).expect_err("no libm to link");
     let text = error.to_string();
     assert!(text.contains("unable to find library -lm") && !text.contains("defect") && !text.contains("PIPERINE_LINKER"), "{text}");
