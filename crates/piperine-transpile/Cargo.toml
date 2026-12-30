@@ -2,6 +2,7 @@
 name = "piperine-transpile"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "A Piperine IR printed as Rust, built by rustc into a cdylib, cached by hash and loaded through the device ABI"
 
 [dependencies]

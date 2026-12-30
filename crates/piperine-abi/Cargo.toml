@@ -2,6 +2,7 @@
 name = "piperine-abi"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The Piperine device ABI: the repr(C) contract every device links against"
 
 [dependencies]

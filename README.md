@@ -87,8 +87,10 @@ step, not rounded to a row of the table. Add `--plot step.svg` for the waveform,
 
 Piperine compiles each design to native code. The first time, if no Rust compiler is installed, it
 downloads a pinned one (about 180 MB, checked against a hash built into `piperine`) into your user
-cache. Linux needs the system C linker (`sudo apt install build-essential`), macOS the Xcode
-Command Line Tools; Windows needs nothing more.
+cache. Linux needs nothing more when the compiler carries its linker, as the one Piperine fetches
+does (x86-64 and AArch64 with the GNU C library); with another compiler, the system C linker
+(`sudo apt install build-essential`). `PIPERINE_LINKER=cc` or `own` chooses one. macOS needs the
+Xcode Command Line Tools; Windows needs nothing more.
 
 > [!NOTE]
 > Piperine is under active development, and this page shows where it is going as well as where it

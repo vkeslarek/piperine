@@ -2,6 +2,7 @@
 name = "piperine-mcu"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The generic MCU of Piperine: firmware in Rust against embedded-hal, run in lockstep with a transient"
 
 # `simulator` (the default) is the device that runs a firmware inside Piperine; it needs `std` and the ABI.

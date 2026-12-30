@@ -2,6 +2,7 @@
 name = "piperine-abi-conformance"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The checks a device library is held to, from outside: the device ABI seen from its producer"
 
 [dependencies]

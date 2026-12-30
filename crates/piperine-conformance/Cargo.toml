@@ -2,6 +2,7 @@
 name = "piperine-conformance"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The conformance suite of the MSL specification: its ledger of rules, its cases and its oracles (test-only)"
 publish = false
 

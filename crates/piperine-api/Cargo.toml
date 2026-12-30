@@ -2,6 +2,7 @@
 name = "piperine-api"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 piperine-language = { path = "../piperine-language" }

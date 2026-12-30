@@ -2,6 +2,7 @@
 name = "piperine-device-fixtures"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The hand-written ABI devices the back-end test suites share (dev-only)"
 publish = false
 

@@ -154,6 +154,33 @@ fn a_first_compile_is_announced_on_stderr() {
     assert_eq!(second.status.code(), Some(0), "{stderr}");
     assert!(!stderr.contains("compiling"), "a cached design is not announced:\n{stderr}");
     assert_eq!(stderr, "", "no status line and no summary when standard error is no terminal");
+
+    // LW-03: a build by the compiler's own linker says so and why: asked, and with no `cc` to be found
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        let sysroot = Command::new("rustc").args(["--print", "sysroot"]).output().expect("rustc").stdout;
+        let rustc = PathBuf::from(PiperineProcess::text(&sysroot).trim()).join("bin/rustc");
+        let bare = cache.path().join("empty-path");
+        std::fs::create_dir(&bare).expect("an empty folder");
+        for (store, variable, value, reason) in [
+            ("asked", "PIPERINE_LINKER", "own", "`PIPERINE_LINKER=own`"),
+            ("no-cc", "PATH", bare.to_str().expect("a path"), "no `cc` on PATH"),
+        ] {
+            let out = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")))
+                .args(["run", "op"])
+                .current_dir(ProjectDirectory::rc())
+                .env("PIPERINE_CACHE_DIR", cache.path().join(store))
+                .env("PIPERINE_RUSTC", &rustc)
+                .env(variable, value)
+                .output()
+                .expect("run piperine");
+            let stderr = PiperineProcess::text(&out.stderr);
+            assert_eq!(out.status.code(), Some(0), "{stderr}");
+            assert_eq!(out.stdout, first.stdout, "the linker changes nothing of the result");
+            let said = format!("compiling run `op` (top Step) with rustc, linked by the compiler's own linker: {reason}");
+            assert_eq!(stderr.lines().filter(|line| line.contains("compiling")).collect::<Vec<_>>(), [said.as_str()], "{stderr}");
+        }
+    }
 }
 
 #[test]

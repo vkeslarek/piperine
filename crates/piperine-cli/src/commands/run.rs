@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
-use piperine_api::{BuildStep, CancelToken, FastReport, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
+use piperine_api::{BuildStep, OwnLinkerReason, CancelToken, FastReport, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -246,8 +246,13 @@ impl RunCommand {
     fn open(project: &Project, spec: &RunSpec, settings: &Settings, line: Option<&StatusLine>, err: &mut dyn Write) -> Result<Session, CommandRunStop> {
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let session = Session::open_announced(project, spec, settings, &mut |top, step| match line {
-            Some(line) => line.change(|status| status.building(&spec.name, top, step)),
-            None => Self::announce(err, &spec.name, top, step),
+            Some(line) => line.change(|status| {
+                if step == BuildStep::Started {
+                    status.linked_by(OwnLinkerReason::expected(settings));
+                }
+                status.building(&spec.name, top, step);
+            }),
+            None => Self::announce(err, &spec.name, top, step, settings),
         })?;
         Ok(session)
     }
@@ -316,9 +321,10 @@ impl RunCommand {
 
     /// The line on standard error that says the run's design is being compiled, written at the build's first step and
     /// flushed before the compiler starts; a closed standard error leaves nothing to tell.
-    pub(crate) fn announce(err: &mut dyn Write, run: &str, top: &str, step: BuildStep) {
+    pub(crate) fn announce(err: &mut dyn Write, run: &str, top: &str, step: BuildStep, settings: &Settings) {
         if step == BuildStep::Started {
-            let _ = writeln!(err, "compiling run `{run}` (top {top}) with rustc").and_then(|()| err.flush());
+            let own = OwnLinkerReason::note(OwnLinkerReason::expected(settings));
+            let _ = writeln!(err, "compiling run `{run}` (top {top}) with rustc{own}").and_then(|()| err.flush());
         }
     }
 

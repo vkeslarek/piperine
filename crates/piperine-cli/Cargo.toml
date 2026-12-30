@@ -2,6 +2,7 @@
 name = "piperine-cli"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # The `piperine` binary lives here (MD-19): the root crate is lib-only.
 [[bin]]

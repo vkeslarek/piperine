@@ -11,7 +11,7 @@ use std::time::Instant;
 use piperine_ir::{ExternalAbi, Ir};
 use piperine_plan::GradientReads;
 use piperine_language::pom::Design;
-use piperine_transpile::{BuildStep, Compiled, Settings, Transpiler};
+use piperine_transpile::{BuildStep, Compiled, OwnLinkerReason, Settings, Transpiler};
 
 use crate::compile_timing::CompileTiming;
 use crate::failure::{Failure, SourceTexts};
@@ -142,6 +142,12 @@ impl CompiledDesign {
     pub fn built(&self) -> SessionBuilt {
         let source = self.compiled().source_path();
         if self.compiled().report().cache_hit { SessionBuilt::Cached { source } } else { SessionBuilt::Compiled { source } }
+    }
+
+    /// Why the build of this design was linked by the compiler's own linker; `None` when the system's linked it, and
+    /// when the cache held the design.
+    pub fn own_linker(&self) -> Option<OwnLinkerReason> {
+        self.compiled().own_linker()
     }
 
     /// How long each stage of the build took; its bind stage is the resolution of the request's names alone.

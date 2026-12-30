@@ -2,6 +2,7 @@
 name = "piperine-plan"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The plan the transpiler of a Piperine IR reads: a body's ABI shape and function table, and a design's circuit"
 
 [dependencies]

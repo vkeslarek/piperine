@@ -71,5 +71,6 @@ def test_built_reports_the_compiled_source(repository: Path) -> None:
     assert isinstance(built, piperine.Built)
     assert built.kind in ("compiled", "cached")
     assert built.source is not None and built.source.exists()
+    assert built.own_linker is None, "the system linker links where `cc` answers"
     session.close()
     assert session.built == built, "the build provenance stays after close"

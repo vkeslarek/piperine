@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use piperine_solver::prelude::Seconds;
-use piperine_transpile::BuildStep;
+use piperine_transpile::{BuildStep, OwnLinkerReason};
 
 use crate::compile_timing::CompileStage;
 use crate::run_control::Progress;
@@ -38,6 +38,8 @@ pub struct RunStatus {
     /// When the build of the device runtime began, and how long it took.
     runtime_since: Option<Instant>,
     runtime: Option<Duration>,
+    /// Why the build is linked by the compiler's own linker, when [`RunStatus::linked_by`] was told so.
+    own_linker: Option<OwnLinkerReason>,
 }
 
 impl RunStatus {
@@ -57,6 +59,11 @@ impl RunStatus {
         }
     }
 
+    /// The build is linked as `own_linker` says ([`OwnLinkerReason::expected`]): the line of a compile then says so.
+    pub fn linked_by(&mut self, own_linker: Option<OwnLinkerReason>) {
+        self.own_linker = own_linker;
+    }
+
     /// The design is open: the analysis runs.
     pub fn running(&mut self) {
         self.phase = RunPhase::Running;
@@ -73,7 +80,9 @@ impl RunStatus {
         match &self.phase {
             RunPhase::Checking => format!("checking, {seconds}"),
             RunPhase::BuildingRuntime => format!("building the device runtime (once for this cache), {seconds}"),
-            RunPhase::Compiling { run, top } => format!("compiling run `{run}` (top {top}) with rustc, {seconds}"),
+            RunPhase::Compiling { run, top } => {
+                format!("compiling run `{run}` (top {top}) with rustc{}, {seconds}", OwnLinkerReason::note(self.own_linker))
+            }
             RunPhase::Running => match &self.progress {
                 Some(progress) => format!(
                     "running, {seconds}: {} of {}, {} steps",

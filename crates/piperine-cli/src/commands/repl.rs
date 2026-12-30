@@ -215,7 +215,7 @@ impl ReplShell {
         spec.options.cancel = Some(interrupt.token());
         let opened = {
             let _watched = interrupt.watch();
-            Session::open_announced(&self.project, &spec, &self.settings, &mut |top, step| RunCommand::announce(err, &spec.name, top, step))
+            Session::open_announced(&self.project, &spec, &self.settings, &mut |top, step| RunCommand::announce(err, &spec.name, top, step, &self.settings))
         };
         // an interrupt of the terminal reaches the compiler too, whose complaint of it says nothing of the design
         let session = opened.map_err(|failure| if interrupt.token().is_cancelled() { Failure::Cancelled } else { failure })?;

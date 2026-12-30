@@ -19,6 +19,7 @@ use crate::error::TranspileError;
 use crate::load::{ExternalLibraries, Loaded};
 use crate::print::{LibraryPrinter, PrintOptions, PrintedDesign};
 use crate::runtime::Runtime;
+use crate::linker::Linker;
 use crate::rustc::Rustc;
 use crate::settings::Settings;
 use crate::written_design::WrittenDesign;
@@ -266,7 +267,7 @@ impl Transpiler {
         let rustc = Rustc::locate(settings)?;
         let runtime = Runtime::files();
         let digest = CompileStack::run(|| DesignDigest::of(DesignDigest::VERSION, &self.given, &self.reads, self.options))?;
-        let (key, abi_key) = Self::cache_keys(&digest, &runtime, rustc.version_text(), AbiSource::FILES);
+        let (key, abi_key) = Self::cache_keys_linked(&digest, &runtime, rustc.version_text(), rustc.linker(), AbiSource::FILES);
 
         // RS-04 AC 5: an entry that is incomplete or fails to open is not what it recorded; it
         // is removed and rebuilt. Only what was there at this look is removed: an entry is placed
@@ -286,7 +287,7 @@ impl Transpiler {
                 let printing = Instant::now();
                 let printed = self.printed()?;
                 report.transpile = printing.elapsed();
-                let text_key = self.text_key(&printed, &runtime, rustc.version_text())?;
+                let text_key = self.text_key(&printed, &runtime, &rustc)?;
                 let same_text = cache.found(&text_key);
                 let stale = same_text.as_ref().map(|entry| entry.directory().to_path_buf());
                 match same_text.and_then(|entry| Self::opened(entry, &mut report)) {
@@ -318,23 +319,29 @@ impl Transpiler {
         report.rustc_invocations = rustc.invocations();
         report.build = started.elapsed().saturating_sub(report.transpile + report.load);
         let built = !report.cache_hit;
+        let own_linker = rustc.linker().own_reason().filter(|_| built);
         let bound = Compiled::bind(self.given.clone(), (&self.planned_bodies, &shapes, &self.derived, external_libraries), entry, loaded, report);
         // a library whose shapes are not its plans' is a transpiler defect, which only a build compares: it must not stay
         // for a later run to take as it is
         if built && bound.is_err() {
             cache.remove(&key)?;
         }
-        bound
+        bound.map(|compiled| compiled.linked_by(own_linker))
+    }
+
+    /// [`Transpiler::cache_keys_linked`] for a design the system's linker links.
+    pub fn cache_keys(digest: &DesignDigest, runtime: &[(&str, &str)], version_text: &str, abi_files: &[(&str, &str)]) -> (Key, Key) {
+        Self::cache_keys_linked(digest, runtime, version_text, &Linker::Cc, abi_files)
     }
 
     /// The cache keys of a design: its own, then the ABI library's. A design's key is the SHA-256 of
-    /// its `digest`, the `runtime` files, the compiler's `version_text`, the flags and
+    /// its `digest`, the `runtime` files, the compiler's `version_text`, the flags with the `linker`'s name and
     /// the `abi_files` (the name and text of each file of the ABI crate); the library's own key leaves out the first
     /// two. The ABI
     /// contract is edited in place and stays major 1, so its text is in the key: an entry built against an earlier
     /// contract is never found by the current key.
-    pub fn cache_keys(digest: &DesignDigest, runtime: &[(&str, &str)], version_text: &str, abi_files: &[(&str, &str)]) -> (Key, Key) {
-        let flags = Rustc::FLAGS.join(" ");
+    pub fn cache_keys_linked(digest: &DesignDigest, runtime: &[(&str, &str)], version_text: &str, linker: &Linker, abi_files: &[(&str, &str)]) -> (Key, Key) {
+        let flags = linker.key_flags(Rustc::FLAGS);
         let mut abi_parts: Vec<&[u8]> = vec![version_text.as_bytes(), flags.as_bytes()];
         for (name, text) in abi_files {
             abi_parts.push(name.as_bytes());
@@ -350,9 +357,9 @@ impl Transpiler {
     }
 
     /// The cache key of the runtime's `rlib`: the SHA-256 of the `runtime` files (a design's tuples among them), the
-    /// compiler's `version_text`, the flags and the `abi_files` it links.
-    fn runtime_key(runtime: &[(&str, &str)], version_text: &str, abi_files: &[(&str, &str)]) -> Key {
-        let flags = Rustc::FLAGS.join(" ");
+    /// compiler's `version_text`, the flags with the `linker`'s name and the `abi_files` it links.
+    fn runtime_key(runtime: &[(&str, &str)], version_text: &str, linker: &Linker, abi_files: &[(&str, &str)]) -> Key {
+        let flags = linker.key_flags(Rustc::FLAGS);
         let mut parts: Vec<&[u8]> = vec![version_text.as_bytes(), flags.as_bytes()];
         parts.extend(abi_files.iter().chain(runtime).flat_map(|(name, text)| [name.as_bytes(), text.as_bytes()]));
         Key::of(&parts)
@@ -369,10 +376,10 @@ impl Transpiler {
 
     /// The key of everything `rustc` receives for this design: each printed file and table, the members the fused units
     /// leave out (kept beside the library), the runtime, the ABI, the compiler and its flags.
-    fn text_key(&self, printed: &PrintedDesign, runtime: &[(&str, &str)], version_text: &str) -> Result<Key, TranspileError> {
+    fn text_key(&self, printed: &PrintedDesign, runtime: &[(&str, &str)], rustc: &Rustc) -> Result<Key, TranspileError> {
         let left: Vec<(u32, &str)> = self.written().units.left.iter().map(|(member, form)| (member.0, form.as_str())).collect();
         let left = serde_json::to_string(&left).map_err(|error| TranspileError::Digest(error.to_string()))?;
-        let flags = Rustc::FLAGS.join(" ");
+        let (version_text, flags) = (rustc.version_text(), rustc.linker().key_flags(Rustc::FLAGS));
         let mut parts: Vec<&[u8]> = vec![b"text", printed.source.as_bytes(), printed.tuples.as_bytes(), &printed.tables, left.as_bytes(), version_text.as_bytes(), flags.as_bytes()];
         parts.extend(runtime.iter().chain(AbiSource::FILES).flat_map(|(name, text)| [name.as_bytes(), text.as_bytes()]));
         Ok(Key::of(&parts))
@@ -408,7 +415,7 @@ impl Transpiler {
             AbiSource::write_to(&src)?;
             rustc.rlib(&src.join("lib.rs"), &staging.join("libpiperine_abi.rlib")).map(|_| ())
         })?;
-        let runtime_key = Self::runtime_key(runtime, rustc.version_text(), AbiSource::FILES);
+        let runtime_key = Self::runtime_key(runtime, rustc.version_text(), rustc.linker(), AbiSource::FILES);
         let runtime_library = cache.runtime(&runtime_key, |staging| {
             building(BuildStep::Runtime);
             let src = staging.join("src");
