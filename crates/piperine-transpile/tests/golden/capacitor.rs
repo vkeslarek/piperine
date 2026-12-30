@@ -130,5 +130,5 @@ pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
             Thunk::<capacitor::Capacitor>::implemented("Capacitor"),
         ]
     });
-    LIBRARY.get_or_init(|| RawLibrary::revised("Capacitor", modules))
+    LIBRARY.get_or_init(|| RawLibrary::revised("design", modules))
 }

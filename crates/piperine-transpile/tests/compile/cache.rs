@@ -792,29 +792,64 @@ fn an_external_copy_is_an_entry_of_the_bound_and_its_stale_staging_is_swept() {
 }
 
 /// A divider of 10 V whose lower resistor is the one value in which two of its designs differ.
-struct Divider;
+struct Divider {
+    /// The file it is written in.
+    file: &'static str,
+    /// What the author wrote above the top.
+    above: &'static str,
+    /// The top's name.
+    top: &'static str,
+    /// The lower resistance.
+    resistance: f64,
+}
 
 impl Divider {
     /// The lower resistance of the design one process of two compiles, and the cache both share.
     const PROCESS: (&'static str, &'static str) = ("PIPERINE_TEST_DIVIDER_OHMS", "PIPERINE_TEST_DIVIDER_CACHE");
 
-    /// The elaborated divider with the lower resistor at `ohms`.
-    fn ir(ohms: f64) -> Ir {
-        let source = format!("use std::spice::passive::Resistor;\nuse std::spice::source::VoltageSource;\nmodule Top() {{ signal vin: Electrical; signal mid: Electrical; let v1 = VoltageSource {{ dc: Some(10.0) }}(vin, gnd); let r1 = Resistor {{ r: 1000.0 }}(vin, mid); let r2 = Resistor {{ r: {ohms:?} }}(mid, gnd); }}\n");
-        SourceElaboration::ir(&source, "Top")
+    /// The divider as `Top` of `top.msl`.
+    fn of(resistance: f64) -> Divider {
+        Divider { file: "top.msl", above: "", top: "Top", resistance }
+    }
+
+    /// The elaborated divider.
+    fn ir(&self) -> Ir {
+        let Divider { file, above, top, resistance } = self;
+        let source = format!("use std::spice::passive::Resistor;\nuse std::spice::source::VoltageSource;\n{above}module {top}() {{ signal vin: Electrical; signal mid: Electrical; let v1 = VoltageSource {{ dc: Some(10.0) }}(vin, gnd); let r1 = Resistor {{ r: 1000.0 }}(vin, mid); let r2 = Resistor {{ r: {resistance:?} }}(mid, gnd); }}\n");
+        SourceElaboration::ir_of(file, &source, top)
     }
 
     /// Compiles the divider into the cache at `root`, holds its operating point to its own resistance, and returns it.
-    fn held(root: &Path, ohms: f64) -> Compiled {
-        let ir = Self::ir(ohms);
-        let mid = NodeIdentifier::Anonymous(ir.node_at("Top.mid").expect("mid").id().index());
+    fn held(&self, root: &Path) -> Compiled {
+        let (ir, resistance) = (self.ir(), self.resistance);
+        let mid = NodeIdentifier::Anonymous(ir.node_at(&format!("{}.mid", self.top)).expect("mid").id().index());
         let compiled = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{e}")).compile(&Settings::new(None, root.to_path_buf())).unwrap_or_else(|e| panic!("{e}"));
         let mut circuit = compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let voltage = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
-        let wanted = 10.0 * ohms / (1000.0 + ohms);
-        assert!((voltage - wanted).abs() < 1e-6, "v(mid) of {ohms} ohm is {voltage}, not {wanted}");
+        let wanted = 10.0 * resistance / (1000.0 + resistance);
+        assert!((voltage - wanted).abs() < 1e-6, "v(mid) of {resistance} ohm is {voltage}, not {wanted}");
         compiled
     }
+}
+
+// A comment line above the top, another value, another file name and another top name change no code of a design whose
+// top declares no body that runs: one library, built once, each design bound with its own value and names while the
+// others are loaded.
+#[test]
+fn a_comment_a_value_and_the_names_of_the_file_and_the_top_build_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let built = Divider::of(1000.0).held(root.path());
+    assert!(!built.report().cache_hit);
+    let edited = [
+        Divider { above: "// the lower resistor is heavier now\n", ..Divider::of(2000.0) },
+        Divider { file: "other.msl", top: "Bench", ..Divider::of(3000.0) },
+    ];
+    let held: Vec<Compiled> = edited.iter().map(|divider| divider.held(root.path())).collect();
+    for found in &held {
+        assert!(found.report().cache_hit && found.report().rustc_invocations == 0, "{:?}", found.report());
+        assert_eq!(found.entry(), built.entry(), "one library");
+    }
+    assert!(built.ir().instance_at("Top.r2").is_some() && held[1].ir().instance_at("Bench.r2").is_some(), "each keeps its own names");
 }
 
 // Two designs that differ in one value print one text: they are one library, built once, whichever comes first, and
@@ -823,13 +858,13 @@ impl Divider {
 fn designs_of_one_text_are_one_library_bound_with_their_own_values() {
     for [first, second] in [[1000.0, 3000.0], [3000.0, 1000.0]] {
         let root = tempfile::tempdir().unwrap();
-        let built = Divider::held(root.path(), first);
+        let built = Divider::of(first).held(root.path());
         assert!(!built.report().cache_hit, "the first of the two builds");
-        let found = Divider::held(root.path(), second);
+        let found = Divider::of(second).held(root.path());
         assert!(found.report().cache_hit, "the second finds the first one's library");
         assert_eq!(found.report().rustc_invocations, 0, "and invokes no compiler");
         assert_eq!(found.entry(), built.entry(), "one library");
-        let again = Divider::held(root.path(), second);
+        let again = Divider::of(second).held(root.path());
         assert!(again.report().cache_hit && again.report().transpile.is_zero(), "the digest's key now names the library: nothing is printed");
         let entries = CacheStaging::names(Cache::at(root.path()).unwrap().rust_directory()).into_iter().filter(|name| name.len() == 32).count();
         assert_eq!(entries, 1, "one library is stored, and counted by the bound once");
@@ -841,7 +876,7 @@ fn designs_of_one_text_are_one_library_bound_with_their_own_values() {
 fn designs_of_one_text_compiled_by_two_processes_at_once_keep_their_own_values() {
     let (ohms, cache) = Divider::PROCESS;
     if let (Ok(value), Ok(root)) = (std::env::var(ohms), std::env::var(cache)) {
-        Divider::held(Path::new(&root), value.parse().expect("a resistance"));
+        Divider::of(value.parse().expect("a resistance")).held(Path::new(&root));
         return;
     }
     let root = tempfile::tempdir().unwrap();
@@ -863,6 +898,6 @@ fn designs_of_one_text_compiled_by_two_processes_at_once_keep_their_own_values()
         let text = String::from_utf8_lossy(&output.stdout);
         assert!(output.status.success() && text.contains("1 passed"), "{text}");
     }
-    let found = Divider::held(root.path(), 2000.0);
+    let found = Divider::of(2000.0).held(root.path());
     assert!(found.report().cache_hit, "a third value finds the library the two left");
 }

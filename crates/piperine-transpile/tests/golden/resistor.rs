@@ -120,5 +120,5 @@ pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
             Thunk::<resistor::Resistor>::implemented("Resistor"),
         ]
     });
-    LIBRARY.get_or_init(|| RawLibrary::revised("Resistor", modules))
+    LIBRARY.get_or_init(|| RawLibrary::revised("design", modules))
 }
