@@ -79,16 +79,16 @@ LF-F9 and LF-F10; `FastReport` in `RunOutcome` with the state's path resolved; `
 `fast_mode`: the report's fields on the buck, the three refusals. **Gate**: Build; Run fast; Run api (the request
 tests). Covers LF-F7, LF-F9 to LF-F11.
 
-### T5: the command (S) [P with T6, T7]
+### T5: the command (S) [P with T6, T7]  -- DONE
 `--fast`, `--fast-step <SECONDS>` in the argument table; the header says `fast (step ...)`; the closing lines of
 design §4 on standard error; the raw file's title and the plot's title say it; `piperine test` prints `fast` on the
 verdict line. **Gate**: Run cli. Covers LF-F8 for the command.
 
-### T6: Python (S) [P with T5, T7]
+### T6: Python (S) [P with T5, T7]  -- DONE
 `fast=True` or `fast=<seconds>` among the overrides; `Outcome.fast`; rows in `host_surface.tsv`. **Gate**: Run python.
 Covers LF-F8 for Python.
 
-### T7: the REPL (S) [P with T5, T6]
+### T7: the REPL (S) [P with T5, T6]  -- DONE
 `fast <seconds>`, `fast on`, `fast off` before `run`; the header line says it. **Gate**: Run cli.
 
 ## Phase 3: live

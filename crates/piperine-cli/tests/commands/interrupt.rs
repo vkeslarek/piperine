@@ -14,8 +14,8 @@ pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 wh
 analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n\
 pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\n\
 analog for Vsource { v(p, n) +> dc; }\n\
-module Clock(out clk: Bit = false) {}\n\
-digital for Clock { on clk.changed() { clk <- !clk after 100n; } }\n\
+module Clock(out clk: Bit = false) { half: f64 = 100n; }\n\
+digital for Clock { on clk.changed() { clk <- !clk after half; } }\n\
 module Counter(in clk: Bit) {}\n\
 digital for Counter { on clk.rise() { emit(\"edge\", t: now()); } }\n\
 module Top() {\n signal a: Electrical;\n signal b: Electrical;\n signal clk: Bit;\n\
@@ -54,9 +54,14 @@ impl Running {
 
     /// `piperine <args>` in a package of `manifest` whose root module is the design.
     pub(crate) fn package(manifest: &str, args: &[&str]) -> Running {
+        Running::sources(manifest, DESIGN, args)
+    }
+
+    /// `piperine <args>` in a package of `manifest` whose root module is `design`.
+    pub(crate) fn sources(manifest: &str, design: &str, args: &[&str]) -> Running {
         let directory = tempfile::tempdir().expect("tmp");
         let source = directory.path().join("src");
-        std::fs::create_dir(&source).and_then(|()| std::fs::write(source.join("lib.msl"), DESIGN)).expect("write");
+        std::fs::create_dir(&source).and_then(|()| std::fs::write(source.join("lib.msl"), design)).expect("write");
         std::fs::write(directory.path().join("Piperine.toml"), manifest).expect("write");
         Running::spawn(directory, args)
     }
@@ -270,4 +275,67 @@ fn the_shell_suspends_at_an_interrupt_and_continue_goes_on() {
     let times: Vec<f64> = left.out.lines().filter_map(|line| line.split_whitespace().next()?.parse().ok()).collect();
     assert_eq!(times.len(), 21, "each row of the grid once: {times:?}");
     assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "{times:?}");
+}
+
+#[test]
+fn an_interrupted_sweep_of_runs_writes_the_points_that_finished() {
+    // LF-L5: the second point has an edge each picosecond, so the interrupt finds it running
+    let mut run = Running::start(&LongRun::arguments(&["--sweeps", "osc.half=1e-5,1e-12", "--jobs", "1", "--csv", "f.csv"]));
+    let mut read = String::new();
+    run.read_until("edge", &mut read);
+    run.interrupt();
+    let (left, directory) = run.end(read);
+    assert_eq!(left.code, Some(130), "{}", left.errors);
+    let csv = std::fs::read_to_string(directory.path().join("f.csv")).expect("the CSV file");
+    let rows: Vec<Vec<f64>> = csv.lines().skip(1).map(|line| line.split(',').map(|cell| cell.parse().expect("a number")).collect()).collect();
+    assert!(csv.ends_with('\n') && rows.iter().all(|row| row.len() == 3 && row[0] == 1e-5), "{csv:.300}");
+    assert_eq!(rows.last().map(|row| row[1]), Some(2e-3), "the finished point is whole");
+    assert!(left.out.contains(&format!("wrote f.csv ({} rows)\ninterrupted: 1 of 2 points finished\nleft out, stopped in the middle of its run: ", rows.len())), "{}", left.out);
+    assert!(left.out.lines().last().is_some_and(|line| line.contains("osc.half")), "{}", left.out);
+}
+
+#[test]
+fn an_interrupt_at_the_idle_prompt_leaves_the_shell_and_its_run() {
+    // LF-L6
+    let manifest = "[package]\nname = \"idle\"\nversion = \"0.1.0\"\n\n[run.long]\nanalysis = \"transient\"\nstop = 2e-3\nprint_step = 1e-4\nprint = [\"b\"]\n";
+    let mut shell = Running::package(manifest, &["repl", "long"]);
+    let mut read = String::new();
+    shell.read_until("run long:", &mut read);
+    shell.interrupt();
+    shell.read_until("to leave", &mut read);
+    shell.say("run");
+    shell.read_until("edge", &mut read);
+    shell.interrupt();
+    shell.read_until("`continue` goes on", &mut read);
+    shell.interrupt();
+    shell.read_until("to leave", &mut read);
+    shell.say("continue");
+    let (left, _directory) = shell.end(read);
+    assert_eq!(left.code, Some(0), "{}", left.errors);
+    assert_eq!(left.out.lines().filter(|line| line.contains("edge")).count(), 10_000, "the suspended run went on whole");
+}
+
+/// A clock whose edges are far more records than a pipe holds, and a target no search ever stops raising.
+const SEARCH: &str = "module Clock(out clk: Bit = false) {}\n\
+digital for Clock { on clk.changed() { clk <- !clk after 100n; } }\n\
+module Counter(in clk: Bit) {}\n\
+digital for Counter { on clk.rise() { emit(\"edge\", t: now()); } }\n\
+module Goal() { weight: f64 = 1.0; }\n\
+digital for Goal { on at(1u) { target(\"reach\", weight); } }\n\
+module Search() {\n signal clk: Bit;\n let osc = Clock(clk);\n let counter = Counter(clk);\n let goal = Goal();\n}\n";
+
+#[test]
+fn an_interrupted_search_gives_the_best_of_the_candidates_finished() {
+    // LF-L5: the first candidate blocks on its records, so the interrupt finds one finished
+    let manifest = "[package]\nname = \"search\"\nversion = \"0.1.0\"\n\n[run.best]\nanalysis = \"transient\"\ntop = \"Search\"\nstop = 2e-3\noptimize = { vary = [\"goal.weight\"], objectives = [\"reach\"] }\n";
+    let mut run = Running::sources(manifest, SEARCH, &["run", "best", "--jobs", "1"]);
+    let mut read = String::new();
+    run.read_until("edge", &mut read);
+    run.interrupt();
+    let (left, _directory) = run.end(read);
+    assert_eq!(left.code, Some(130), "{}", left.errors);
+    let end: Vec<&str> = left.out.lines().skip_while(|line| !line.starts_with("best: ")).collect();
+    assert!(end.first().is_some_and(|best| best.contains("goal.weight = 1") && best.contains("reach")), "{end:?}");
+    assert!(end.contains(&"best of the 1 candidate finished, search interrupted"), "{end:?}");
+    assert!(!left.out.contains("interrupted: "), "said once: {}", left.out);
 }

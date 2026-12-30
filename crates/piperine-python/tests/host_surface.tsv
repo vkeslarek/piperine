@@ -445,6 +445,8 @@ BatchOptions::MOST_AT_ONCE	-	exception	the highest `jobs`, which a refusal of th
 BatchOptions::points_at_once	-	exception	the header of the command line reads it; Python names the number with `jobs=`
 BatchOptions	-	exception	keywords: `jobs=` and `cancel=`
 BatchSink	-	exception	a callable: `on_point=`
+CancelledBatch	-	exception	a cancelled Python batch raises; `on_point=` has had every finished point
+CutPoint	-	exception	a cancelled Python batch raises and names no point
 Unwatched	-	exception	a callable: no `on_point=` observes nothing
 SweptReport	SweptReport	bound	a Monte Carlo run at one point of a sweep, by `monte_carlo` with `axes` or a `sweeps` key
 SweptReport	SweptReport.values	bound	the value of each axis
@@ -618,6 +620,9 @@ FastReport	FastReport.steps	bound	a field of the report
 FastReport	FastReport.untested_steps	bound	a field of the report
 FastReport	FastReport.untested_time	bound	a field of the report
 RunOutcome	Outcome.fast	bound	the report of a fast transient, `None` for another run
+FastPoints	-	exception	the one warning of a fast batch, which Python gives to `warnings`
+FastPoints::take	-	exception	the one warning of a fast batch, which Python gives to `warnings`
+FastPoints::warning	-	exception	the one warning of a fast batch, which Python gives to `warnings`
 FastReport::label	-	exception	what the command line and the plots say of a fast run; a Python host reads `Outcome.fast.step`
 FastReport::closing_lines	-	exception	the lines the command line says after a fast run; a Python host reads the fields of `Outcome.fast`
 FastChoice	-	exception	how the shell of the command line changes an open session; Python gives `fast` when it opens the session

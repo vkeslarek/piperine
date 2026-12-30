@@ -51,23 +51,47 @@ struct NodeWatch {
     lowest: f64,
     /// Its highest potential so far.
     highest: f64,
+    /// A potential no higher than any of the last fast step, and one no lower: they hold more points than those until the
+    /// next look back, and spare one while the node is near all of them.
+    window_range: (f64, f64),
     /// The time its last pulse was counted: it counts one a fast step at most.
     counted: f64,
+}
+
+/// What a look back over the points of the last fast step finds.
+struct LookBack {
+    /// The time of the farthest point of a pulse that ends now.
+    pulse: Option<f64>,
+    /// The lowest and the highest potential of the points looked at, the present one included.
+    extremes: (f64, f64),
 }
 
 impl NodeWatch {
     /// The share of the range a node has covered that it must leave a value by, and come back by.
     const SHARE_OF_THE_RANGE: f64 = 0.05;
 
-    /// The time of the farthest point of a pulse that ends at `now`: a point of `earlier` (newest first) from which
+    /// The watch of a node that starts at `value`.
+    fn starting_at(value: f64) -> NodeWatch {
+        NodeWatch { lowest: value, highest: value, window_range: (value, value), counted: f64::NEG_INFINITY }
+    }
+
+    /// Whether the node is farther than `threshold` from a point of the last fast step, without which no pulse ends at `now`.
+    fn has_moved(&self, now: f64, threshold: f64) -> bool {
+        now - self.window_range.0 > threshold || self.window_range.1 - now > threshold
+    }
+
+    /// A pulse that ends at `now`: a point of `earlier` (newest first) from which
     /// the node went by more than `threshold` to another, and came back from that by more than `threshold`.
-    fn pulse_before(now: f64, earlier: impl Iterator<Item = (f64, f64)>, threshold: f64) -> Option<f64> {
-        let (mut high, mut low) = ((now, None), (now, None));
+    fn look_back(now: f64, earlier: impl Iterator<Item = (f64, f64)>, threshold: f64) -> LookBack {
+        let (mut high, mut low, mut pulse) = ((now, None), (now, None), None);
         for (time, value) in earlier {
-            match (high, low) {
-                ((peak, Some(at)), _) if peak - value > threshold && peak - now > threshold => return Some(at),
-                (_, (trough, Some(at))) if value - trough > threshold && now - trough > threshold => return Some(at),
-                _ => {}
+            pulse = match (high, low) {
+                ((peak, at), _) if peak - value > threshold && peak - now > threshold => at,
+                (_, (trough, at)) if value - trough > threshold && now - trough > threshold => at,
+                _ => None,
+            };
+            if pulse.is_some() {
+                break;
             }
             if value > high.0 {
                 high = (value, Some(time));
@@ -76,7 +100,7 @@ impl NodeWatch {
                 low = (value, Some(time));
             }
         }
-        None
+        LookBack { pulse, extremes: (low.0, high.0) }
     }
 }
 
@@ -84,7 +108,7 @@ impl PulseWatch {
     /// The watch of the nodes at `places` of a run fast at `window` seconds, from its start at `time` with `solution`.
     pub(super) fn new(places: Arc<[usize]>, window: f64, time: f64, solution: &[f64]) -> PulseWatch {
         let values: Arc<[f64]> = places.iter().map(|&place| solution[place]).collect();
-        let watched = values.iter().map(|&value| NodeWatch { lowest: value, highest: value, counted: f64::NEG_INFINITY }).collect();
+        let watched = values.iter().copied().map(NodeWatch::starting_at).collect();
         PulseWatch { places, window, points: VecDeque::from([NodePoint { time, values }]), watched }
     }
 
@@ -98,18 +122,25 @@ impl PulseWatch {
         }
         for (node, (watch, &now)) in self.watched.iter_mut().zip(values.iter()).enumerate() {
             (watch.lowest, watch.highest) = (watch.lowest.min(now), watch.highest.max(now));
+            watch.window_range = (watch.window_range.0.min(now), watch.window_range.1.max(now));
             if !short || time - watch.counted < self.window {
                 continue;
             }
             let told_apart = tolerances.reltol * watch.lowest.abs().max(watch.highest.abs()) + tolerances.vntol;
             let threshold = ((watch.highest - watch.lowest) * NodeWatch::SHARE_OF_THE_RANGE).max(told_apart);
+            if !watch.has_moved(now, threshold) {
+                continue;
+            }
             let earlier = self.points.iter().rev().map(|point| (point.time, point.values[node]));
-            if let Some(at) = NodeWatch::pulse_before(now, earlier, threshold) {
+            let looked = NodeWatch::look_back(now, earlier, threshold);
+            if let Some(at) = looked.pulse {
                 watch.counted = time;
                 counts.pulses += 1;
                 if counts.first_pulse.is_none() {
                     counts.first_pulse = Some((at, self.places[node]));
                 }
+            } else {
+                watch.window_range = looked.extremes;
             }
         }
         self.points.push_back(NodePoint { time, values });
