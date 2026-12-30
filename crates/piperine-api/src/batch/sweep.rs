@@ -53,6 +53,7 @@ impl Sweep {
             sink.point(outcome.index, &outcome.values, &shown);
         });
         report.table = table.table();
+        report.table.fast_step = spec.fast_step();
         match ran {
             Ok(()) => Ok(report),
             Err(Failure::Cancelled) => {

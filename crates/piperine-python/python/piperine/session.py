@@ -138,6 +138,9 @@ class Outcome:
 class Session:
     """An open Rust session, selected from a project or a lone file."""
 
+    # whether `warnings` has had the pulses of this session's fast run
+    _warned_of_pulses = False
+
     def __init__(self, path: str | PathLike[str], run: str | None = None, **overrides: object) -> None:
         self._native = _piperine._Project.open(path).session(run, overrides)
 
@@ -233,9 +236,10 @@ class Session:
         return Stop(Instant(time, microstep), reason, index, None if record is None else Record._from_native(record))
 
     def _warn_of_pulses(self) -> None:
-        """Gives ``warnings`` the text of a fast run whose points show pulses shorter than its fast step."""
-        fast = self.outcome.fast
+        """Gives ``warnings``, once a session, the text of a fast run whose points show pulses shorter than its fast step."""
+        fast = None if self._warned_of_pulses else self.outcome.fast
         if fast is not None and fast.warning is not None:
+            self._warned_of_pulses = True
             warnings.warn(fast.warning, stacklevel=3)
 
     def continue_to(self, stop: float) -> None:
