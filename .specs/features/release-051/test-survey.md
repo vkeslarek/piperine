@@ -28,7 +28,7 @@ the same subject and searching the test sources found no other; it is not a proo
 | 11 | 12.2 | `bound_dispatch.rs` `self_in_a_generic_implementation_reads_the_item_of_the_instance` | build | `Self` under `impl<T>` per instance, and `E0161` |
 | 12 | 12.1 | `bound_dispatch.rs` `self_in_a_generic_implementation_falls_to_a_trait_for_an_instance_no_inherent_item_covers` | build | The fall to rank 2 through `Self` |
 | 13 | 12.0 | `instance_currents.rs` `the_current_of_two_terminals_is_what_enters_the_first_in_every_analysis` | build | Only holder: seven modules in four analyses |
-| 14 | 11.7 | `bound_dispatch.rs` `a_recursion_through_a_function_value_in_analog_is_refused_by_code` | build | Recursion through a function item. `a_recursion_over_a_closure_gives_its_value_in_every_position` is over closures. **The name is wrong**: it asserts values, nothing is refused |
+| 14 | 11.7 | `bound_dispatch.rs` `a_recursion_through_a_function_value_gives_its_value_in_every_position` | build | Recursion through a function item. `a_recursion_over_a_closure_gives_its_value_in_every_position` is over closures |
 | 15 | 11.3 | `bound_dispatch.rs` `self_in_an_inherent_impl_reads_the_item_of_its_own_arguments` | build | `Self` in a concrete `impl G<f64>`; 11 is the generic `impl<T>` |
 | 16 | 11.2 | `bound_dispatch.rs` `a_function_takes_a_range_or_an_iterator_in_every_position` | build | Only holder |
 | 17 | 11.2 | `analog_reach.rs` `sm29_a_port_of_a_child_is_the_node_its_placement_connects_for_a_derivative` | build | Seventeen designs, one per way of naming the node; no other test derives against a port's node |
