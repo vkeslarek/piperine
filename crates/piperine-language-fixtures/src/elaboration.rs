@@ -13,6 +13,15 @@ impl SourceElaboration {
         Design::builder().source("top.msl", src).build()
     }
 
+    /// [`SourceElaboration::ir`] of `src` written in the root file `file`, whose name its origins cite.
+    pub fn ir_of(file: &str, src: &str, top: &str) -> Ir {
+        let design = Design::builder().source(file, src).build();
+        assert!(design.diagnostics().is_empty(), "the source must be clean: {:?}", design.diagnostics().iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
+        let ir = Elaborator::new(&design).run(top).unwrap_or_else(|d| panic!("elaboration refused: {d:?}"));
+        assert!(ir.check().is_empty(), "{:?}", ir.check());
+        ir
+    }
+
     /// Elaborate `top` of `src`; the design must hold no diagnostic of its own.
     pub fn run(src: &str, top: &str) -> Result<Ir, Vec<DesignDiagnostic>> {
         let design = SourceElaboration::design(src);

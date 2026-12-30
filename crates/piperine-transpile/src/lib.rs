@@ -20,6 +20,7 @@
 mod abi_source;
 mod cache;
 mod compiled;
+mod compiled_text;
 mod descriptor_check;
 mod design_digest;
 mod error;
