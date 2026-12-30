@@ -39,13 +39,13 @@ struct Travel {
     /// The first value, the one of the operating point; `None` before it.
     start: Option<f64>,
     /// The largest distance from it.
-    farthest: f64,
+    reach: f64,
 }
 
 impl Travel {
     /// Takes the accepted value `v`.
     fn take(&mut self, v: f64) {
-        self.farthest = self.farthest.max((v - *self.start.get_or_insert(v)).abs());
+        self.reach = self.reach.max((v - *self.start.get_or_insert(v)).abs());
     }
 }
 
@@ -328,7 +328,7 @@ impl Delayed {
         let moved = self.points[after..].iter().rev().any(|&(_, v)| {
             (low, high) = (low.min(v), high.max(v));
             let magnitude = low.abs().max(high.abs());
-            high - low > bound.of_travel * self.travel.farthest.min(magnitude) + bound.of_magnitude * magnitude + bound.absolute
+            high - low > bound.of_travel * self.travel.reach.min(magnitude) + bound.of_magnitude * magnitude + bound.absolute
         });
         self.still = (!moved).then_some(Still { from, low, high });
         moved

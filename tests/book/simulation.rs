@@ -231,7 +231,7 @@ fn a_transient_out_of_attempts_says_where_it_was_and_how_small_its_step_had_beco
 fn a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check() {
     // simulation#38, simulation#43; simulation~c33a13f7 "That run took 18 708 steps."; simulation~f68668c1 "This run took
     // 1 200 steps, and its rows agree with the rows above to three digits."; simulation~88c56eaa "... --fast takes a
-    // thousandth of stop, here 1 us ..."; simulation~fb715095 "... with --fast-step 5e-6, longer than the 4 us pulse, it
+    // thousandth of stop, here 1 us ..."; simulation~a6389e28 "... with --fast-step 5e-6, longer than the 4 us pulse, it
     // ends with warning: 300 pulses shorter than the fast step, first at 4.01 us on Chopper.vin."
     let chapter = Chapter::read();
     let model = chapter.marked("chopper.msl", "simulation#38");

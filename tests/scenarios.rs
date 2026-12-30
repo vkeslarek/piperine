@@ -458,7 +458,13 @@ impl Comparison {
         let failure = scenario.try_run().err().unwrap_or_else(|| panic!("{}: the step no Newton iteration settles must fail", scenario.name()));
         let text = failure.to_string();
         assert!(text.contains("E0508"), "{text}");
-        let time = text.split("at t = ").nth(1).and_then(|rest| rest.split(' ').next()).and_then(|time| time.parse::<f64>().ok()).unwrap_or_else(|| panic!("{}: the time of the failing step is in `{text}`", scenario.name()));
+        let time = text.split("at t = ").nth(1).and_then(|rest| {
+            let mut words = rest.split([' ', ':', ',', '\n']);
+            let number = words.next()?.parse::<f64>().ok()?;
+            let unit = words.next()?;
+            let scale = [("s", 1.0), ("ms", 1e-3), ("us", 1e-6), ("ns", 1e-9), ("ps", 1e-12), ("fs", 1e-15)].into_iter().find(|(name, _)| *name == unit)?.1;
+            Some(number * scale)
+        }).unwrap_or_else(|| panic!("{}: the time of the failing step is in `{text}`", scenario.name()));
         assert!((1e-6..1e-6 + 1e-8).contains(&time), "the failing step follows ngspice's 1 us: {text}");
         let Some(golden) = check.golden else { return };
         assert!(golden.said("Timestep too small"), "ngspice stops at the floor:\n{}", golden.captured());

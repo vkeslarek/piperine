@@ -634,3 +634,13 @@ FastReport	FastReport.pulses	bound	a field of the report
 FastReport	FastReport.first_pulse	bound	a field of the report
 FastReport::warning	FastReport.warning	bound	the text of the warning of pulses shorter than the fast step, which Python also gives to `warnings`
 Table	Table.fast_step	bound	the fast step of a fast run's table, `None` for any other
+BuildStep	-	exception	what the build does when it announces itself, for the status line of the command; Python warns of the build by its top alone
+RunPhase	-	exception	what the status line of the command says a run is doing; a Python host has no status line
+RunStatus	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::building	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::line	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::reach	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::running	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunSummary	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
+RunSummary::line	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
+RunSummary::of	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
