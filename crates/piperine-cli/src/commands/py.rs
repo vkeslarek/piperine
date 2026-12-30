@@ -29,7 +29,7 @@ const TEST_FILE: &str = "tests/test_piperine.py";
 pub struct PyInitCommand {
     /// The project directory; the current directory when none is named.
     pub directory: Option<PathBuf>,
-    /// The `piperine-python` source to install.
+    /// The `piperine-python` source to install: its directory, or a wheel built from it.
     pub source: Option<PathBuf>,
     /// The interpreter that creates the venv.
     pub python: Option<String>,
@@ -96,14 +96,16 @@ impl PyInitCommand {
     }
 
     /// The `piperine-python` source: `--source`, else `PIPERINE_PYTHON_SOURCE`, else the checkout
-    /// found upward from the project, then from the working directory. It must hold a `pyproject.toml`.
+    /// found upward from the project, then from the working directory. A named source is a built wheel file or a
+    /// directory that holds a `pyproject.toml`.
     fn resolve_source(&self, directory: &Path) -> Result<PathBuf, String> {
         let named = self.source.clone().or_else(|| std::env::var_os(SOURCE_VARIABLE).filter(|v| !v.is_empty()).map(PathBuf::from));
         if let Some(source) = named {
-            if source.join("pyproject.toml").is_file() {
+            let wheel = source.is_file() && source.extension().is_some_and(|extension| extension == "whl");
+            if wheel || source.join("pyproject.toml").is_file() {
                 return Ok(source);
             }
-            return Err(format!("source {}: no pyproject.toml there; pass --source or set {SOURCE_VARIABLE} to the piperine-python directory", source.display()));
+            return Err(format!("source {}: no wheel and no pyproject.toml there; pass --source or set {SOURCE_VARIABLE} to a built wheel or the piperine-python directory", source.display()));
         }
         let here = std::env::current_dir().ok();
         for start in [std::fs::canonicalize(directory).ok(), here].into_iter().flatten() {

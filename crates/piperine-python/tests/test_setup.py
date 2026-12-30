@@ -1,18 +1,23 @@
 """`piperine py init` end to end (PYH-17): the CLI builds a real environment for a project.
 
 The Rust tests of the command use a recording interpreter; this is the one real run. It creates
-a virtual environment with the interpreter running the tests, installs the checkout's
-``piperine-python`` source and pytest into it, and runs the generated test with that
-environment's own pytest. The CLI itself runs no test; this test does.
+a virtual environment with the interpreter running the tests, installs the wheel the suite runs
+against and pytest into it, and runs the generated test with that environment's own pytest. The
+CLI itself runs no test; this test does. The checkout's source is not built here: a release build
+of the extension takes minutes.
 """
 
 from __future__ import annotations
 
+import importlib.metadata
+import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import pytest
 
@@ -27,12 +32,23 @@ def _cli(*arguments: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run([*command, *arguments], cwd=cwd, capture_output=True, text=True, timeout=3600)
 
 
+def _built_wheel() -> Path:
+    """The wheel under test: ``PIPERINE_WHEEL``, else the file pip installed ``piperine`` from."""
+    named = os.environ.get("PIPERINE_WHEEL")
+    if not named:
+        record = importlib.metadata.distribution("piperine").read_text("direct_url.json")
+        named = url2pathname(urlparse(json.loads(record)["url"]).path) if record else ""
+    wheel = Path(named)
+    assert wheel.suffix == ".whl" and wheel.is_file(), f"no built wheel ({named!r}): install piperine from a wheel, or name one in PIPERINE_WHEEL"
+    return wheel
+
+
 @pytest.fixture(scope="module")
 def initialised(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A copy of the RC example after ``piperine py init --run step``."""
     project = tmp_path_factory.mktemp("setup") / "rc"
     shutil.copytree(EXAMPLE, project)
-    result = _cli("py", "init", str(project), "--python", sys.executable, "--source", str(SOURCE), "--run", "step", cwd=project)
+    result = _cli("py", "init", str(project), "--python", sys.executable, "--source", str(_built_wheel()), "--run", "step", cwd=project)
     assert result.returncode == 0, result.stderr
     return project
 
