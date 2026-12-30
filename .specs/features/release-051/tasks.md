@@ -55,6 +55,10 @@ Files: `crates/piperine-transpile/`, `crates/piperine-abi/src/` (the table of na
 | C4 | F9 | S | `CompileCache::target_directory`: with no `CACHEDIR.TAG` above, the parent of the `debug` or `release` directory above the binary, then `CARGO_TARGET_DIR`, then today's panic naming the three | cargo writes the tag only in a directory it creates | a unit test over three made-up paths |
 | C5 | T3, T4 | S | After C2 and C3: the cold times of `session` `bound_dispatch`, of the Book's SPICE chapters and of one parity family, before and after, in the lane's report (the gain per task, as the owner asks of a speed lane) | | none: a measurement |
 
+**C1, measured (2026-12-30).** Twins printed, not built: distinct texts today, then with the text of the comments and
+the top's name left out. `diode` 82 and 36, `bipolar` 180 and 59, `mosfet` 361 and 104 (each whole), and samples of
+`bsim` 70 and 18, `soi` 30 and 4, `hisim` 40 and 12. The table file was the same wherever the code was.
+
 ## Lane T: the tests (guards, fixtures, Python). Waits for choice 7 only in T4
 
 Files: `crates/piperine-repository-guards/`, `crates/piperine-mcu-fixtures/`, `crates/piperine-python/`,
