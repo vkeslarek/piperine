@@ -5,7 +5,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use piperine_transpile::{Linker, LinkerChoice, LinkerHost, LinkerSearch, OwnLinkerReason, Settings, TranspileError};
+use piperine_transpile::{Linker, LinkerChoice, LinkerHost, LinkerSearch, OwnLinkerReason, Settings, StandIns, TranspileError};
 
 /// A folder with a `cc` that answers and a compiler sysroot that carries `rust-lld` for both targets.
 struct LinkerPlaces {
@@ -79,4 +79,48 @@ fn each_setting_gives_its_linker_or_says_why_not() {
     let error = Settings::resolve(&lookup).expect_err("no third linker");
     assert!(matches!(error, TranspileError::Setting { name: "PIPERINE_LINKER", .. }), "{error}");
     assert_eq!(OwnLinkerReason::Asked.to_string(), "`PIPERINE_LINKER=own`");
+}
+
+/// What the stand-ins of a folder lead to.
+struct Entries;
+
+impl Entries {
+    /// The names of the entries of `folder`, in order, each a link that leads to a file or an archive.
+    fn of(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .expect("the folder")
+            .map(|entry| entry.expect("an entry").path())
+            .inspect(|path| assert!(path.is_file(), "{} leads nowhere", path.display()))
+            .map(|path| path.file_name().expect("a name").to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+// LW-04
+#[test]
+fn the_stand_ins_lead_to_the_libraries_of_this_machine_or_are_empty_archives() {
+    let cache = tempfile::tempdir().expect("tmp");
+    let own = cache.path().join("linker/this-process");
+    StandIns::of_this_process(own.clone()).and_then(|stand_ins| stand_ins.make()).expect("made");
+    assert_eq!(Entries::of(&own).len(), 7);
+
+    // a made-up machine: five libraries, `libdl` and `librt` neither loaded nor beside the C library
+    let machine = cache.path().join("lib");
+    std::fs::create_dir_all(&machine).expect("a folder");
+    let present = ["libc.so.6", "libm.so.6", "libgcc_s.so.1", "libutil-2.31.so", "libpthread.so.0"];
+    let loaded: Vec<PathBuf> = present.iter().map(|file| machine.join(file)).collect();
+    loaded.iter().for_each(|path| std::fs::write(path, "").expect("a library"));
+    let folder = cache.path().join("linker/made-up");
+    let stand_ins = StandIns::new(folder.clone(), loaded.clone());
+    stand_ins.make().expect("made");
+    let expected = ["libc.so", "libdl.a", "libgcc_s.so", "libm.so", "libpthread.so", "librt.a", "libutil.so"];
+    assert_eq!(Entries::of(&folder), expected);
+
+    // a library that is gone: its entry is made again, here from the archive's side
+    std::fs::remove_file(&loaded[1]).expect("libm goes");
+    stand_ins.make().expect("made again");
+    assert_eq!(Entries::of(&folder), ["libc.so", "libdl.a", "libgcc_s.so", "libm.a", "libpthread.so", "librt.a", "libutil.so"]);
+    assert_eq!(std::fs::read(folder.join("libm.a")).expect("an archive"), b"!<arch>\n");
 }

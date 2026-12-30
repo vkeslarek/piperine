@@ -4,6 +4,8 @@
 //! the command that installs it. On Windows the pinned `x86_64-pc-windows-gnu` toolchain carries
 //! its own linker and nothing is checked.
 
+mod stand_ins;
+
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -11,6 +13,8 @@ use std::process::{Command, Stdio};
 use crate::error::TranspileError;
 use crate::settings::Settings;
 use crate::spawn_gate::SpawnGate;
+
+pub use stand_ins::StandIns;
 
 /// The linker a user names with `PIPERINE_LINKER`: used or refused, never passed over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
