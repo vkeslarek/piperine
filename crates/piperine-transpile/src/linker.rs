@@ -1,8 +1,9 @@
 //! What links the `cdylib`s of a design. On Linux and macOS `rustc` drives the system's `cc`; on Linux with the GNU C
 //! library, x86-64 and AArch64, a compiler that carries `rust-lld` links with it and needs no C toolchain: the
 //! link-time names `std` asks for are stand-ins that lead to the libraries the machine runs with ([`StandIns`]).
-//! `PIPERINE_LINKER` chooses; unset, `cc` when it answers, else the compiler's own. On Windows the pinned
-//! `x86_64-pc-windows-gnu` toolchain carries its linker and nothing is checked.
+//! `PIPERINE_LINKER` chooses; unset, `cc` when it answers, else the compiler's own. On Windows a compiler for
+//! `x86_64-pc-windows-gnullvm`, as the pinned one, links with the `rust-lld` and the libraries in its own folder and
+//! needs nothing of the machine; any other (MSVC's) links as it does by itself.
 
 mod stand_ins;
 
@@ -47,6 +48,8 @@ pub enum OwnLinkerReason {
     NoCc,
     /// `PIPERINE_LINKER=own`.
     Asked,
+    /// On Windows, `PIPERINE_LINKER` is unset and the compiler carries its linker.
+    Carried,
 }
 
 impl OwnLinkerReason {
@@ -67,6 +70,7 @@ impl fmt::Display for OwnLinkerReason {
         f.write_str(match self {
             OwnLinkerReason::NoCc => "no `cc` on PATH",
             OwnLinkerReason::Asked => "`PIPERINE_LINKER=own`",
+            OwnLinkerReason::Carried => "the compiler carries it",
         })
     }
 }
@@ -96,7 +100,8 @@ impl LinkerHost {
             ("linux", _, false) => Err("the C library of this system is not GNU's"),
             ("linux", _, true) => Err("this architecture is neither x86-64 nor AArch64"),
             ("macos", _, _) => Err("on macOS the link needs Apple's SDK (`xcode-select --install`)"),
-            ("windows", _, _) => Err("on Windows the pinned compiler's own choice of linker stands"),
+            ("windows", "x86_64", _) => Ok("x86_64-pc-windows-gnullvm"),
+            ("windows", _, _) => Err("on Windows only x86-64 has a compiler that carries its linker"),
             _ => Err("this operating system is not Linux"),
         }
     }
@@ -134,8 +139,9 @@ pub enum Linker {
 pub struct OwnLinker {
     /// The `rust-lld` of the compiler's sysroot.
     pub program: PathBuf,
-    /// The folder of the stand-ins for the libraries `std` asks for.
-    pub stand_ins: PathBuf,
+    /// The folder of the stand-ins for the libraries `std` asks for; none on Windows, where the compiler's folder holds
+    /// the libraries themselves.
+    pub stand_ins: Option<PathBuf>,
     /// Why it is used.
     pub reason: OwnLinkerReason,
 }
@@ -178,10 +184,18 @@ impl Linker {
         let Linker::Own(own) = self else { return Vec::new() };
         let mut program = OsString::from("linker=");
         program.push(&own.program);
-        let mut libraries = OsString::from("native=");
-        libraries.push(&own.stand_ins);
-        let words: [OsString; 6] = ["-C".into(), "linker-flavor=ld.lld".into(), "-C".into(), program, "-L".into(), libraries];
-        words.into()
+        let mut words: Vec<OsString> = vec!["-C".into(), "linker-flavor=ld.lld".into(), "-C".into(), program];
+        match &own.stand_ins {
+            Some(stand_ins) => {
+                let mut libraries = OsString::from("native=");
+                libraries.push(stand_ins);
+                words.extend(["-L".into(), libraries]);
+            }
+            // The start objects and libraries of the compiler's folder, and the unwinder within the library, which is
+            // then loaded with no DLL of the compiler's on `PATH`.
+            None => words.extend(["-C".into(), "link-self-contained=yes".into(), "-C".into(), "target-feature=+crt-static".into()]),
+        }
+        words
     }
 
     /// `flags` as a cache key holds them: with the linker's name when it is not the system's, so a library linked one way
@@ -211,20 +225,32 @@ impl Linker {
         search: &LinkerSearch,
         sysroot: impl FnOnce() -> Result<PathBuf, TranspileError>,
     ) -> Result<Linker, TranspileError> {
-        let Some(reason) = expected else { return Ok(Linker::Cc) };
-        let target = search.host.own_target().map_err(|cause| Linker::refused(cause.to_string()))?;
-        let program = sysroot()?.join("lib/rustlib").join(target).join("bin/rust-lld");
+        let windows = search.host.operating_system == "windows";
+        // On Windows which linker stands is the compiler's to say, so it is looked in even when nothing was asked.
+        let carried = (windows && settings.linker.is_none()).then_some(OwnLinkerReason::Carried);
+        let Some(reason) = expected.or(carried) else { return Ok(Linker::Cc) };
+        let target = search.host.own_target().map_err(|cause| Linker::refused(cause.to_string()));
+        let target = match (target, reason) {
+            (Err(_), OwnLinkerReason::Carried) => return Ok(Linker::Cc),
+            (target, _) => target?,
+        };
+        let name = if windows { "rust-lld.exe" } else { "rust-lld" };
+        let program = sysroot()?.join("lib/rustlib").join(target).join("bin").join(name);
         if !program.is_file() {
-            return Err(Linker::not_carried(reason, &program));
+            return match reason {
+                OwnLinkerReason::Carried => Ok(Linker::Cc),
+                reason => Err(Linker::not_carried(reason, &program)),
+            };
         }
-        Ok(Linker::Own(OwnLinker { program, stand_ins: settings.cache.join("linker").join(target), reason }))
+        let stand_ins = (!windows).then(|| settings.cache.join("linker").join(target));
+        Ok(Linker::Own(OwnLinker { program, stand_ins, reason }))
     }
 
     /// The refusal of a compiler with no `rust-lld` at `program`.
     fn not_carried(reason: OwnLinkerReason, program: &Path) -> TranspileError {
         match reason {
             OwnLinkerReason::Asked => Linker::refused(format!("the compiler carries no `rust-lld` (looked at {})", program.display())),
-            OwnLinkerReason::NoCc => TranspileError::NoLinker {
+            OwnLinkerReason::NoCc | OwnLinkerReason::Carried => TranspileError::NoLinker {
                 looked_for: format!("`cc` on PATH, and `rust-lld` at {}; {}", program.display(), Linker::OTHER_WAY),
                 hint: Linker::INSTALL,
             },

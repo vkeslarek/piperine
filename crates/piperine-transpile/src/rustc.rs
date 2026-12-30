@@ -73,8 +73,10 @@ impl Rustc {
         let expected = Linker::expect(settings, &search.linker)?;
         let mut rustc = Rustc::find(settings, search)?;
         rustc.linker = Linker::settle(expected, settings, &search.linker, || rustc.sysroot())?;
-        if let Linker::Own(own) = &rustc.linker {
-            StandIns::of_this_process(own.stand_ins.clone())?.make()?;
+        if let Linker::Own(own) = &rustc.linker
+            && let Some(stand_ins) = &own.stand_ins
+        {
+            StandIns::of_this_process(stand_ins.clone())?.make()?;
         }
         Ok(rustc)
     }
