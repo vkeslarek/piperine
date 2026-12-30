@@ -31,7 +31,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §3 Silent (read this first) | L120 |
 | §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
-| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44 |
+| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44, V45 |
 | §7 Host surface | H15, H22, H23, H24, H25, H26, H27, H28 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |

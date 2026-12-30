@@ -8,6 +8,7 @@
 //! - `transpiler`, `print`, `runtime`, `abi_source`: the design printed as Rust, with the runtime and the ABI sources it links;
 //! - `written_design`: a design with its partials written and its units, made only on a miss;
 //! - `design_digest`: what decides a design's text, known without writing it: the key of the cache;
+//! - `compiled_text`: a printed source as the compiler reads it, its comments out: what a shared library is keyed by;
 //! - `rustc`, `toolchain`, `linker`, `settings`, `spawn_gate`: finding or downloading the compiler, linking, the environment it reads,
 //!   and starting a child process apart from the cache's checks of its locks;
 //! - `cache`, `load`, `shape_check`, `descriptor_check`, `error`: the cache of built libraries, loading one (or an external module's library, by content address) and holding it to the plan's shape (a foreign descriptor to its module's

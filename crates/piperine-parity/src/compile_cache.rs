@@ -179,7 +179,7 @@ mod tests {
     use super::CompileCache;
 
     #[test]
-    fn the_target_directory_is_the_tag_then_the_profile_then_the_variable() {
+    fn a_test_program_finds_its_target_directory() {
         let root = tempfile::tempdir().expect("a directory");
         std::fs::write(root.path().join("CACHEDIR.TAG"), "").expect("a tag");
         let set = |_: &str| Some("/set".to_string());

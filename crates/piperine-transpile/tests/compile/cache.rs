@@ -800,7 +800,7 @@ struct Divider {
     /// The top's name.
     top: &'static str,
     /// The lower resistance.
-    ohms: f64,
+    resistance: f64,
 }
 
 impl Divider {
@@ -808,26 +808,26 @@ impl Divider {
     const PROCESS: (&'static str, &'static str) = ("PIPERINE_TEST_DIVIDER_OHMS", "PIPERINE_TEST_DIVIDER_CACHE");
 
     /// The divider as `Top` of `top.msl`.
-    fn of(ohms: f64) -> Divider {
-        Divider { file: "top.msl", above: "", top: "Top", ohms }
+    fn of(resistance: f64) -> Divider {
+        Divider { file: "top.msl", above: "", top: "Top", resistance }
     }
 
     /// The elaborated divider.
     fn ir(&self) -> Ir {
-        let Divider { file, above, top, ohms } = self;
-        let source = format!("use std::spice::passive::Resistor;\nuse std::spice::source::VoltageSource;\n{above}module {top}() {{ signal vin: Electrical; signal mid: Electrical; let v1 = VoltageSource {{ dc: Some(10.0) }}(vin, gnd); let r1 = Resistor {{ r: 1000.0 }}(vin, mid); let r2 = Resistor {{ r: {ohms:?} }}(mid, gnd); }}\n");
+        let Divider { file, above, top, resistance } = self;
+        let source = format!("use std::spice::passive::Resistor;\nuse std::spice::source::VoltageSource;\n{above}module {top}() {{ signal vin: Electrical; signal mid: Electrical; let v1 = VoltageSource {{ dc: Some(10.0) }}(vin, gnd); let r1 = Resistor {{ r: 1000.0 }}(vin, mid); let r2 = Resistor {{ r: {resistance:?} }}(mid, gnd); }}\n");
         SourceElaboration::ir_of(file, &source, top)
     }
 
     /// Compiles the divider into the cache at `root`, holds its operating point to its own resistance, and returns it.
     fn held(&self, root: &Path) -> Compiled {
-        let (ir, ohms) = (self.ir(), self.ohms);
+        let (ir, resistance) = (self.ir(), self.resistance);
         let mid = NodeIdentifier::Anonymous(ir.node_at(&format!("{}.mid", self.top)).expect("mid").id().index());
         let compiled = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{e}")).compile(&Settings::new(None, root.to_path_buf())).unwrap_or_else(|e| panic!("{e}"));
         let mut circuit = compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let voltage = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
-        let wanted = 10.0 * ohms / (1000.0 + ohms);
-        assert!((voltage - wanted).abs() < 1e-6, "v(mid) of {ohms} ohm is {voltage}, not {wanted}");
+        let wanted = 10.0 * resistance / (1000.0 + resistance);
+        assert!((voltage - wanted).abs() < 1e-6, "v(mid) of {resistance} ohm is {voltage}, not {wanted}");
         compiled
     }
 }
