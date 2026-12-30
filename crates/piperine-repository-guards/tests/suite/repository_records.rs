@@ -112,7 +112,6 @@ fn the_roadmap_is_forward_looking() {
     }
     // planned after v0.6, or an idea
     for name in [
-        "multi-rate",
         "surrogate-models",
         "periodic-small-signal",
         "foreign-models",
