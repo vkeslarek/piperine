@@ -2,6 +2,7 @@
 name = "piperine-digital-solver"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 piperine-abi = { path = "../piperine-abi" }

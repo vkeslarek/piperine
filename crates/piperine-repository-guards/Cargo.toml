@@ -2,6 +2,7 @@
 name = "piperine-repository-guards"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish = false
 
 # Test-only crate: no in-tree dependency, so a guard can never be satisfied by the code it judges.

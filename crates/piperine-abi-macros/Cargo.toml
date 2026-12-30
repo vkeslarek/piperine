@@ -2,6 +2,7 @@
 name = "piperine-abi-macros"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The attributes that write the bookkeeping of a Piperine device (the one crate that may define macros)"
 publish = false
 
