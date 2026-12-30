@@ -166,6 +166,13 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 
+# The Python extension, which a user builds from source on their own machine (`piperine py init`): under `release`'s one
+# unit and fat LTO that build took 19 minutes and more than 5 GB. The command line's own binary keeps `release`.
+[profile.wheel]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+
 
 [workspace.dependencies]
 tracing = "0.1.44"

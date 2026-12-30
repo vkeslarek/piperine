@@ -79,7 +79,13 @@ impl PyInitCommand {
             Self::run(Command::new(&python).args(["-m", "venv"]).arg(&venv), "venv", &format!("`{python} -m venv {}`", venv.display()))?;
             report.push(format!("created {}", venv.display()));
         }
-        Self::run(Command::new(&venv_python).args(["-m", "pip", "install"]).arg(&source).arg("pytest"), "install", &format!("`pip install {} pytest` in {}", source.display(), venv.display()))?;
+        let mut install = Command::new(&venv_python);
+        install.args(["-m", "pip", "install"]);
+        if source.is_dir() {
+            // a directory is built here, for minutes: pip shows the build's own output, as it comes, only when asked
+            install.arg("--verbose");
+        }
+        Self::run(install.arg(&source).arg("pytest"), "install", &format!("`pip install {} pytest` in {}", source.display(), venv.display()))?;
         let test = directory.join(TEST_FILE);
         if test.exists() && !self.force {
             report.push(format!("kept {} (use --force to replace it)", test.display()));
