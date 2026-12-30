@@ -53,3 +53,17 @@ is taken only once the Newton step left there is within what an orbit may move (
 a start state that moves by less than the tolerance is taken for the orbit, and true orbits that shooting does not reach are
 refused. Shooting's Jacobian is finite differences of 1e-10 around a state near zero and is noise for a state with a slow
 leak or none, which is what carries Newton that far; a better Jacobian along a slowly moving state is the repair to study.
+
+## A circuit with a state that only grows (user, 2026-12-29)
+
+Today a run whose state gains the same amount every period, and so never repeats (a phase that is not wrapped, a capacitor fed by a constant
+current), stops with `E0514`, naming the state and the amount. The user agrees that this is not a periodic steady state, and that the
+refusal stays in v0.5.0. The wish for later: a smarter analysis that solves such a case analytically once the rest of the circuit is
+periodic. An idea only, to be thought through together:
+
+- the rest of the circuit may well repeat while that state grows by a fixed amount a period: solve for the repeating part, and give the
+  growing one as "this much a period", when nothing else depends on its absolute value;
+- when something does depend on it (the capacitor that ends up saturating what feeds it), there is no such answer, and the refusal
+  stays;
+- near the answer, solve for the period directly from the circuit's linear behaviour over one period, rather than by more
+  simulated periods.

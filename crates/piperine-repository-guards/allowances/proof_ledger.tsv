@@ -63,3 +63,6 @@ solver-hygiene	C44	run analoglib names no test convergence::tests::no_damping_le
 solver-hygiene	C45	run abidc names no test the_dc_driver_iterates_with_the_plans_strategy
 solver-hygiene	C46	run abitran names no test the_transient_driver_iterates_with_the_plans_strategy
 transient-performance	C12	run digital names no test a_host_waiter_keeps_every_declared_landing
+# source-edits (approved 2026-12-29, not started): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
+source-edits	Run api	no test target piperine-api/project_edits
+source-edits	Run edits	no test target piperine-language/source_edits

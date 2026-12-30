@@ -56,6 +56,8 @@ An S-parameter run first solves the circuit at DC, then measures at each frequen
 - (b) Each port also ties its node to ground through `z0` at DC. This is what a network analyzer's port is (50 Ω to ground), and the filter above just works. It differs from ngspice only for a circuit that pulls DC current through a port.
 - (c) Each port holds its node at 0 V at DC, as ngspice's port source does (its `dc` value, an ideal source). Exact ngspice behaviour; a circuit biased through a port is forced to 0 V there.
 
+**Answered (user, 2026-12-29: "tem que pesquisar na internet para confirmar como é feito! Se não houver conclusão, assuma que o ngspice está certo"): (b), and it is what ngspice does.** The sentence of (c) about ngspice was wrong. An ngspice port has an internal node: its `dc` source stands in series with `z0`, in the operating point too (`vsrcset.c`, `VSRCresNode`; `vsrcload.c`); Spectre's port is a resistive source as well. A resistive pad and a biased common-emitter stage run in ngspice agree with (b): `v(in)` 12.47 mV through 50 ohm, and the four parameters of the stage agree with Piperine at 1, 51 and 101 MHz to the digits printed. A port therefore loads a bias net, as on a bench: a DC block stands between them.
+
 **Recommendation: (b).** It is the physical port, it removes the floating node of the first example, and on every circuit with DC blocks (the normal RF bench) the three options agree, so the ngspice twin holds. With (a), T8 loses its DC stamp and HAN-01 AC 8 is deleted. With (c), T8 stamps a held node and AC 8 is rewritten; `ports` would then also want a DC value per port.
 
 **Question B. How far is the Fourier table held to ngspice?**
