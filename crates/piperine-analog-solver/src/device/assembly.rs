@@ -26,7 +26,7 @@ use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 use super::cell::RealCell;
 use super::ddt::{DdtStamp, History, DdtStage, JumpPosition};
 use super::convolution::{CompactionTolerances, ConvolutionStamp, ConvolutionStep, Convolved};
-use super::delay::{DelayStamp, Delayed};
+use super::delay::{DelayStamp, Delayed, RestBound};
 use super::history_period::PeriodRepeat;
 use super::dependence::TranscendentalEntry;
 use super::differentiation::{DerivativeClassification, HostReads};
@@ -803,13 +803,15 @@ impl Assembly {
         Ok(acc)
     }
 
-    /// Whether the value of the delay term `term`, whose accepted points are `history`, moved since `from` by more than the
-    /// step test accepts: `trtol` x `reltol` of its largest magnitude plus `reltol` times the absolute tolerance of what it
-    /// reads, `unknowns` being the run's by index.
+    /// Whether the value of the delay term `term`, whose accepted points are `history`, moved since `from` by more than what
+    /// counts as rest: `trtol` x `reltol` of how far it went since the analysis began, plus `reltol` times the tolerance Newton
+    /// holds it to, which is `reltol` of its magnitude plus the absolute tolerance of what it reads. `unknowns` are the run's
+    /// absolute tolerances by index.
     fn delayed_moves(history: &mut Delayed, term: &TermPlan, from: f64, rest: RestTolerances, unknowns: &[f64]) -> bool {
         let read = term.direct.iter().filter_map(|(_, reference)| unknowns.get(reference.index()?).copied());
         let absolute = read.reduce(f64::min).unwrap_or(rest.potential);
-        history.moves(from, rest.truncation * rest.relative, rest.relative * absolute)
+        let bound = RestBound { of_travel: rest.truncation * rest.relative, of_magnitude: rest.relative * rest.relative, absolute: rest.relative * absolute };
+        history.moves(from, bound)
     }
 
     /// Evaluates again, at the accepted solution `x` at `amb.time`, the functions that write operating-point variables, on the

@@ -29,6 +29,35 @@ pub struct Delayed {
     /// What the last read of [`moves`](Self::moves) found at rest, while it stands: a read that found motion, or an accepted
     /// value outside it, drops it.
     still: Option<Still>,
+    /// How far the value went from the one the analysis began with.
+    travel: Travel,
+}
+
+/// How far an accepted value went from its first one: the scale its motion is told by, which leaves out the level it rides on.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Travel {
+    /// The first value, the one of the operating point; `None` before it.
+    start: Option<f64>,
+    /// The largest distance from it.
+    farthest: f64,
+}
+
+impl Travel {
+    /// Takes the accepted value `v`.
+    fn take(&mut self, v: f64) {
+        self.farthest = self.farthest.max((v - *self.start.get_or_insert(v)).abs());
+    }
+}
+
+/// How far the values of a delay may differ over the delay and be at rest (docs/spec §14.6.6).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RestBound {
+    /// The share of how far the value went since the analysis began: `trtol` x `reltol`.
+    pub(super) of_travel: f64,
+    /// The share of the largest magnitude: `reltol` x `reltol`.
+    pub(super) of_magnitude: f64,
+    /// `reltol` times the absolute tolerance.
+    pub(super) absolute: f64,
 }
 
 /// A span of accepted values found at rest.
@@ -44,15 +73,16 @@ struct Still {
 
 impl Clone for Delayed {
     fn clone(&self) -> Self {
-        let Self { points, still } = self;
-        Self { points: points.clone(), still: *still }
+        let Self { points, still, travel } = self;
+        Self { points: points.clone(), still: *still, travel: *travel }
     }
 
     /// Copies into the buffer it has: a checkpoint is taken at every step.
     fn clone_from(&mut self, source: &Self) {
-        let Self { points, still } = source;
+        let Self { points, still, travel } = source;
         self.points.clone_from(points);
         self.still = *still;
+        self.travel = *travel;
     }
 }
 
@@ -210,6 +240,11 @@ impl Delayed {
     pub fn push(&mut self, t: f64, v: f64, max: f64) {
         let admission = self.admission(t, max);
         self.still = self.still.filter(|still| (still.low..=still.high).contains(&v));
+        if admission.replaces && self.points.len() == 1 {
+            // solved again at the first time: the analysis begins with this value
+            self.travel = Travel::default();
+        }
+        self.travel.take(v);
         match self.points.last_mut() {
             Some(last) if admission.replaces => last.1 = v,
             _ => self.points.push((t, v)),
@@ -236,7 +271,7 @@ impl Delayed {
 
     /// The history of the accepted points `points`, oldest first.
     pub(super) fn of(points: &[(f64, f64)]) -> Delayed {
-        Delayed { points: points.to_vec(), still: None }
+        Delayed { points: points.to_vec(), still: None, travel: Travel::default() }
     }
 
     /// The accepted points, oldest first.
@@ -274,10 +309,10 @@ impl Delayed {
     }
 
     /// Whether the accepted values since `from`, the one the line between its neighbours gives at `from` among them, span
-    /// more than `relative` of their largest magnitude plus `absolute`. The newest is read first: the span only grows against
+    /// more than `bound`. The newest is read first: the span only grows against
     /// that bound, so a moving value is told at once. A span found at rest is kept, and answers without a read while every
     /// value accepted after it lies inside it, so a long history at rest is not read again at every step.
-    pub(super) fn moves(&mut self, from: f64, relative: f64, absolute: f64) -> bool {
+    pub(super) fn moves(&mut self, from: f64, bound: RestBound) -> bool {
         if self.still.is_some_and(|still| still.from <= from) {
             return false;
         }
@@ -288,9 +323,10 @@ impl Delayed {
             (None, None) => return false,
         };
         let (mut low, mut high) = (start, start);
+        let travelled = bound.of_travel * self.travel.farthest + bound.absolute;
         let moved = self.points[after..].iter().rev().any(|&(_, v)| {
             (low, high) = (low.min(v), high.max(v));
-            high - low > relative * low.abs().max(high.abs()) + absolute
+            high - low > travelled + bound.of_magnitude * low.abs().max(high.abs())
         });
         self.still = (!moved).then_some(Still { from, low, high });
         moved

@@ -1061,7 +1061,9 @@ fn a_delayed_loop_keeps_its_swing_and_a_delay_at_rest_adds_no_step() {
     // Behind an RC it starts from 0.1 uV; with no `ddt` no truncation test shortens its steps at all
     let filtered = "module Inverter(a: Electrical, x: Electrical) { }\nanalog for Inverter { v(x) +> (1e-7 * (-now() / 1u).exp() - 5.0 * delay(a, 1u)).tanh(); }\nmodule Top() {\n    signal x: Electrical;\n    signal a: Electrical;\n    let t = Inverter(a, x);\n    let r = Resistor(x, a);\n    let c = Capacitor(a);\n}\n";
     let bare = "module Inverter(x: Electrical) { }\nanalog for Inverter { v(x) +> (0.01 * (-now() / 1u).exp() - 5.0 * delay(x, 1u)).tanh(); }\nmodule Top() {\n    signal x: Electrical;\n    let t = Inverter(x);\n}\n";
-    for (body, printed, least, most) in [(filtered, "a", 0.5, 0.6), (bare, "x", 0.9, 1.0)] {
+    // the filtered one again at the half of a 5 V rail: its level is no part of its motion
+    let biased = filtered.replace("(1e-7 * (-now() / 1u).exp() - 5.0 * delay(a, 1u)).tanh()", "2.5 + (1e-4 * (-now() / 1u).exp() - 5.0 * (delay(a, 1u) - 2.5)).tanh()");
+    for (body, printed, least, most) in [(filtered, "a", 0.5, 0.6), (bare, "x", 0.9, 1.0), (biased.as_str(), "a", 3.0, 4.0)] {
         let swing = DelayedLoop::late_swing(&DelayedLoop::run(body, printed));
         assert!((least..=most).contains(&swing), "{printed}: {swing} V");
     }
