@@ -49,6 +49,16 @@ pub enum TranspileError {
         /// A command suggesting how to install the linker.
         hint: &'static str,
     },
+    /// The system linker is there and fails; `said` is how it ended and its last lines, `other_way` what else would do
+    /// (empty where nothing else would) and `hint` what installs it again.
+    LinkerFails {
+        /// The exit status and the last lines of the linker.
+        said: String,
+        /// The other way out, with its separator.
+        other_way: String,
+        /// A command suggesting how to install the linker.
+        hint: &'static str,
+    },
     /// The pinned toolchain could not be placed in `directory`.
     Toolchain {
         /// The directory where provisioning failed.
@@ -206,6 +216,10 @@ impl fmt::Display for TranspileError {
                 write!(f, "`rustc` {found} is too old: Piperine needs {required} or newer")
             }
             TranspileError::NoLinker { looked_for, hint } => TranspileError::write_no_linker(f, looked_for, hint),
+            TranspileError::LinkerFails { said, other_way, hint } => write!(
+                f,
+                "Piperine needs the system linker and the `cc` on PATH fails (`cc --version`); install it again with `{hint}`{other_way}. `cc` ended with {said}"
+            ),
             TranspileError::Toolchain { directory, cause } => {
                 write!(f, "the Rust toolchain cannot be provisioned in {}: {cause}", directory.display())
             }
