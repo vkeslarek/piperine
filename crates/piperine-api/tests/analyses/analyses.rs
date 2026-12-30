@@ -1063,7 +1063,10 @@ fn a_delayed_loop_keeps_its_swing_and_a_delay_at_rest_adds_no_step() {
     let bare = "module Inverter(x: Electrical) { }\nanalog for Inverter { v(x) +> (0.01 * (-now() / 1u).exp() - 5.0 * delay(x, 1u)).tanh(); }\nmodule Top() {\n    signal x: Electrical;\n    let t = Inverter(x);\n}\n";
     // the filtered one again at the half of a 5 V rail: its level is no part of its motion
     let biased = filtered.replace("(1e-7 * (-now() / 1u).exp() - 5.0 * delay(a, 1u)).tanh()", "2.5 + (1e-4 * (-now() / 1u).exp() - 5.0 * (delay(a, 1u) - 2.5)).tanh()");
-    for (body, printed, least, most) in [(filtered, "a", 0.5, 0.6), (bare, "x", 0.9, 1.0), (biased.as_str(), "a", 3.0, 4.0)] {
+    // the bare one again after a pulse of 48 V: how far it went once is no scale for what it does about zero
+    let pulsed = bare.replace("v(x) +> (0.01 * (-now() / 1u).exp() - 5.0 * delay(x, 1u)).tanh();", "let pulse = 48.0 * (-((now() - 20u) / 3u) * ((now() - 20u) / 3u)).exp(); v(x) +> pulse + 0.2 * (0.01 * (-now() / 1u).exp() - 25.0 * (delay(x, 1u) - pulse)).tanh();");
+    let loops = [(filtered, "a", 0.5, 0.6), (bare, "x", 0.9, 1.0), (biased.as_str(), "a", 3.0, 4.0), (pulsed.as_str(), "x", 0.19, 0.2)];
+    for (body, printed, least, most) in loops {
         let swing = DelayedLoop::late_swing(&DelayedLoop::run(body, printed));
         assert!((least..=most).contains(&swing), "{printed}: {swing} V");
     }

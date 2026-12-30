@@ -52,7 +52,8 @@ impl Travel {
 /// How far the values of a delay may differ over the delay and be at rest (docs/spec §14.6.6).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RestBound {
-    /// The share of how far the value went since the analysis began: `trtol` x `reltol`.
+    /// The share of how far the value went since the analysis began, or of its largest magnitude over the delay where that is
+    /// less: `trtol` x `reltol`.
     pub(super) of_travel: f64,
     /// The share of the largest magnitude: `reltol` x `reltol`.
     pub(super) of_magnitude: f64,
@@ -309,9 +310,10 @@ impl Delayed {
     }
 
     /// Whether the accepted values since `from`, the one the line between its neighbours gives at `from` among them, span
-    /// more than `bound`. The newest is read first: the span only grows against that bound, so a moving value is told at once.
-    /// A span found at rest is kept, and answers without a read while every value accepted after it lies inside it, so a long
-    /// history at rest is not read again at every step.
+    /// more than `bound`. A value that went far and is near zero again is told by its magnitude, not by its way there. The
+    /// newest is read first: the span only grows against that bound, so a moving value is told at once. A span found at rest is
+    /// kept, and answers without a read while every value accepted after it lies inside it, so a long history at rest is not
+    /// read again at every step.
     pub(super) fn moves(&mut self, from: f64, bound: RestBound) -> bool {
         if self.still.is_some_and(|still| still.from <= from) {
             return false;
@@ -323,10 +325,10 @@ impl Delayed {
             (None, None) => return false,
         };
         let (mut low, mut high) = (start, start);
-        let travelled = bound.of_travel * self.travel.farthest + bound.absolute;
         let moved = self.points[after..].iter().rev().any(|&(_, v)| {
             (low, high) = (low.min(v), high.max(v));
-            high - low > travelled + bound.of_magnitude * low.abs().max(high.abs())
+            let magnitude = low.abs().max(high.abs());
+            high - low > bound.of_travel * self.travel.farthest.min(magnitude) + bound.of_magnitude * magnitude + bound.absolute
         });
         self.still = (!moved).then_some(Still { from, low, high });
         moved

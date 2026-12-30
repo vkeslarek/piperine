@@ -804,9 +804,9 @@ impl Assembly {
     }
 
     /// Whether the value of the delay term `term`, whose accepted points are `history`, moved since `from` by more than what
-    /// counts as rest: `trtol` x `reltol` of how far it went since the analysis began, plus `reltol` times the tolerance Newton
-    /// holds it to, which is `reltol` of its magnitude plus the absolute tolerance of what it reads. `unknowns` are the run's
-    /// absolute tolerances by index.
+    /// counts as rest: `trtol` x `reltol` of how far it went since the analysis began, or of its magnitude where that is less,
+    /// plus `reltol` times the tolerance Newton holds it to, which is `reltol` of its magnitude plus the absolute tolerance of
+    /// what it reads. `unknowns` are the run's absolute tolerances by index.
     fn delayed_moves(history: &mut Delayed, term: &TermPlan, from: f64, rest: RestTolerances, unknowns: &[f64]) -> bool {
         let read = term.direct.iter().filter_map(|(_, reference)| unknowns.get(reference.index()?).copied());
         let absolute = read.reduce(f64::min).unwrap_or(rest.potential);
