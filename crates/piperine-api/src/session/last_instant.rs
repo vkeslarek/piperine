@@ -169,7 +169,7 @@ impl Session {
         if let Some(broken) = broken_record.borrow_mut().take() {
             return Err(broken);
         }
-        let result = result.map_err(|error| Failure::from_fault(analysis.name(), error, Some(time), &design))?;
+        let result = result.map_err(|error| Failure::from_fault(analysis.name(), error, Some(time), &design, self.tick_resolution()))?;
         let points = read.take().into_iter().collect::<Result<Vec<_>, Failure>>()?;
         self.instant_table(job.shape, &job.probes, result, points)
     }

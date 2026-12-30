@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use piperine_digital_solver::plan::DigitalPlan;
+use piperine_digital_solver::tick::TickResolution;
 use piperine_ir::{BinaryOp, BodyId, ChildValue, Expression, Ir, ModelTypeKind, ParamProvenance, ParamStructure, ValueType};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
@@ -581,6 +582,11 @@ impl ParamTarget {
 }
 
 impl Session {
+    /// The tick of the runs of this session: the request's `resolution`, else 1 fs.
+    pub(crate) fn tick_resolution(&self) -> TickResolution {
+        self.spec.options.resolution.map_or_else(TickResolution::default, |seconds_per_tick| TickResolution { seconds_per_tick })
+    }
+
     /// Gives `input` to `leaf` of the composite param `path` names, exactly at any width.
     pub(crate) fn give_leaf(write: &mut HostWrite, path: &ParamPath, leaf: &str, input: &HostValue) -> Result<(), Failure> {
         let change = write.table().leaf_change(&path.instance, &path.param, leaf, input)?;

@@ -411,7 +411,7 @@ impl TransientSolver<'_> {
             return Err(AnalogError::run(
                 piperine_analog_solver::error::RunCode::E0502,
                 SolverDomain::Transient,
-                format!("the stop time {stop} is outside the range of the tick count", stop = Seconds(stop)),
+                StopTick::past_the_ticks(stop, resolution),
             ));
         };
         if self.options.exact_stop.is_some() {

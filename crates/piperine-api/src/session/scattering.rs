@@ -43,7 +43,7 @@ impl<'s> ScatteringRunner<'s> {
             })
         });
         rows.finish()?;
-        solved.map_err(|error| Failure::from_fault("sp", error, None, &design))?;
+        solved.map_err(|error| Failure::from_fault("sp", error, None, &design, session.tick_resolution()))?;
         Ok(())
     }
 

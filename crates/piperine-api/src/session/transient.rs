@@ -121,7 +121,7 @@ impl Session {
             self.begin_gradients(columns.names().to_vec(), columns.column_params());
         }
         let options = LiveOptions { options, context: self.context.clone() };
-        let mut transient = LiveTransient::new(circuit, options).map_err(|error| Failure::from_fault("transient", error, None, self.design.ir()))?;
+        let mut transient = LiveTransient::new(circuit, options).map_err(|error| Failure::from_fault("transient", error, None, self.design.ir(), self.tick_resolution()))?;
         let changes = self.hand_actions(&mut transient)?;
         // every printed signal finds its place in a step before the first one is taken
         let held = self.held_params(transient.digital_plan(), &changes)?;

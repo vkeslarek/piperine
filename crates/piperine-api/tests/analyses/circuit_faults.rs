@@ -197,3 +197,18 @@ fn a_switch_joins_its_ends_whatever_its_state() {
     let checked = design.check().unwrap_or_else(|failures| panic!("{}", failures[0]));
     assert!(checked.faults.is_empty(), "{:?}", checked.faults);
 }
+
+#[test]
+fn a_panic_of_a_model_is_told_at_its_time_and_a_stop_past_the_ticks_says_the_longest_run() {
+    let design = Design::of("module Top() { signal n: Bit<u8> = 0; signal d: Bit<u8> = 3; }\ndigital for Top { on at(1n) { d <- d - 3; } on at(2n) { n <- 10 / d; } }");
+    let run = |stop: f64| {
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(stop), ..RequestOverrides::default() };
+        let spec = design.project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        session.run(&mut Ignore).expect_err("the run fails").to_string()
+    };
+    let panicked = run(5e-9);
+    assert!(panicked.contains("E0105: a model panicked in `Top` at t = 2 ns: integer division by zero"), "{panicked}");
+    let past = run(9224.0);
+    assert!(past.contains("E0502") && past.contains("the longest run at a resolution of 1 fs is") && past.contains("coarser `resolution`"), "{past}");
+}

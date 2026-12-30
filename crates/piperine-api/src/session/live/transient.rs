@@ -101,7 +101,7 @@ impl LiveRun {
                 return CallEnd::NeverBegan;
             }
             let is_refusal = self.transient.failure().is_none();
-            let failure = Failure::from_fault("transient", error, self.recorder.reached(), design);
+            let failure = Failure::from_fault("transient", error, self.recorder.reached(), design, self.transient.digital_plan().resolution);
             if is_refusal { CallEnd::Refused(failure) } else { CallEnd::Failed(failure) }
         })?;
         self.stopped(stop, finish, streams, host).map_err(CallEnd::Failed)

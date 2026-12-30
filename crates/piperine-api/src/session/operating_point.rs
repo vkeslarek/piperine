@@ -33,7 +33,7 @@ impl<'s> OperatingPointRunner<'s> {
         let (result, view) = solver
             .dc()
             .and_then(|dc| PointGradients::solve(dc, request))
-            .map_err(|error| Failure::from_fault("op", error, Some(0.0), &design))?;
+            .map_err(|error| Failure::from_fault("op", error, Some(0.0), &design, session.tick_resolution()))?;
         let circuit = solver.circuit();
         let net = |path: &str, range| Session::point_bytes(circuit, &held, path, range);
         // what a term adds to its branch at an equilibrium: its flow, and 0 for a charge, whose time derivative is zero there
