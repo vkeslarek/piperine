@@ -149,6 +149,15 @@ pub struct RunError {
     pub unknowns: Vec<usize>,
     /// Host-supplied names of the affected unknowns.
     pub names: Vec<String>,
+    /// Whether `detail` already says what to do, so that the general help of the code is not given with it.
+    pub explained: bool,
+}
+
+impl RunError {
+    /// What a person does about this failure, when `detail` does not say it.
+    pub fn help(&self) -> Option<&'static str> {
+        (!self.explained).then(|| self.code.help())
+    }
 }
 
 impl std::fmt::Display for RunError {
@@ -247,6 +256,7 @@ impl AnalogError {
             time: None,
             unknowns: Vec::new(),
             names: Vec::new(),
+            explained: false,
         })
     }
 

@@ -715,7 +715,7 @@ impl BindBound {
             return error.with_names(names);
         }
         let detail = format!("{}{}", run.detail, NameMap::NO_THERMAL_REFERENCE);
-        AnalogError::Run(RunError { detail, names, ..run.clone() })
+        AnalogError::Run(RunError { detail, names, explained: true, ..run.clone() })
     }
 
     /// The value the analysis global `net` holds in a run whose analyses are `active`: `true` for the global of one of

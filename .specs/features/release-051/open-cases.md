@@ -1,17 +1,19 @@
 # Open cases of lane M (M5)
 
-## VDMOS self-heating: ends in E0507 (not a Piperine defect)
+## VDMOS self-heating: the transient does not finish (not a Piperine defect)
 
-- Case: `/var/tmp/spec-closure/vdmos-hot/hot.msl`. The transient heats without a bound and stops at
-  `tj = 468.1193 C`, `t = 44.29 ms`, with `E0507` (NaN in `d4.rate`, `std/spice/mosfet/vdmos.msl`).
-- ngspice-47 on the twin stops too ("Timestep too small"), its last `tj = 468.1193` at 34.9 ms. It starts
+- Case: a VDMOS with self-heating whose transient heats without a bound (the owner's hunt case; it is not in
+  the repository). With the default options it does not finish: at `t = 44.2809 ms` the step falls to 1 fs
+  and the run ends at the budget of 2 000 000 steps, `tj` near 468 C. It is not `E0507` with the default
+  options.
+- ngspice-47 on the twin stops too ("Timestep too small"), at the same `tj = 468.1193`, at 34.9 ms. It starts
   from another operating point (`tj = 44.6`, which does not balance the 2.37 W that go in), so the two
   trajectories were not compared point by point.
-- Cause: thermal runaway of the circuit (the power times `rthca` is above the rise at every temperature the
-  device reaches). It ends where the body diode's built-in potential crosses zero (computed: 741.27 K),
-  a law both simulators share. The energy balance by hand agrees with Piperine in the cases that settle.
-- Proposal, for the owner: refuse by name a temperature past the range of the model, in place of the NaN of
-  an inner term. Not made: the range is a language and library choice.
+- Cause: the thermal balance depends on `rthca`. A balance exists at `rthca` 2, 5 and 8, and none at 12 or
+  100: there the circuit runs away, up to where the body diode's built-in potential crosses zero (computed:
+  741.27 K), a law both simulators share.
+- Proposal, for the owner: refuse by name a temperature past the range of the model. Not made: the range is a
+  language and library choice.
 
 ## Rows that print with the same time at a corner
 

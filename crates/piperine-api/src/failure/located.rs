@@ -7,7 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use piperine_ir::{Ir, IrOrigin};
 use piperine_language::msl::{Diagnostic, Span};
 use piperine_language::pom::Design;
-use piperine_solver::prelude::{AnalogError, RunCode};
+use piperine_solver::prelude::{AnalogError, RunError};
 
 use crate::failure::Failure;
 
@@ -78,10 +78,11 @@ impl<'ir> NamedPlacements<'ir> {
         Some(Span::new(line_start + column, line_start + end))
     }
 
-    /// The frame of `code` saying `message` at these placements in the files of `design`, those of the first one's file;
+    /// The frame of the fault `run` saying what it says at these placements in the files of `design`, those of the first one's file;
     /// `None` when none is found in a file of the design. A source that reads otherwise than in `read`, or no longer, is
     /// said in place of the lines.
-    fn frame(&self, design: Option<Design>, read: &SourceTexts, code: RunCode, message: &str) -> Option<String> {
+    fn frame(&self, design: Option<Design>, read: &SourceTexts, run: &RunError) -> Option<String> {
+        let (code, message, help) = (run.code, run.detail.as_str(), run.help());
         let (_, first) = self.found.first()?;
         if !read.read.contains_key(&*first.file) {
             return None;
@@ -89,14 +90,19 @@ impl<'ir> NamedPlacements<'ir> {
         let files = design.as_ref().map(Design::files);
         let file = files.as_ref().and_then(|files| files.iter().find(|file| file.name() == &*first.file));
         let Some(file) = file.filter(|file| read.holds(file.name(), file.text())) else {
-            return Some(format!("note: the source changed since the design was built, so the lines of `{}` are not shown\n  help: {}", first.file, code.help()));
+            let help = help.map_or_else(String::new, |help| format!("\n  help: {help}"));
+            return Some(format!("note: the source changed since the design was built, so the lines of `{}` are not shown{help}", first.file));
         };
         let mut marks = self.found.iter().filter(|(_, origin)| origin.file == first.file).filter_map(|(path, origin)| {
             Some((NamedPlacements::span(file.text(), origin)?, format!("`{path}` is placed here")))
         });
         let (span, label) = marks.next()?;
         let diagnostic = marks.fold(Diagnostic::new(code.as_str(), message, span, label), |diagnostic, (span, label)| diagnostic.with_label(span, label));
-        Some(diagnostic.with_help(code.help()).render(file.name(), file.text()))
+        let diagnostic = match help {
+            Some(help) => diagnostic.with_help(help),
+            None => diagnostic,
+        };
+        Some(diagnostic.render(file.name(), file.text()))
     }
 }
 
@@ -111,14 +117,14 @@ impl Failure {
             // a fault in the code of one instance names it in what it says, with no unknown
             let placements = NamedPlacements::of(ir, &format!("{}\n{}", run.names.join(", "), run.detail));
             if !placements.found.is_empty() {
-                *frame = placements.frame(design(), read, run.code, &run.detail);
+                *frame = placements.frame(design(), read, run);
             }
         }
         self
     }
 
     /// The run fault `error` is, or wraps.
-    pub(crate) fn run_fault(error: &AnalogError) -> Option<&piperine_solver::prelude::RunError> {
+    pub(crate) fn run_fault(error: &AnalogError) -> Option<&RunError> {
         match error {
             AnalogError::Run(run) => Some(run),
             AnalogError::WithCause { cause, .. } => cause.downcast_ref::<AnalogError>().and_then(Failure::run_fault),

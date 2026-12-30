@@ -80,4 +80,6 @@ fn a_thermal_node_with_no_reference_is_told_so() {
     let failure = GroundRun::operating_point(top, &[]).expect_err("no temperature for `tj`");
     let text = failure.to_string();
     assert!(text.contains("the thermal net has no reference") && text.contains("thermal resistance") && text.contains("(node Top.tj)"), "{text}");
+    let report = failure.report();
+    assert!(!report.contains("loop of voltage sources"), "the help of an electrical fault is not given here:\n{report}");
 }

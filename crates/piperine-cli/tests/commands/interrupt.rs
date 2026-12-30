@@ -328,7 +328,7 @@ fn an_interrupted_test_keeps_the_verdicts_so_far_and_runs_no_more() {
         run.interrupt();
         let (left, _directory) = run.end(read);
         assert_eq!(left.code, Some(130), "{form}: {}", left.errors);
-        assert!(left.out.ends_with("interrupted: run `b` has no verdict\n3 runs, 1 passed, 0 failed, 2 not run\n"), "{form}: {}", left.out);
+        assert!(left.out.ends_with("interrupted: run `b` has no verdict\n3 runs, 1 passed, 0 failed, 1 interrupted, 1 not run\n"), "{form}: {}", left.out);
     }
 }
 

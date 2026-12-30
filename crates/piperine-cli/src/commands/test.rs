@@ -206,8 +206,10 @@ impl RunCount {
         match &self.stopped {
             None => format!("{total} runs, {passed} passed, {failed} failed\n"),
             Some(running) => {
-                let cut = running.as_ref().map_or_else(String::new, |name| format!("interrupted: run `{name}` has no verdict\n"));
-                format!("{cut}{total} runs, {passed} passed, {failed} failed, {} not run\n", total - passed - failed)
+                // the run the interrupt cut is named above and counted apart from those that never began
+                let (cut, stopped) = running.as_ref().map_or_else(|| (String::new(), 0), |name| (format!("interrupted: run `{name}` has no verdict\n"), 1));
+                let not_run = total - passed - failed - stopped;
+                format!("{cut}{total} runs, {passed} passed, {failed} failed, {stopped} interrupted, {not_run} not run\n")
             }
         }
     }

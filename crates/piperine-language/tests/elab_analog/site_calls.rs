@@ -202,4 +202,7 @@ fn a_delay_time_passed_as_a_let_in_an_arm_of_the_solution_is_refused_by_name() {
     assert!(found[0].diagnostic.message.contains("(GAPS V39)"), "{}", found[0].diagnostic.message);
     // an arm the analysis fixes gates nothing the time reads
     SourceElaboration::ir(&block("1.0 > 0.8"), "Top");
+    // a module placed outside any arm may delay in an arm of its own by a `let` it was given
+    let arm = "module Late(x: f64, k: f64) -> f64 { signal y: Electrical; if x > 0.3 { delay(y, k) } else { 0.0 } } analog for Late { v(y) +> x; }";
+    SourceElaboration::ir(&SiteDesign::source(arm, "", "let q = 1.0e-6; i(o) +> Late(v(a), q) + v(o);"), "Top");
 }
