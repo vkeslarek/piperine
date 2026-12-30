@@ -53,8 +53,10 @@ of its track, duplicate rows at corners.
 
 ### Suspicions that no run confirmed
 
-- **Duplicate rows at the corners of a host source** (the owner's list): a probe with corners 1 ns and 1 fs apart
-  (`probe/src/bin/p4.rs`) was written; its result is in `design.md` §S1 if it ran, else it is still to run.
+- **Duplicate rows at the corners of a host source** (the owner's list): not reproduced. A host source with
+  corners 1 ns and 1 fs apart (`probe/src/bin/p4.rs`), with no print step and with steps of 1 us and 250 ns: no
+  time repeated, no two neighbouring rows equal. Seen on the way: a row of the grid is told at `k * step`
+  (4.9999999999999996e-6 for the fifth row of 1 us), F5's family. The owner's case is needed to go further.
 - **`piperine py init` looks hung**: it runs `pip install <checkout>`, which is a release build of the whole
   workspace with `lto = "fat"` and one codegen unit (19 minutes and over 5 GB in the test). Whether the command
   shows pip's output while it waits was not looked at.

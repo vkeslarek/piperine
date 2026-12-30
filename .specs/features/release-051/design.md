@@ -70,8 +70,8 @@ Sonnet lanes in parallel, one Opus verdict per lane. F6 is a lane of about 10 ta
   `is_at_floor` (line 431) has the same comparison with `dt_min`, so a precise run that gives `dt_min` can do the
   same; and from t = 0 a step stretched to a digital instant within two ticks does it too.
 - **Correction.** Decide by the step that was asked for: `time_step_proposed <= floor || actual <= floor + tick` in
-  `assess_step`, and the same in `is_at_floor`. The sentence of the failure says which test refused (truncation,
-  not Newton).
+  `assess_step`, and the same in `is_at_floor` (which takes the step asked for beside the rounded one). The sentence of the failure
+  says which test refused (truncation, not Newton).
 - **The other way.** Two ticks of allowance: only rarer. Moving the clock's origin before 2 s: changes every long
   run and leaves the case at t = 0.
 - **Could break.** A step asked at the floor counts as untested in the fast report where it was counted as tested;
@@ -295,9 +295,11 @@ Each is one string and one test that reads it.
 
 ### T6. The Book target
 
-- **Measured** (cold, module by module): the SPICE chapters take 18 to 30 s each (`spice_bsim_family` 30 s and
-  1.1 GB), which is F6's cost again; `host` did not end in 290 s in a fresh target directory, because the Rust
-  listings are built by `cargo build` against the workspace and pay its build once per feature set.
+- **Measured** (cold, module by module, 300 % CPU): 300 s without `host`. The SPICE chapters are 150 s of it
+  (`spice_soi` 50 s and 1.3 GB, `spice_bsim_family` 30 s, `spice_bsim` 26 s, `spice_bipolar` 19 s, `spice_mos`
+  15 s), which is F6's cost again; no other chapter passes 13 s. `host` did not end in 290 s in a fresh target
+  directory: three `cargo build` of generated host projects ran at once, each waiting for the one build of
+  `piperine-language` (the listings are built against the workspace and pay its build once per target directory).
 - **Correction.** F6 for the SPICE chapters. For `host`: the listings are built as one cargo workspace in one call
   (one resolution, one build of the dependencies), not one `cargo build` per listing in parallel on one lock.
 - **Size.** S for `host`; the lane measures it first, since the hunt's number is a timeout and not a time.
