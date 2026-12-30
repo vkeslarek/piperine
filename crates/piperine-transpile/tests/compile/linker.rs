@@ -176,6 +176,10 @@ fn a_design_linked_by_the_compilers_own_linker_is_the_same_design() {
     let (abi, design) = (cache.path().join("libpiperine_abi.rlib"), cache.path().join("design.rs"));
     rustc.rlib(&source.join("lib.rs"), &abi).expect("the ABI builds");
     std::fs::write(&design, "pub extern \"C\" fn one() -> u8 { 1 }\n").expect("a source");
+    // an empty archive links for a name whose symbols the C library holds; `std` takes nothing of `libutil`
+    std::fs::remove_file(linker.stand_ins.join("libutil.so")).expect("the stand-in of libutil");
+    std::fs::write(linker.stand_ins.join("libutil.a"), "!<arch>\n").expect("an empty archive");
+    rustc.cdylib(&design, &abi, &cache.path().join("libarchive.so")).expect("an empty archive is a stand-in");
     std::fs::remove_file(linker.stand_ins.join("libm.so")).expect("the stand-in of libm");
     let error = rustc.cdylib(&design, &abi, &cache.path().join("libdesign.so")).expect_err("no libm to link");
     assert!(error.to_string().contains("unable to find library -lm"), "{error}");
