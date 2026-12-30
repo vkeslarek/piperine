@@ -33,8 +33,8 @@ fn every_single_implementor_trait_is_removed_or_justified() {
 
 #[test]
 fn every_test_only_item_has_a_verdict() {
-    let tree = SourceTree::of_workspace();
-    WorklistGuards::assert_clean("test_only_items", WorklistRules::test_only_items(&tree, ItemScan::of_workspace()));
+    let scan = ItemScan::of_workspace();
+    WorklistGuards::assert_clean("test_only_items", SourceTree::with_workspace(move |tree| WorklistRules::test_only_items(tree, scan)));
 }
 
 #[test]

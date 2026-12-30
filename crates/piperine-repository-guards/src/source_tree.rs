@@ -2,7 +2,11 @@
 
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::sync::mpsc::{self, Sender};
+use std::thread;
 
 use crate::module_declaration::ModuleDeclaration;
 
@@ -49,15 +53,63 @@ impl RustSource {
     }
 }
 
+/// One read of the workspace's tree, as it travels to the thread that owns the tree.
+type TreeRead = Box<dyn FnOnce(&SourceTree) + Send>;
+
+/// The name of the thread that owns the workspace's tree.
+const TREE_THREAD: &str = "source-tree";
+
 /// Every Rust source of the workspace.
 pub struct SourceTree {
     files: Vec<RustSource>,
 }
 
 impl SourceTree {
+    /// Hands `read` the tree of the repository this crate sits in and returns its answer. A process reads that
+    /// tree once: a thread of its own owns it and runs each `read` in turn, since a parsed syntax tree cannot cross
+    /// threads. A panic of `read` is the caller's panic.
+    pub fn with_workspace<Answer: Send + 'static>(read: impl FnOnce(&SourceTree) -> Answer + Send + 'static) -> Answer {
+        Self::assert_off_the_tree_thread();
+        let (answers, answer) = mpsc::channel();
+        let request: TreeRead = Box::new(move |tree| {
+            // the caller waits in `recv` until this send, so the receiver is there
+            let _ = answers.send(panic::catch_unwind(AssertUnwindSafe(|| read(tree))));
+        });
+        Self::reads().send(request).expect("the thread of the source tree runs as long as the process");
+        answer.recv().expect("the thread of the source tree answers every read").unwrap_or_else(|payload| {
+            // the message again, on the caller's thread, so it is in the caller's test report
+            let message = payload.downcast_ref::<String>().map(String::as_str).or_else(|| payload.downcast_ref::<&str>().copied());
+            match message {
+                Some(message) => panic!("{message}"),
+                None => panic::resume_unwind(payload),
+            }
+        })
+    }
+
+    /// Fails a read asked from inside another: the thread of the tree would wait for itself.
+    pub(crate) fn assert_off_the_tree_thread() {
+        assert!(thread::current().name() != Some(TREE_THREAD), "a read of the source tree asked for the tree again: take what it needs before the read");
+    }
+
+    /// Where reads are sent; the first caller starts the thread, which reads the workspace before its first read.
+    fn reads() -> &'static Sender<TreeRead> {
+        static READS: OnceLock<Sender<TreeRead>> = OnceLock::new();
+        READS.get_or_init(|| {
+            let (reads, requests) = mpsc::channel::<TreeRead>();
+            thread::Builder::new()
+                .name(TREE_THREAD.to_string())
+                .spawn(move || {
+                    let tree = Self::read_workspace();
+                    requests.into_iter().for_each(|read| read(&tree));
+                })
+                .expect("the thread of the source tree starts");
+            reads
+        })
+    }
+
     /// The sources of the repository this crate sits in: the root package's `src/`, `tests/` and
     /// `build.rs`, and everything under `crates/`, skipping `target` and hidden directories.
-    pub fn of_workspace() -> SourceTree {
+    fn read_workspace() -> SourceTree {
         let root = Self::workspace_root();
         let mut texts = Vec::new();
         for entry in ["src", "tests", "build.rs", "crates"] {

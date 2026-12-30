@@ -278,7 +278,7 @@ The Rust gates are the existing ones. The Python gates are established by T3, no
   VIRTUAL_ENV=/var/tmp/piperine-python-venv \
   CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target \
   TMPDIR=/var/tmp/piperine-python-host-tmp CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
-  /var/tmp/piperine-python-venv/bin/maturin build \
+  /var/tmp/piperine-python-venv/bin/maturin build --profile dev \
     --manifest-path crates/piperine-python/Cargo.toml --features python \
     --out /var/tmp/piperine-python-host-wheels
   /var/tmp/piperine-python-venv/bin/pip install --no-deps \
@@ -294,6 +294,9 @@ The Rust gates are the existing ones. The Python gates are established by T3, no
   CPython 3.13.5, maturin 1.16.0 and pytest 9.2.0; the wheel is `cp311-abi3`, and PyO3 0.23.5 is
   the cached binding.
 
+  `--profile dev` is not optional: `[tool.maturin] profile` names the `wheel` profile, which a user's install takes,
+  and the plain command builds it for about 11 minutes.
+
 - Installed-package gate (fresh venv, import from outside the checkout; T3):
 
   ```sh
@@ -303,6 +306,8 @@ The Rust gates are the existing ones. The Python gates are established by T3, no
   TMPDIR=/var/tmp/piperine-python-host-tmp CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
   /var/tmp/piperine-python-install-venv/bin/pip install "./crates/piperine-python[all]" pytest
   cd /var/tmp
+  # installed from a directory, so `test_setup.py` is told which wheel to set a project up with: the one built above
+  PIPERINE_WHEEL="$(ls /var/tmp/piperine-python-host-wheels/piperine-*.whl)" \
   /var/tmp/piperine-python-install-venv/bin/pytest \
     /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests
   ```

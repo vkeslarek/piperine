@@ -13495,7 +13495,7 @@ flowchart TD
 <thead><tr><th>Argument</th><th>What it sets</th><th>Without it</th></tr></thead>
 <tbody>
 <tr><td><code>[DIR]</code></td><td>The project directory.</td><td>The current directory. A directory without a <code>Piperine.toml</code> is refused, and nothing is created.</td></tr>
-<tr><td><code>--source DIR</code></td><td>The directory of the Python package's source, <code>crates/piperine-python</code> of a Piperine checkout.</td><td>The environment variable <code>PIPERINE_PYTHON_SOURCE</code>, else the checkout found upward from the project.</td></tr>
+<tr><td><code>--source PATH</code></td><td>The directory of the Python package's source, <code>crates/piperine-python</code> of a Piperine checkout, or a wheel file built from it.</td><td>The environment variable <code>PIPERINE_PYTHON_SOURCE</code>, else the checkout found upward from the project.</td></tr>
 <tr><td><code>--python PYTHON</code></td><td>The interpreter that creates the environment.</td><td>The environment variable <code>PYTHON</code>, else <code>python3</code>, else <code>python</code>.</td></tr>
 <tr><td><code>--venv DIR</code></td><td>The virtual environment to create or reuse.</td><td><code>.venv</code> in the project. An environment that exists is reused.</td></tr>
 <tr><td><code>--run RUN</code></td><td>A run of the manifest for the first test to run.</td><td>The first test only opens the project.</td></tr>

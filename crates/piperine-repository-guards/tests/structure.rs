@@ -6,15 +6,13 @@ use piperine_repository_guards::{ItemScan, SourceTree, StructureRules};
 
 #[test]
 fn every_crate_states_its_purpose_and_module_map() {
-    let tree = SourceTree::of_workspace();
-    StructureRules::crate_docs(&tree).judge("crate_docs").assert_clean("crate_docs");
+    SourceTree::with_workspace(StructureRules::crate_docs).judge("crate_docs").assert_clean("crate_docs");
 }
 
 #[test]
 fn every_crate_states_its_data_path_with_existing_types() {
-    let tree = SourceTree::of_workspace();
     let scan = ItemScan::of_workspace();
-    StructureRules::data_paths(&tree, scan).judge("data_paths").assert_clean("data_paths");
+    SourceTree::with_workspace(move |tree| StructureRules::data_paths(tree, scan)).judge("data_paths").assert_clean("data_paths");
 }
 
 #[test]
@@ -25,8 +23,7 @@ fn no_module_is_named_for_no_concern() {
 
 #[test]
 fn no_file_is_named_mod_rs() {
-    let tree = SourceTree::of_workspace();
-    let found = StructureRules::mod_rs_files(&tree);
+    let found = SourceTree::with_workspace(StructureRules::mod_rs_files);
     assert!(found.is_empty(), "a module with children is `x.rs` beside `x/`, never `x/mod.rs` (Q6):\n{}", found.join("\n"));
 }
 

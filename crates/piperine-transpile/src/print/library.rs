@@ -63,6 +63,10 @@ impl LibraryPrinter {
     /// The word of the function the library opens its table file with (`library_tables_`).
     pub const TABLES: &'static str = "library_tables";
 
+    /// The name every design's library gives itself (`Library.name`): the same for all, since a library is shared by
+    /// designs whose tops have other names, and no host reads it.
+    const LIBRARY_NAME: &'static str = "design";
+
     /// `ir` as one Rust source text; `plans` holds one entry per body, `None` for a body with
     /// nothing to run; `units`, when given, adds the module of each domain's unit after the bodies' own. The design's
     /// derive plan is computed here: a caller that holds one prints with `design_with_derive_plan`.
@@ -239,7 +243,7 @@ impl LibraryPrinter {
                 });
                 t.line("});");
             }
-            t.line(&format!("LIBRARY.get_or_init(|| RawLibrary::revised({design:?}, modules))"));
+            t.line(&format!("LIBRARY.get_or_init(|| RawLibrary::revised({:?}, modules))", Self::LIBRARY_NAME));
         });
         t.line("}");
         if let Some(derive) = derive {

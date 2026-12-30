@@ -5,10 +5,10 @@ use piperine_repository_guards::{SeamRules, SourceTree};
 
 #[test]
 fn the_seam_uses_its_final_names() {
-    SeamRules::retired_names(&SourceTree::of_workspace()).assert_none("the_seam_uses_its_final_names");
+    SourceTree::with_workspace(SeamRules::retired_names).assert_none("the_seam_uses_its_final_names");
 }
 
 #[test]
 fn the_seam_passes_no_bare_integer() {
-    SeamRules::bare_integers(&SourceTree::of_workspace()).assert_none("the_seam_passes_no_bare_integer");
+    SourceTree::with_workspace(SeamRules::bare_integers).assert_none("the_seam_passes_no_bare_integer");
 }

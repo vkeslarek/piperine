@@ -5,7 +5,7 @@ use piperine_repository_guards::{ItemScan, OwnershipRules, SourceTree};
 
 #[test]
 fn no_test_support_is_shared_by_path() {
-    let findings = OwnershipRules::test_support_shared_by_path(&SourceTree::of_workspace());
+    let findings = SourceTree::with_workspace(OwnershipRules::test_support_shared_by_path);
     findings.judge("test_support_shared_by_path").assert_clean("test_support_shared_by_path");
 }
 

@@ -14,6 +14,7 @@ use piperine_plan::{BodyPlan, DerivePlan, FusionPlan, GradientReads};
 use crate::abi_source::AbiSource;
 use crate::cache::{Cache, CacheEntry, Key};
 use crate::compiled::{Compiled, CompiledReport, Shapes};
+use crate::compiled_text::CompiledText;
 use crate::design_digest::DesignDigest;
 use crate::error::TranspileError;
 use crate::load::{ExternalLibraries, Loaded};
@@ -238,9 +239,10 @@ impl Transpiler {
     /// under the cache, and each external body binds its device type after its descriptor is held to its interface.
     ///
     /// A design the digest's key does not find is printed and looked up again by everything `rustc` would receive
-    /// ([`Transpiler::text_key`]): designs that differ only in what the text does not hold, such as the value of a param, are
+    /// ([`Transpiler::text_key`]): designs that differ only in what the compiler does not make code or tables of, such as
+    /// the value of a param, a comment, or the name of the top and of its file when neither declares a body that runs, are
     /// one library, and the digest's key is pointed at it. The library is bound against the design in hand, so no value of
-    /// the design it was built from is in it.
+    /// the design it was built from is in it; the generated source kept beside it has the comments of that design.
     ///
     /// The cache key is the SHA-256 of the design's digest (its IR, the reads of a gradient request, how it is printed
     /// and the version of the code that prints it), the runtime source, the embedded ABI sources, the output of
@@ -374,13 +376,15 @@ impl Transpiler {
         opened.ok().map(|loaded| (entry, loaded, left))
     }
 
-    /// The key of everything `rustc` receives for this design: each printed file and table, the members the fused units
-    /// leave out (kept beside the library), the runtime, the ABI, the compiler and its flags.
+    /// The key of everything `rustc` makes a library of for this design: each printed file as the compiler reads it
+    /// ([`CompiledText`]) and the table file, the members the fused units leave out (kept beside the library), the
+    /// runtime, the ABI, the compiler and its flags.
     fn text_key(&self, printed: &PrintedDesign, runtime: &[(&str, &str)], rustc: &Rustc) -> Result<Key, TranspileError> {
         let left: Vec<(u32, &str)> = self.written().units.left.iter().map(|(member, form)| (member.0, form.as_str())).collect();
         let left = serde_json::to_string(&left).map_err(|error| TranspileError::Digest(error.to_string()))?;
         let (version_text, flags) = (rustc.version_text(), rustc.linker().key_flags(Rustc::FLAGS));
-        let mut parts: Vec<&[u8]> = vec![b"text", printed.source.as_bytes(), printed.tuples.as_bytes(), &printed.tables, left.as_bytes(), version_text.as_bytes(), flags.as_bytes()];
+        let (source, tuples) = (CompiledText::of(&printed.source), CompiledText::of(&printed.tuples));
+        let mut parts: Vec<&[u8]> = vec![b"code", source.as_bytes(), tuples.as_bytes(), &printed.tables, left.as_bytes(), version_text.as_bytes(), flags.as_bytes()];
         parts.extend(runtime.iter().chain(AbiSource::FILES).flat_map(|(name, text)| [name.as_bytes(), text.as_bytes()]));
         Ok(Key::of(&parts))
     }
