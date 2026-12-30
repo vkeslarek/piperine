@@ -57,3 +57,33 @@ its columns again; a sink first given at a later call is told no columns (read `
 - `fast_mode` as a target of its own makes the api 7 again: it can be a module of `host` as `live_rows` is; then "Run fast"
   of `tasks.md` and `target_plan.tsv` change. `proof_ledger` fails here only for naming it.
 - LF-L4 for a fast run suspended twice, and the fast keys in Python's `host_surface.tsv`.
+
+## What was run, and what was not
+
+Passed on the repaired tree: the unit tests of the api and its targets `analyses`, `host`, `memory`, `params` and `records`;
+195 of the 746 tests of `session` (those of the host surface; the others elaborate and run designs this change does not
+reach); `piperine-cli` whole; `piperine-digital-solver`; the small-signal, noise and scattering tests of the solver; the
+guards but `proof_ledger` (above); the Python suite, 234 tests, but `test_setup.py`, which builds a release wheel from source.
+Not run: the build of the whole workspace to its end (stopped half way, no warning until there), parity, the buck targets, the Book's target `book`, anything on Windows or macOS.
+
+## Second look: interrupted batches and the idle shell (F1, F2)
+
+**PASS** after two repairs, judged at `ce44efd5a` on a real pseudo-terminal. F1 and F2 are closed.
+
+- **Points.** 32 points of uneven length on 4 threads, interrupted at three moments with csv, records and plot: each point in
+  the csv has every row of the batch never interrupted, every record is one of its records, and the points found running
+  are named. Monte Carlo, its sweep, and a search (best feasible candidate; none feasible; none finished) end the same way, 130.
+- **Repaired: a point whose build the interrupt killed.** The terminal sends the interrupt to `rustc` too, so a sweep of a
+  structural param printed "rustc refused the generated source (a transpiler defect)" and counted that point as finished. It is
+  now left out by name. The same complaint after an interrupted `open` of the shell is now "the run was cancelled".
+- **Shell.** The idle prompt stays and the suspended run goes on whole. Two interrupts 20, 50 and 100 ms apart, or in one
+  write, suspend the run and keep it: a run stops within milliseconds. Two before it has stopped still end the shell. That is
+  right: it is the only way out of a step that does not end. It can lose a run only where one step outlasts the double tap
+  (0.13 s was seen at 8000 instances).
+- **Two at once in a batch** end the process with nothing written, as LF-L5 says.
+- **Python, by reading.** `on_point=` has had every finished point and the call raises. One rest: at a terminal `rustc` may die
+  up to 50 ms before Python reads its signal, so `on_point=` can be told one false build failure just before
+  `KeyboardInterrupt`.
+
+Passed on the repaired tree: the 42 tests of `commands` named interrupt, repl or batch, and the 67 unit tests of the api's
+batches. Not run in this second look: the api's `host` batch tests, the Python suite, the guards.
