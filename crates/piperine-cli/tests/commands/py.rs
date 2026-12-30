@@ -170,7 +170,7 @@ fn py_init_creates_the_venv_and_the_test() {
 }
 
 #[test]
-fn py_init_installs_a_wheel_as_it_is_and_shows_the_build_of_a_directory() {
+fn py_init_is_verbose_for_a_directory_and_not_for_a_built_file() {
     // `--source` is a wheel file or a source directory: a wheel is installed as it is, and a directory is built by pip,
     // which shows that build only with `--verbose`
     let (fake, scaffold) = (RecordingInterpreter::new(), ProjectCopy::new());

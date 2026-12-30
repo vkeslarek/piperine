@@ -159,5 +159,5 @@ pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
             Thunk::<vsource::Vsource>::implemented("Vsource"),
         ]
     });
-    LIBRARY.get_or_init(|| RawLibrary::revised("Vsource", modules))
+    LIBRARY.get_or_init(|| RawLibrary::revised("design", modules))
 }
