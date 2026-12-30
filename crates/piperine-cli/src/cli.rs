@@ -286,7 +286,7 @@ const DENY_WARNINGS_ROW: ArgumentRow = ArgumentRow { id: DENY_WARNINGS, kind: Ar
 /// The arguments of `piperine py init`, in the order its `--help` lists them.
 const PY_INIT: &[ArgumentRow] = &[
     ArgumentRow { id: "dir", kind: ArgumentKind::Positional { required: false, many: false }, help: "the project directory; the current directory when none is named" },
-    ArgumentRow { id: "source", kind: ArgumentKind::Path { value: "DIR" }, help: "the piperine-python directory or built wheel to install; PIPERINE_PYTHON_SOURCE, else the checkout found upward" },
+    ArgumentRow { id: "source", kind: ArgumentKind::Path { value: "PATH" }, help: "the piperine-python directory or built wheel to install; PIPERINE_PYTHON_SOURCE, else the checkout found upward" },
     ArgumentRow { id: "python", kind: ArgumentKind::Named { value: "PYTHON" }, help: "the interpreter that creates the venv; PYTHON, else python3 or python" },
     ArgumentRow { id: "venv", kind: ArgumentKind::Path { value: "DIR" }, help: "the virtual environment to create or reuse; <dir>/.venv when none is named" },
     ArgumentRow { id: "run", kind: ArgumentKind::Named { value: "RUN" }, help: "the run the generated test runs; the test only opens the project when none is named" },

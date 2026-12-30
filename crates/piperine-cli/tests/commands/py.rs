@@ -41,7 +41,7 @@ fn py_init_help_names_its_flags() {
     let out = PiperineProcess::piperine(&["py", "init", "--help"]);
     let (stdout, stderr) = Streams::of(&out);
     assert_eq!(out.status.code(), Some(0), "{stderr}");
-    for needle in ["--source <DIR>", "--python <PYTHON>", "--venv <DIR>", "--run <RUN>", "--force", "[dir]"] {
+    for needle in ["--source <PATH>", "--python <PYTHON>", "--venv <DIR>", "--run <RUN>", "--force", "[dir]"] {
         assert!(stdout.to_lowercase().contains(&needle.to_lowercase()), "`{needle}` missing from\n{stdout}");
     }
 }
@@ -167,6 +167,22 @@ fn py_init_creates_the_venv_and_the_test() {
     assert!(!test.contains("Session"), "no run, no session:\n{test}");
     assert_eq!(std::fs::read_to_string(scaffold.project().join("Piperine.toml")).expect("a manifest"), manifest);
     assert!(PiperineProcess::text(&out.stdout).contains("wrote"), "{}", PiperineProcess::text(&out.stdout));
+}
+
+#[test]
+fn py_init_installs_a_wheel_as_it_is_and_shows_the_build_of_a_directory() {
+    // `--source` is a wheel file or a source directory: a wheel is installed as it is, and a directory is built by pip,
+    // which shows that build only with `--verbose`
+    let (fake, scaffold) = (RecordingInterpreter::new(), ProjectCopy::new());
+    let wheel = scaffold.temporary.path().join("piperine-0.0.0-py3-none-any.whl").display().to_string();
+    std::fs::write(&wheel, "").expect("a wheel");
+    for source in [&wheel, &scaffold.source()] {
+        let out = fake.init(&scaffold.project(), &["--source", source], false);
+        assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
+    }
+    let installs: Vec<String> = fake.log().into_iter().filter(|line| line.contains("-m pip install")).collect();
+    let expected = [format!("./.venv/bin/python -m pip install {wheel} pytest"), format!("./.venv/bin/python -m pip install --verbose {} pytest", scaffold.source())];
+    assert_eq!(installs, expected);
 }
 
 #[test]
