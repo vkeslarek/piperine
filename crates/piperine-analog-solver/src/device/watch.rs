@@ -9,6 +9,7 @@
 //! the Newton iteration, and is not part of a snapshot: a record survives a
 //! restore.
 
+use crate::tolerances::Tolerances;
 use piperine_abi::shape::index::EventPinIndex;
 
 use crate::error::AnalogError;
@@ -22,8 +23,26 @@ use super::plan::{CrossingPlan, DeviceInstancePlan, FnPlan};
 pub struct WatchAccepted {
     /// `(instance, event pin)` of each `CROSS` watch that fired here.
     pub fired: Vec<(usize, EventPinIndex)>,
-    /// The smallest `CAP` value evaluated here; infinite when there is none.
+    /// The longest step the accepted solution allows the next one: the smallest `CAP` value evaluated here and the smallest
+    /// delay of a `DELAY` term whose value is moving; infinite when there is neither.
     pub cap: f64,
+}
+
+/// The session's tolerances a delayed value is found at rest or moving by (docs/spec §14.6.6).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RestTolerances {
+    /// `trtol`: how many tolerances of error the step test accepts.
+    pub truncation: f64,
+    /// `reltol`.
+    pub relative: f64,
+    /// The absolute tolerance of a value that reads no unknown of its own: `vntol`.
+    pub potential: f64,
+}
+
+impl RestTolerances {
+    /// The tolerances of a run that sets none.
+    pub const RUN_DEFAULT: RestTolerances =
+        RestTolerances { truncation: Tolerances::DEFAULT_TRTOL, relative: Tolerances::DEFAULT_RELTOL, potential: Tolerances::DEFAULT_VNTOL };
 }
 
 /// A warning the analog side raised at an accepted solution (§0.2): the host reads it as a record on `sim`.

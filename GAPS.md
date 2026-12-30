@@ -22,7 +22,7 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 23 solver and performance points, 8 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 24 solver and performance points, 8 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
@@ -31,7 +31,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §3 Silent (read this first) | L120 |
 | §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
-| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43 |
+| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44 |
 | §7 Host surface | H15, H22, H23, H24, H25, H26, H27, H28 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
@@ -312,6 +312,7 @@ step only (60 001 rows peak at about 11 MiB).
 | V41 | `Bsim3SoiDd` with every param of the card moved (`full_card_transfer`, seven transistors with floating bodies): the operating point ends in `E0505` after every stage of the plan. ngspice-47 solves it only with true gmin stepping (1173 iterations; its dynamic gmin fails). Given ngspice's body voltages as nodesets the library converges to ngspice's currents, so the equations are right and the search is what is missing. Held by `soi::the_searches_the_library_does_not_finish_are_refused_by_name` | `analog-optimization`, item solver-search |
 | V42 | `Bsim3SoiDd` with self-heating and a floating body, the gate pulsed (`self_heating_transient` and `_card`): the transient ends at the foot of the pulse, t = 2.299997 ns, after 64 rejected attempts. The cause is not known; no run of these twins that passes is recorded. Held by the same test as V41 | `analog-optimization`, item solver-search |
 | V43 | The truncation estimate of a transient is second order in the step on a method whose own error is third: `TrBdf2::state_lte` takes each `ddt` state's `q_{n+1}` against the line through `q_n` and `q_{n+γ}`, `(1−γ)/2·h²·q''`, so the step goes as `reltol^1/2` and at a tight `reltol` a run takes many times ngspice's steps. HV1 ring, 1 ns, steps at `reltol` 1e-9, 1e-8, 1e-7, 1e-6: 13 203, 4 176, 1 319, 433; at a fixed step of 40, 20, 10 fs the estimate is 2.16e-22, 5.4e-23, 1.35e-23 C (HV2: 2.20e-22, 5.50e-23, 1.37e-23). The `ring_oscillator` cells of `hisim_hv1` and `hisim_hv2` failed at the 2 000 000 step budget at `reltol` 1e-9 (ngspice: 70 000 and 136 000 points) and run at 1e-6 on both sides. The step control is not changed without the user's decision. | `TrBdf2::state_lte` (`piperine-analog-solver/src/math/integration.rs`); the `ring_oscillator` cells of `tests/spice/hisim/hisim_hv1` and `hisim_hv2` | M (owner: `analog-optimization`) |
+| V44 | A delayed loop whose motion is under what caps the step dies: a `delay` caps the step only while its value moves over the last delay by more than `trtol` x `reltol` of its magnitude plus `reltol` x the `ABSTOL` of what is delayed (§14.6.6), and a longer step reads the delay inside itself. An oscillator seeded at 1 nV or less (1 nF or 1 pF, 1 us of delay, default largest step) dies with no diagnostic; so may one that grows from under 0.7 % of the level it rides on. A bound on the step (`max_step` at most the delay) keeps it. Without the floor a node at rest at zero is capped by its rounding noise for the whole run | 1 pF, 1 Mohm, `v(x) +> (1e-9 * (-now() / 1u).exp() - 5.0 * delay(a, 1u)).tanh();` | S (owner: `analog-optimization`) |
 
 ---
 
@@ -349,7 +350,7 @@ the value they give, a `code` a program that raises it, and a `definition` cites
 | Table | Items | By class | Behind a gap |
 | ----- | ----- | -------- | ------------ |
 | `appendices` | 243 | 31 definition, 115 refusable, 97 value | 1 |
-| `behavior` | 192 | 25 definition, 69 refusable, 98 value | 1 |
+| `behavior` | 193 | 25 definition, 69 refusable, 99 value | 1 |
 | `carriers` | 100 | 9 definition, 46 refusable, 45 value | 0 |
 | `codes` | 192 | 192 code | 2 |
 | `execution` | 173 | 2 code, 7 definition, 39 refusable, 125 value | 6 |

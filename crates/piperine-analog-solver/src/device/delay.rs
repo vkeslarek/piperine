@@ -26,18 +26,33 @@ use super::plan::TermPlan;
 pub struct Delayed {
     /// The accepted points, oldest first.
     points: Vec<(f64, f64)>,
+    /// What the last read of [`moves`](Self::moves) found at rest, while it stands: a read that found motion, or an accepted
+    /// value outside it, drops it.
+    still: Option<Still>,
+}
+
+/// A span of accepted values found at rest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Still {
+    /// The time it was read from.
+    from: f64,
+    /// The smallest value.
+    low: f64,
+    /// The largest value.
+    high: f64,
 }
 
 impl Clone for Delayed {
     fn clone(&self) -> Self {
-        let Self { points } = self;
-        Self { points: points.clone() }
+        let Self { points, still } = self;
+        Self { points: points.clone(), still: *still }
     }
 
     /// Copies into the buffer it has: a checkpoint is taken at every step.
     fn clone_from(&mut self, source: &Self) {
-        let Self { points } = source;
+        let Self { points, still } = source;
         self.points.clone_from(points);
+        self.still = *still;
     }
 }
 
@@ -194,6 +209,7 @@ impl Delayed {
     /// the solution there) replaces it.
     pub fn push(&mut self, t: f64, v: f64, max: f64) {
         let admission = self.admission(t, max);
+        self.still = self.still.filter(|still| (still.low..=still.high).contains(&v));
         match self.points.last_mut() {
             Some(last) if admission.replaces => last.1 = v,
             _ => self.points.push((t, v)),
@@ -220,7 +236,7 @@ impl Delayed {
 
     /// The history of the accepted points `points`, oldest first.
     pub(super) fn of(points: &[(f64, f64)]) -> Delayed {
-        Delayed { points: points.to_vec() }
+        Delayed { points: points.to_vec(), still: None }
     }
 
     /// The accepted points, oldest first.
@@ -255,6 +271,29 @@ impl Delayed {
         let bracket = Bracket { before: before.as_ref().map(place), earlier: place(&earlier), newer: (newer.time, newer_value) };
         let nodes: Vec<HistoryNode> = before.filter(|_| bracket.reads_quadratic(s, interpolation, current)).into_iter().chain([earlier, newer]).collect();
         Some(HistoryNode::interpolant_motion(&nodes, s, motion.read))
+    }
+
+    /// Whether the accepted values since `from`, the one the line between its neighbours gives at `from` among them, span
+    /// more than `relative` of their largest magnitude plus `absolute`. The newest is read first: the span only grows against
+    /// that bound, so a moving value is told at once. A span found at rest is kept, and answers without a read while every
+    /// value accepted after it lies inside it, so a long history at rest is not read again at every step.
+    pub(super) fn moves(&mut self, from: f64, relative: f64, absolute: f64) -> bool {
+        if self.still.is_some_and(|still| still.from <= from) {
+            return false;
+        }
+        let after = self.points.partition_point(|(t, _)| *t <= from);
+        let start = match (after.checked_sub(1).map(|k| self.points[k]), self.points.get(after)) {
+            (Some((t0, v0)), Some(&(t1, v1))) => v0 + (v1 - v0) * (from - t0) / (t1 - t0),
+            (Some((_, v)), None) | (None, Some(&(_, v))) => v,
+            (None, None) => return false,
+        };
+        let (mut low, mut high) = (start, start);
+        let moved = self.points[after..].iter().rev().any(|&(_, v)| {
+            (low, high) = (low.min(v), high.max(v));
+            high - low > relative * low.abs().max(high.abs()) + absolute
+        });
+        self.still = (!moved).then_some(Still { from, low, high });
+        moved
     }
 
     /// The value at `s` as `(h, w)`: the history's part `h` and the weight

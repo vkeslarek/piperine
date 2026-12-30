@@ -1033,3 +1033,41 @@ fn the_operators_that_hold_their_own_state_are_written_and_run_as_before() {
     let found = CompatibilityRun::operating_point(STATEFUL_OPERATORS, &["o"]);
     assert!((found[0] - 3.0).abs() < 1e-9, "{found:?}");
 }
+
+/// A delayed loop over a transient in the default largest step, 4 us for delays of 1 us: the rows are its accepted steps.
+struct DelayedLoop;
+
+impl DelayedLoop {
+    /// The inverter of the loops and what drives it from rest: an RC on the way back.
+    const PARTS: &'static str = "module Resistor(p: Electrical, n: Electrical) { }\nanalog for Resistor { i(p, n) +> v(p, n) / 1e6; }\nmodule Capacitor(p: Electrical) { signal q: Charge; }\nanalog for Capacitor { charge(q) +> 1e-12 * v(p); i(p) +> ddt(q); }\nmodule Source(p: Electrical) { }\nanalog for Source { v(p) +> 2.0; }\n";
+
+    /// The times and the printed values of `body`, a `Top` and what it places, over 400 us.
+    fn run(body: &str, printed: &str) -> Vec<(f64, f64)> {
+        let text = format!("{}{body}", DelayedLoop::PARTS);
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(400e-6), print: vec![printed.into()], ..RequestOverrides::default() };
+        let table = AnalysisRun::run_text(&text, overrides).unwrap_or_else(|f| panic!("{f}"));
+        table.rows.iter().map(|row| (TableReading::real(&row[0]), TableReading::real(&row[1]))).collect()
+    }
+
+    /// The largest magnitude after 300 us.
+    fn late_swing(rows: &[(f64, f64)]) -> f64 {
+        rows.iter().filter(|(time, _)| *time > 300e-6).map(|(_, value)| value.abs()).fold(0.0, f64::max)
+    }
+}
+
+#[test]
+fn a_delayed_loop_keeps_its_swing_and_a_delay_at_rest_adds_no_step() {
+    // §14.6.6: a step of four delays reads the delay inside itself, on a line to its own end, and an oscillation dies.
+    // Behind an RC it starts from 0.1 uV; with no `ddt` no truncation test shortens its steps at all
+    let filtered = "module Inverter(a: Electrical, x: Electrical) { }\nanalog for Inverter { v(x) +> (1e-7 * (-now() / 1u).exp() - 5.0 * delay(a, 1u)).tanh(); }\nmodule Top() {\n    signal x: Electrical;\n    signal a: Electrical;\n    let t = Inverter(a, x);\n    let r = Resistor(x, a);\n    let c = Capacitor(a);\n}\n";
+    let bare = "module Inverter(x: Electrical) { }\nanalog for Inverter { v(x) +> (0.01 * (-now() / 1u).exp() - 5.0 * delay(x, 1u)).tanh(); }\nmodule Top() {\n    signal x: Electrical;\n    let t = Inverter(x);\n}\n";
+    for (body, printed, least, most) in [(filtered, "a", 0.5, 0.6), (bare, "x", 0.9, 1.0)] {
+        let swing = DelayedLoop::late_swing(&DelayedLoop::run(body, printed));
+        assert!((least..=most).contains(&swing), "{printed}: {swing} V");
+    }
+    // a delayed rail moves nothing, so its delay of 1 us leaves the run in its steps of 4 us
+    let resting = |read: &str| format!("module Follow(a: Electrical, y: Electrical) {{ }}\nanalog for Follow {{ v(y) +> {read}; }}\nmodule Top() {{\n    signal a: Electrical;\n    signal y: Electrical;\n    let s = Source(a);\n    let f = Follow(a, y);\n}}\n");
+    let delayed = DelayedLoop::run(&resting("delay(a, 1u)"), "y");
+    let direct = DelayedLoop::run(&resting("v(a)"), "y");
+    assert_eq!(delayed.len(), direct.len(), "a delay at rest added steps");
+}

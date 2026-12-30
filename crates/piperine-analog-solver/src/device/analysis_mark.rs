@@ -11,7 +11,7 @@ use std::sync::Arc;
 use super::assembly::InstanceState;
 use super::convolution::CompactionTolerances;
 use super::ddt::DdtStage;
-use super::watch::{RunWarning, TraceRecord};
+use super::watch::{RestTolerances, RunWarning, TraceRecord};
 
 /// The whole mutable state of an assembly, taken by `Assembly::set_aside` for `Assembly::put_back`.
 #[derive(Debug)]
@@ -36,6 +36,8 @@ pub struct AnalysisMark {
     pub(in crate::device) stage: Option<DdtStage>,
     /// The run's compaction tolerances.
     pub(in crate::device) compaction: CompactionTolerances,
+    /// The run's tolerances a delayed value is at rest by.
+    pub(in crate::device) rest: RestTolerances,
     /// The absolute tolerance of each unknown.
     pub(in crate::device) tolerances: Vec<f64>,
     /// Whether the last assembly read a jump.

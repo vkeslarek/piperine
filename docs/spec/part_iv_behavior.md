@@ -1232,6 +1232,15 @@ operating point.
 - **§14.6.4** `td == 0` returns the potential. With `max`, a `td` above `max` reads as `max`. A negative
   `td` is a run error.
 - **§14.6.5** `delay` adds no time point. A corner of the potential reappears `td` later without one.
+- **§14.6.6** A `delay` whose value moves caps the step (§17.2 rule 5): the step that follows a time point is at most the
+  `td` above 0 the delay has there, when the values the potential took over the last `td` differ by more than `trtol`
+  times `reltol` of the largest of their magnitudes plus `reltol` times the `ABSTOL` of what is delayed. What such a step
+  reads is accepted history; read on the line to its own end instead, the potential of a longer step would lose its delay
+  with no error the truncation test measures. A value at rest within that bound, and `td == 0`, cap nothing. A motion
+  under the bound is below what the solver resolves of a potential, so an oscillation started there may die: with the
+  defaults, one under 1 nV, or under 0.7 % per delay of the level it rides on. The `reltol` times an absolute tolerance
+  is the pattern of the `chgtol` floor of §17.2 applied to a potential; it is not the floor §17.2 gives a potential's
+  state. *(PARA REVISÃO)*
 
 > **Resolution.** §14.6.2 and §14.6.4 complete "with `max`, `td` may vary up to it" in the way
 > Verilog-AMS LRM 2.4 §4.5.7 does for `absdelay`.

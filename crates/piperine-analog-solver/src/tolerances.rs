@@ -78,10 +78,10 @@ impl Default for Tolerances {
         Self {
             gmin: 1e-12,
             reltol: Self::DEFAULT_RELTOL,
-            vntol: 1e-6,
+            vntol: Self::DEFAULT_VNTOL,
             abstol: Self::DEFAULT_ABSTOL,
             min_resistance: 1e-12,
-            trtol: 7.0,
+            trtol: Self::DEFAULT_TRTOL,
             chgtol: 1e-14,
             temperature: 300.15,
             temperature_given: false,
@@ -94,6 +94,11 @@ impl Default for Tolerances {
 }
 
 impl Tolerances {
+    /// The `vntol` of a run that sets none.
+    pub const DEFAULT_VNTOL: f64 = 1e-6;
+    /// The `trtol` of a run that sets none.
+    pub const DEFAULT_TRTOL: f64 = 7.0;
+
     /// The relative tolerance of a run that sets none.
     pub const DEFAULT_RELTOL: f64 = 1e-3;
     /// The flow `abstol` of a run that sets none.
