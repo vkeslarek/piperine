@@ -664,7 +664,7 @@ procedure. No model can observe it.
    operating point, and a commit still pending from the warm-up, however far off, are refused. A
    run that finds no orbit fails with its own error. The report names the instance and the term,
    or the net and its driver.
-5. **A state that only grows has no periodic value** (PARA REVISAO). Where shooting finds no orbit,
+5. **A state that only grows has no periodic value**. Where shooting finds no orbit,
    and a state moves in the second period from the start state as much as in the first and as much
    still in the last period shooting ran (or that period ran so far off that the change of a period
    is under the rounding of the value), such as a phase `idt(f)` that is not wrapped, there is no

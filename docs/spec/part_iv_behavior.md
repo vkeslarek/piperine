@@ -1235,7 +1235,7 @@ operating point.
   level a potential has at the operating point is no part of its motion; one it went to later is, while it stands there.
   An oscillation that starts under the bound may die: with the defaults, one that moves over a delay by less than 1 nV plus
   a millionth of the level, or, on a level the potential went to later, as behind a supply that ramped up, by less than
-  0.7 % of the way there. *(PARA REVISÃO: the lesser of two)*
+  0.7 % of the way there.
 
 > **Resolution.** §14.6.2 and §14.6.4 complete "with `max`, `td` may vary up to it" in the way
 > Verilog-AMS LRM 2.4 §4.5.7 does for `absdelay`.
