@@ -89,8 +89,8 @@ Checked by a run where it says so; the others are sorted by reading the entry an
 | V39 an operand that reads an assigned `let` | yes | later; **0.5.1** for one sentence: a `delay` whose time is an assigned `let` ends in "the IR fails check()" with no code | |
 | V40 eight coupled lossy lines do not build | yes | later; **the owner's** for a refusal by name of a source too large to build (fail loud) | |
 | V43 the truncation estimate is second order | yes | **the owner's**, reported only | step control is frozen |
-| V44 a delayed loop under the cap dies in silence | yes | **the owner's**, reported only | step control is frozen |
-| H15, H27, H28 `pss` | yes | later (`pss-improvements`, `periodic-small-signal`) | **H27 and H28 are silent**, and the header of GAPS counts one silent entry: the count is repaired in 0.5.1 |
+| V44 a delayed loop under what caps the step dies out | yes | **the owner's**, reported only | step control is frozen |
+| H15, H27, H28 `pss` | yes | later (`pss-improvements`, `periodic-small-signal`) | **H28 says of itself that it is silent in two cases**, and the header of GAPS counts one silent entry (L120): the count and §3 are repaired in 0.5.1 |
 | H22 to H25 | yes | later | ABI 1.1 |
 | H26 a derivative refused with `E0459` | not run | later | never a wrong number |
 | §11 the Book against the binary | empty | none | |

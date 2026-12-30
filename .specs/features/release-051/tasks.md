@@ -88,7 +88,7 @@ Files: `crates/piperine-transpile/src/linker.rs` and `rustc.rs` (**after lane C*
 
 | # | Size | Task |
 | --- | --- | --- |
-| D1 | S | GAPS.md: the header counts the silent entries that exist (L120, H27, H28, V44); the entries the lanes closed leave; `spec.md` §3 is the list to read against |
+| D1 | S | GAPS.md: the header counts the silent entries that exist (L120 and the two cases H28 says are silent; V44 is read again for the same); the entries the lanes closed leave; `spec.md` §3 is the list to read against |
 | D2 | S | ROADMAP.md: the sentences 0.5.0 made old; the items brought forward (F6 out of `module-libraries`) |
 | D3 | M | The Book's section on fast and Live runs, by Fable; then the Book's gate (artifacts published, the owner reads what changed) |
 | D4 | S | The release: built on the oldest runner still served (the `GLIBC_2.39` warning on Ubuntu 22.04), checked by `objdump -T` for the highest symbol version in the release job |
