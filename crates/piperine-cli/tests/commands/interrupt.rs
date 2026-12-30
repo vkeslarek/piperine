@@ -178,6 +178,9 @@ impl LongRun {
 
 #[test]
 fn an_interrupt_stops_the_run_and_keeps_what_it_made() {
+    // simulation~501e6e13 "Ctrl-C stops a run at its next step or point and keeps what it made: the files the run names are
+    // written whole, the table made so far is printed with a line that says where the run stopped, and the command exits
+    // with status 130."
     // LF-L5, LF-L7: the CSV on standard output and the records file, and no table
     let mut run = Running::start(&LongRun::arguments(&["--csv", "-", "--records", "r.jsonl"]));
     let mut read = String::new();
