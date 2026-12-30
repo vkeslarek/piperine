@@ -34,7 +34,7 @@ pub(crate) struct DeviceRun {
     pub(super) attempted: f64,
     /// The size of the last accepted step.
     pub(super) last_time_step: f64,
-    /// Attempts made (the `max_steps` budget).
+    /// Attempts made in this stretch (the `max_steps` budget).
     pub(super) attempts: usize,
     /// The test that refused the last refused attempt.
     pub(super) refused_by: RefusingTest,
@@ -83,6 +83,12 @@ pub(crate) struct DeviceRun {
 }
 
 impl DeviceRun {
+    /// A new stretch of the step budget begins: its attempts are counted from none.
+    pub(crate) fn begin_stretch(&mut self) {
+        self.attempts = 0;
+        self.time_loop.begin_stretch();
+    }
+
     /// The test that refused the last refused attempt.
     pub(crate) fn refusing_test(&self) -> RefusingTest {
         self.refused_by
@@ -114,13 +120,13 @@ impl DeviceRun {
             cap: f64::INFINITY,
             net_names,
             net_records: std::sync::Arc::from([]),
+            analog_devices: true,
             net_params: std::sync::Arc::default(),
             locates,
             design_locates: locates,
             host_crossings: HostCrossings::default(),
             closed: Vec::new(),
             located: None,
-            analog_devices: true,
             missed: None,
             retaken: None,
             undo: None,
@@ -608,23 +614,26 @@ impl TransientSolver<'_> {
         Ok(prediction)
     }
 
-    /// The numbers of the run once its attempts have used `max_steps` up; none before, or while a failure waits to be reported.
+    /// The numbers of the stretch once its attempts have used `max_steps` up; none before, or while a failure waits to be
+    /// reported.
     pub(crate) fn device_exhausted_budget(&self, run: &DeviceRun) -> Option<StepBudget> {
         if run.failed.is_some() || run.attempts < self.options.max_steps {
             return None;
         }
         let st = &run.time_loop;
+        let stretch = st.stretch;
         Some(StepBudget {
             attempts: self.options.max_steps,
             time: st.since_start(st.current_time),
-            start: self.options.start_time,
+            start: stretch.from,
             stop: self.options.stop_time,
+            continued: stretch.from > self.options.start_time,
             time_step: st.time_step,
-            smallest_time_step: if st.min_time_step_seen.is_finite() { st.min_time_step_seen } else { 0.0 },
-            accepted: st.steps_accepted,
-            rejected: st.steps_rejected(),
-            floor_hits: st.min_time_step_floor_hits,
-            floor_accepts: st.floor_accepts,
+            smallest_time_step: if stretch.smallest_time_step.is_finite() { stretch.smallest_time_step } else { 0.0 },
+            accepted: st.steps_accepted - stretch.accepted,
+            rejected: st.steps_rejected() - stretch.rejected,
+            floor_hits: st.min_time_step_floor_hits - stretch.floor_hits,
+            floor_accepts: st.floor_accepts - stretch.floor_accepts,
         })
     }
 
@@ -674,6 +683,7 @@ impl TransientSolver<'_> {
         st.floor_accepts += usize::from(over_error_at_floor);
         st.last_step_accepted = true;
         st.min_time_step_seen = st.min_time_step_seen.min(dt_actual);
+        st.stretch.smallest_time_step = st.stretch.smallest_time_step.min(dt_actual);
         st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         self.count_fast(run, dt_actual, t_next, &x, untested);

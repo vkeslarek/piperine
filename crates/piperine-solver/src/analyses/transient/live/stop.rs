@@ -56,5 +56,8 @@ impl RunParts {
         // the loop counts from the epoch, which the next step moves on when the run passed 2^52 ticks since
         let from_epoch = self.protocol.from_epoch(stop, tick);
         self.device.time_loop.move_stop(from_epoch, stop);
+        // the budget of steps is of each stretch (§16.4 rule 1)
+        self.device.begin_stretch();
+        self.protocol.begin_stretch();
     }
 }

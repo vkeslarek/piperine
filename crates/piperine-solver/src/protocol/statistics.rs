@@ -103,6 +103,18 @@ impl StepStatistics {
         *self.instants.entry(cause).or_insert(0) += 1;
     }
 
+    /// The steps of `self` that `earlier`, a copy taken before them, does not hold.
+    pub(super) fn since(&self, earlier: &StepStatistics) -> StepStatistics {
+        let mut since = self.clone();
+        for (end, count) in &earlier.ends {
+            if let Some(total) = since.ends.get_mut(end) {
+                *total -= count;
+            }
+        }
+        since.retaken -= earlier.retaken;
+        since
+    }
+
     /// Counts one step retaken toward a located crossing.
     pub fn record_retake(&mut self) {
         self.retaken += 1;
@@ -175,10 +187,12 @@ pub struct StepBudget {
     pub attempts: usize,
     /// The last accepted time, seconds.
     pub time: f64,
-    /// The start time, seconds.
+    /// The time the budget is counted from, seconds: the start of the run, or of the stretch.
     pub start: f64,
     /// The stop time, seconds.
     pub stop: f64,
+    /// Whether the run was continued, so these numbers are of the stretch from `start` to `stop` alone.
+    pub continued: bool,
     /// The step the controller holds, seconds.
     pub time_step: f64,
     /// The smallest step taken, seconds.
@@ -198,8 +212,9 @@ impl StepBudget {
     /// largest part first. Only a run that reached the smallest step is said to have collapsed onto it.
     pub fn refusal(&self, statistics: &StepStatistics) -> AnalogError {
         let progress = (self.time - self.start) / (self.stop - self.start).max(f64::MIN_POSITIVE);
+        let span = if self.continued { format!("this stretch, from t = {} to {}", Seconds(self.start), Seconds(self.stop)) } else { "the run".to_string() };
         let mut message = format!(
-            "exceeded the {} step budget at t = {} of {} ({:.2}% of the run) with dt = {} \
+            "exceeded the {} step budget at t = {} of {} ({:.2}% of {span}) with dt = {} \
              (accepted {}, rejected {}, step floor hits {}, accepted at the floor {}, smallest dt seen {}). ",
             self.attempts,
             Seconds(self.time),
@@ -265,7 +280,7 @@ mod tests {
 
     impl ExhaustedBudget {
         fn with_floor_hits(floor_hits: usize) -> StepBudget {
-            StepBudget { attempts: 12, time: 8e-9, start: 0.0, stop: 1e-7, time_step: 1e-9, smallest_time_step: 1e-10, accepted: 9, rejected: 3, floor_hits, floor_accepts: 0 }
+            StepBudget { attempts: 12, time: 8e-9, start: 0.0, stop: 1e-7, continued: false, time_step: 1e-9, smallest_time_step: 1e-10, accepted: 9, rejected: 3, floor_hits, floor_accepts: 0 }
         }
 
         /// Seven steps of the largest size and two landings.

@@ -203,6 +203,8 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     pub(super) held_settle: Option<InstantOutcome>,
     /// How the accepted steps ended.
     pub(super) statistics: StepStatistics,
+    /// What `statistics` held when the stretch of the step budget began.
+    stretch_statistics: StepStatistics,
     /// Whether the step being taken reads a jump.
     jump: JumpRetake,
     /// The accepted step whose instant is suspended for the host.
@@ -718,7 +720,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     fn attempt_step(&mut self, tick_c: Tick, t_c: f64, landing: bool, now_tick: Tick) -> Result<StepAttempt> {
         self.observe_variables().map_err(|e| Self::at(t_c, e))?;
         if let Some(budget) = self.analog.exhausted_budget() {
-            return Err(Self::at(t_c, budget.refusal(&self.statistics)));
+            return Err(Self::at(t_c, budget.refusal(&self.statistics.since(&self.stretch_statistics))));
         }
         let attempt = self.analog.attempt(self.offset(tick_c), landing).map_err(|e| Self::at(t_c, e))?;
         let analog = &mut self.analog;

@@ -71,6 +71,31 @@ pub(super) struct StepAssessment {
     pub(super) untested: bool,
 }
 
+/// The stretch of a run the step budget is of: all of it, or what follows the stop moved last. What the loop had counted
+/// when it began, so the numbers of the stretch are the difference.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Stretch {
+    /// Its first time, in seconds since the start of the run.
+    pub(super) from: f64,
+    /// The steps accepted before it.
+    pub(super) accepted: usize,
+    /// The attempts rejected before it.
+    pub(super) rejected: usize,
+    /// The steps retaken at `dt_min` before it.
+    pub(super) floor_hits: usize,
+    /// The steps accepted at `dt_min` before it.
+    pub(super) floor_accepts: usize,
+    /// The smallest step of the stretch; infinite before its first.
+    pub(super) smallest_time_step: f64,
+}
+
+impl Stretch {
+    /// The stretch that begins at `from` with nothing counted.
+    pub(super) fn at(from: f64) -> Stretch {
+        Stretch { from, accepted: 0, rejected: 0, floor_hits: 0, floor_accepts: 0, smallest_time_step: f64::INFINITY }
+    }
+}
+
 /// The adaptive time loop's mutable state: the clock, the current step
 /// size, and the acceptance bookkeeping the phase methods read and
 /// advance. Owned by [`TransientSolver::solve`]; the phase methods take it
@@ -120,6 +145,8 @@ pub(super) struct TimeLoop {
     pub(super) next_step: StepKind,
     pub(super) min_time_step_seen: f64,
     pub(super) max_time_step_seen: f64,
+    /// Where the stretch the step budget is of began.
+    pub(super) stretch: Stretch,
     /// What a fast run did not check.
     pub(super) fast: FastCounts,
     /// What a fast run keeps to count the pulses shorter than its step; `None` in a normal run.
@@ -153,6 +180,18 @@ impl TimeLoop {
     /// The run ends later: at `stop` of this clock, `seconds` since the start.
     pub(super) fn move_stop(&mut self, stop: f64, seconds: f64) {
         (self.stop, self.stop_instant, self.stop_seconds) = (stop, stop, seconds);
+    }
+
+    /// A new stretch begins at the last accepted time.
+    pub(super) fn begin_stretch(&mut self) {
+        self.stretch = Stretch {
+            from: self.since_start(self.current_time),
+            accepted: self.steps_accepted,
+            rejected: self.steps_rejected(),
+            floor_hits: self.min_time_step_floor_hits,
+            floor_accepts: self.floor_accepts,
+            smallest_time_step: f64::INFINITY,
+        };
     }
 
     /// The origin moves `moved` seconds on, to `origin` since the start, with the stop at `stop` from there.
@@ -211,6 +250,7 @@ impl TimeLoop {
             last_step_accepted: false,
             next_step: StepKind::Ordinary,
             min_time_step_seen: f64::INFINITY,
+            stretch: Stretch::at(start_time),
             max_time_step_seen: 0.0,
             fast: FastCounts::default(),
             pulse_watch: None,
