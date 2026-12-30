@@ -315,6 +315,23 @@ fn an_interrupt_at_the_idle_prompt_leaves_the_shell_and_its_run() {
     assert_eq!(left.out.lines().filter(|line| line.contains("edge")).count(), 10_000, "the suspended run went on whole");
 }
 
+#[test]
+fn an_interrupted_test_keeps_the_verdicts_so_far_and_runs_no_more() {
+    // the second run of each form cannot end by itself: a single run, then a batch of one run
+    for form in ["", "sweeps = [{ param = \"r1.r\", values = [1e3, 2e3] }]\n"] {
+        let manifest = format!(
+            "[package]\nname = \"stopped\"\nversion = \"0.1.0\"\n\n[run.a]\nanalysis = \"op\"\n\n[run.b]\nanalysis = \"transient\"\nstop = 1e3\n{form}\n[run.c]\nanalysis = \"op\"\n"
+        );
+        let mut run = Running::package(&manifest, &["test"]);
+        let mut read = String::new();
+        run.read_until("PASS a", &mut read);
+        run.interrupt();
+        let (left, _directory) = run.end(read);
+        assert_eq!(left.code, Some(130), "{form}: {}", left.errors);
+        assert!(left.out.ends_with("interrupted: run `b` has no verdict\n3 runs, 1 passed, 0 failed, 2 not run\n"), "{form}: {}", left.out);
+    }
+}
+
 /// A clock whose edges are far more records than a pipe holds, and a target no search ever stops raising.
 const SEARCH: &str = "module Clock(out clk: Bit = false) {}\n\
 digital for Clock { on clk.changed() { clk <- !clk after 100n; } }\n\

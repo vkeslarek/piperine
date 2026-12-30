@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::{Resolution, Batch, FastReport, Failure, Project, RunSpec, Session, Verdict};
+use piperine_api::{Resolution, Batch, CancelToken, FastReport, Failure, Project, RunSpec, Session, Verdict};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -15,6 +15,7 @@ use crate::commands::batch::BatchCommand;
 use crate::commands::run::RunCommand;
 use crate::commands::{Locate, Select, Warnings};
 use crate::exit::CliExit;
+use crate::interrupt::Interrupt;
 use crate::render::batch::BatchLines;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
@@ -33,7 +34,8 @@ pub struct TestCommand {
 
 impl TestCommand {
     /// Exit 0 when every run passed (and when there is none), 1 when a run failed or did not
-    /// run, 2 for a run name that is none.
+    /// run, 2 for a run name that is none, 130 when an interrupt stopped the runs: the one that was going is not judged and
+    /// those after it are not run.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         let selected = Locate::package(self.project.as_deref(), self.resolution).and_then(|project| Select::runs(&project, &self.runs).map(|specs| (project, specs)));
         let (mut project, specs) = match selected {
@@ -45,23 +47,46 @@ impl TestCommand {
             }
         };
         project.set_deny_warnings(self.deny_warnings);
+        let interrupt = match Interrupt::handled() {
+            Ok(interrupt) => interrupt,
+            Err(failure) => {
+                let _ = DiagnosticReport::write(&failure, err);
+                return CliExit::Failed;
+            }
+        };
+        let _watched = interrupt.watch();
+        let stop = interrupt.token();
         let settings = Settings::from_environment().map_err(|e| Failure::Backend(e.to_string()));
         let (mut passed, mut failed) = (0usize, 0usize);
+        let mut interrupted = None;
         for spec in &specs {
-            let spec = &Self::without_outputs(spec);
+            if stop.is_cancelled() {
+                interrupted = Some(None);
+                break;
+            }
+            let spec = Self::without_outputs(spec, stop.clone());
+            let spec = &spec;
             // a run whose batch keys or settings are at fault is reported below, as a run that did not run
             if let (Ok(Some(batch)), Ok(settings)) = (Batch::of(spec), &settings) {
-                let command = BatchCommand { project: &project, spec, batch: &batch, settings, base: project.directory(), judge: true, standard: out };
-                if command.run(out, err) == CliExit::Done {
-                    passed += 1;
-                } else {
-                    failed += 1;
+                let command = BatchCommand { project: &project, spec, batch: &batch, settings, base: project.directory(), judge: true, cancel: Some(stop.clone()), standard: out };
+                match command.run(out, err) {
+                    CliExit::Done => passed += 1,
+                    CliExit::Interrupted => {
+                        interrupted = Some(Some(spec.name.clone()));
+                        break;
+                    }
+                    _ => failed += 1,
                 }
                 continue;
             }
             let verdict = settings.as_ref().map_err(|e| Failure::Backend(e.to_string())).and_then(|settings| Self::judge(&project, spec, settings, err));
             let (held, text) = match verdict {
                 Ok(verdict) => (verdict.fatal().is_none() && verdict.passed(), Self::judged_lines(spec, &verdict)),
+                // a run the interrupt stopped, or whose build it ended, has no verdict
+                Err(_) if stop.is_cancelled() => {
+                    interrupted = Some(Some(spec.name.clone()));
+                    break;
+                }
                 Err(failure) => {
                     let _ = DiagnosticReport::write(&failure, err);
                     (false, format!("FAIL {} (did not run)\n", spec.name).into_bytes())
@@ -77,12 +102,23 @@ impl TestCommand {
                 return CliExit::Failed;
             }
         }
-        let summary = format!("{} runs, {passed} passed, {failed} failed\n", specs.len());
+        let not_run = specs.len() - passed - failed;
+        let summary = match &interrupted {
+            None => format!("{} runs, {passed} passed, {failed} failed\n", specs.len()),
+            Some(running) => {
+                let stopped = running.as_ref().map_or_else(String::new, |name| format!("interrupted: run `{name}` has no verdict\n"));
+                format!("{stopped}{} runs, {passed} passed, {failed} failed, {not_run} not run\n", specs.len())
+            }
+        };
         if let Err(error) = Self::print(out, summary.as_bytes()) {
             let _ = writeln!(err, "error: cannot write to standard output: {error}");
             return CliExit::Failed;
         }
-        if failed == 0 { CliExit::Done } else { CliExit::Failed }
+        match interrupted {
+            Some(_) => CliExit::Interrupted,
+            None if failed == 0 => CliExit::Done,
+            None => CliExit::Failed,
+        }
     }
 
     /// What `test` prints of a run that was judged: its `PASS` or `FAIL` line, the records that failed and the margins
@@ -118,8 +154,9 @@ impl TestCommand {
 
     /// `spec` as it is judged: its own output keys do not apply, so no file is written, and the stream filter is cleared
     /// so that every check reaches the verdict.
-    fn without_outputs(spec: &RunSpec) -> RunSpec {
+    fn without_outputs(spec: &RunSpec, stop: CancelToken) -> RunSpec {
         let mut spec = spec.clone();
+        spec.options.cancel = Some(stop);
         spec.csv = None;
         spec.records = None;
         spec.plot = None;
