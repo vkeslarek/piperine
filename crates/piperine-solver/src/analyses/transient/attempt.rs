@@ -714,10 +714,14 @@ impl TransientSolver<'_> {
         if floor > 0.0 {
             let tick = run.sample_point;
             let time_loop = &mut run.time_loop;
-            time_loop.fast.count(length, floor, tick, run.cap, untested);
+            // decided in ticks: far from t = 0 a length in seconds is off by a good part of one
+            let resolution = TickResolution { seconds_per_tick: tick };
+            let ticks = |seconds: f64| resolution.count(seconds).round();
+            let short = ticks(t_next) - ticks(time_loop.current_time) + 1.0 < ticks(floor);
+            time_loop.fast.count(length, short, floor, run.cap, untested);
             let time = time_loop.since_start(t_next);
             if let Some(pulse_watch) = &mut time_loop.pulse_watch {
-                let point = AcceptedPoint { time, solution: x, short: length + tick < floor, tick };
+                let point = AcceptedPoint { time, solution: x, short, tick };
                 pulse_watch.take(point, &self.system.context.tolerances, &mut time_loop.fast);
             }
         }
