@@ -235,5 +235,7 @@ fn a_long_chain_of_stops_reaches_each_one() {
         if exact {
             Continued::chain(&mut session, Continued::stops_apart(3600.1, 1.3e-4, 50), exact);
         }
+        let times = Continued::times(session.table());
+        assert!(times.is_sorted_by(|one, next| one < next), "each row is after the one before it");
     }
 }

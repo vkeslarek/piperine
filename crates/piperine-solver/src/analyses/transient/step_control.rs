@@ -90,8 +90,8 @@ pub(super) struct TimeLoop {
     /// The stop since the start of the run, as the run is asked for it: what `stop` reads as, which `origin + stop`
     /// misses by rounding once the origin has moved (§15: a run ends at the stop itself).
     stop_seconds: f64,
-    /// The stop the run last moved on from, on this clock and since the start: what that time still reads as.
-    left: Option<(f64, f64)>,
+    /// What `current_time` was told as when it was accepted: a stop the run moved on from keeps the time it was asked for.
+    accepted_seconds: f64,
     pub(super) time_step: f64,
     pub(super) steps_accepted: usize,
     /// Attempts rejected by the truncation-error test.
@@ -126,21 +126,31 @@ pub(super) struct TimeLoop {
 }
 
 impl TimeLoop {
-    /// The time `at` of this clock since the start of the run: the one rule for what a time of the loop is told as. A
-    /// stop, the run's own or one it moved on from, is told as the run was asked for it, bit for bit.
+    /// The time `at` of this clock since the start of the run: the one rule for what a time of the loop is told as. The
+    /// stop is told as the run was asked for it, bit for bit, and the accepted time as it was told. Past 2^52 ticks a number
+    /// of seconds is wider than a tick: a time after the accepted one is told at least one number after it, and one before
+    /// the stop before the stop, so no step is told as earlier than the one before it. With the origin at 0 it is `at`.
     pub(super) fn since_start(&self, at: f64) -> f64 {
-        match self.left {
-            _ if at == self.stop => self.stop_seconds,
-            Some((left, seconds)) if at == left => seconds,
-            _ => self.origin + at,
+        if at == self.current_time {
+            return self.accepted_seconds;
         }
+        if at == self.stop {
+            return self.stop_seconds;
+        }
+        let mut told = self.origin + at;
+        if at > self.current_time {
+            told = told.max(self.accepted_seconds.next_up());
+        }
+        if at < self.stop { told.min(self.stop_seconds.next_down()) } else { told }
+    }
+
+    /// The step to `at` is accepted.
+    pub(super) fn accept(&mut self, at: f64) {
+        (self.current_time, self.accepted_seconds) = (at, self.since_start(at));
     }
 
     /// The run ends later: at `stop` of this clock, `seconds` since the start.
     pub(super) fn move_stop(&mut self, stop: f64, seconds: f64) {
-        if self.current_time == self.stop {
-            self.left = Some((self.stop, self.stop_seconds));
-        }
         (self.stop, self.stop_instant, self.stop_seconds) = (stop, stop, seconds);
     }
 
@@ -149,7 +159,6 @@ impl TimeLoop {
         self.current_time -= moved;
         self.origin = origin;
         (self.stop, self.stop_instant) = (stop, stop);
-        self.left = self.left.map(|(at, seconds)| (at - moved, seconds));
     }
 
     /// The attempts rejected, by either cause.
@@ -188,7 +197,7 @@ impl TimeLoop {
             stop: stop_time,
             stop_instant: stop_time,
             stop_seconds: stop_time,
-            left: None,
+            accepted_seconds: start_time,
             time_step,
             steps_accepted: 0,
             rejected_truncation: 0,
@@ -552,16 +561,19 @@ mod tests {
     use super::TimeLoop;
 
     #[test]
-    fn a_stop_moved_on_from_keeps_its_time() {
+    fn a_stop_keeps_its_time_and_no_later_one_is_told_before_it() {
         // past 2^52 ticks the origin and the time on the clock add up to a rounding off the stop: the stop, and the stop the
-        // run moved on from, are still told as the run was asked for them
+        // run moved on from, are still told as the run was asked for them, and the ticks beside it on their side of it
         let (origin, stop) = (9.035_f64, 9.035000000000007_f64);
         let mut clock = TimeLoop::new(0.0, 1.0, 1e-3);
         clock.rebase(0.0, origin, 6.0e-15);
         clock.move_stop(6.0e-15, stop);
         assert_ne!(origin + 6.0e-15, stop, "the sum is off the stop, or this tells nothing");
-        clock.current_time = 6.0e-15;
+        assert!(clock.since_start(5.9e-15) < stop);
+        clock.accept(6.0e-15);
         clock.move_stop(1e-3, 9.036);
         assert_eq!((clock.since_start(6.0e-15), clock.since_start(1e-3)), (stop, 9.036));
+        clock.rebase(6.0e-15, stop.next_down(), 1e-3);
+        assert_eq!((clock.since_start(0.0), clock.since_start(1.0e-15)), (stop, stop.next_up()));
     }
 }

@@ -676,7 +676,7 @@ impl TransientSolver<'_> {
         self.keep_variables(&mut run.steps, run.time_loop.since_start(t_next));
         self.keep_terms(&mut run.steps, run.time_loop.since_start(t_next));
         let st = &mut run.time_loop;
-        st.current_time = t_next;
+        st.accept(t_next);
         self.system.prev_time_step = dt_actual;
         self.system.last_read_jump = st.next_step.reads_jump();
         // A design that locates crossings ends a step on the tick below the controller's
