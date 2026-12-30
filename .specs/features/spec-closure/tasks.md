@@ -12625,7 +12625,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_recursion_through_a_function_value_in_analog_is_refused_by_code` passes: `recursion_through_fn_value` and `recursion_param_passes_self` of `v4h-elab4`'s `fv.txt` give their values (120, 7) in a param value, a reaction and an analog body, never `P0004`, both orders of the items (`api-session`)
+- [ ] `bound_dispatch::a_recursion_through_a_function_value_gives_its_value_in_every_position` passes: `recursion_through_fn_value` and `recursion_param_passes_self` of `v4h-elab4`'s `fv.txt` give their values (120, 7) in a param value, a reaction and an analog body, never `P0004`, both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session

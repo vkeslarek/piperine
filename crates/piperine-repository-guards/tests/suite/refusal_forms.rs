@@ -8,7 +8,7 @@ const TABLE: &str = "pub enum ValueForm {\n    /// a cast\n    Cast,\n    /// a 
 
 #[test]
 fn every_refusal_form_is_raised() {
-    let unraised = RefusalForms::unraised(&SourceTree::of_workspace());
+    let unraised = SourceTree::with_workspace(RefusalForms::unraised);
     assert!(unraised.is_empty(), "no source raises these forms, so their rows leave `refusal/forms.rs` and the ledger: {unraised:?}");
 
     // a table with a form that no source raises: the longer name, a comment, a literal and a test do not raise it
