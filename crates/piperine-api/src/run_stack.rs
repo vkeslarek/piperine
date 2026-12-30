@@ -76,6 +76,8 @@ enum HostCall {
     Answered,
     /// [`RunSink::record`].
     Record(Record),
+    /// [`RunSink::columns`].
+    Columns(Vec<String>),
     /// [`RunSink::row`]; its cells go back to be used again.
     Row(Vec<TableCell>),
     /// [`RunSink::progress`].
@@ -90,6 +92,7 @@ impl HostCall {
         // a panic is raised again at once where the run called the sink, so nobody sees what it left half done
         let made = catch_unwind(AssertUnwindSafe(|| match &self {
             HostCall::Record(record) => sink.record(record),
+            HostCall::Columns(columns) => sink.columns(columns),
             HostCall::Row(cells) => sink.row(cells),
             HostCall::Progress(progress) => sink.progress(progress),
             HostCall::Answered | HostCall::Panicked(_) => {}
@@ -123,6 +126,10 @@ impl AskingSink<'_> {
 impl RunSink for AskingSink<'_> {
     fn record(&mut self, record: &Record) {
         self.ask(HostCall::Record(record.clone()));
+    }
+
+    fn columns(&mut self, columns: &[String]) {
+        self.ask(HostCall::Columns(columns.to_vec()));
     }
 
     fn row(&mut self, row: &[TableCell]) {

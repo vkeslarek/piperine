@@ -229,7 +229,7 @@ impl FusedUnitPlan {
     /// Adds every pin in the fixed order; `ports` gets the binding of each port as it is added.
     fn pins(inputs: &FusionInputs<'_>, plan: &FusedDomainPlan, reacts: bool, ambient: &MemberAmbientReads, builder: &mut ShapeBuilder, ports: &mut Vec<UnitPinBinding>) -> Result<FusedUnitPins, PlanError> {
         let state = &plan.state;
-        let seeds = FusedState::seeds(inputs);
+        let seeds = inputs.nets.seeds();
         let mut pins = FusedUnitPins::default();
         if reacts {
             let initial = state.initial_registers();
@@ -241,11 +241,11 @@ impl FusedUnitPlan {
             pins.derived = Some(Self::block(builder, "derived", (state.derived_pin_size, align), None));
         }
         for input in &plan.boundary.inputs {
-            let (binding, layout, initial) = Self::input_value(inputs, &seeds, input.source)?;
+            let (binding, layout, initial) = Self::input_value(inputs, seeds, input.source)?;
             pins.inputs.push(ValuePin { index: Self::port(builder, ports, (&input.name, &layout, initial.as_deref()), binding), aspects: input.aspects });
         }
         for output in &plan.boundary.outputs {
-            let (binding, layout, initial) = Self::input_value(inputs, &seeds, BoundarySource::Net(output.net))?;
+            let (binding, layout, initial) = Self::input_value(inputs, seeds, BoundarySource::Net(output.net))?;
             pins.outputs.push((ValuePin { index: Self::port(builder, ports, (&output.name, &layout, initial.as_deref()), binding), aspects: output.aspects }, output.writer));
         }
         for site in &plan.sites.sites {

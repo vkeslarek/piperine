@@ -11,6 +11,7 @@
 //!    are committed in windows. The commits of one site are made in increasing instants, so a later commit removes
 //!    only the pending commits after it (ABI §9.2): a plain write after a PWM wins from its instant on.
 
+use piperine_abi::seconds::Seconds;
 use piperine_abi::device::Fault;
 use piperine_abi::layout::TextLeaf;
 use piperine_abi::lens::ReactionFrameLens;
@@ -40,11 +41,11 @@ impl McuFault {
     /// The fault of a link failure, the firmware time in seconds.
     pub fn of_link(fault: LinkFault, resolution: TickLength) -> Fault {
         let message = match fault {
-            LinkFault::Panicked { message, at } => format!("the firmware panicked at t = {:e} s: {message}", resolution.seconds_of(at)),
+            LinkFault::Panicked { message, at } => format!("the firmware panicked at t = {}: {message}", Seconds(resolution.seconds_of(at))),
             LinkFault::Hang { watchdog, at, detached } => format!(
-                "the firmware made no HAL call for {} s of real time after t = {:e} s (a loop with no HAL call?); {}",
+                "the firmware made no HAL call for {} s of real time after t = {} (a loop with no HAL call?); {}",
                 watchdog.as_secs_f64(),
-                resolution.seconds_of(at),
+                Seconds(resolution.seconds_of(at)),
                 DetachedThreads::sentence(detached)
             ),
             LinkFault::Ended => "the firmware already failed and runs no more".to_string(),

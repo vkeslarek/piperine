@@ -57,6 +57,8 @@ class _Table:
     @property
     def columns(self) -> list[str]: ...
     @property
+    def fast_step(self) -> float | None: ...
+    @property
     def row_count(self) -> int: ...
     def __len__(self) -> int: ...
     def kind(self, index: int) -> str: ...
@@ -80,7 +82,9 @@ class _Verdict:
     @property
     def covers(self) -> list[tuple[str, int]]: ...
 
-_Sink = tuple[Callable[..., object] | None, Callable[..., object] | None, Callable[..., object] | None]
+_Sink = tuple[
+    Callable[..., object] | None, Callable[..., object] | None, Callable[..., object] | None, Callable[..., object] | None
+]
 
 class _Session:
     """The native session mirror."""

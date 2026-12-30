@@ -253,11 +253,35 @@ impl PointResult {
     }
 }
 
+/// What a cancelled batch had made when it ended, as its sink is told (`BatchSink::interrupted`).
+#[derive(Debug)]
+pub struct CancelledBatch {
+    /// The report of the points that finished.
+    pub report: BatchReport,
+    /// The points the cancel found in the middle of their run: no report holds them.
+    pub cut: Vec<CutPoint>,
+}
+
+/// A point that was running when its batch was cancelled.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CutPoint {
+    /// Its number, as the sink would have been given it.
+    pub index: u32,
+    /// The value of each param it sets, by full path.
+    pub values: Vec<(String, HostValue)>,
+}
+
 /// What a host lends a batch to observe it: each point as it is done, in the order of the points.
 pub trait BatchSink {
     /// The point `index`, with the value of each param it sets by full path, and its result or why it has none.
     fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
         let _ = (index, values, result);
+    }
+
+    /// A sweep or a Monte Carlo run was cancelled: what it had made, told once, just before the call returns
+    /// `Failure::Cancelled`. An optimization tells nothing: its candidates are what it made.
+    fn interrupted(&mut self, cancelled: CancelledBatch) {
+        let _ = cancelled;
     }
 }
 
@@ -343,6 +367,9 @@ pub enum OptimizeStop {
     Flat,
     /// `Optimize::max_iterations` was reached.
     MaxIterations,
+    /// The batch was cancelled. Only the report of a `CancelledBatch` says so: its `best` is the best of the candidates
+    /// judged until then that meets every constraint, empty when none does, and its `iterations` are not counted.
+    Interrupted,
 }
 
 /// The batch a request asks.

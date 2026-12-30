@@ -46,7 +46,7 @@ pub use error::PlanError;
 pub use fusion::{
     FrameUnit, MergedFrame, MergedFrames,
     BoundaryInput, BoundaryOutput, BoundarySource, DomainGrouping, DomainMode, DomainReport, FunctionNets, FusedBoundary, FusedCommitSite, FusedDomain, FusedDomainPlan, FusedNet, FusedOrder, FusedSchedule, FusedSite, FusedSites, FusedSlot, FusedState, FusedUnitPins, FusedUnitPlan, FusionCandidates, FusionExclusion, GlobalPin,
-    FusionInputs, FusionMode, FusionModeRequest, FusionPlan, FusionReport, InputStability, LiteralDelay, ModeRule, InstanceNets, InstanceStanding, MemberReaction, NetUsage, ReadAspects, ScheduleRun, SlotWriter, StateByte, UnitPinBinding, ValuePin,
+    DesignNets, FusionInputs, FusionMode, FusionModeRequest, FusionPlan, FusionReport, InputStability, LiteralDelay, ModeRule, InstanceNets, InstanceStanding, MemberReaction, NetUsage, ReadAspects, ScheduleRun, SlotWriter, StateByte, UnitPinBinding, ValuePin,
 };
 pub use gradient::{BodyGradientReads, CastPlace, GradientObstacle, GradientReach, GradientReads, ImmediateCommit, RoundedCast};
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan, TimerCause, TraceColumn, TraceLog};

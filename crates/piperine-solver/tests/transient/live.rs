@@ -516,7 +516,7 @@ fn a_continued_run_commits_no_initial_value() {
     assert_eq!(Live::run_to(&mut live, None, &pieces).reason, LiveReason::End);
     let before = pieces.borrow().len();
     let refused = live.extend(2.5e-4, None).expect_err("the stop is where the run is").to_string();
-    assert!(refused.contains("2.5e-4"), "{refused}");
+    assert!(refused.contains("250 us"), "{refused}");
     live.extend(STOP, None).expect("a later stop");
     let stop = Live::run_to(&mut live, None, &pieces);
     assert_eq!((stop.reason, stop.at.tick), (LiveReason::End, 1_000_000_000_000));

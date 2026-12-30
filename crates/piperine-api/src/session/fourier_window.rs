@@ -1,6 +1,7 @@
 //! The last period of a run: the steps a Fourier table is computed from, kept beside the run's own table, whatever that table
 //! keeps (`print_step`, `from`, a table file).
 
+use piperine_solver::prelude::Seconds;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -71,7 +72,7 @@ impl FourierWindow {
         let end = self.steps.back().map_or(0.0, |(time, _)| *time);
         // the slack is the rounding of `end - period`, as `Fourier::of` reads it
         if !first.is_some_and(|first| first <= end - period + Fourier::SPAN_SLACK * period) {
-            let message = format!("`fourier`: the run ended at {end:e} s, before one period of {period:e} s was kept");
+            let message = format!("`fourier`: the run ended at {end}, before one period of {period} was kept", end = Seconds(end), period = Seconds(period));
             return Err(Failure::Host { code: "P0010", message });
         }
         let mut columns = vec!["time".to_string()];

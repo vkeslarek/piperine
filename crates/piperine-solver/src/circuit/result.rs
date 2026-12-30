@@ -99,6 +99,45 @@ pub struct SolverStats {
     pub assembly_time_nanoseconds: u64,
     /// Time spent solving systems, in nanoseconds.
     pub solve_time_nanoseconds: u64,
+    // Fast transient
+    /// What a fast transient did not check (§17.2); all zero for a normal run.
+    pub fast: FastCounts,
+}
+
+/// What a fast transient accepted without testing, and where it raised a bound. All zero for a normal run.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FastCounts {
+    /// Accepted steps no longer than the fast step, whose truncation error was not tested.
+    pub untested_steps: usize,
+    /// The time those steps cover, in seconds.
+    pub untested_time: f64,
+    /// Accepted steps taken under a `bound_step`, and the cap of a moving delay (§14.6.6), raised to the fast step.
+    pub raised_bounds: usize,
+    /// Accepted steps shorter than the fast step: time points closer to the one before than it.
+    pub close_points: usize,
+    /// The shortest of those distances, in seconds; 0 when there is none.
+    pub closest: f64,
+    /// Pulses shorter than the fast step: how often a node left a value and came back within one fast step. 0 does
+    /// not say that the run is right: what no point saw is not counted.
+    pub pulses: usize,
+    /// The first of them: its time, in seconds, and the place of its node in a solution.
+    pub first_pulse: Option<(f64, usize)>,
+}
+
+impl FastCounts {
+    /// Counts the accepted step of `length` seconds: whether it lies closer than `floor` to the point before (by more than
+    /// a `tick`), whether it was under the raised bound `cap`, and whether its truncation error was `untested`.
+    pub(crate) fn count(&mut self, length: f64, floor: f64, tick: f64, cap: f64, untested: bool) {
+        if length + tick < floor {
+            self.closest = if self.close_points == 0 { length } else { self.closest.min(length) };
+            self.close_points += 1;
+        }
+        self.raised_bounds += usize::from(cap < floor);
+        if untested {
+            self.untested_steps += 1;
+            self.untested_time += length;
+        }
+    }
 }
 
 /// Solved analog variables and convergence statistics at an operating point.

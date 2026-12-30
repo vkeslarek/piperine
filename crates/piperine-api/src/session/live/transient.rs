@@ -1,5 +1,6 @@
 //! One call of a live run: the steps it takes and what it reports.
 
+use piperine_solver::prelude::Seconds;
 use std::cell::RefCell;
 use std::rc::Rc;
 use piperine_solver::prelude::{AnalogError, HostHands, LiveReason, LiveStop, StepObserver};
@@ -121,7 +122,7 @@ impl LiveRun {
             LiveReason::End if self.finish.is_none() => StopReason::StopTime,
             LiveReason::End | LiveReason::Finish => match &self.finish {
                 Some(record) => StopReason::Finished { record: record.clone() },
-                None => return Err(Failure::Backend(format!("the model finished the run at {:e} s and no `finish` record says so", at.time))),
+                None => return Err(Failure::Backend(format!("the model finished the run at {} and no `finish` record says so", Seconds(at.time)))),
             },
         };
         self.stop_moved = false;

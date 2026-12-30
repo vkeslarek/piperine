@@ -4,6 +4,7 @@
 //! Every commit of the device lands on a tick (ABI §8.6), so the firmware counts in the same unit and its time
 //! is exact. A cost or a delay is rounded **up**: a call never takes less than it was given.
 
+use piperine_abi::seconds::Seconds;
 use std::fmt;
 use std::time::Duration;
 
@@ -72,16 +73,18 @@ impl fmt::Display for TimingError {
     /// Names the param, its value and, for a span, the resolution.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TimingError::NotPositive { param, value } => write!(formatter, "`{param}` must be finite and positive, got {value:e} s"),
+            TimingError::NotPositive { param, value } => write!(formatter, "`{param}` must be finite and positive, got {value}", value = Seconds(*value)),
             TimingError::UnderOneTick { param, value, resolution } => {
-                write!(formatter, "`{param}` = {value:e} s is under one tick of the resolution {resolution:e} s")
+                let [value, resolution] = Seconds::apart(*value, *resolution);
+                write!(formatter, "`{param}` = {value} is under one tick of the resolution {resolution}")
             }
             TimingError::Inexact { unit, resolution } => write!(
                 formatter,
-                "the resolution {resolution:e} s gives no exact count of ticks per {unit}: the reduced ratio does not fit two 64-bit integers"
+                "the resolution {} gives no exact count of ticks per {unit}: the reduced ratio does not fit two 64-bit integers",
+                Seconds(*resolution)
             ),
             TimingError::OutOfRange { param, value, resolution } => {
-                write!(formatter, "`{param}` = {value:e} s is more than {} ticks of the resolution {resolution:e} s", u64::MAX)
+                write!(formatter, "`{param}` = {value} is more than {} ticks of the resolution {resolution}", u64::MAX, value = Seconds(*value), resolution = Seconds(*resolution))
             }
         }
     }
@@ -433,7 +436,7 @@ mod tests {
         let resolution = TickLengths::nanosecond();
         let error = resolution.cost("call_cost", 0.5e-9).expect_err("half a tick is under one");
         assert_eq!(error, TimingError::UnderOneTick { param: "call_cost", value: 0.5e-9, resolution: 1e-9 });
-        assert_eq!(error.to_string(), "`call_cost` = 5e-10 s is under one tick of the resolution 1e-9 s");
+        assert_eq!(error.to_string(), "`call_cost` = 500 ps is under one tick of the resolution 1 ns");
         let params = TimingParams { loop_cost: 0.9e-9, ..DEFAULTS };
         assert_eq!(FirmwareTiming::of(resolution, params), Err(TimingError::UnderOneTick { param: "loop_cost", value: 0.9e-9, resolution: 1e-9 }));
     }

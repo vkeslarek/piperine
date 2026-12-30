@@ -20,8 +20,8 @@ impl<'s> OperatingPointRunner<'s> {
     }
 
     /// Solves the operating point and tabulates the probes at it.
-    pub(super) fn solve(self) -> Result<Table, Failure> {
-        let AnalysisRun { session, circuit, delivery, design, held, .. } = self.run;
+    pub(super) fn solve(self) -> Result<(), Failure> {
+        let AnalysisRun { session, circuit, delivery, design, held, mut rows } = self.run;
         // the terms of each printed branch that is no potential branch: a resistive one, a charge one or both
         let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
         let gradients = session.gradient_columns(&circuit)?;
@@ -40,9 +40,15 @@ impl<'s> OperatingPointRunner<'s> {
         let term = |instance: &str, name: &str| circuit.bound().analog.accepted_flow(instance, name, true);
         let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
         let table = Table::operating_point(&session.probes, &result, &flows, &net, &term, &variable)?;
-        let Some(columns) = gradients else { return Ok(table) };
-        let values: Vec<TableCell> = table.rows.iter().map(|row| row[1].clone()).collect();
-        let derivatives = columns.by_signal(&values, &PointGradients::solved(view)?);
-        Ok(table.beside(columns.value_names(), derivatives))
+        let table = match gradients {
+            Some(columns) => {
+                let values: Vec<TableCell> = table.rows.iter().map(|row| row[1].clone()).collect();
+                let derivatives = columns.by_signal(&values, &PointGradients::solved(view)?);
+                table.beside(columns.value_names(), derivatives)
+            }
+            None => table,
+        };
+        rows.give(table);
+        Ok(())
     }
 }

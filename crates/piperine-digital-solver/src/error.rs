@@ -1,6 +1,7 @@
 //! The two loud failures of the digital scheduler. `Display` is the message
 //! text the owner wraps into its own error type.
 
+use piperine_abi::seconds::Seconds;
 use std::fmt;
 
 use piperine_abi::caller::CallError;
@@ -139,7 +140,7 @@ impl fmt::Display for DigitalError {
                 "DAG digital eval: back-edge loop did not converge in {iterations} iters at t={time}"
             ),
             DigitalError::TickRange { code, seconds, instance, statement, tick, arms } => {
-                write!(f, "{code}: {seconds} s is outside the range of the tick count")?;
+                write!(f, "{code}: {} is outside the range of the tick count", Seconds(*seconds))?;
                 if instance.is_empty() {
                     return Ok(());
                 }

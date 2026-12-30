@@ -33,6 +33,7 @@ mod parts;
 mod retake;
 pub(super) mod tangents;
 
+use piperine_analog_solver::error::Seconds;
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use host_run::RunHost;
@@ -568,11 +569,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         if stop > self.now && stop_tick <= self.now_tick {
             // Every step ends on a later tick, past this stop: a run that took
             // no step would end short of it with no error.
+            let [stop, now] = Seconds::apart(stop, self.now);
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
-                    "the stop {stop:e} s lies after t = {:e} s but inside its tick {}: no step reaches it",
-                    self.now, self.now_tick
+                    "the stop {stop} lies after t = {now} but inside its tick {}: no step reaches it",
+                    self.now_tick
                 ),
             ));
         }
@@ -583,7 +585,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     fn at(time: f64, error: AnalogError) -> AnalogError {
         match error {
             AnalogError::Run(_) => error.with_time(time),
-            other => AnalogError::wrap(SolverDomain::Transient, format!("at t = {time:e} s"), other),
+            other => AnalogError::wrap(SolverDomain::Transient, format!("at t = {}", Seconds(time)), other),
         }
     }
 
@@ -644,7 +646,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         if tick_c <= now_tick {
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
-                format!("a landing at tick {tick_c} does not advance from tick {now_tick} ({:e} s)", self.now),
+                format!("a landing at tick {tick_c} does not advance from tick {now_tick} ({})", Seconds(self.now)),
             ));
         }
         let exact = raised || (target < stop_tick && tick_c == target) || self.discrete.next_due() == Some(tick_c);
@@ -657,9 +659,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
-                    "{rejections} consecutive rejected attempts from t = {:e} s (last toward {t_c:e} s): \
-                     the step does not converge",
-                    self.now
+                    "{rejections} consecutive rejected attempts from t = {} (last toward {}): the step does not converge",
+                    Seconds(self.now),
+                    Seconds(t_c)
                 ),
             ));
         }

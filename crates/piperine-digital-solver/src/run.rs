@@ -5,6 +5,7 @@
 //! Both read and write through `Store` and call devices only through
 //! `piperine_abi::caller::DeviceHandle`.
 
+use piperine_abi::seconds::Seconds;
 use std::collections::BTreeSet;
 use piperine_abi::caller::{CallError, ElementSource, RequestedCommit, ViewHandle};
 use piperine_abi::device::ReactionOutcome;
@@ -1384,7 +1385,8 @@ impl CommitCheck<'_> {
             && self.keeps_bounds
             && c.after < seconds
         {
-            return Err(self.reject(format!("reaction {reaction} statement {} is LATER with a bound of {seconds} s and committed after {} s", c.commit_site, c.after)));
+            let [bound, after] = Seconds::apart(seconds, c.after);
+            return Err(self.reject(format!("reaction {reaction} statement {} is LATER with a bound of {bound} and committed after {after}", c.commit_site)));
         }
         Ok(s)
     }

@@ -8,5 +8,6 @@ E0180
    ·                   ╰── expected `bool`, found `f64`
  3 │ }
    ╰────
+  help: a literal of `bool` is written `true` or `false`
 
 error: typeck failed with 1 diagnostic(s)

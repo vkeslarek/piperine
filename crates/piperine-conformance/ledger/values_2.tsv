@@ -9,7 +9,7 @@
 3/6	refusable	83011e7909601c59	case:values_2/s3_body_forms_admitted.msl	case:values_2/s3_on_in_a_function.msl;case:values_2/s3_signal_in_a_closure.msl	
 3/7	refusable	e8a930e35b13fef9	case:values_2/s3_functions.msl	case:values_2/s3_node_handed_back.msl	
 3/8	refusable	7fa93f12fb37d4d8	case:values_2/s3_functions.msl	case:values_2/s3_false_where.msl	
-3/9	refusable	2dfe8c0c0768b884	case:values_2/s3_bounded_generic.msl	case:values_2/s3_method_no_bound_gives.msl;case:values_2/s3_operator_no_bound_gives.msl	
+3/9	refusable	039d6e51fbca4da7	case:values_2/s3_bounded_generic.msl	case:values_2/s3_method_no_bound_gives.msl;case:values_2/s3_operator_no_bound_gives.msl	
 3/10	refusable	3d12072dae7d9fa6	gap:L12;test:piperine-language/pom::resolve::intrinsic_fn_is_accepted_in_std	case:values_2/s3_other_abi.msl;case:values_2/s3_intrinsic_outside_std.msl	
 3/11	refusable	94e99bb7fe33f5fd	gap:L12	gap:L12	
 3/12	refusable	cf6d1c9a548777d1	case:values_2/s3_functions.msl	case:values_2/s3_recursion_that_places.msl	
@@ -26,11 +26,11 @@ note 3/4	definition	96011b40b2281160	-	-	see 3/12
 3.1.3	value	8838b5cafedfccb5	case:values_2/items_and_generics.msl	value	
 3.1.4	refusable	751ae843dceb8d78	case:values_2/items_and_generics.msl	case:values_2/s31_probe_method_in_a_reaction.msl	
 3.1.5	refusable	458411b88b4a1ca0	case:values_2/s3_functions.msl;test:piperine-parity/source_structure::handles::a_handle_is_read_probed_passed_on_and_has_carrier_methods	case:values_2/s31_node_carried.msl;case:values_2/s31_reference_in_an_array.msl	
-3.1.6	refusable	b3489fdeddc13b9b	case:values_2/items_and_generics.msl;test:piperine-api/session::elaboration_values::a_commit_through_a_reference_that_is_chosen_writes_the_carrier_chosen	case:values_2/s31_value_has_no_carrier_method.msl	
+3.1.6	refusable	e9161fc57e8c4b40	case:values_2/items_and_generics.msl;test:piperine-api/session::elaboration_values::a_commit_through_a_reference_that_is_chosen_writes_the_carrier_chosen	case:values_2/s31_value_has_no_carrier_method.msl	
 3.1.7	value	6cd1f6107469c3a1	case:values_2/items_and_generics.msl	value	
 3.1.8	refusable	39be90ed5c3f08dc	case:values_2/items_and_generics.msl	case:values_2/s31_default_impl_on_other_argument.msl	
 3.1.9	refusable	3c7f25ce6a4e51e1	case:values_2/items_and_generics.msl	case:values_2/s31_primitive_inherent_impl.msl	
-3.1.10	refusable	a23acf1c105c191d	case:values_2/items_and_generics.msl	case:values_2/s31_assign_self.msl	
+3.1.10	refusable	1b26fb3f2c4f5d96	case:values_2/items_and_generics.msl	case:values_2/s31_assign_self.msl	
 note 3.1/1	definition	2552473ae707ec5f	-	-	see 3.1.6, 3.1.7
 note 3.1/2	definition	671d7518b5742030	-	-	see 3.1.9; says what was retired
 note 3.1/3	definition	afa008ced6c3512c	-	-	see 3.1.10
@@ -60,7 +60,7 @@ note 3.2/2	definition	d5f39b2941132fc5	-	-	see 3.2.7, 3.2.9
 3.3.4	refusable	4e15d7643a16732c	case:values_2/s33_values_and_names.msl	case:values_2/s33_no_default.msl;case:values_2/s33_default_that_panics.msl	
 3.3.5	refusable	e156c0ee15d604b8	case:values_2/s33_a_bool_condition.msl	case:values_2/s33_logic_as_a_condition.msl	
 3.3.6	refusable	e71c0adc2d074ac8	case:values_2/s33_values_and_names.msl	case:values_2/s33_logic_in_analog.msl;case:values_2/s33_logic_on_a_contribution.msl	
-3.3.7	refusable	50833e8aed52a12d	case:values_2/s33_logic_decides_through_a_method.msl	case:values_2/s33_logic_decides_structure.msl	
+3.3.7	refusable	a9b27857442d6233	case:values_2/s33_logic_decides_through_a_method.msl	case:values_2/s33_logic_decides_structure.msl	
 note 3.3/1	definition	2b876dc4fb308cc0	-	-	see 3.3.2; says what was retired
 3.3.8	value	1919023a45953d21	case:values_2/s33_values_and_names.msl	value	
 3.3.9	value	a295f80edc2d7440	case:values_2/s33_values_and_names.msl	value	
@@ -97,7 +97,7 @@ note 3.4/3	definition	36babb5b799d1c2c	-	-	see 3.4.11, 3.4.13
 note 3.5/1	definition	4d0609d394e96391	-	-	see 3.5.4, 3.5.5
 note 3.5/2	definition	2b66124744e53858	-	-	see 3.5.9
 3.6.1	refusable	5639882bb36154f5	test:piperine-project/project::manifest::a_valid_manifest_reads_every_package_field	test:piperine-project/project::manifest::a_missing_manifest_is_e0170;test:piperine-project/project::manifest::invalid_toml_is_e0170_at_its_span	
-3.6.2	refusable	92adac17e4ce32ff	test:piperine-language/pom::design::mod_loads_sibling_file_or_mod_file;test:piperine-language/pom::design::nested_mod_files_follow_rust_layout;test:piperine-project/project::paths::path_dependencies_are_relative_to_their_manifest;test:piperine-language/std::sm27_complex_is_read_only_by_a_design_that_names_it	test:piperine-language/pom::design::mod_with_two_candidates_is_e0161	
+3.6.2	refusable	7e8496f3b2f6617e	test:piperine-language/pom::design::mod_loads_sibling_file_or_mod_file;test:piperine-language/pom::design::nested_mod_files_follow_rust_layout;test:piperine-project/project::paths::path_dependencies_are_relative_to_their_manifest;test:piperine-language/std::sm27_complex_is_read_only_by_a_design_that_names_it	test:piperine-language/pom::design::mod_with_two_candidates_is_e0161	
 3.6.3	refusable	5fa7ffb48151a0ea	test:piperine-project/project::manifest::a_run_table_is_accepted_and_located	test:piperine-project/project::manifest::an_unknown_key_is_e0171_at_the_key	no test that the [run] table of a dependency is not read
 3.6.4	refusable	ff24c6fe331c96fb	test:piperine-project/project::project::core03_ac4_single_root_file_has_stem_keyword_std	test:piperine-project/project::manifest::a_bad_package_name_is_e0171;test:piperine-project/project::manifest::a_bad_dependency_name_or_requirement_is_e0171	
 3.6.5	refusable	d7d216516413e74c	test:piperine-project/project::manifest::a_bad_version_is_e0171	test:piperine-project/project::manifest::a_bad_version_is_e0171	
@@ -133,11 +133,11 @@ note 3.7/1	definition	882e7bec586c5ffd	-	-	see 3.7.6
 3.8.7	refusable	ff64d5d8d2271221	case:values_2/items_and_generics.msl;case:values_2/s38_placement_block_infers.msl;test:piperine-language/types_generics::generic_modules::a_param_block_gives_a_module_its_generic_arguments	case:values_2/s38_bound_not_met.msl	
 3.8.8	refusable	47a7caac94cd686e	case:values_2/s38_where_is_no_bound.msl	case:values_2/s38_bound_in_a_where.msl	
 3.8.9	refusable	0fe6afc2cfbda435	case:values_2/items_and_generics.msl	case:values_2/s38_length_not_the_instance_one.msl	
-3.8.10	value	481af1b7f8ce52c4	case:values_2/items_and_generics.msl	value	
+3.8.10	value	835718cac334d2b7	case:values_2/items_and_generics.msl	value	
 3.9.1	refusable	92efa995e5aced75	case:values_2/items_and_generics.msl	case:values_2/s39_const_without_a_value.msl	
-3.9.2	value	7f97f6ef8bfd925a	case:values_2/items_and_generics.msl	value	
+3.9.2	value	69b6463b03da6da3	case:values_2/items_and_generics.msl	value	
 3.9.3	refusable	887535221c61f674	case:values_2/items_and_generics.msl	case:values_2/s39_reads_the_environment.msl	
 3.9.4	refusable	beb7d0503119c317	case:values_2/items_and_generics.msl	case:values_2/s39_const_fn.msl	
 3.9.5	refusable	aa707250ddbea090	case:values_2/items_and_generics.msl	case:values_2/s39_depends_on_itself.msl	
-3.9.6	refusable	cb9e2dfef5ee0582	case:values_2/items_and_generics.msl	case:values_2/s39_constant_is_no_place.msl	
+3.9.6	refusable	4bab1b53c56fb359	case:values_2/items_and_generics.msl	case:values_2/s39_constant_is_no_place.msl	
 3.9.7	refusable	82289eed868ede05	case:values_2/items_and_generics.msl	case:values_2/s39_panic_in_a_const.msl	

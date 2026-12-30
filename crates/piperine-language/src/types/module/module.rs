@@ -702,7 +702,11 @@ impl ModuleTyping<'_, '_> {
             }
             (CheckedType::Node(_), _) => {
                 let message = format!("an expression of type {} is connected to {where_}: only an `in` port of a discrete nature takes an expression (§8.1.11)", found.name(self.state.design));
+                let mark = self.state.diagnostics.count();
                 self.coded(file, "E0315", span, message, "expression at a node port");
+                let zero = matches!(&self.state.design.expression_node(arg).kind, BodyExpressionKind::Literal(literal) if matches!(&literal.kind, crate::msl::ast::LiteralKind::Integer(text) if text.parse::<u8>() == Ok(0)));
+                let help = if zero { "ground is written `gnd`, not `0`" } else { "connect a node by its name (`signal x: Electrical;`), or `gnd`" };
+                self.state.diagnostics.help_since(mark, "E0315", help);
             }
             _ => self.mismatch(file, span, port, found),
         }

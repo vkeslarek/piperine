@@ -9,6 +9,8 @@ pub enum CliExit {
     Failed,
     /// The command line is wrong: 2.
     Usage,
+    /// An interrupt stopped the run, and what it made was written: 130, as a shell names a process ended by `SIGINT`.
+    Interrupted,
     /// The code of an external command (`piperine-<name>`), passed on as it is.
     Code(i32),
 }
@@ -20,6 +22,7 @@ impl CliExit {
             CliExit::Done => 0,
             CliExit::Failed => 1,
             CliExit::Usage => 2,
+            CliExit::Interrupted => 130,
             CliExit::Code(code) => *code,
         }
     }

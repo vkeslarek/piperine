@@ -106,7 +106,7 @@ impl Loaded {
 
     /// The request of `analysis` printing `printed`.
     fn overrides(analysis: &str, printed: &[String]) -> RequestOverrides {
-        let mut overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), print: printed.to_vec(), ..RequestOverrides::default() };
+        let mut overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), print: if analysis == "noise" { Vec::new() } else { printed.to_vec() }, ..RequestOverrides::default() };
         if analysis != "op" {
             overrides.from = Some(1e1);
             overrides.to = Some(1e3);
@@ -122,7 +122,9 @@ impl Loaded {
     fn run(&self, analysis: &str) -> (Table, Vec<f64>) {
         let source = &self.source;
         let spec = self.project.request(None, &Loaded::overrides(analysis, &self.printed)).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
-        let mut session = self.design.session(&spec).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
+        // a noise run prints other signals than the operating point, which the build fixes
+        let design = self.design.variant(&spec).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
+        let mut session = design.session(&spec).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
         let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{analysis}: {failure}\n{source}"));
         let noise = session.outcome().noise.as_ref().map(|report| report.output.clone()).unwrap_or_default();
         (table, noise)

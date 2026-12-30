@@ -15,7 +15,7 @@
 //! ran are not run again, and a crossing only the new solution makes fires at the next microstep of
 //! the instant (its numbering goes on) and may read again, up to the round bound (`E0504`).
 
-use piperine_analog_solver::error::{AnalogError, Result, RunCode, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, Result, RunCode, Seconds, SolverDomain};
 
 use super::super::gradient::TangentSolve;
 use super::super::sides::{EventNetId, AcceptedSolution, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, HostStop, SideHorizon, InstantMode, InstantOutcome, Restart, Tick};
@@ -268,7 +268,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             RunCode::E0504,
             SolverDomain::Transient,
             format!(
-                "the instant at t = {time:e} s retakes its step more than {} times; the nets changed: {}",
+                "the instant at t = {} retakes its step more than {} times; the nets changed: {}",
+                Seconds(time),
                 self.options.max_rounds,
                 self.changed_nets(delivered)
             ),
@@ -281,7 +282,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         AnalogError::run(
             RunCode::E0504,
             SolverDomain::Transient,
-            format!("the zero-width solve at t = {time:e} s, reading {}, does not converge", self.changed_nets(read)),
+            format!("the zero-width solve at t = {}, reading {}, does not converge", Seconds(time), self.changed_nets(read)),
         )
         .with_time(time)
     }
@@ -292,7 +293,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             RunCode::E0504,
             SolverDomain::Transient,
             format!(
-                "the step retaken at t = {time:e} s, after its instant changed {}, does not converge",
+                "the step retaken at t = {}, after its instant changed {}, does not converge",
+                Seconds(time),
                 self.changed_nets(delivered)
             ),
         )

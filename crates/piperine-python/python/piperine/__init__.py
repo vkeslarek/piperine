@@ -28,7 +28,7 @@ from .gradients import Gradient, Gradients, NoGradient
 from .metadata import AliasInfo, BranchInfo, CarrierInfo, DocumentationInfo, DriveInfo, InstanceInfo, ItemInfo, Metadata, NodeInfo, OperatingPointVariableInfo, ParamInfo, PortInfo, SiteInfo, StreamInfo
 from .project import Checked, CompiledDesign, Project
 from .record import Record
-from .session import AnalogCounts, NoiseReport, Outcome, Session, StepCounts, TransientStatistics
+from .session import AnalogCounts, FastReport, NoiseReport, Outcome, Session, StepCounts, TransientStatistics
 from .source import NodeSource
 from .table import Table
 from .values import ABSENT, ExactFloat, Some
@@ -38,6 +38,7 @@ __all__ = [
     "ABSENT",
     "AliasInfo",
     "AnalogCounts",
+    "FastReport",
     "Axis",
     "BackendError",
     "Built",

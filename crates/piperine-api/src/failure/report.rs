@@ -44,10 +44,19 @@ impl Failure {
                 let name = file.file_name().map_or_else(|| file.display().to_string(), |n| n.to_string_lossy().into_owned());
                 let _ = writeln!(text, "{}", diagnostic.render(&name, source));
             }
+            Failure::Solver { frame: Some(frame), .. } => {
+                let _ = writeln!(text, "{frame}");
+            }
             Failure::NoRun { .. } | Failure::Host { .. } | Failure::Backend(_) | Failure::Solver { .. } | Failure::Circuit { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::Structure { .. } | Failure::MarginNotFinite { .. } | Failure::Infeasible { .. } => {}
         }
         // a `String` takes every write
         let _ = writeln!(text, "error: {self}");
+        // a fault that names no placement has no frame to carry the help of its code
+        if let Failure::Solver { error, frame: None, .. } = self
+            && let Some(run) = Failure::run_fault(error)
+        {
+            let _ = writeln!(text, "  help: {}", run.code.help());
+        }
         text
     }
 }

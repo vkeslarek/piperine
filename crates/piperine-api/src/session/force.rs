@@ -4,6 +4,7 @@
 //! A force is an action like a drive: given before the run, now or at a later time, checked when it is given. The session keeps
 //! what was forced and released, by tick and in the order given, so a release that has nothing to let go of is refused.
 
+use piperine_solver::prelude::Seconds;
 use piperine_ir::Ir;
 use piperine_plan::FusionChoice;
 use piperine_solver::prelude::{CircuitInstance, ParamValue, ParamWrite, WriteRefusal};
@@ -253,6 +254,6 @@ impl Session {
         let now = self.transient().map_or(i64::MIN, |transient| transient.at().tick);
         let ActionTime::Later(seconds) = time else { return Ok(now) };
         let plan = self.digital_plan().ok_or_else(Session::ran)?;
-        plan.resolution.tick_of(seconds).map(|tick| tick.0).map_err(|error| Failure::Host { code: "E0806", message: format!("{seconds:e} s is no time of the run: {error}") })
+        plan.resolution.tick_of(seconds).map(|tick| tick.0).map_err(|error| Failure::Host { code: "E0806", message: format!("{seconds} is no time of the run: {error}", seconds = Seconds(seconds)) })
     }
 }

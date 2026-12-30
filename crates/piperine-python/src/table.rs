@@ -87,6 +87,12 @@ impl NativeTable {
         self.table.columns.clone()
     }
 
+    /// The fast step of the fast run whose table this is, in seconds; `None` for any other.
+    #[getter]
+    fn fast_step(&self) -> Option<f64> {
+        self.table.fast_step
+    }
+
     /// The number of rows.
     #[getter]
     fn row_count(&self) -> usize {

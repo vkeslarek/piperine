@@ -16,6 +16,7 @@ mod prelude_family;
 mod privilege;
 mod scopes;
 mod shape;
+mod suggestion;
 
 use context::ResolveContext;
 pub(super) use name_resolution::NameResolution;

@@ -74,7 +74,7 @@ impl RawPlot {
             return Err(Failure::Backend("no raw plot: the rows of the run went to its `table_file`".into()));
         }
         let spec = session.spec();
-        let title = format!("run {}: {}, top {}", spec.name, spec.analysis.name(), session.top());
+        let title = spec.heading(session.top());
         RawPlot::of_table(&title, &spec.analysis, session.probes(), session.table())
     }
 

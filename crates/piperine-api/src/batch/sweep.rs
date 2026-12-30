@@ -3,7 +3,7 @@
 use super::axis::SweepGrid;
 use super::point::PointOutcome;
 use super::runner::BatchRunner;
-use super::{BatchOptions, BatchSink, PointResult, Sweep};
+use super::{CancelledBatch, BatchOptions, BatchReport, BatchSink, PointResult, Sweep};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
@@ -43,16 +43,25 @@ impl Sweep {
         grid.refuse_unreadable(&ParamTrial::of(design, &spec.point())?)?;
         let mut table = SweepTable::new(grid.labels());
         let mut report = SweepReport::default();
-        BatchRunner::new(design, spec, options).run(&mut grid, &mut |outcome: PointOutcome| {
+        let runner = BatchRunner::new(design, spec, options);
+        let ran = runner.run(&mut grid, &mut |outcome: PointOutcome| {
             let shown = outcome.shown().and_then(|result| {
                 table.push(&outcome.values, &result.table)?;
                 Ok(result)
             });
             report.count(&shown);
             sink.point(outcome.index, &outcome.values, &shown);
-        })?;
+        });
         report.table = table.table();
-        Ok(report)
+        report.table.fast_step = spec.fast_step();
+        match ran {
+            Ok(()) => Ok(report),
+            Err(Failure::Cancelled) => {
+                sink.interrupted(CancelledBatch { report: BatchReport::Sweep(report), cut: runner.cut() });
+                Err(Failure::Cancelled)
+            }
+            Err(failure) => Err(failure),
+        }
     }
 }
 

@@ -27,6 +27,9 @@ impl TextPlot {
     /// Every panel, lane and legend line, none longer than 100 characters.
     pub fn write(plot: &Plot, out: &mut dyn Write) -> io::Result<()> {
         let columns = TextColumns::of(plot);
+        if let Some(note) = &plot.note {
+            writeln!(out, "{note}")?;
+        }
         for panel in &plot.panels {
             TextPlot::panel(panel, columns, out)?;
         }

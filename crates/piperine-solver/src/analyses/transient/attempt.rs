@@ -1,5 +1,6 @@
 //! The analog side of a transient of devices, as the owner protocol calls it: the operating point, re-entry, each attempt, its acceptance and the delivery of the discrete side's boundary.
 
+use piperine_analog_solver::error::Seconds;
 use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot, JumpPosition, Rising, VariableValue};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
@@ -12,6 +13,7 @@ use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, Slo
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
 
+use super::pulses::{AcceptedPoint, PulseWatch};
 use super::{Keep, StopTick, TransientAnalysisOptions, TransientSolver};
 use piperine_digital_solver::tick::TickResolution;
 use super::host_crossing::HostCrossings;
@@ -189,6 +191,8 @@ pub(super) struct PendingStep {
     pub(super) milne: f64,
     /// The attempt is at the step floor and fails the truncation test: it is accepted anyway.
     pub(super) over_error_at_floor: bool,
+    /// A fast run accepts the step without testing its truncation error.
+    pub(super) untested: bool,
 }
 
 /// A checkpoint of the analog side.
@@ -362,6 +366,7 @@ impl TransientSolver<'_> {
         let waited = self.crossing_values_here(run, &run.host_crossings)?;
         run.host_crossings.follow(&waited);
         let start_time = self.options.start_time;
+        run.time_loop.pulse_watch = self.watch_pulses(run.time_loop.origin + run.time_loop.current_time);
         if self.options.keep == Keep::Every && start_time >= self.options.record_from {
             run.steps.push(self.snapshot(start_time));
             // the start follows the operating point (or the captured step a shot re-enters from), already accepted
@@ -370,6 +375,16 @@ impl TransientSolver<'_> {
         }
         self.solver.reset_iteration_counter();
         Ok(())
+    }
+
+    /// The watch of a fast run's nodes from `time`, where it starts; `None` for a normal run.
+    fn watch_pulses(&self, time: f64) -> Option<Box<PulseWatch>> {
+        let window = self.options.truncation_floor();
+        let solution = self.solver.current_guess().filter(|_| window > 0.0)?.to_vec();
+        // the nodes the design names, in the order of their places so that the first pulse does not depend on a hash
+        let mut places: Vec<usize> = self.system.circuit.abi.names.node_unknowns.keys().copied().collect();
+        places.sort_unstable();
+        Some(Box::new(PulseWatch::new(places.into(), window, time, &solution)))
     }
 
     /// Re-entry from a captured step instead of an operating point (the PSS
@@ -520,7 +535,7 @@ impl TransientSolver<'_> {
         let outcome = self.execute_time_step(st.origin, st.current_time, prediction.time_step_actual, st.last_step_accepted);
         if let Ok(Some(snapshot)) = outcome {
             let kind = prediction.kind;
-            let assessment = self.assess_step(&prediction);
+            let assessment = self.assess_step(&prediction, run.sample_point);
             // The floor rule, ngspice's (`dctran.c`, "Timestep too small"): nothing smaller than
             // `dt_min` is tried, so an attempt already at it that only fails the truncation test
             // is accepted and counted; a Newton failure there ends the run (below).
@@ -528,7 +543,7 @@ impl TransientSolver<'_> {
             if assessment.accept || over_error_at_floor {
                 let (origin, start, length) = (run.time_loop.origin, run.time_loop.current_time, prediction.time_step_actual);
                 self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, origin + (start + TrBdf2::GAMMA * length)), (TrBdf2Phase::Bdf2, origin + (start + length))]);
-                run.pending = Some(PendingStep { prediction, snapshot, milne: assessment.milne, over_error_at_floor });
+                run.pending = Some(PendingStep { prediction, snapshot, milne: assessment.milne, over_error_at_floor, untested: assessment.untested });
                 // §17.3 rule 8: a step that reads a jump does not locate its crossings.
                 if run.locates && !kind.reads_jump()
                     && let Some(landing) = self.device_locate(run, t_next)?
@@ -558,9 +573,10 @@ impl TransientSolver<'_> {
         if t_next <= st.current_time {
             // A zero-length step integrates nothing (a `DDT` stamps no companion
             // at `h <= 0`): never attempted, never accepted.
+            let [to, from] = Seconds::apart(st.origin + t_next, st.origin + st.current_time);
             return Err(piperine_analog_solver::error::AnalogError::simple(
                 piperine_analog_solver::error::SolverDomain::Transient,
-                format!("a step to t = {:e} s does not advance from t = {:e} s", st.origin + t_next, st.origin + st.current_time),
+                format!("a step to t = {to} does not advance from t = {from}"),
             ));
         }
         let prediction = StepPrediction {
@@ -622,7 +638,7 @@ impl TransientSolver<'_> {
     /// Accepts the converged attempt: `accept_step`'s bookkeeping without the
     /// old discrete engine; the restart comes with `device_deliver`.
     pub(crate) fn device_accept(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<crate::protocol::AcceptedSolution> {
-        let PendingStep { prediction, snapshot, milne, over_error_at_floor } =
+        let PendingStep { prediction, snapshot, milne, over_error_at_floor, untested } =
             run.pending.take().expect("accept follows a converged attempt");
         run.retaking = false;
         run.undo = Some(AcceptUndo {
@@ -647,6 +663,7 @@ impl TransientSolver<'_> {
         st.min_time_step_seen = st.min_time_step_seen.min(dt_actual);
         st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
+        self.count_fast(run, dt_actual, t_next, &x, untested);
         let amb = SolveEnvironment { time: run.time_loop.origin + t_next, ..self.system.ambient() };
         let (mut accepted, cap) = self.device_bound().accepted(&x, amb)?;
         let waited = self.crossing_values(&run.host_crossings, &x, amb)?;
@@ -679,6 +696,21 @@ impl TransientSolver<'_> {
         run.delivered.clear();
         run.last_time_step = dt_actual;
         Ok(accepted)
+    }
+
+    /// What a fast run did not check in the step of `length` seconds it accepts at `t_next` with the solution `x`, taken
+    /// under the `CAP` the run still holds, and the pulses its points show. A normal run counts nothing.
+    fn count_fast(&self, run: &mut DeviceRun, length: f64, t_next: f64, x: &[f64], untested: bool) {
+        let floor = self.options.truncation_floor();
+        if floor > 0.0 {
+            let tick = run.sample_point;
+            let time_loop = &mut run.time_loop;
+            time_loop.fast.count(length, floor, tick, run.cap, untested);
+            if let Some(pulse_watch) = &mut time_loop.pulse_watch {
+                let point = AcceptedPoint { time: time_loop.origin + t_next, solution: x, short: length + tick < floor, tick };
+                pulse_watch.take(point, &self.system.context.tolerances, &mut time_loop.fast);
+            }
+        }
     }
 
     /// Takes back the last `device_accept`: the time loop, the controller and the recorded step
@@ -783,7 +815,7 @@ impl TransientSolver<'_> {
             }
             Restart::IntegratorSmall => {
                 self.system.prev_time_step = 0.0;
-                run.time_loop.time_step = (Self::HOST_RESTART_FRACTION * run.last_time_step).max(self.options.min_time_step);
+                run.time_loop.time_step = (Self::HOST_RESTART_FRACTION * run.last_time_step).max(self.options.min_time_step).max(self.options.truncation_floor());
                 run.time_loop.next_step = StepKind::ReadsJump;
             }
         }

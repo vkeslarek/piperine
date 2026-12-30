@@ -1037,7 +1037,7 @@ fn a_stop_or_a_max_step_of_zero_ticks_is_refused_and_one_that_rounds_to_a_tick_r
     let settings = CompileCache::shared().settings();
     for (name, source, signal) in StopDesigns::all() {
         let refused = StopDesigns::times(&source, signal, 4e-16, None, &settings).expect_err("no step fits in zero ticks").to_string();
-        assert!(refused.contains("4e-16") && refused.contains("no step reaches it"), "{name}: {refused}");
+        assert!(refused.contains("0.4 fs") && refused.contains("no step reaches it"), "{name}: {refused}");
         for stop in [6e-16, 1e-15, 2e-15, 3e-15] {
             let times = StopDesigns::times(&source, signal, stop, None, &settings).unwrap_or_else(|failure| panic!("{name} to {stop:e}: {failure}"));
             assert!((times.last().expect("rows") - stop).abs() <= HALF_TICK, "{name} to {stop:e}: {times:?}");

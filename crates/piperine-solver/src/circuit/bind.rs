@@ -412,7 +412,7 @@ impl NameMap {
     }
 
     /// [`NameMap::describe`]; with `parts_first` a node is told by the pins bound to it and then its name.
-    fn described(&self, unknown: usize, parts_first: bool) -> Option<String> {
+    pub(crate) fn described(&self, unknown: usize, parts_first: bool) -> Option<String> {
         if let Some(force) = self.forces.iter().find(|force| force.current.index() == Some(unknown)) {
             return Some(force.node.label());
         }
