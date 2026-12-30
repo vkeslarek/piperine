@@ -199,7 +199,7 @@ fn a_digital_run_that_keeps_its_last_step_keeps_the_end() {
 #[test]
 fn a_start_that_is_not_finite_fails_before_the_operating_point() {
     let (mut circuit, _c) = ClockedReentry::build_clocked_rc();
-    for (start, shown) in [(f64::NAN, "NaN"), (f64::INFINITY, "inf"), (-1.0e-3, "-1e-3")] {
+    for (start, shown) in [(f64::NAN, "NaN"), (f64::INFINITY, "inf"), (-1.0e-3, "-1 ms")] {
         let opts = TransientAnalysisOptions::new(STOP, 1.0e-5).with_start(start);
         let err = circuit.transient(opts, AnalysisContext::default()).expect("tran").solve().expect_err("a bad start");
         let text = err.to_string();

@@ -7,6 +7,7 @@ mod param_writes;
 mod last_instant;
 mod stop;
 
+use piperine_analog_solver::error::Seconds;
 use piperine_analog_solver::crossing::CrossDirection;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_digital_solver::engine::EngineShadow;
@@ -230,7 +231,7 @@ impl LiveStart {
                 continue;
             }
             if let SetOutcome::Refused { reason } = protocol.act(work, Some(*time))? {
-                return Err(LiveTransient::refused(format!("a write given for {time:e} s is refused: {reason}")));
+                return Err(LiveTransient::refused(format!("a write given for {time} is refused: {reason}", time = Seconds(*time))));
             }
         }
         Ok(())

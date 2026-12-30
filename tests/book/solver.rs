@@ -311,7 +311,7 @@ fn the_step_options_of_a_transient_bound_its_steps_and_its_budget() {
     assert_eq!(steps(|o| o.print_step = Some(1e-3)).len(), 6, "`print_step` gives a row per multiple of it");
     // solver~8cf56b9b "A run that uses it up stops with an error that says where it was." (the listing solver#18)
     let spent = Filter::refused(Filter::asked("transient", |o| (o.stop, o.max_steps) = (Some(5e-3), Some(20))));
-    assert!(spent.contains("exceeded the 20 step budget at t = 5.528574e-4 s of 5.000000e-3 s") && spent.contains("accepted 20, rejected 0"), "{spent}");
+    assert!(spent.contains("exceeded the 20 step budget at t = 552.8574 us of 5 ms") && spent.contains("accepted 20, rejected 0"), "{spent}");
 }
 
 #[test]

@@ -1,4 +1,6 @@
 //! Solver error taxonomy: `SolverDomain` + the loud-error types every layer returns.
+pub use piperine_abi::seconds::Seconds;
+
 use thiserror::Error;
 
 /// Where an error originated. Replaces the free string titles (`"DC"`, `"TF"`,
@@ -93,6 +95,21 @@ pub enum RunCode {
 }
 
 impl RunCode {
+    /// What a person does about a failure of this code.
+    pub const fn help(self) -> &'static str {
+        match self {
+            RunCode::E0502 => "give a stop time inside the tick range, or a coarser `resolution`",
+            RunCode::E0503 => "look for a node with no DC path to `gnd` (one held only by capacitors needs a resistor) and for a loop of voltage sources",
+            RunCode::E0504 => "look at what jumps at that instant: a step or an edge with a finite rise time is easier to solve",
+            RunCode::E0505 => "give the solve a starting point with `--nodeset <node>=<value>`, and check that the equations of the named unknowns have a solution; every continuation method was already tried",
+            RunCode::E0507 => "look for a division by zero, a logarithm or a root of a negative value in the equations of the named instance",
+            RunCode::E0508 => "look for a jump in the equations of the named unknowns (an `if` with no smooth transition), or give them a capacitance",
+            RunCode::E0512 => "break the chain of derivatives: give one of the two quantities a state of its own",
+            RunCode::E0513 => "start the period later (`tstab`), once the history repeats, or take the delay out of the circuit",
+            RunCode::E0514 => "wrap a state such as a phase with `idtmod`, or run a transient: a state that only grows has no periodic steady state",
+        }
+    }
+
     /// Returns the specification code used in diagnostics.
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -136,9 +153,9 @@ pub struct RunError {
 
 impl std::fmt::Display for RunError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {}: {}", self.domain, self.code, self.detail)?;
+        write!(f, "{}: {}", self.code, self.detail)?;
         if let Some(time) = self.time {
-            write!(f, " at t = {time:e} s")?;
+            write!(f, " at t = {}", Seconds(time))?;
         }
         if !self.names.is_empty() {
             write!(f, ": {}", self.names.join(", "))
@@ -159,7 +176,7 @@ pub enum AnalogError {
     Run(RunError),
 
     /// A domain failure without an underlying cause.
-    #[error("{domain}: {detail}")]
+    #[error("{detail}")]
     Simple {
         /// Domain reporting the failure.
         domain: SolverDomain,
@@ -169,7 +186,7 @@ pub enum AnalogError {
 
     /// `E0511`: a relaxing digital loop that did not settle (spec §8.2.3 step 4). The drives
     /// are data, so the host names them without reading the message.
-    #[error("{domain}: E0511: the loop at tick {tick} did not settle; its drives: {}", .drives.join(", "))]
+    #[error("E0511: the loop at tick {tick} did not settle; its drives: {}", .drives.join(", "))]
     Unsettled {
         /// The domain whose relaxation did not settle.
         domain: SolverDomain,
@@ -180,14 +197,14 @@ pub enum AnalogError {
     },
 
     /// The host's cancel flag was set and the analysis ended between two solves. Nothing failed.
-    #[error("cancelled at t = {time:e} s")]
+    #[error("cancelled at t = {}", Seconds(*.time))]
     Cancelled {
         /// The time of the last accepted step of a transient, seconds; 0 for any other analysis.
         time: f64,
     },
 
     /// A domain failure retaining an underlying error.
-    #[error("{domain}: {detail}\nCaused by: {cause}")]
+    #[error("{detail}\nCaused by: {cause}")]
     WithCause {
         /// Domain reporting the failure.
         domain: SolverDomain,
@@ -337,14 +354,14 @@ mod tests {
             .with_names(vec!["flow of Top.v1 (b0)".into(), "flow of Top.v2 (b0)".into()]);
         assert_eq!(
             err.to_string(),
-            "DC: E0503: the solve is singular: flow of Top.v1 (b0), flow of Top.v2 (b0)"
+            "E0503: the solve is singular: flow of Top.v1 (b0), flow of Top.v2 (b0)"
         );
         let timed = AnalogError::run(RunCode::E0508, SolverDomain::Transient, "step fails at the floor")
             .with_time(1.5e-6)
             .with_names(vec!["node of Top.n1.p".into()]);
         assert_eq!(
             timed.to_string(),
-            "Transient: E0508: step fails at the floor at t = 1.5e-6 s: node of Top.n1.p"
+            "E0508: step fails at the floor at t = 1.5 us: node of Top.n1.p"
         );
         assert_eq!(timed.code(), Some(RunCode::E0508));
     }
@@ -352,7 +369,7 @@ mod tests {
     #[test]
     fn an_unsettled_loop_carries_its_drives_and_keeps_its_text() {
         let err = AnalogError::Unsettled { domain: SolverDomain::Digital, tick: 7, drives: vec!["a$drive0".into(), "a$drive1".into()] };
-        assert_eq!(err.to_string(), "Digital: E0511: the loop at tick 7 did not settle; its drives: a$drive0, a$drive1");
+        assert_eq!(err.to_string(), "E0511: the loop at tick 7 did not settle; its drives: a$drive0, a$drive1");
         assert_eq!(err.unsettled(), Some((7, &["a$drive0".to_string(), "a$drive1".to_string()][..])));
         assert_eq!(AnalogError::simple(SolverDomain::Digital, "x").unsettled(), None);
     }
@@ -361,7 +378,7 @@ mod tests {
     fn a_scattering_failure_names_its_point_and_keeps_the_code_of_its_cause() {
         let cause = AnalogError::run(RunCode::E0503, SolverDomain::Newton, "the solve is singular");
         let err = AnalogError::Scattering { frequency: 1.0e6, port: 2, cause: Box::new(cause) };
-        assert_eq!(err.to_string(), "sp at 1e6 Hz, port 2: Newton: E0503: the solve is singular");
+        assert_eq!(err.to_string(), "sp at 1e6 Hz, port 2: E0503: the solve is singular");
         assert_eq!(err.code(), Some(RunCode::E0503));
     }
 
@@ -369,7 +386,7 @@ mod tests {
     fn a_run_error_without_names_shows_its_unknowns() {
         let err = AnalogError::run(RunCode::E0505, SolverDomain::Dc, "no equilibrium")
             .with_unknowns(vec![3, 7]);
-        assert_eq!(err.to_string(), "DC: E0505: no equilibrium: unknowns #3, #7");
+        assert_eq!(err.to_string(), "E0505: no equilibrium: unknowns #3, #7");
         assert_eq!(AnalogError::simple(SolverDomain::Dc, "x").code(), None);
     }
 }

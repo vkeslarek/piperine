@@ -1,12 +1,13 @@
 //! The step controller of a transient: the TR-BDF2 step, its truncation test, the next step's size, the cut after a failure and the crossing locator.
 
+use super::pulses::PulseWatch;
 use piperine_analog_solver::crossing::{CrossDirection, Prediction};
 use piperine_analog_solver::device::{JumpPosition, Rising, SolveEnvironment};
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::tolerances::{Policy, RowScale};
-use crate::circuit::result::SolverStats;
+use crate::circuit::result::{FastCounts, SolverStats};
 use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
 
@@ -65,6 +66,8 @@ pub(super) struct StepAssessment {
     pub(super) milne: f64,
     /// Gate verdict: accept the candidate step.
     pub(super) accept: bool,
+    /// The error of a step a fast run accepts without testing it.
+    pub(super) untested: bool,
 }
 
 /// The adaptive time loop's mutable state: the clock, the current step
@@ -111,6 +114,10 @@ pub(super) struct TimeLoop {
     pub(super) next_step: StepKind,
     pub(super) min_time_step_seen: f64,
     pub(super) max_time_step_seen: f64,
+    /// What a fast run did not check.
+    pub(super) fast: FastCounts,
+    /// What a fast run keeps to count the pulses shorter than its step; `None` in a normal run.
+    pub(super) pulse_watch: Option<Box<PulseWatch>>,
 }
 
 impl TimeLoop {
@@ -137,6 +144,7 @@ impl TimeLoop {
             max_time_step: self.max_time_step_seen,
             assembly_time_nanoseconds: solver.assembly_time_nanoseconds(),
             solve_time_nanoseconds: solver.solve_time_nanoseconds(),
+            fast: self.fast,
             ..SolverStats::default()
         }
     }
@@ -161,6 +169,8 @@ impl TimeLoop {
             next_step: StepKind::Ordinary,
             min_time_step_seen: f64::INFINITY,
             max_time_step_seen: 0.0,
+            fast: FastCounts::default(),
+            pulse_watch: None,
         }
     }
 }
@@ -253,15 +263,21 @@ impl TransientSolver<'_> {
     /// no `ddt` state has no truncation error, so the controller grows the step. Every step is
     /// tested, whether or not it ends on a landing; the step that reads a jump is tested with the
     /// first-order estimate of its own two stages (`TrBdf2::jump_lte`) against the same `trtol`.
-    pub(super) fn assess_step(&self, prediction: &StepPrediction) -> StepAssessment {
+    /// A fast run does not test a step no longer than its fast step (within a `tick`, as `is_at_floor`): the step is
+    /// accepted and counted, and the controller reads no more than the error it aims at.
+    pub(super) fn assess_step(&self, prediction: &StepPrediction, tick: f64) -> StepAssessment {
         let tolerances = &self.system.context.tolerances;
         let states = self.system.circuit.abi.analog.ddt_states();
         let error = match prediction.kind {
             StepKind::Ordinary => TrBdf2::state_lte(&states, tolerances, prediction.time_step_actual),
             StepKind::ReadsJump | StepKind::ReadsJumpInTurn => TrBdf2::jump_lte(&states, tolerances, prediction.time_step_actual),
-            StepKind::Retake => return StepAssessment { milne: 0.0, accept: true },
+            StepKind::Retake => return StepAssessment { milne: 0.0, accept: true, untested: false },
         };
-        StepAssessment { milne: error, accept: error <= tolerances.trtol }
+        let floor = self.options.truncation_floor();
+        if floor > 0.0 && prediction.time_step_actual <= floor + tick {
+            return StepAssessment { milne: error.min(1.0), accept: true, untested: true };
+        }
+        StepAssessment { milne: error, accept: error <= tolerances.trtol, untested: false }
     }
 
     /// The next step-size proposal after an accepted step. The PI
@@ -271,7 +287,7 @@ impl TransientSolver<'_> {
     /// dt is held; when a set just applied the run restarts small (SPICE
     /// breakpoint convention — the next TR stage starts first-order with
     /// `prev_h = 0`) and the PI regrows from clean LTE readings; finally
-    /// any reactive device's own LTE floor caps the proposal (audit P5).
+    /// any reactive device's own LTE floor caps the proposal (audit P5). A fast run proposes no step under its fast step.
     /// Output interpolation onto a fixed print grid is a follow-up
     /// (ROADMAP): the recorded waveform is the adaptive time grid, and
     /// statistics weight by `dt` so they stay correct.
@@ -298,7 +314,7 @@ impl TransientSolver<'_> {
         if sets_just_applied {
             dt = (Self::HOST_RESTART_FRACTION * dt_actual).max(self.options.min_time_step);
         }
-        dt
+        dt.max(self.options.truncation_floor())
     }
 
     /// The crossing time of a watch between the last accepted solution `(t0, e0)`, `e0 ≤ 0`, and the
@@ -327,7 +343,8 @@ impl TransientSolver<'_> {
     /// time and the smallest `CAP` of the last accepted solution. The step after a jump (a
     /// delivery under a restart) is at most a tenth of the last step and of the gap to the next
     /// scheduled time `next_due`, floored at `dt_min` (the step reads a discontinuity; ngspice
-    /// breaks the same way, a tenth of the interval, `dctran.c`), unless it reads its jump in turn.
+    /// breaks the same way, a tenth of the interval, `dctran.c`), unless it reads its jump in turn. A fast run takes
+    /// that tenth, and the `CAP`, no shorter than its fast step; a step already cut under it by a Newton failure stays.
     pub(crate) fn device_propose(&mut self, run: &mut DeviceRun, next_due: Option<f64>) -> f64 {
         let st = &run.time_loop;
         let mut dt = st.time_step;
@@ -335,10 +352,12 @@ impl TransientSolver<'_> {
             let last = (run.last_time_step > 0.0).then_some(run.last_time_step);
             let gap = next_due.map(|due| due - st.current_time).filter(|gap| *gap > 0.0);
             if let Some(span) = [last, gap].into_iter().flatten().reduce(f64::min) {
-                dt = dt.min(Self::JUMP_FRACTION * span).max(self.options.min_time_step);
+                dt = dt.min((Self::JUMP_FRACTION * span).max(self.options.truncation_floor())).max(self.options.min_time_step);
             }
         }
-        let cap_end = st.current_time + run.cap;
+        let floor = self.options.truncation_floor();
+        let cap = if floor > 0.0 { run.cap.max(floor) } else { run.cap };
+        let cap_end = st.current_time + cap;
         let mut end = (st.current_time + dt).min(st.stop).min(cap_end);
         // A step that would end within two ticks short of the stop ends at the stop: the
         // remainder would be a step of a few femtoseconds, or less than a tick, which the
@@ -388,6 +407,10 @@ impl TransientSolver<'_> {
         // its retake is an eighth of the step that failed, or it would be retaken at the same size.
         let failed_from = if prediction.kind.reads_jump() { prediction.time_step_actual } else { prediction.time_step_proposed };
         st.time_step = self.stepper.reject_time_step(failed_from, &self.options.step_limits());
+        // A fast run asks for no step under its fast step for the truncation error; Newton's cut has no such floor.
+        if matches!(cause, StepControlRejection::Truncation) {
+            st.time_step = st.time_step.max(self.options.truncation_floor());
+        }
         let falls_to_floor = st.time_step <= self.options.min_time_step;
         if falls_to_floor && !at_floor {
             st.time_step = self.options.min_time_step;

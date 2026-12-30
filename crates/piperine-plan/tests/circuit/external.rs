@@ -4,7 +4,7 @@
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{Body, BodyId, Ir};
-use piperine_plan::{BodyPlan, FusionExclusion, FusionPlan, Modules, NetUsage, PlanNetlist};
+use piperine_plan::{BodyPlan, DesignNets, FusionExclusion, FusionPlan, Modules, NetUsage, PlanNetlist};
 use piperine_solver::prelude::ParamValue;
 
 use crate::fusion_order::ShapeOnly;
@@ -29,7 +29,8 @@ impl ExternalDesign {
         let ir = piperine_language_fixtures::elaboration::SourceElaboration::ir(&format!("{CORE}module Top() {{ {body} }}\n"), "Top");
         let plans: Vec<Option<BodyPlan>> = ir.bodies().map(ExternalDesign::plan).collect();
         let usage = NetUsage::of(&ir, &plans);
-        FusionSource { ir, plans, usage }
+        let nets = DesignNets::of(&ir, &plans, &usage);
+        FusionSource { ir, plans, usage, nets }
     }
 
     /// The plan of `body`: the interface of an external body, the full plan of one with carriers, none for the top.

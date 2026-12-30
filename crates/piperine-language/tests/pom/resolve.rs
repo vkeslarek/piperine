@@ -1877,3 +1877,30 @@ fn diag04_ac4_extern_declaration_has_wrong_abi_string_signature() {
     let design = PomSource::with_core("extern \"C\" fn k(x: f64, n: u32, b: bool) -> f64;\nmodule Top() { }\n");
     assert!(PomSource::codes(&design).is_empty(), "{:?}", PomSource::codes(&design));
 }
+
+#[test]
+fn an_unresolved_name_says_what_the_author_likely_meant() {
+    // one rule for every unresolved name: a public item not imported, a method called as a function, a near name
+    for (body, help) in [
+        ("module Top() { signal a: Electrical; let r = Resistor(a, gnd); }", "`Resistor` is not in scope here: add `use std::spice::passive::Resistor;`"),
+        ("module Top() { } analog for Top { let y = exp(1.0); }", "`exp` is a method: write it after a value, `x.exp(..)`"),
+        ("module Top() { } analog for Top { let y = logical_or(1.0); }", "`logical_or` is a method: write it after a value, `x.logical_or(..)`"),
+        ("module Top() { } analog for Top { let y = len(1.0); }", "`len` is a method: write it after a value, `x.len(..)`"),
+        ("module Top() { signal mid: Electrical; signal a: Electrical = mdi; }", "did you mean `mid`?"),
+        // a name of the prelude needs no `use`, and a variant is a name of its enum
+        ("module Top() { signal a: Electrcal; }", "did you mean `Electrical`?"),
+        ("enum Mode { Fast, Slow }\nmodule Top() { m: Mode = Mode::Fsat; }", "did you mean `Fast`?"),
+        // a private item is not offered where it can not be named
+        ("mod power { pub module Stage(p: Electrical) { } module Stagg(p: Electrical) { } }\nmodule Top() { signal a: Electrical; let x = power::Stagge(a); }", "did you mean `Stage`?"),
+    ] {
+        let design = Design::builder().source("top.msl", body).build();
+        let helps: Vec<String> = design.diagnostics().iter().filter(|found| found.diagnostic.code == "E0161").filter_map(|found| found.diagnostic.help.clone()).collect();
+        assert_eq!(helps, [help], "{body}: {:?}", design.diagnostics());
+    }
+
+    // past the limit the design is told once that the rest has no suggestion
+    let many = format!("module Top() {{ {} }}", (0..40).map(|i| format!("signal a{i}: Electrical = zz{i};")).collect::<String>());
+    let design = Design::builder().source("top.msl", many).build();
+    let helps: Vec<String> = design.diagnostics().iter().filter_map(|found| found.diagnostic.help.clone()).filter(|help| help.starts_with("only the first")).collect();
+    assert_eq!(helps.len(), 1, "{:?}", design.diagnostics());
+}

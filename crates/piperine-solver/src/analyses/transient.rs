@@ -20,6 +20,7 @@ mod host_crossing;
 mod live;
 mod options;
 mod record_waits;
+mod pulses;
 mod step_control;
 mod stop;
 mod snapshot_values;
@@ -33,7 +34,8 @@ pub use options::{ExactStop, Keep, Reentry, TransientAnalysisOptions};
 pub use stop::StopTick;
 pub use system::TransientSystem;
 
-use piperine_analog_solver::device::{CompactionTolerances, JumpPosition, VariableValue};
+use piperine_analog_solver::error::Seconds;
+use piperine_analog_solver::device::{CompactionTolerances, JumpPosition, RestTolerances, VariableValue};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::tolerances::UnknownTolerances;
 use crate::analyses::AnalysisContext;
@@ -158,6 +160,8 @@ impl<'a> TransientSolver<'a> {
         bound.tighten(&mut tolerances);
         let compaction = CompactionTolerances { relative: tolerances.reltol, absolute: tolerances.abstol };
         system.circuit.abi.analog.set_compaction_tolerances(compaction);
+        let rest = RestTolerances { truncation: tolerances.trtol, relative: tolerances.reltol, potential: tolerances.vntol };
+        system.circuit.abi.analog.set_rest_tolerances(rest);
         let absolute = tolerances.absolute(system.circuit.netlist());
         system.circuit.abi.analog.set_unknown_tolerances(absolute);
         let unknown_tolerances = tolerances.of_unknowns(system.circuit.netlist());
@@ -407,7 +411,7 @@ impl TransientSolver<'_> {
             return Err(AnalogError::run(
                 piperine_analog_solver::error::RunCode::E0502,
                 SolverDomain::Transient,
-                format!("the stop time {stop:e} s is outside the range of the tick count"),
+                format!("the stop time {stop} is outside the range of the tick count", stop = Seconds(stop)),
             ));
         };
         if self.options.exact_stop.is_some() {
@@ -415,9 +419,10 @@ impl TransientSolver<'_> {
         }
         if self.reentry_state.is_none() && stop > start && resolution.tick_of(start).is_ok_and(|start| tick <= start) {
             let spt = resolution.seconds_per_tick;
+            let [stop, start] = Seconds::apart(stop, start);
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
-                format!("the stop {stop:e} s is zero ticks of {spt:e} s after t = {start:e} s: no step reaches it"),
+                format!("the stop {stop} is zero ticks of {} after t = {start}: no step reaches it", Seconds(spt)),
             ));
         }
         let rounded = TransientAnalysisOptions::grid_time(stop, resolution.seconds_per_tick);
@@ -469,9 +474,9 @@ impl TransientSolver<'_> {
             None if !self.options.start_time.is_finite() || self.options.start_time < 0.0 => Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
-                    "the start time {:e} s is not a finite time at or after 0; a transient starts at a \
+                    "the start time {} is not a finite time at or after 0; a transient starts at a \
                      time `t >= 0` with an operating point there",
-                    self.options.start_time
+                    Seconds(self.options.start_time)
                 ),
             )),
             None => Ok(None),
@@ -480,9 +485,9 @@ impl TransientSolver<'_> {
                     return Err(AnalogError::simple(
                         SolverDomain::Transient,
                         format!(
-                            "the step at {:e} s carries no state of the device instances: \
+                            "the step at {} carries no state of the device instances: \
                              re-enter from a step a transient of this circuit recorded",
-                            step.time()
+                            Seconds(step.time())
                         ),
                     ));
                 };

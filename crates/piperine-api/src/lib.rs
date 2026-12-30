@@ -12,6 +12,7 @@
 //! - [`raw_file`]: a run's table as an ngspice raw plot and the file of it.
 //! - [`plot`]: the geometry of a plot, as numbers.
 //! - [`session`]: a run request from source to a bound circuit of the compiled design, and its run.
+//! - [`run_status`]: where a run is while it goes, and how it went, as the line a person reads.
 //! - [`fusion`]: whether a run is fused, why not, and what a session says of its fusion plan.
 //! - [`outcome`]: what a run gives beside its table, in one value.
 //! - [`gradients`]: the derivatives of a run's records and signals, and which params have any.
@@ -88,6 +89,7 @@ pub mod request;
 pub mod compile_timing;
 pub mod run_control;
 pub mod run_sink;
+pub mod run_status;
 mod run_stack;
 pub mod run_timing;
 pub mod session;
@@ -99,8 +101,9 @@ mod table_file;
 pub mod verdict;
 
 pub use advanced::Advanced;
+pub use piperine_transpile::BuildStep;
 pub use batch::{
-    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, Combine, Distribution, DrawOutcome, DrawResult, DrawScope, Method, MonteCarlo, MonteCarloReport, Objective,
+    Batch, BatchOptions, BatchReport, BatchSink, CancelledBatch, CheckVerdict, Combine, CutPoint, Distribution, DrawOutcome, DrawResult, DrawScope, Method, MonteCarlo, MonteCarloReport, Objective,
     Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweepReport, SweptReport, Unwatched, Vary,
 };
 pub use cancel::CancelToken;
@@ -111,6 +114,7 @@ pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use csv_table::CsvTable;
 pub use json_record::JsonRecord;
 pub use render_number::RenderNumber;
+pub use run_status::{RunPhase, RunStatus, RunSummary};
 pub use failure::{Code, Failure};
 pub use fourier::{Fourier, FourierTable, Harmonic};
 pub use gradients::{GradientAvailability, GradientEntry, Gradients, NoGradient, NoGradientReason};
@@ -127,13 +131,13 @@ pub use raw_file::{RawDate, RawKind, RawPlot, RawVariable};
 pub use record::{RecordField, Record, Streams, SweptPoint};
 pub use run_control::{At, Instant, Progress, SessionState, Stop, StopReason, Wait};
 pub use run_sink::{RunSink, Unobserved};
-pub use request::{FourierRequest, OutputDestination, PlotTarget, RawFormat, RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
+pub use request::{FastChoice, FourierRequest, OutputDestination, PlotTarget, RawFormat, RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use compile_timing::{CompileStage, CompileTiming};
 pub use run_timing::RunTiming;
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};
 pub use settings::Settings;
 pub use source::NodeSource;
-pub use statistics::TransientStatistics;
+pub use statistics::{FastPoints, FastReport, TransientStatistics};
 pub use param_text::ParamText;
 pub use params::{Changed, Derive, Params};
 pub use piperine_solver::prelude::{CrossDirection, ParamValue};

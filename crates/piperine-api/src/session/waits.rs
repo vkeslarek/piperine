@@ -3,6 +3,7 @@
 //! A wait is read twice: against the design, before the circuit is bound again or anything runs (`check_waits`), and against the
 //! plan of the circuit that runs, whose nets and unknowns the solver watches (`host_waits`).
 
+use piperine_solver::prelude::Seconds;
 use piperine_ir::{ReservedStream, ValueType};
 use piperine_plan::BodyPlan;
 use piperine_solver::prelude::{AnalogVariable, CircuitInstance, CrossDirection, CrossingSide, HostWait, NetId, NodeIdentifier};
@@ -185,7 +186,7 @@ impl WaitReading<'_> {
             Err(_) => false,
         });
         if past || time < 0.0 || !time.is_finite() {
-            return Err(self.refused("E0806", format!("{time:e} s is no time to come in the run")));
+            return Err(self.refused("E0806", format!("{time} is no time to come in the run", time = Seconds(time))));
         }
         Ok(FoundWait::Time(time))
     }

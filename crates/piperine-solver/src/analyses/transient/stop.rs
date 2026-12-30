@@ -1,6 +1,7 @@
 //! The tick a transient stops on (§15 T2): the one rule that says whether a time reaches another, for the solver that
 //! ends there and the host that checks the run got there, which step of a run is its last, and how the stop of a run moves.
 
+use piperine_analog_solver::error::Seconds;
 use super::{ExactStop, TransientAnalysisOptions};
 use crate::circuit::result::Result;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
@@ -44,7 +45,7 @@ impl StopTick {
     pub(super) fn largest_step(given: f64, written: bool, resolution: TickResolution) -> Result<f64> {
         let spt = resolution.seconds_per_tick;
         if written && (given.is_nan() || resolution.tick_of(given).is_ok_and(|ticks| ticks.0 < 1)) {
-            return Err(AnalogError::simple(SolverDomain::Transient, format!("the largest step, {given:e} s, is zero ticks of {spt:e} s")));
+            return Err(AnalogError::simple(SolverDomain::Transient, format!("the largest step, {given}, is zero ticks of {spt}", given = Seconds(given), spt = Seconds(spt))));
         }
         Ok(TransientAnalysisOptions::grid_time(given, spt).max(spt))
     }

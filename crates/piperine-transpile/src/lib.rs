@@ -47,4 +47,4 @@ pub use rustc::{CompilerSearch, Rustc};
 pub use settings::{Mirror, Settings};
 pub use spawn_gate::SpawnGate;
 pub use toolchain::{Component, Toolchain};
-pub use transpiler::Transpiler;
+pub use transpiler::{BuildStep, Transpiler};

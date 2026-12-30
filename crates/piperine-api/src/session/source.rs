@@ -12,6 +12,7 @@
 //! is exact on the segment, so a transient lands on every corner. A jump is a timed set with
 //! `v0 = v1`.
 
+use piperine_solver::prelude::Seconds;
 use std::collections::BTreeMap;
 
 use piperine_ir::{CarrierRole, Ir, NodeRole};
@@ -84,7 +85,10 @@ impl NodeSource {
             return Err(refused(format!("the corner ({time}, {value}) of the source of `{port}` is not a finite point")));
         }
         match self.corners.windows(2).find(|pair| pair[1].0 <= pair[0].0) {
-            Some(pair) => Err(refused(format!("the corners of the source of `{port}` are not strictly increasing in time: {} s is followed by {} s", pair[0].0, pair[1].0))),
+            Some(pair) => {
+                let [first, next] = Seconds::apart(pair[0].0, pair[1].0);
+                Err(refused(format!("the corners of the source of `{port}` are not strictly increasing in time: {first} is followed by {next}")))
+            }
             None => Ok(()),
         }
     }
@@ -141,7 +145,7 @@ impl NodeSources {
             return Err(Failure::Host { code: "P0010", message: format!("the source of `{port}` has corners: only a `transient` run has a time to land on, this run is `{}`", analysis.name()) });
         };
         if let Some((time, _)) = source.corners.iter().find(|(time, _)| *time < 0.0) {
-            return Err(Failure::Host { code: "E0806", message: format!("the corner of the source of `{port}` at {time:e} s is a time already past") });
+            return Err(Failure::Host { code: "E0806", message: format!("the corner of the source of `{port}` at {time} is a time already past", time = Seconds(*time)) });
         }
         Ok(source.segments(*stop))
     }

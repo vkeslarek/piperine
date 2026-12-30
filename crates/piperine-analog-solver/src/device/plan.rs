@@ -271,6 +271,11 @@ pub(crate) struct TermPlan {
 }
 
 impl TermPlan {
+    /// Whether the term is a state whose truncation error a transient measures: a `ddt` that some equation reads.
+    pub fn is_ddt_state(&self) -> bool {
+        self.operator == TermOperator::TimeDerivative && !self.unlinked
+    }
+
     /// Whether the term names no pin and keeps a history: its output is computed after a solve and read as `TERM_OUTPUT` (ABI §6.1).
     pub fn keeps_output(&self) -> bool {
         self.unlinked && self.operator != TermOperator::Direct

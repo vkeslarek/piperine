@@ -196,7 +196,7 @@ the pin as `positive` and a minus sign where it names it as `negative`.
 | --- | --- | --- |
 | `DIRECT` | adds the value | — |
 | `TIME_DERIVATIVE` | differentiates the value in time, keeps its history, and tests truncation against `state_tolerance` | `state_tolerance` |
-| `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay`, read between accepted points by `interpolation` | `maximum_delay`, `interpolation` |
+| `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay`, read between accepted points by `interpolation`; while the value moves over the last `TERM_DELAY` by more than the step test accepts, the solver takes no step longer than the `TERM_DELAY` above 0 written at the accepted solution it starts from | `maximum_delay`, `interpolation` |
 | `CONVOLUTION` | keeps the accepted history of the value and adds its convolution with the device's kernel | `compaction_relative_tolerance`, `compaction_absolute_tolerance` |
 | `LAST_ACCEPTED` | uses the value the term's function wrote at the last accepted solution, kept from there on (6.1.2) | — |
 
@@ -268,10 +268,10 @@ truncation test. In a small-signal analysis the output is the operator's phasor.
 another. A term whose value reads its own output, directly or through others, is refused at bind.
 
 > **Amendment.** (question 43, decided 2026-12-24 by delegation) Before, a term that names no pin kept its history and was tested
-> against the truncation tolerance, and what it gave could be read only through an unknown of its own. *(PARA REVISÃO)*
+> against the truncation tolerance, and what it gave could be read only through an unknown of its own.
 
 > **Amendment.** (2026-12-27, the user's design of unknowns that define themselves) Before, a function of a solve read no
-> output, and a definition a solve reads had a private pin, a `DIRECT` term and a term of its operator. *(PARA REVISÃO)*
+> output, and a definition a solve reads had a private pin, a `DIRECT` term and a term of its operator.
 
 **6.2 Limits.** A limit has four aspects (section 7): the value `x̂` held for the present iteration,
 the value held before it, its age, and the proposed value `x`. A function that limits reads the

@@ -28,7 +28,7 @@ use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier,
     TransferInput, TransientAnalysisOptions,
 };
-use piperine_transpile::{Compiled, ExternalStructure, Settings, Transpiler};
+use piperine_transpile::{BuildStep, Compiled, ExternalStructure, Settings, Transpiler};
 
 mod force;
 mod fourier_window;
@@ -49,6 +49,7 @@ pub(crate) mod paths;
 mod periodic;
 mod read;
 mod resolved_request;
+mod row_feed;
 mod run;
 mod scattering;
 mod sensitivity;
@@ -68,6 +69,7 @@ use operating_point::OperatingPointRunner;
 pub(crate) use param_trial::ParamTrial;
 use periodic::PeriodicRunner;
 pub(crate) use resolved_request::ResolvedRequest;
+use row_feed::RowFeed;
 use run::AnalysisRun;
 use scattering::ScatteringRunner;
 use sensitivity::SensitivityRunner;
@@ -78,6 +80,7 @@ use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
 use crate::composite::OptionType;
 use crate::failure::Failure;
+use crate::failure::SourceTexts;
 use crate::gradients::{FloatLeaf, GradientParams, SignalNames};
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::NoiseProbe;
@@ -93,13 +96,13 @@ use crate::probe::{NamedFlow, Probe};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::record::{Record, RecordDelivery, Streams};
 use crate::record_file::RecordFile;
-use crate::run_sink::RunSink;
+use crate::run_sink::{LentSink, RunSink};
 use crate::run_stack::RunStack;
 use crate::table::{TableColumn, Table};
 use crate::table_file::TableFile;
 use crate::project::Project;
 use crate::run_control::{SessionCall, SessionState, StopReason};
-use crate::request::{PointLimit, RequestAnalysis, RequestOptions, RunSpec};
+use crate::request::{FastChoice, PointLimit, RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
 use crate::outcome::RunOutcome;
@@ -183,6 +186,8 @@ pub(crate) struct FrontEnd {
     pub(crate) warnings: Vec<String>,
     /// The time of the load, check and elaboration stages.
     pub(crate) timing: FrontEndTiming,
+    /// What each file read as.
+    pub(crate) sources: SourceTexts,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -670,13 +675,12 @@ impl Session {
 impl Session {
     /// `spec` of `project`, from source to a bound circuit of the compiled design; `settings` locate `rustc` and the cache.
     pub fn open(project: &Project, spec: &RunSpec, settings: &Settings) -> Result<Session, Failure> {
-        Session::open_announced(project, spec, settings, &mut |_| {})
+        Session::open_announced(project, spec, settings, &mut |_, _| {})
     }
 
-    /// [`Session::open`], calling `compiling` with the top's name once, before `rustc` runs, when
-    /// the transpiler builds a design the cache does not hold: a host says so
-    /// while the build runs, not after.
-    pub fn open_announced(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
+    /// [`Session::open`], calling `compiling` with the top's name and each [`BuildStep`] when the transpiler builds a design
+    /// the cache does not hold (`BuildStep::Started` once, before `rustc` runs): a host says so while the build runs, not after.
+    pub fn open_announced(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str, BuildStep)) -> Result<Session, Failure> {
         CompiledDesign::open(project, spec, settings, compiling)
     }
 
@@ -967,7 +971,7 @@ impl Session {
             Ok((checked, check)) => match Session::elaborated(&checked, spec) {
                 Ok((ir, declared)) => {
                     let timing = FrontEndTiming { load, check, elaborate: clock.since_last() };
-                    Ok(FrontEnd { ir, top: checked.top, declared, warnings: checked.warnings, timing })
+                    Ok(FrontEnd { ir, top: checked.top, declared, warnings: checked.warnings, timing, sources: SourceTexts::of(&design) })
                 }
                 Err(found) => {
                     drop(checked);
@@ -1128,6 +1132,16 @@ impl Session {
         &self.spec
     }
 
+    /// Makes the transient of the session fast or normal, before it runs: `P0012` once it has begun, `P0010` where no
+    /// fast run is (§17.2).
+    pub fn set_fast(&mut self, choice: FastChoice) -> Result<(), Failure> {
+        if !matches!(self.state(), SessionState::Ready) {
+            return Err(Failure::Host { code: "P0012", message: "the run has begun: `fast` is chosen before `run`".to_string() });
+        }
+        self.spec = self.spec.with_fast(choice)?;
+        Ok(())
+    }
+
     /// The columns the result shows: the run's `print` entries resolved, in order, or the top's
     /// own signals and ports when it has none.
     pub fn probes(&self) -> &[Probe] {
@@ -1154,7 +1168,12 @@ impl Session {
     /// The run works on a stack of its own, on the thread of the call, so any thread may ask for it; `sink` is called on that thread
     /// too, on the thread's own stack.
     pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
-        RunStack::lent()?.observed(sink, |sink| self.run_whole(sink))
+        RunStack::lent()?.observed(sink, |sink| self.run_whole(sink)).map_err(|failure| self.located(failure))
+    }
+
+    /// `failure` of a run at the placements it names, the design read again for their lines.
+    pub(crate) fn located(&self, failure: Failure) -> Failure {
+        failure.located(self.ir(), self.design.sources(), || self.design.source(&self.spec))
     }
 
     /// [`Session::run`], on the stack of the run.
@@ -1162,7 +1181,9 @@ impl Session {
         self.refuse_batch()?;
         self.admit(SessionCall::Run)?;
         if !self.runs_a_transient() {
-            self.run_analysis(sink)?;
+            if self.run_analysis(sink)? {
+                return Err(Failure::Cancelled);
+            }
         } else if self.run_on(&[], None, sink)?.reason == StopReason::Cancelled {
             return Err(Failure::Cancelled);
         }
@@ -1189,49 +1210,62 @@ impl Session {
         self.require_inputs(self.circuit.as_ref().ok_or_else(Session::ran)?)
     }
 
-    /// The run of an analysis that is no transient, in one call: its table is kept, and the session is over.
-    pub(crate) fn run_analysis(&mut self, sink: &mut dyn RunSink) -> Result<(), Failure> {
+    /// The run of an analysis that is no transient, in one call: its table is kept, and the session is over. `true` when
+    /// the run's `CancelToken` ended an analysis with points at the point it was at: its rows are kept too, and it is over.
+    /// A failed run keeps the rows it made (`Session::table`).
+    pub(crate) fn run_analysis(&mut self, sink: &mut dyn RunSink) -> Result<bool, Failure> {
         self.refuse_not_ready()?;
         let circuit = self.circuit.take().ok_or_else(Session::ran)?;
         match self.analysis_table(circuit, sink) {
-            Ok(table) => {
-                self.rows = table;
+            Ok(()) => {
                 self.stage = RunStage::Over;
-                Ok(())
+                Ok(false)
+            }
+            Err(Failure::Cancelled) if self.spec.analysis.has_points() => {
+                self.stage = RunStage::Over;
+                Ok(true)
             }
             Err(failure) => Err(self.failed(failure)),
         }
     }
 
-    /// The table of the analysis on `circuit`, with its files written.
-    fn analysis_table(&mut self, circuit: CircuitInstance, sink: &mut dyn RunSink) -> Result<Table, Failure> {
+    /// Runs the analysis on `circuit`, its rows into `self.rows` and to `sink` as they are made, with its files written:
+    /// those of a run its `CancelToken` stopped hold what was made.
+    fn analysis_table(&mut self, circuit: CircuitInstance, sink: &mut dyn RunSink) -> Result<(), Failure> {
         let failure = Rc::new(RefCell::new(None));
         let seconds_per_tick = circuit.bound().digital.plan().resolution.seconds_per_tick;
         let gradients = self.gradient_entries();
-        let table = match self.spec.options.record_file.clone() {
-            Some(path) => {
-                let mut file = RecordFile::create(&path, sink)?;
-                let mut delivery = self.delivery(seconds_per_tick, &mut file, &failure);
-                delivery.gradients = gradients.clone();
-                let table = self.analysis(circuit, delivery);
-                let written = file.finish();
-                // a run that failed keeps its own failure
-                table.and_then(|table| written.map(|()| table))
-            }
-            None => {
-                let mut delivery = self.delivery(seconds_per_tick, sink, &failure);
-                delivery.gradients = gradients.clone();
-                self.analysis(circuit, delivery)
-            }
+        let mut file = None;
+        let ran = {
+            let lent = match self.spec.options.record_file.clone() {
+                Some(path) => LentSink::new(file.insert(RecordFile::create(&path, sink)?)),
+                None => LentSink::new(sink),
+            };
+            let mut records = lent.clone();
+            let mut made = Table::default();
+            let mut delivery = self.delivery(seconds_per_tick, &mut records, &failure);
+            delivery.gradients = gradients.clone();
+            let ran = self.analysis(circuit, delivery, RowFeed::new(&mut made, Box::new(lent)));
+            self.rows = made;
+            ran
         };
+        let written = file.map_or(Ok(()), |mut file| file.finish());
         self.keep_gradients(gradients.as_ref());
-        if let (Ok(table), Some(path)) = (&table, &self.spec.options.table_file) {
-            self.table_rows = Some(TableFile::write_table(path, table)?);
+        let stopped = matches!(ran, Err(Failure::Cancelled)) && self.spec.analysis.has_points();
+        // a file that cannot be written is said, a stop being no reason to lose it; a run that failed keeps its own failure
+        let ran = match ran {
+            Ok(()) => written,
+            Err(_) if stopped => written.and(Err(Failure::Cancelled)),
+            failed => failed,
+        };
+        let complete = ran.is_ok() || (stopped && matches!(ran, Err(Failure::Cancelled)));
+        if let (true, Some(path)) = (complete, &self.spec.options.table_file) {
+            self.table_rows = Some(TableFile::write_table(path, &self.rows)?);
         }
         // a record that could not be decoded is a defect the run reports first: the records
         // before it were delivered, none after it was guessed
         let broken = failure.borrow_mut().take();
-        broken.map_or(table, Err)
+        broken.map_or(ran, Err)
     }
 
     /// The solver's sink of this run: the records of the session's streams go to `sink`, and the first that cannot be decoded is
@@ -1249,7 +1283,7 @@ impl Session {
 
     /// The request's analysis on `circuit`, which is no transient, every observation of the solver to `delivery`: the runner of
     /// the analysis's family runs.
-    fn analysis<'k>(&'k mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery<'k>>) -> Result<Table, Failure> {
+    fn analysis<'k>(&'k mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery<'k>>, rows: RowFeed<'k>) -> Result<(), Failure> {
         let design = self.design.ir().clone();
         // a time is refused when an action is given, and a force: nothing waits for a run that has no time to land on
         if let Some(waiting) = self.actions.first() {
@@ -1257,7 +1291,7 @@ impl Session {
         }
         let held = self.held_params(circuit.bound().digital.plan(), &[])?;
         let analysis = self.spec.analysis.clone();
-        let run = AnalysisRun { session: self, circuit, delivery, design, held };
+        let run = AnalysisRun { session: self, circuit, delivery, design, held, rows };
         match analysis {
             RequestAnalysis::Op => OperatingPointRunner::new(run).solve(),
             RequestAnalysis::Transient { .. } => Err(Failure::Backend("a transient runs call by call (`Session::run_on`)".into())),

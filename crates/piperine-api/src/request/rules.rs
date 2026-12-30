@@ -1,11 +1,12 @@
 //! The rules over the keys of a run: which keys an analysis reads, the bounds
 //! of the options, and one reader per analysis that types its keys into an [`RequestAnalysis`].
 
+use piperine_solver::prelude::Seconds;
 use piperine_language::msl::Span;
 use piperine_digital_solver::tick::TickResolution;
 use piperine_solver::prelude::TransientAnalysisOptions;
 
-use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, OutputDestination, PlotTarget, PointLimit, RawFormat, RequestAnalysis, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
+use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, OutputDestination, PlotTarget, PointLimit, RawFormat, RequestAnalysis, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource, FastStepRange};
 use crate::failure::Failure;
 use crate::fourier::Fourier;
 
@@ -126,7 +127,7 @@ impl Rules<'_> {
         if let Some(step) = given
             && (TickResolution { seconds_per_tick: tick }).tick_of(step).is_ok_and(|ticks| ticks.0 < 1)
         {
-            let message = format!("run `{}`: `{key}` is {step:e} s, zero ticks of {tick:e} s", self.name);
+            let message = format!("run `{}`: `{key}` is {step}, zero ticks of {tick}", self.name, step = Seconds(step), tick = Seconds(tick));
             return Err(self.fault(self.keys.at(key), message, "zero ticks"));
         }
         Ok(())
@@ -153,10 +154,38 @@ impl Rules<'_> {
         let largest = keys.values.max_step.unwrap_or(stop / 100.0);
         let ceiling = TransientAnalysisOptions::grid_time(largest, tick).max(tick);
         if floor > ceiling {
-            let message = format!("run `{}`: `dt_min` is {floor:e} s, above the largest step of the transient, {ceiling:e} s", self.name);
+            let [floor, ceiling] = Seconds::apart(floor, ceiling);
+            let message = format!("run `{}`: `dt_min` is {floor}, above the largest step of the transient, {ceiling}", self.name);
             return Err(self.fault(keys.at("dt_min"), message, "above the largest step"));
         }
         Ok(())
+    }
+
+    /// A fast transient: `fast = false` and a `fast_step` say opposite things; the fast step, given or the stop time over
+    /// 1000, lies between the smallest step (`dt_min`) and the largest (`max_step`, else the stop time over 100); and a
+    /// run with `gradients` is not fast (§17.2).
+    fn fast_step_within_steps(&self) -> Result<(), Failure> {
+        let keys = self.keys;
+        let values = &keys.values;
+        let key = match (values.fast, values.fast_step) {
+            (Some(false), Some(_)) => {
+                let message = format!("run `{}`: `fast` is false and `fast_step` asks for a fast run: leave one out", self.name);
+                return Err(self.fault(keys.at("fast"), message, "beside `fast_step`"));
+            }
+            (_, Some(_)) => "fast_step",
+            (Some(true), None) => "fast",
+            _ => return Ok(()),
+        };
+        if !values.gradients.is_empty() {
+            let message = format!("run `{}`: `{key}` does not go with `gradients`", self.name);
+            return Err(self.fault(keys.at(key), message, "not with `gradients`"));
+        }
+        let Some(stop) = values.stop else { return Ok(()) };
+        let Some(step) = self.options().fast_step_for(stop) else { return Ok(()) };
+        let range = FastStepRange::new(stop, values.max_step, values.dt_min, self.tick());
+        let Some(why) = range.refusal(step) else { return Ok(()) };
+        let message = format!("run `{}`: the fast step of `{key}` is {step}, {why}", self.name, step = Seconds(step));
+        Err(self.fault(keys.at(key), message, "outside the steps"))
     }
 
     /// The `analysis` key of the run, which every run needs.
@@ -177,7 +206,7 @@ impl Rules<'_> {
             "dc" => &["sweep", "from", "to", "step", "plot"],
             "ac" => &["from", "to", "per_decade", "points", "plot"],
             "noise" => &["output", "input", "from", "to", "per_decade", "points", "plot"],
-            "transient" => &["stop", "max_step", "print_step", "from", "plot"],
+            "transient" => &["stop", "max_step", "print_step", "from", "plot", "fast", "fast_step"],
             "tf" | "pz" => &["input", "output"],
             "sens" => &["wrt"],
             "pss" => &["period", "tstab", "max_step", "print_step", "plot"],
@@ -255,10 +284,11 @@ impl Rules<'_> {
             let message = format!("run `{}`: `temp` must be greater than {ABSOLUTE_ZERO} (degrees Celsius), found {value}", self.name);
             return Err(self.fault(keys.at("temp"), message, "not above absolute zero"));
         }
-        for (key, given) in [("ttol", values.ttol), ("dt_min", values.dt_min)] {
+        for (key, given) in [("ttol", values.ttol), ("dt_min", values.dt_min), ("fast_step", values.fast_step)] {
             self.finite_positive(key, given)?;
         }
         self.floor_under_ceiling()?;
+        self.fast_step_within_steps()?;
         for (key, given) in [("maxrounds", values.maxrounds), ("maxmicro", values.maxmicro), ("max_steps", values.max_steps), ("threads", values.threads)] {
             if given == Some(0) {
                 return Err(self.fault(keys.at(key), format!("run `{}`: `{key}` must be a whole number of at least 1, found 0", self.name), "less than 1"));
@@ -287,6 +317,8 @@ impl Rules<'_> {
             threads: keys.values.threads,
             ttol: keys.values.ttol,
             dt_min: keys.values.dt_min,
+            fast: keys.values.fast,
+            fast_step: keys.values.fast_step,
             nodeset: keys.values.nodeset.clone(),
             session_parameters: keys.values.simparam.clone(),
             time_point_rule: None,
@@ -401,7 +433,8 @@ impl Rules<'_> {
         let harmonics = self.harmonics()?;
         let period = 1.0 / fundamental;
         if span + Fourier::SPAN_SLACK * period < period {
-            let message = format!("run `{}`: one period of `fourier` is {period:e} s, and {spanning} is only {span:e} s", self.name);
+            let [period, span] = Seconds::apart(period, span);
+            let message = format!("run `{}`: one period of `fourier` is {period}, and {spanning} is only {span}", self.name);
             return Err(self.fault(keys.at("fourier"), message, "a period longer than the run"));
         }
         Ok(Some(FourierRequest { fundamental, harmonics }))

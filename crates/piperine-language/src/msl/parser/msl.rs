@@ -326,12 +326,19 @@ impl ModuleGrammar {
                     SyntaxStatementKind::Reaction(_) => "`on`",
                     _ => "an expression statement",
                 };
+                // a call here is nearly always a placement that lacks its name
+                let help = match &s.kind {
+                    SyntaxStatementKind::Expression { expression, .. } if matches!(expression.kind, SyntaxExpressionKind::Call { .. }) => {
+                        "an instance is placed with a name, `let x1 = Device(..);`; a call statement (`bound_step(dt);`) belongs in an `analog` block"
+                    }
+                    _ => "a commit belongs in a reaction (`on event { .. }`) of a `digital` block, a contribution or a call statement (`bound_step(dt);`) in an `analog` block; a module body holds declarations and definitions",
+                };
                 let d = ParseCheck::misplaced(
                     check::ParseCheckContext::Module,
                     what,
                     s.span.0,
                     "",
-                    "a commit belongs in a reaction (`on event { .. }`) of a `digital` block, a contribution or a call statement (`bound_step(dt);`) in an `analog` block; a module body holds declarations and definitions",
+                    help,
                 );
                 emitter.emit(Rich::custom(
                     s.span.0,

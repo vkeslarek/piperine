@@ -313,7 +313,7 @@ impl RegularPencil {
         use faer::linalg::solvers::Solve;
         let mut system = self.derivative.full_piv_lu().solve(&self.fixed);
         Self::balance(&mut system);
-        let roots = system.eigenvalues().map_err(|e| AnalogError::simple(SolverDomain::Pz, format!("the eigenvalues of the pencil do not converge: {e:?}")))?;
+        let roots = system.eigenvalues().map_err(|_| AnalogError::simple(SolverDomain::Pz, "the poles and zeros do not converge"))?;
         Ok(roots.into_iter().map(|root| Complex::new(root.re, root.im)).collect())
     }
 

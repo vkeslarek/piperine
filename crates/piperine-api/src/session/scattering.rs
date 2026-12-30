@@ -21,20 +21,30 @@ impl<'s> ScatteringRunner<'s> {
 
     /// The scattering matrix between `ports`, each with its reference impedance of `z0`, from `from` to `to` hertz on `grid`,
     /// followed by the operating-point variables `print` names.
-    pub(super) fn solve(self, ports: &[String], z0: &[f64], from: f64, to: f64, grid: RequestGrid) -> Result<Table, Failure> {
+    pub(super) fn solve(self, ports: &[String], z0: &[f64], from: f64, to: f64, grid: RequestGrid) -> Result<(), Failure> {
         let ports = self.ports(ports, z0)?;
         self.refuse_other_entries()?;
-        let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
+        let AnalysisRun { session, circuit, delivery, design, mut rows, .. } = self.run;
         let options = SpOptions { ports, sweep: grid.sweep(from, to) };
+        let probes = &session.probes;
+        let mut header = Table::scattering_columns(options.ports.len());
+        header.extend_columns(Table::held_columns(probes));
+        rows.give(header);
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
-        let result = solver
-            .sp(options)
-            .and_then(|mut sp| sp.solve_sweep())
-            .map_err(|error| Failure::from_fault("sp", error, None, &design))?;
         // an operating-point variable holds its value at the operating point the sweep is linearized at (§21 rule 6)
-        let circuit = solver.circuit();
-        let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
-        Table::scattering(&result).with_operating_point_variables(&session.probes, &variable)
+        let solved = solver.sp(options).and_then(|mut sp| {
+            sp.solve_sweep_observed(&mut |frequency, matrix, circuit| {
+                let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
+                let mut row = Table::scattering_row(frequency, matrix);
+                rows.push_read(Table::operating_point_cells(probes, &variable).map(|cells| {
+                    row.extend(cells);
+                    row
+                }));
+            })
+        });
+        rows.finish()?;
+        solved.map_err(|error| Failure::from_fault("sp", error, None, &design))?;
+        Ok(())
     }
 
     /// The ports `entries` name, numbered from 1 in the order given, each with its impedance of `z0`. `P0010` naming both

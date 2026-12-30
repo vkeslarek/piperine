@@ -569,7 +569,7 @@ fn a_stop_not_later_is_e0806() {
     let mut session = Pieces::mixed(1e-6);
     Pieces::run(&mut session, &mut Ignore);
     let state = session.state();
-    for (stop, named) in [(1e-6, "1e-6"), (5e-7, "5e-7"), (-1.0, "-1e0"), (f64::NAN, "NaN"), (f64::INFINITY, "inf")] {
+    for (stop, named) in [(1e-6, "the stop 1 us, which is not after the last instant of the run, 1 us"), (5e-7, "the stop 500 ns,"), (-1.0, "the stop -1 s,"), (f64::NAN, "the stop NaN s,"), (f64::INFINITY, "the stop inf s,")] {
         let (code, message) = Pieces::refusal(session.continue_to(stop));
         assert_eq!(code, "E0806", "{message}");
         assert!(message.contains(named), "{message}");

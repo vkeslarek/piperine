@@ -161,6 +161,8 @@ pub struct Params {
     plan: DerivePlan,
     /// The params of every instance. A table that is a copy of another shares each until one writes it.
     instances: Vec<Arc<Slot>>,
+    /// The places of `instances` in the order of their paths, for `Params::place`.
+    by_path: Arc<[u32]>,
     /// The integers a host gave that no `f64` holds exactly, by `(instance, param)`: the table's own value is the
     /// nearest `f64`.
     exact: std::collections::BTreeMap<(String, String), i128>,
@@ -337,7 +339,7 @@ impl Params {
     pub fn with_plan(ir: &Ir, plan: DerivePlan) -> Params {
         // one shape for the instances of a body that hold the same params by their bytes
         let mut shapes: BTreeMap<(BodyId, Vec<usize>, Vec<usize>), Arc<SlotShape>> = BTreeMap::new();
-        let instances = ir
+        let instances: Vec<Arc<Slot>> = ir
             .instances()
             .map(|instance| {
                 let declared = instance.body().params();
@@ -369,7 +371,9 @@ impl Params {
                 Arc::new(Slot { path: instance.path().to_string(), shape: Arc::clone(shape), values, composites, exacts })
             })
             .collect();
-        Params { plan, instances, exact: BTreeMap::new(), host_set: std::collections::BTreeSet::new() }
+        let mut by_path: Vec<u32> = (0..instances.len() as u32).collect();
+        by_path.sort_by(|a, b| instances[*a as usize].path.cmp(&instances[*b as usize].path));
+        Params { plan, instances, by_path: by_path.into(), exact: BTreeMap::new(), host_set: std::collections::BTreeSet::new() }
     }
 
     /// The `f64` a param of `value_type` given `given` holds; NaN for one no number stands for.
@@ -479,7 +483,7 @@ impl Params {
 
     /// Takes `change` into the table.
     pub fn apply_leaf(&mut self, change: &LeafChange) {
-        if let Some(slot) = self.instances.iter_mut().find(|s| s.path == change.instance)
+        if let Some(slot) = self.place(&change.instance).map(|place| &mut self.instances[place])
             && let Some(at) = slot.shape.composites.iter().position(|c| c.name == change.param)
         {
             Arc::make_mut(slot).composites[at] = change.bytes.clone();
@@ -717,7 +721,7 @@ impl Params {
                 self.host_set.insert((change.instance.clone(), change.param.clone()));
             }
             self.exact.remove(&(change.instance.clone(), change.param.clone()));
-            let Some(slot) = self.instances.iter_mut().find(|s| s.path == change.instance) else { continue };
+            let Some(slot) = self.place(&change.instance).map(|place| &mut self.instances[place]) else { continue };
             let slot = Arc::make_mut(slot);
             if let Some(bytes) = &change.bytes
                 && let Some(at) = slot.shape.composites.iter().position(|c| c.name == change.param)
@@ -756,7 +760,13 @@ impl Params {
 
     /// Finds the parameter slot for an instance path.
     fn slot(&self, instance: &str) -> Option<&Slot> {
-        self.instances.iter().find(|s| s.path == instance).map(Arc::as_ref)
+        self.place(instance).map(|place| self.instances[place].as_ref())
+    }
+
+    /// Where `instances` holds the instance at the path `instance`.
+    fn place(&self, instance: &str) -> Option<usize> {
+        let found = self.by_path.binary_search_by(|place| self.instances[*place as usize].path.as_str().cmp(instance));
+        found.ok().map(|at| self.by_path[at] as usize)
     }
 }
 

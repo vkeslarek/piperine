@@ -152,7 +152,13 @@ fn tran_floor() {
     let error = bench.circuit().transient(options, AnalysisContext::default()).and_then(|mut tran| tran.solve()).map(|_| ()).expect_err("the step no Newton iteration settles must fail");
     let text = error.to_string();
     assert!(text.contains("E0508"), "{text}");
-    let time = text.split("at t = ").nth(1).and_then(|t| t.split(' ').next()).and_then(|t| t.parse::<f64>().ok()).expect("the time of the failing step");
+    let time = text.split("at t = ").nth(1).and_then(|rest| {
+        let mut words = rest.split([' ', ':', ',', '\n']);
+        let number = words.next()?.parse::<f64>().ok()?;
+        let unit = words.next()?;
+        let scale = [("s", 1.0), ("ms", 1e-3), ("us", 1e-6), ("ns", 1e-9), ("ps", 1e-12), ("fs", 1e-15)].into_iter().find(|(name, _)| *name == unit)?.1;
+        Some(number * scale)
+    }).expect("the time of the failing step");
     assert!((1e-6..1e-6 + 1e-8).contains(&time), "the failing step follows ngspice's 1 us: {text}");
 }
 

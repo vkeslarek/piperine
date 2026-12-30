@@ -9,14 +9,16 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use piperine_api::{
-    Batch, BatchOptions, BatchReport, BatchSink, Code, CompiledDesign, CsvTable, Failure, HostValue, JsonRecord, MonteCarloReport,
-    OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweepReport, SweptReport, Table, TargetMargin,
+    FastPoints,
+    Batch, BatchOptions, BatchReport, BatchSink, CancelledBatch, Code, CompiledDesign, CsvTable, CutPoint, Failure, HostValue, JsonRecord,
+    MonteCarloReport, OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweepReport, SweptReport, Table, TargetMargin,
 };
 
 use crate::cli::Out;
 use crate::commands::Warnings;
 use crate::commands::run::{CommandRunStop, RunCommand};
 use crate::exit::CliExit;
+use crate::interrupt::Interrupt;
 use crate::render::batch::{BatchLines, CandidateState};
 use crate::render::delivery::Delivery;
 use crate::render::diagnostic::DiagnosticReport;
@@ -46,6 +48,7 @@ pub struct BatchCommand<'a> {
 impl BatchCommand<'_> {
     /// Exit 0 when the batch is done; 1 when a point of a sweep failed in its analysis (a point a `where` refuses does not
     /// count), when a judged run has a failing draw or point or simulated nothing at all, or when the batch returned a failure; 2 never.
+    /// A shown batch an interrupt stopped writes what finished and exits 130.
     pub fn run(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out, err) {
             Ok(exit) => exit,
@@ -58,7 +61,7 @@ impl BatchCommand<'_> {
                         Failure::MarginNotFinite { .. } => failure.to_string(),
                         _ => "did not run".to_string(),
                     };
-                    let _ = Self::print(out, &format!("FAIL {} ({why})\n", self.spec.name));
+                    let _ = Self::print(out, &self.judged("FAIL", &why));
                 }
                 CliExit::Failed
             }
@@ -71,7 +74,7 @@ impl BatchCommand<'_> {
 
     /// Builds the design, runs the batch and writes what it gives.
     fn attempt(&self, out: &Out, err: &mut dyn Write) -> Result<CliExit, CommandRunStop> {
-        let design = CompiledDesign::build_announced(self.project, self.spec, self.settings, &mut |top| RunCommand::announce(err, &self.spec.name, top))?;
+        let design = CompiledDesign::build_announced(self.project, self.spec, self.settings, &mut |top, step| RunCommand::announce(err, &self.spec.name, top, step))?;
         Warnings::write(design.warnings(), err);
         if !self.judge {
             let header = self.header(&design)?;
@@ -89,11 +92,20 @@ impl BatchCommand<'_> {
             // a search by gradients takes them of its own params too: the tables are of a request that names some
             printer.gradients = !self.spec.gradients.is_empty();
         }
-        let options = BatchOptions { jobs: self.spec.jobs, cancel: None };
-        let report = self.batch.run(&design, self.spec, &options, &mut printer);
+        // `test` judges a whole batch or none: an interrupt ends it
+        let interrupt = if self.judge { None } else { Some(Interrupt::handled()?) };
+        let options = BatchOptions { jobs: self.spec.jobs, cancel: interrupt.map(Interrupt::token) };
+        let report = {
+            let _watched = interrupt.map(Interrupt::watch);
+            self.batch.run(&design, self.spec, &options, &mut printer)
+        };
         for cause in &printer.causes {
             // the cause of a structure that did not build, once for all its points
             let _ = err.write_all(cause.as_bytes());
+        }
+        if let Some(warning) = printer.fast.warning() {
+            // a closed standard error leaves nothing to tell
+            let _ = writeln!(err, "warning: run `{}`: {warning}", self.spec.name);
         }
         if let Some(error) = printer.closed.take() {
             return Err(error.into());
@@ -101,17 +113,68 @@ impl BatchCommand<'_> {
         self.finish_records(&mut printer)?;
         let report = match report {
             Ok(report) => report,
+            Err(Failure::Cancelled) if !self.judge => return self.interrupted(&mut printer, out),
             Err(failure) => {
                 Self::print(out, &printer.held_text())?;
                 return Err(failure.into());
             }
         };
+        self.report(report, &printer, out)
+    }
+
+    /// The end of a batch that gave `report`.
+    fn report(&self, report: BatchReport, printer: &BatchPrinter, out: &Out) -> Result<CliExit, CommandRunStop> {
         match report {
-            BatchReport::Sweep(report) => self.sweep(&report, &printer, out),
-            BatchReport::MonteCarlo(report) => self.monte_carlo(&report, &printer, out),
-            BatchReport::SweptMonteCarlo(reports) => self.swept_monte_carlo(&reports, &printer, out),
+            BatchReport::Sweep(report) => self.sweep(&report, printer, out),
+            BatchReport::MonteCarlo(report) => self.monte_carlo(&report, printer, out),
+            BatchReport::SweptMonteCarlo(reports) => self.swept_monte_carlo(&reports, printer, out),
             BatchReport::Optimize(report) => self.optimization(&report, out),
         }
+    }
+
+    /// The end of a batch an interrupt stopped: the outputs of the points that finished, as a whole batch writes them, then
+    /// how many of how many finished and the points left out in the middle of their run.
+    fn interrupted(&self, printer: &mut BatchPrinter, out: &Out) -> Result<CliExit, CommandRunStop> {
+        let cancelled = printer.cancelled.take();
+        // the report of a search says itself that it was interrupted, and after how many candidates
+        let mut said = false;
+        let cut = match cancelled {
+            // nothing to lay out when no point finished
+            Some(CancelledBatch { report, cut }) if printer.finished > 0 => {
+                said = matches!(report, BatchReport::Optimize(_));
+                self.report(report, printer, out)?;
+                cut
+            }
+            cancelled => {
+                Self::print(out, &printer.held_text())?;
+                cancelled.map_or_else(Vec::new, |cancelled| cancelled.cut)
+            }
+        };
+        Self::print(out, &self.interrupted_lines((!said).then_some(printer.finished), &cut)?)?;
+        Ok(CliExit::Interrupted)
+    }
+
+    /// The lines that say a batch was interrupted after `finished` points, when that is not said yet, and name `cut`, the
+    /// points that were running.
+    fn interrupted_lines(&self, finished: Option<usize>, cut: &[CutPoint]) -> Result<String, Failure> {
+        let count = |finished: usize| Ok::<_, Failure>(match self.batch {
+            Batch::Sweep(sweep) => format!("{finished} of {}", Self::counted(sweep.point_count()?, "point")),
+            Batch::MonteCarlo(monte_carlo) => format!("{finished} of {}", Self::counted(monte_carlo.draws as usize, "draw")),
+            Batch::SweptMonteCarlo { sweep, monte_carlo } => {
+                format!("{finished} of {}", Self::counted(sweep.point_count()? * monte_carlo.draws as usize, "draw"))
+            }
+            // a search has no number of candidates before it ends
+            Batch::Optimize(_) | Batch::YieldOptimize { .. } => Self::counted(finished, "candidate"),
+        });
+        let mut lines = match finished {
+            Some(finished) => format!("interrupted: {} finished\n", count(finished)?),
+            None => String::new(),
+        };
+        for point in cut {
+            let named = BatchLines::point_header(point.index, &point.values);
+            lines.push_str(&format!("left out, stopped in the middle of its run: {}\n", named.trim_end_matches(':')));
+        }
+        Ok(lines)
     }
 
     /// Where the outputs of the batch go.
@@ -140,6 +203,11 @@ impl BatchCommand<'_> {
 
     /// The first line of a shown batch.
     fn header(&self, design: &CompiledDesign) -> Result<String, Failure> {
+        Ok(self.points_header(design)? + &RunCommand::fast_label(self.spec))
+    }
+
+    /// The header of the batch but for the speed of its points.
+    fn points_header(&self, design: &CompiledDesign) -> Result<String, Failure> {
         let (run, analysis, top) = (&self.spec.name, self.spec.analysis.name(), design.top());
         let what = match self.batch {
             Batch::Sweep(sweep) => Self::counted(sweep.point_count()?, "point"),
@@ -164,11 +232,11 @@ impl BatchCommand<'_> {
         let table = &report.table;
         let text = if self.judge {
             let verdict = if report.passed() {
-                format!("PASS {} ({})\n", self.spec.name, Self::counted(report.points, "point"))
+                self.judged("PASS", &Self::counted(report.points, "point"))
             } else if report.failed() == 0 {
                 self.nothing_simulated()
             } else {
-                format!("FAIL {} ({} of {} points failed)\n", self.spec.name, report.failed(), report.points)
+                self.judged("FAIL", &format!("{} of {} points failed", report.failed(), report.points))
             };
             verdict + &printer.held_text()
         } else if let Some(file) = &self.spec.csv {
@@ -233,7 +301,7 @@ impl BatchCommand<'_> {
         if ran.is_empty() && reports.iter().all(|swept| swept.report.as_ref().is_err_and(Failure::is_refused_by_where)) {
             return self.nothing_simulated();
         }
-        if missing == 0 { self.draws_verdict(&ran) } else { format!("FAIL {} ({missing} of {} points did not run)\n", self.spec.name, reports.len()) }
+        if missing == 0 { self.draws_verdict(&ran) } else { self.judged("FAIL", &format!("{missing} of {} points did not run", reports.len())) }
     }
 
     /// The end of an optimization: the best candidate, its params that lie on a bound, and why the search stopped. Every candidate it gives meets the
@@ -241,9 +309,11 @@ impl BatchCommand<'_> {
     fn optimization(&self, report: &OptimizeReport, out: &Out) -> Result<CliExit, CommandRunStop> {
         let mut text = String::new();
         if self.judge {
-            text = format!("PASS {} ({})\n", self.spec.name, BatchLines::searched(report));
+            text = self.judged("PASS", &BatchLines::searched(report));
         }
-        let end = [Some(BatchLines::best(&report.best, &report.margins)), BatchLines::at_bounds(&report.at_bounds), Some(BatchLines::stopped(report))];
+        // an interrupted search may have found no candidate that meets every constraint
+        let best = (!report.best.is_empty()).then(|| BatchLines::best(&report.best, &report.margins));
+        let end = [best, BatchLines::at_bounds(&report.at_bounds), Some(BatchLines::stopped(report))];
         for line in end.into_iter().flatten() {
             text.push_str(&line);
             text.push('\n');
@@ -262,15 +332,20 @@ impl BatchCommand<'_> {
         let draws: usize = reports.iter().map(|report| report.draws.len()).sum();
         let failed = reports.iter().flat_map(|report| &report.draws).filter(|draw| !draw.passed(&[])).count();
         if failed == 0 {
-            format!("PASS {} ({})\n", self.spec.name, Self::counted(draws, "draw"))
+            self.judged("PASS", &Self::counted(draws, "draw"))
         } else {
-            format!("FAIL {} ({failed} of {draws} draws failed)\n", self.spec.name)
+            self.judged("FAIL", &format!("{failed} of {draws} draws failed"))
         }
+    }
+
+    /// A verdict line: `<result> <run> (<why>)`, and for a fast run that it is one.
+    fn judged(&self, result: &str, why: &str) -> String {
+        format!("{result} {} ({why}){}\n", self.spec.name, RunCommand::fast_label(self.spec))
     }
 
     /// The `FAIL` line of a run no value of which the design took: it judged nothing, so it passes nothing.
     fn nothing_simulated(&self) -> String {
-        format!("FAIL {} (nothing was simulated)\n", self.spec.name)
+        self.judged("FAIL", "nothing was simulated")
     }
 
     /// The yield line of `report`, the constraints of the run counted.
@@ -319,8 +394,14 @@ struct BatchPrinter {
     shown: Vec<String>,
     /// The rows of the points that arrived.
     rows: usize,
+    /// How many points arrived.
+    finished: usize,
+    /// What the batch had made when it was cancelled.
+    cancelled: Option<CancelledBatch>,
     /// The lines waiting for the report, each with the rows before it.
     held: Vec<(usize, String)>,
+    /// The points of a fast batch with pulses shorter than their fast step.
+    fast: FastPoints,
     /// The report of each structure that did not build.
     causes: Vec<String>,
     /// The values of those structures.
@@ -359,7 +440,10 @@ impl BatchPrinter {
             constraints,
             shown,
             rows: 0,
+            finished: 0,
+            cancelled: None,
             held: Vec::new(),
+            fast: FastPoints::default(),
             causes: Vec::new(),
             seen: BTreeSet::new(),
             closed: None,
@@ -492,6 +576,10 @@ impl BatchPrinter {
 impl BatchSink for BatchPrinter {
     /// One point, in the order of the points.
     fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        self.finished += 1;
+        if let Ok(point) = result {
+            self.fast.take(index, &point.outcome);
+        }
         match (self.kind, result) {
             (PointKind::Candidates, _) => {
                 // the candidate's line is the header of its records
@@ -510,5 +598,10 @@ impl BatchSink for BatchPrinter {
             }
             (_, Err(failure)) => self.stopped(index, values, failure),
         }
+    }
+
+    /// Keeps what a cancelled batch had made for its report.
+    fn interrupted(&mut self, cancelled: CancelledBatch) {
+        self.cancelled = Some(cancelled);
     }
 }

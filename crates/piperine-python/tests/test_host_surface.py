@@ -42,6 +42,7 @@ FACADE_CLASSES = (
     "NodeSource",
     "NoiseReport",
     "Outcome",
+    "FastReport",
     "Fourier",
     "FourierTable",
     "Gradient",

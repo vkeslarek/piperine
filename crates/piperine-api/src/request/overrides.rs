@@ -80,6 +80,10 @@ pub struct RequestOverrides {
     pub ttol: Option<f64>,
     /// Smallest step of a transient in seconds.
     pub dt_min: Option<f64>,
+    /// Whether a transient is fast; `true` without a `fast_step` takes the stop time divided by 1000.
+    pub fast: Option<bool>,
+    /// The fast step of a transient in seconds: the shortest time whose detail the run keeps.
+    pub fast_step: Option<f64>,
     /// `--input`: the instance a `tf` or `pz` run excites: a source, or a two-terminal element such as a resistor.
     pub input: Option<String>,
     /// `--output`: the node a `tf` or `pz` run measures.
@@ -150,6 +154,12 @@ impl GivenKeys<'_> {
             self.0.insert(key, None);
         }
     }
+
+    /// `value` as if the table had not given `key`.
+    fn drop<T>(&mut self, key: &'static str, value: &mut Option<T>) {
+        *value = None;
+        self.0.remove(key);
+    }
 }
 
 impl Keys {
@@ -189,6 +199,15 @@ impl Keys {
         given.flag("threads", &mut values.threads, &o.threads);
         given.flag("ttol", &mut values.ttol, &o.ttol);
         given.flag("dt_min", &mut values.dt_min, &o.dt_min);
+        // the two keys say one thing, so a flag of one that contradicts the table's other replaces that one too
+        if o.fast == Some(false) {
+            given.drop("fast_step", &mut values.fast_step);
+        }
+        if o.fast_step.is_some() && values.fast == Some(false) {
+            given.drop("fast", &mut values.fast);
+        }
+        given.flag("fast", &mut values.fast, &o.fast);
+        given.flag("fast_step", &mut values.fast_step, &o.fast_step);
         given.flag("input", &mut values.input, &o.input);
         given.flag("output", &mut values.output, &o.output);
         given.flag("period", &mut values.period, &o.period);

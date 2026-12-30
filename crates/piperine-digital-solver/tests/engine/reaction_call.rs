@@ -164,7 +164,7 @@ fn every_refusal_of_a_commit_has_the_text_of_before() {
     assert_eq!(refusal(MicrostepEnvironment::of_devices(vec![("o", Rogue::handle(), vec![])]), "o.go1"), "fault 0 in `o` at tick 5: reaction 1 committed through statement 9, which it does not have");
     assert_eq!(refusal(MicrostepEnvironment::of_devices(vec![("o", Rogue::handle(), vec![])]), "o.go0"), "fault 0 in `o` at tick 5: reaction 0 statement 0 committed bytes 0..3 outside its declared range 0..1");
     // a LATER statement committed below its bound
-    assert_eq!(refusal(MicrostepEnvironment::of_devices(vec![("o", Odd::handle(), vec![])]), "o.e0"), "fault 0 in `o` at tick 5: reaction 0 statement 0 is LATER with a bound of 0.000000001 s and committed after 0.0000000005 s");
+    assert_eq!(refusal(MicrostepEnvironment::of_devices(vec![("o", Odd::handle(), vec![])]), "o.e0"), "fault 0 in `o` at tick 5: reaction 0 statement 0 is LATER with a bound of 1 ns and committed after 500 ps");
     // a NaN delay
     let mut timer = MicrostepEnvironment::of_devices(vec![("t", Timer::handle(), vec![("out", "clk")])]);
     timer.write("t.half", &f64::NAN.to_le_bytes());

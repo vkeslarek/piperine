@@ -4,7 +4,7 @@
 //! [`crate::math::minimum_degree`].
 use std::sync::Arc;
 
-use crate::error::{AnalogError, SolverDomain};
+use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::linear::{AsIndex, Stamp, StampTable, Term};
 use crate::math::number::NumberScalar;
 use faer::sparse::linalg::LuError;
@@ -76,9 +76,8 @@ impl<E: NumberScalar> MatrixSlots<E> {
     /// The matrix of order `size` that `entries` fill.
     fn of(size: usize, entries: &[Triplet<usize, usize, E>]) -> crate::error::Result<Self> {
         let positions: Vec<Pair<usize, usize>> = entries.iter().map(|entry| Pair { row: entry.row, col: entry.col }).collect();
-        let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &positions).map_err(|error| {
-            AnalogError::cause(SolverDomain::SpaceMatrix, "The library threw an error while trying to create the LHS of the sparse matrix", Box::new(error))
-        })?;
+        let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &positions)
+            .map_err(|_| AnalogError::simple(SolverDomain::SpaceMatrix, format!("an entry of the matrix is outside its {size} unknowns")))?;
         let columns = structure.col_ptr();
         // the rows of a column the library made are in order, and hold that of every entry of it
         let of_entry: Vec<usize> = entries
@@ -374,9 +373,13 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         }
     }
 
-    /// The error of a solve the library refused.
+    /// The error of a factorization the library refused: `E0503`, or its memory in words. What the library calls its own error
+    /// reaches no person.
     fn refused(cause: LuError) -> AnalogError {
-        AnalogError::cause(SolverDomain::SpaceMatrix, "The library threw an error while trying to create the RHS of the sparse matrix", Box::new(cause))
+        match cause {
+            LuError::SymbolicSingular { .. } => AnalogError::run(RunCode::E0503, SolverDomain::SpaceMatrix, "the matrix of the circuit is singular, so the solve has no single solution"),
+            LuError::Generic(_) => AnalogError::simple(SolverDomain::SpaceMatrix, "the matrix of the circuit could not be factored: it is too large for the memory or for its index"),
+        }
     }
 
     /// Writes to `remainder` what `solution` leaves of the right-hand side, `b - A x`, and answers whether it is not small beside
@@ -442,10 +445,10 @@ impl FactoredMatrix {
 impl FaerSparseLinearSystem<f64> {
     /// The stamped matrix factored in the column order of `symbolic`; the right side is not read.
     pub fn factor(&self, symbolic: &FaerSymbolicMatrix) -> crate::error::Result<FactoredMatrix> {
-        let failed = |cause: Box<dyn std::error::Error + Send + Sync>| AnalogError::cause(crate::error::SolverDomain::SpaceMatrix, "the Jacobian could not be factored", cause);
-        let matrix = SparseColMat::try_new_from_triplets(self.size, self.size, self.triplets()).map_err(|error| failed(Box::new(error)))?;
+        let outside = |_| AnalogError::simple(SolverDomain::SpaceMatrix, format!("an entry of the matrix is outside its {} unknowns", self.size));
+        let matrix = SparseColMat::try_new_from_triplets(self.size, self.size, self.triplets()).map_err(outside)?;
         let mut factors = KeptFactors::new(self.size);
-        FullFactorization::new(self.size).factor(symbolic, matrix.as_ref(), &mut factors).map_err(|error| failed(Box::new(error)))?;
+        FullFactorization::new(self.size).factor(symbolic, matrix.as_ref(), &mut factors).map_err(Self::refused)?;
         Ok(FactoredMatrix { factors: factors.into(), symbolic: symbolic.clone() })
     }
 }
@@ -679,6 +682,6 @@ mod tests {
         let mut system: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(2);
         system.apply_stamps(entries.to_vec());
         let refused = system.factor(&symbolic).and_then(|factored| factored.solve_transposed(&[1.0, 0.0])).expect_err("a singular matrix has no solution").to_string();
-        assert!(refused.contains("SpaceMatrix") || refused.contains("singular"), "{refused}");
+        assert_eq!(refused, "E0503: the matrix of the circuit is singular, so the solve has no single solution");
     }
 }

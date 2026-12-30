@@ -27,10 +27,12 @@ pub use frames::{FrameUnit, MergedFrame, MergedFrames};
 pub use grouping::{DomainGrouping, FusedDomain};
 pub use mode::{DomainMode, FusionMode, FusionModeRequest, ModeRule};
 pub use order::{FusedCommitSite, FusedOrder, FusedSchedule, FusedSite, FusedSites, ScheduleRun};
-pub use nets::{FunctionNets, FusedNet, FusionInputs, InstanceNets, NetUsage};
+pub use nets::{DesignNets, FunctionNets, FusedNet, FusionInputs, InstanceNets, NetUsage};
 pub use stability::{InputStability, LiteralDelay};
 pub use unit::{FusedUnitPins, FusedUnitPlan, GlobalPin, UnitPinBinding, ValuePin};
 pub use state::{BoundaryInput, BoundaryOutput, BoundarySource, FusedBoundary, FusedSlot, FusedState, MemberReaction, ReadAspects, SlotWriter, StateByte};
+
+use std::collections::BTreeSet;
 
 use piperine_ir::{InstanceId, Ir};
 
@@ -65,7 +67,7 @@ impl FusedDomainPlan {
         let state = FusedState::of(inputs, &domain, &boundary, &order.definitions);
         let schedule = FusedSchedule::of(inputs, &domain, &order);
         let sites = FusedSites::of(inputs, &domain, &boundary);
-        let stability = InputStability::of(inputs, &domain, &boundary);
+        let stability = InputStability::of(inputs, &boundary);
         let mode = ModeRule::of(inputs.ir, &domain, &state);
         FusedDomainPlan { domain, boundary, state, order, schedule, sites, stability, mode }
     }
@@ -83,6 +85,8 @@ pub struct FusionPlan {
     pub usage: NetUsage,
     /// The unit the code of each operator runs in.
     pub frames: MergedFrames,
+    /// What the design does with each net.
+    pub nets: DesignNets,
 }
 
 impl FusionPlan {
@@ -101,17 +105,25 @@ impl FusionPlan {
             standings.leave(*instance, exclusion.clone());
         }
         let grouped = DomainGrouping::of(ir, &usage, &mut standings);
-        let inputs = FusionInputs { ir, plans, usage: &usage };
+        let nets = DesignNets::of(ir, plans, &usage);
+        let inputs = FusionInputs { ir, plans, usage: &usage, nets: &nets };
         let domains: Vec<FusedDomainPlan> = grouped.into_iter().map(|domain| FusedDomainPlan::of(&inputs, domain)).collect();
         let frames = MergedFrames::of(ir, &domains, &standings);
-        FusionPlan { domains, standings, usage, frames }
+        FusionPlan { domains, standings, usage, frames, nets }
     }
 
     /// The unit of domain `domain` of this plan, made from the design `ir` and the body plans `plans` it was made of;
     /// refused when its shape does not freeze, or past the last domain.
     pub fn unit(&self, ir: &Ir, plans: &[Option<BodyPlan>], domain: usize) -> Result<FusedUnitPlan, crate::error::PlanError> {
         let held = self.domains.get(domain).ok_or_else(|| crate::error::PlanError::new("fusion plan", format!("domain {domain} of {}", self.domains.len())))?;
-        FusedUnitPlan::of(&FusionInputs { ir, plans, usage: &self.usage }, held)
+        FusedUnitPlan::of(&FusionInputs { ir, plans, usage: &self.usage, nets: &self.nets }, held)
+    }
+
+    /// Whether the domains of `next` are those of this plan less the ones at `gone` (their indices): leaving the
+    /// members of those brought back no instance a rule of the grouping had held back and changed no other domain.
+    pub fn only_loses(&self, next: &FusionPlan, gone: &BTreeSet<usize>) -> bool {
+        let kept = self.domains.iter().enumerate().filter(|(index, _)| !gone.contains(index));
+        kept.map(|(_, held)| &held.domain).eq(next.domains.iter().map(|held| &held.domain))
     }
 
     /// The mode each domain runs in under `request`, in plan order: its rule's choice, or the mode forced on all.

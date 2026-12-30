@@ -349,6 +349,7 @@ mod tests {
         let failure = Failure::Solver {
             analysis: "op",
             error: piperine_solver::prelude::AnalogError::simple(piperine_analog_solver::error::SolverDomain::Dc, "boom"),
+            frame: None,
         };
         let mapped = MappedFailure::of(&failure);
         assert_eq!(mapped.class_name, "SolverError", "{failure}");

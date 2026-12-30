@@ -240,7 +240,7 @@ impl<'a> SensitivitySolver<'a> {
         }
         for (_, branch) in self.options.currents.iter().flat_map(CurrentOutput::unknowns) {
             if self.current_place(branch).is_none() {
-                return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("output branch `{branch:?}` not found")));
+                return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("output branch `{}` not found", branch.component)));
             }
         }
         Ok(())

@@ -223,11 +223,19 @@ block	simulation#29	d6ececc44ef3ca50	held	piperine/book::host::the_rust_listings
 block	simulation#30	de5d492296aa687c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	simulation#31	46325a63d4934d47	refused	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	-
 block	simulation#32	46c98d81de37db71	shown	-	-	-
-block	simulation#33	db341ad766136883	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run stuck.msl --analysis op
+block	simulation#33	0e568340cc0f47a1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run stuck.msl --analysis op
 block	simulation#34	5068c25da271a189	shown	-	-	-
 block	simulation#35	8a9e5cd263f938e2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis transient --stop 40e-6 --print b --print-step 10e-6
 block	simulation#36	e9f2e26422078619	shown	-	-	-
 block	simulation#37	eccb0882ef4ae8c2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print b
+block	simulation#38	0bb5b86afcfb6faa	run	piperine/book::simulation::a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check	-	-
+block	simulation#39	3efcdbcd26545f3f	shown	-	-	-
+block	simulation#40	077479b790c5bdd5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6
+block	simulation#41	5515d87a32fd7321	shown	-	-	-
+block	simulation#42	5c929992a34538e8	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --fast
+block	simulation#43	ced0a6386e7d63a5	shown	-	-	-
+block	simulation#44	190359bf6f50a18a	shown	-	-	-
+block	simulation#45	9fb5dd755c9996ef	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -
 block	packages#1	4d5e7db8c23bc8e3	shown	-	-	-
 block	packages#2	0a4e81ad3ff27e96	run	piperine/book::packages::the_lowpass_project_runs_as_the_book_assembles_it	-	-
 block	packages#3	57d2aaeee2a2ed05	run	piperine/book::packages::the_lowpass_project_runs_as_the_book_assembles_it	-	-
@@ -291,7 +299,7 @@ block	errors#3	e4bc76897a516209	refused	piperine/book::errors::the_worked_sample
 block	errors#4	d6f143186449ee41	shown	-	-	-
 block	errors#5	ae082796cb5c52aa	refused	piperine/book::errors::the_broken_file_of_the_program_section_is_refused_with_e0312	-	-
 block	errors#6	8a981b6cc3d545fc	shown	-	-	-
-block	errors#7	c35f3e23d43a4218	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check broken.msl
+block	errors#7	dbe763b02918b979	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check broken.msl
 block	errors#8	54e9f6b91ce5ccf8	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	errors#9	0b0bab8fcaadf32b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	errors#10	269dbeb01137aab5	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
@@ -396,7 +404,7 @@ block	abi#1	30c3504b382a7487	run	piperine/book::abi::two_resistors_of_one_shape_
 block	abi#2	b5b4dc3f29a0829c	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
 block	abi#3	7f56c990874e7013	run	piperine/book::abi::the_flip_flop_starts_low_and_takes_its_input_at_the_rising_edge	-	-
 block	abi#4	38512091ef50417b	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
-block	abi#5	5c5099ed39126bf2	held	piperine/book::abi::a_refused_host_write_is_shown_with_its_message	-	-
+block	abi#5	bbdd5675dbebc1c6	held	piperine/book::abi::a_refused_host_write_is_shown_with_its_message	-	-
 block	abi#6	f919ff9a7d0ae926	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#7	7c0e5e4a52fc8e31	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#8	52d88434e9aadf8a	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
@@ -449,7 +457,7 @@ block	solver#17	cdcd861b458be80e	shown	-	-	-
 block	solver#18	564bfb8cf5036e94	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run hiss.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1
 block	solver#19	6f7e18a9dd9c3243	shown	-	-	-
 block	solver#20	c2057ebbb7378f77	shown	-	-	-
-block	solver#21	f2283dfff0e55359	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout
+block	solver#21	a3ed066b9373de18	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
 block	compiler#2	36b2b88bf27f91af	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
 block	compiler#3	3874eaf8a72899f6	shown	-	-	-
@@ -688,7 +696,7 @@ block	sizing#11	8d6200a9044cde25	shown	-	-	-
 block	sizing#12	c0a26a4a99ea5120	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test loose
 block	sizing#13	cf21498c62bd7918	shown	-	-	-
 block	sizing#14	59ca77ff6f4ab15b	shown	-	-	-
-block	sizing#15	c36c8b46101c2ba9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run starved
+block	sizing#15	c46219fad0d8bf65	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run starved
 block	sizing#16	10ed5c86a0bfbbd1	shown	-	-	-
 block	sizing#17	36d07ab370df22e0	shown	-	-	-
 block	sizing#18	524084af6ed59d2f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test frugal
@@ -1434,6 +1442,16 @@ claim	cheatsheet~948f1c3c	948f1c3c9c96606b	holds	piperine/book::cheat_sheet::a_n
 claim	host~2c50fa3c	2c50fa3c506c46a5	prose	-	-	By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and how a program stops a transient in the middle, acts on it and goes on.
 claim	simulation~ecfcd3ac	ecfcd3ac16f92381	prose	-	-	A reaction on settle() could tell, since it runs once per time point, and so could a host program that waits or probes at that time: with one of those the solver lands on every time point the rule gives.
 claim	simulation~2c8529bb	2c8529bbe6a6dde0	prose	-	-	Chapter 37 sizes real circuits with it: how to write the margins, how to read what the search prints and why it stopped, and how to know whether to trust what it found.
+claim	simulation~515cf462	515cf46242136670	prose	-	-	Two things serve that question: a fast transient, which gives up fine detail to take fewer steps, and seeing the rows while the run makes them.
+claim	simulation~2da5f096	2da5f096a5ac41c7	prose	-	-	Save a chopper as chopper.msl: a 100 kHz square wave from the library's pulse source, a small capacitor that rounds each edge within a few nanoseconds, and a filter that takes some hundreds of microseconds to settle.
+claim	simulation~c33a13f7	c33a13f7ccffa183	holds	piperine/book::simulation::a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check	-	That run took 18 708 steps.
+claim	simulation~95cd53b8	95cd53b8ce13a8a9	prose	-	-	Nearly all of them stand next to the 200 edges of the square wave: after each edge the 100 pF capacitor settles in about 5 ns, and the solver follows it.
+claim	simulation~f68668c1	f68668c11c46389d	holds	piperine/book::simulation::a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check	-	This run took 1 200 steps, and its rows agree with the rows above to three digits.
+claim	simulation~88c56eaa	88c56eaa7e316e79	holds	piperine/book::simulation::a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check	-	A fast run has one number, the fast step: the shortest time whose detail you want to keep. --fast takes a thousandth of stop, here 1 µs, and --fast-step gives it in seconds; in a run table the keys are fast = true and fast_step.
+claim	simulation~3bdf472b	3bdf472b446c3a85	prose	-	-	So what happens inside one fast step is not in the result: the 5 ns of settling here, or a ringing with only a few fast steps to a period, which comes out smaller than it is.
+claim	simulation~a6389e28	a6389e28b35d4aff	holds	piperine/book::simulation::a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check	-	When a node goes away from a value and comes back within one fast step, the run adds a warning: with --fast-step 5e-6, longer than the 4 µs pulse, it ends with warning: 300 pulses shorter than the fast step, first at 4.01 us on Chopper.vin.
+claim	simulation~3d868ae6	3d868ae647cfe3da	holds	piperine/book::simulation::a_fast_run_steps_over_the_corners_of_a_source_that_schedules_none	-	A source whose corners are only a formula of now() has no scheduled time, so a fast run steps over its edges and says nothing: this chopper with such a source reads 2.24 V on average at its output where the normal run reads 2.00 V.
+claim	simulation~501e6e13	501e6e13279f0b26	binary	piperine-cli/commands::interrupt::an_interrupt_stops_the_run_and_keeps_what_it_made	-	Ctrl-C stops a run at its next step or point and keeps what it made: the files the run names are written whole, the table made so far is printed with a line that says where the run stopped, and the command exits with status 130.
 claim	welcome~37aa8247	37aa824721bf86c4	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	At rest no current flows, so the output sits at the source's 1 V.
 claim	welcome~937d7801	937d7801efa02527	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	The second run is a transient of 5 µs, printed every microsecond:
 claim	welcome~566f4f37	566f4f373e49124b	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	That is a capacitor charging through a resistor: 63 % after one time constant r · c = 1 µs, 86 % after two.

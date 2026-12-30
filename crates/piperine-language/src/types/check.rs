@@ -597,6 +597,13 @@ impl Diagnostics {
         }
     }
 
+    /// Gives each diagnostic of `code` reported since `mark` that has no help the line `help`.
+    pub(super) fn help_since(&mut self, mark: usize, code: &str, help: &str) {
+        for reported in self.list[mark..].iter_mut().filter(|reported| reported.diagnostic.code == code && reported.diagnostic.help.is_none()) {
+            reported.diagnostic.help = Some(help.to_string());
+        }
+    }
+
     /// One diagnostic per construct: a second one at the same span is dropped.
     pub(super) fn report(&mut self, file: FileId, diagnostic: Diagnostic) {
         let span = diagnostic.span();

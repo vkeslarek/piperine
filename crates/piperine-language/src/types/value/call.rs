@@ -1098,7 +1098,14 @@ impl CallParameters {
             }
             ArgumentCounting::Connections => {
                 let message = format!("`{name}` has {count} port(s), found {found} connection(s)");
+                let mark = typing.state.diagnostics.count();
                 typing.coded(file, "E0312", span, message, "wrong number of connections");
+                if let ParameterNaming::ByName(names) = &self.naming {
+                    let ports: Vec<String> = names.iter().flatten().map(|name| format!("`{name}`")).collect();
+                    if !ports.is_empty() {
+                        typing.state.diagnostics.help_since(mark, "E0312", &format!("its ports are {}", ports.join(", ")));
+                    }
+                }
             }
         }
     }

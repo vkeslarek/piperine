@@ -110,6 +110,8 @@ impl RequestSource {
             "threads" => values.threads = Some(count()?),
             "ttol" => values.ttol = Some(real()?),
             "dt_min" => values.dt_min = Some(real()?),
+            "fast" => values.fast = Some(flag()?),
+            "fast_step" => values.fast_step = Some(real()?),
             "input" => values.input = Some(text()?),
             "output" => values.output = Some(text()?),
             "wrt" => values.with_respect_to = strings()?,

@@ -29,6 +29,11 @@ impl LiveTransient {
         Some((parts.protocol.statistics().clone(), parts.device.time_loop.counts(&parts.solver.solver)))
     }
 
+    /// The path of the node whose potential is at `place` of a solution (`FastCounts::first_pulse`).
+    pub fn node_path(&self, place: usize) -> Option<String> {
+        self.circuit.abi.names.node_unknowns.get(&place).cloned()
+    }
+
     /// The stop of the run on its tick grid: the one it was made with, or the last `extend` gave.
     pub fn stop(&self) -> StopTick {
         let stop = self.parts.as_ref().map_or(self.options.stop_time, |parts| parts.solver.options.stop_time);

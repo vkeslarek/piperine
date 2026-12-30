@@ -23,6 +23,23 @@ use crate::rustc::Rustc;
 use crate::settings::Settings;
 use crate::written_design::WrittenDesign;
 
+/// What a compile that runs `rustc` is about to do, told while the caller waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildStep {
+    /// The cache does not hold the design: `rustc` is about to run. Told once, before it does.
+    Started,
+    /// Building the ABI and runtime libraries, which the cache keeps for every design after.
+    Runtime,
+    /// Building the design's library.
+    Design,
+}
+
+/// The compiler of one build and who is told of its steps.
+struct Compiler<'a> {
+    rustc: &'a Rustc,
+    building: &'a mut dyn FnMut(BuildStep),
+}
+
 /// A checked `Ir`, each body that runs planned.
 #[derive(Debug)]
 pub struct Transpiler {
@@ -231,12 +248,12 @@ impl Transpiler {
     /// error. A compiler error is `Error::CompileFailed` with the compiler's standard error, and the generated source
     /// stays on disk where the error names it.
     pub fn compile(&self, settings: &Settings) -> Result<Compiled, TranspileError> {
-        self.compile_announced(settings, &mut || {})
+        self.compile_announced(settings, &mut |_| {})
     }
 
     /// [`Transpiler::compile`], calling `building` once, before the compiler builds anything,
     /// when the cache does not hold the design: a host announces a compile while it runs.
-    pub fn compile_announced(&self, settings: &Settings, building: &mut dyn FnMut()) -> Result<Compiled, TranspileError> {
+    pub fn compile_announced(&self, settings: &Settings, building: &mut dyn FnMut(BuildStep)) -> Result<Compiled, TranspileError> {
         let started = Instant::now();
         let mut report = CompiledReport { plan: self.planned, ..CompiledReport::default() };
         // the libraries external modules link are opened first: a missing or unopenable one stops the compile before
@@ -288,8 +305,9 @@ impl Transpiler {
                         if present {
                             cache.remove(&key)?;
                         }
-                        building();
-                        let (found, built_shapes) = self.built_anew(&cache, (&key, &abi_key), &rustc, &printed, runtime, &mut report)?;
+                        building(BuildStep::Started);
+                        let compiler = &mut Compiler { rustc: &rustc, building };
+                        let (found, built_shapes) = self.built_anew(&cache, (&key, &abi_key), compiler, &printed, runtime, &mut report)?;
                         cache.point(&text_key, &found.0)?;
                         shapes = built_shapes;
                         found
@@ -362,13 +380,13 @@ impl Transpiler {
 
     /// Builds the printed design, for a design the cache holds no usable library of; gives the entry, the opened library and
     /// the shapes of what was built.
-    fn built_anew(&self, cache: &Cache, keys: (&Key, &Key), rustc: &Rustc, printed: &PrintedDesign, runtime: Vec<(&str, &str)>, report: &mut CompiledReport) -> Result<((CacheEntry, Loaded), Shapes<'_>), TranspileError> {
+    fn built_anew(&self, cache: &Cache, keys: (&Key, &Key), compiler: &mut Compiler<'_>, printed: &PrintedDesign, runtime: Vec<(&str, &str)>, report: &mut CompiledReport) -> Result<((CacheEntry, Loaded), Shapes<'_>), TranspileError> {
         // the tuples of one design are part of its runtime (orphan rule); the key holds them through the digest
         let mut runtime: Vec<(&str, &str)> = runtime;
         if !printed.tuples.is_empty() {
             runtime.push((Runtime::TUPLES, printed.tuples.as_str()));
         }
-        let found = self.build_and_open(cache, keys, rustc, printed, &runtime, report)?;
+        let found = self.build_and_open(cache, keys, compiler, printed, &runtime, report)?;
         Ok((found, Shapes::built(&self.written().plans, &self.written().units)))
     }
 
@@ -377,24 +395,28 @@ impl Transpiler {
         &self,
         cache: &Cache,
         (key, abi_key): (&Key, &Key),
-        rustc: &Rustc,
+        compiler: &mut Compiler<'_>,
         printed: &PrintedDesign,
         runtime: &[(&str, &str)],
         report: &mut CompiledReport,
     ) -> Result<(CacheEntry, Loaded), TranspileError> {
         let at = Instant::now();
+        let Compiler { rustc, building } = compiler;
         let abi = cache.abi(abi_key, |staging| {
+            building(BuildStep::Runtime);
             let src = staging.join("src");
             AbiSource::write_to(&src)?;
             rustc.rlib(&src.join("lib.rs"), &staging.join("libpiperine_abi.rlib")).map(|_| ())
         })?;
         let runtime_key = Self::runtime_key(runtime, rustc.version_text(), AbiSource::FILES);
         let runtime_library = cache.runtime(&runtime_key, |staging| {
+            building(BuildStep::Runtime);
             let src = staging.join("src");
             Runtime::write_crate(&src, &printed.tuples)
                 .map_err(|e| TranspileError::Cache { directory: src.clone(), cause: e.to_string() })?;
             rustc.runtime_rlib(&src.join(Runtime::CRATE_ROOT), abi.path(), &staging.join("libpiperine_runtime.rlib")).map(|_| ())
         })?;
+        building(BuildStep::Design);
         let mut warnings = String::new();
         let entry = cache.build(key, rustc.version_text(), Rustc::FLAGS, |staging| {
             let entry = CacheEntry::at(staging);

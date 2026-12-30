@@ -38,6 +38,9 @@ impl SvgPlot {
                 writeln!(out, "<path class=\"series\" data-signal=\"{}\" d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"1.5\"/>", SvgPlot::escape(&series.label), d.trim_end(), PALETTE[s % PALETTE.len()])?;
             }
         }
+        if let Some(note) = &plot.note {
+            writeln!(out, "<text class=\"note\" x=\"{:.2}\" y=\"14.00\" text-anchor=\"end\">{}</text>", plot.width - 8.0, SvgPlot::escape(note))?;
+        }
         let first = plot.panels.first();
         let series = first.map_or(0, |p| p.series.len());
         for (i, lane) in plot.lanes.iter().enumerate() {

@@ -2,9 +2,13 @@
 //! placed instance reads, defines, commits and watches some of them, through the digital functions and the reactions
 //! of its plan.
 
-use piperine_ir::{CarrierRole, EventSource, InstanceHandle, InstanceId, Ir, IrNetId};
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::plan::{BodyPlan, PlanSource, PlanTarget};
+use piperine_ir::{CarrierRole, EventSource, InstanceHandle, InstanceId, Ir, IrNetId, TypeConstant};
+
+use crate::fusion::grouping::FusedDomain;
+use crate::fusion::stability::LiteralDelay;
+use crate::plan::{BodyPlan, PlanMode, PlanSource, PlanTarget};
 
 /// A net of the design as fusion names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -80,6 +84,11 @@ pub struct InstanceNets {
 }
 
 impl InstanceNets {
+    /// The nets of the function `index` of the body's plan; `None` for one that is not digital.
+    pub fn function(&self, index: u32) -> Option<&FunctionNets> {
+        self.functions.binary_search_by_key(&index, |held| held.function).ok().and_then(|at| self.functions.get(at))
+    }
+
     /// What `instance`, planned as `plan`, does with the nets.
     fn of(instance: InstanceHandle<'_>, plan: &BodyPlan) -> InstanceNets {
         let body = instance.body();
@@ -180,8 +189,100 @@ impl NetUsage {
     }
 }
 
+/// What the steps of the plan ask about a net over the whole design, found once: a step that asked every instance
+/// again for each domain would grow with their product.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DesignNets {
+    /// The initial value each design net starts with: that of the first carrier bound to it, in instance and carrier
+    /// order, that holds one (the bind's rule: the first pin with `HAS_INIT` seeds the net).
+    seeds: BTreeMap<FusedNet, TypeConstant>,
+    /// The instances that read, watch in an analog function, define or commit each net, in instance order.
+    users: BTreeMap<FusedNet, Vec<InstanceId>>,
+    /// The ports of the design (an `in` or `out` carrier of the top), which the host reaches.
+    ports: BTreeSet<FusedNet>,
+    /// The nets some writer of which may land after an instant's first microstep.
+    unstable: BTreeSet<FusedNet>,
+    /// The shortest literal delay, in seconds, of a commit to each net committed with one.
+    delays: BTreeMap<FusedNet, LiteralDelay>,
+}
+
+impl DesignNets {
+    /// The tables of `ir`, its bodies planned by `plans`, whose nets are used as `usage` says.
+    pub fn of(ir: &Ir, plans: &[Option<BodyPlan>], usage: &NetUsage) -> DesignNets {
+        let mut nets = DesignNets { seeds: BTreeMap::new(), users: BTreeMap::new(), ports: BTreeSet::new(), unstable: BTreeSet::new(), delays: BTreeMap::new() };
+        for instance in ir.instances() {
+            let Some(plan) = plans.get(instance.body().id().index()).and_then(Option::as_ref) else { continue };
+            let held = usage.instance(instance.id());
+            for net in held.reads.iter().chain(&held.analog_reads).chain(&held.defines).chain(&held.commits) {
+                let users = nets.users.entry(*net).or_default();
+                if users.last() != Some(&instance.id()) {
+                    users.push(instance.id());
+                }
+            }
+            nets.seed(instance);
+            nets.note_writes(instance, plan, held);
+        }
+        let top = ir.top();
+        let ports = top.body().carriers().iter().enumerate().filter(|(_, c)| matches!(c.role, CarrierRole::In | CarrierRole::Out));
+        nets.ports = ports.map(|(c, _)| FusedNet::of(top, c as u32)).collect();
+        nets
+    }
+
+    /// Seeds each design net a carrier of `instance` starts, unless an earlier one did.
+    fn seed(&mut self, instance: InstanceHandle<'_>) {
+        for (c, carrier) in instance.body().carriers().iter().enumerate() {
+            if let (net @ FusedNet::Design(_), Some(value)) = (FusedNet::of(instance, c as u32), carrier.initial_value) {
+                self.seeds.entry(net).or_insert(value);
+            }
+        }
+    }
+
+    /// Notes when the writes of `instance` land: a definition or another function at any microstep (a `cross` watch
+    /// writes its own event, at a first one), a commit at a first one when every statement of it has a literal delay.
+    fn note_writes(&mut self, instance: InstanceHandle<'_>, plan: &BodyPlan, held: &InstanceNets) {
+        for function in held.functions.iter().filter(|f| !matches!(plan.functions()[f.function as usize].mode, PlanMode::Cross(_))) {
+            self.unstable.extend(function.writes.iter().copied());
+        }
+        // per net it commits by a statement: whether every such statement has a literal delay
+        let mut later: BTreeMap<FusedNet, bool> = BTreeMap::new();
+        for statement in plan.reactions().iter().flat_map(|reaction| reaction.statements.iter()) {
+            let PlanTarget::Carrier(carrier) = statement.target else { continue };
+            let net = FusedNet::of(instance, carrier);
+            *later.entry(net).or_insert(true) &= statement.min_after.is_some();
+            if let Some(after) = statement.min_after {
+                let least = self.delays.entry(net).or_insert(LiteralDelay(after));
+                if after.total_cmp(&least.0).is_lt() {
+                    *least = LiteralDelay(after);
+                }
+            }
+        }
+        self.unstable.extend(held.commits.iter().filter(|net| later.get(net) != Some(&true)).copied());
+    }
+
+    /// The initial value of each design net that has one.
+    pub(crate) fn seeds(&self) -> &BTreeMap<FusedNet, TypeConstant> {
+        &self.seeds
+    }
+
+    /// Whether something outside `domain` reads or writes `net`, or the host reaches it as a port of the design.
+    pub(crate) fn is_used_outside(&self, domain: &FusedDomain, net: &FusedNet) -> bool {
+        self.ports.contains(net) || self.users.get(net).is_some_and(|users| users.iter().any(|user| !domain.holds(*user)))
+    }
+
+    /// Whether every writer of `net` lands at an instant's first microstep. A boundary input of a domain has no writer
+    /// among its members, so this says it of the writers outside.
+    pub(crate) fn is_stable(&self, net: &FusedNet) -> bool {
+        !self.unstable.contains(net)
+    }
+
+    /// The shortest literal delay of a commit to `net`.
+    pub(crate) fn least_delay(&self, net: &FusedNet) -> Option<LiteralDelay> {
+        self.delays.get(net).copied()
+    }
+}
+
 /// What every step of the fusion plan reads: the design, the plan of each body (by body index; `None` for a body with
-/// nothing to run), and what each instance does with the nets.
+/// nothing to run), what each instance does with the nets and what the design does with each net.
 #[derive(Clone, Copy, Debug)]
 pub struct FusionInputs<'a> {
     /// The design.
@@ -190,6 +291,8 @@ pub struct FusionInputs<'a> {
     pub plans: &'a [Option<BodyPlan>],
     /// What each instance does with the nets.
     pub usage: &'a NetUsage,
+    /// What the design does with each net.
+    pub nets: &'a DesignNets,
 }
 
 impl<'a> FusionInputs<'a> {

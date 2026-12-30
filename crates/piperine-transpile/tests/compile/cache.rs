@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use piperine_ir::{Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, IrOrigin, NodeRole, Operator, QuantityRole, Statement, Terminal};
 use piperine_transpile::print::PrintOptions;
+use piperine_transpile::print::fused::FusedUnits;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_transpile::{AbiSource, Cache, CacheEntry, Compiled, CacheLimit, DesignDigest, TranspileError, Key, Settings, Transpiler};
@@ -496,6 +497,33 @@ fn a_cold_open_prints_the_design_once() {
     let fresh = Transpiler::new(Arc::new(transpiler.given_ir().clone())).unwrap_or_else(|e| panic!("{e}"));
     fresh.compile(&Settings::new(None, empty.path().to_path_buf())).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(fresh.prints(), 1, "the compile's own print");
+}
+
+// Refused domains leave the fused units in one round, however many there are, also with an instance on their nets that
+// a rule of the grouping holds back (one whose `never` is written by nothing): a round each made the planning of a
+// design grow with the square of its refused domains.
+#[test]
+fn refused_domains_leave_in_the_same_round() {
+    let rounds = |buses: usize| {
+        let declared: String = (0..buses).map(|i| format!("signal bus{i}: [Wire; 2]; let a{i} = Drive(bus{i}, high); let b{i} = Drive(bus{i}, high);\n")).collect();
+        let source = format!(
+            "use std::nets::{{Driven, Tribuf}};
+pub nature Wire;
+impl Discrete<Driven> for Wire {{}}
+impl Resolve<Driven> for Wire {{
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {{ Driven::strongest(drives) }}
+}}
+module Drive(y: [Wire; 2], in a: Bit) {{ for k in 0..2 {{ y[k] = Driven::strong(a); }} }}
+module Idle(in a: Bit, out q: Bit = false, out never: Bit = true) {{}}
+digital for Idle {{ on a.rise() {{ q <- a; }} }}
+pub module Top() {{ signal high: Bit = true; signal q: Bit; signal never: Bit; let idle = Idle(high, q, never); {declared} }}"
+        );
+        let transpiler = Transpiler::new(Arc::new(SourceElaboration::ir(&source, "Top"))).unwrap_or_else(|e| panic!("{e}"));
+        FusedUnits::of(transpiler.ir(), transpiler.plans()).rounds
+    };
+    let one = rounds(1);
+    assert!(one > 1, "a unit of one bus is refused and its domain left: {one}");
+    assert_eq!(rounds(6), one);
 }
 
 /// A cache of stand-in entries bounded by a number of bytes.

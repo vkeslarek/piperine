@@ -127,7 +127,7 @@ class RequestKeys:
     #: Rust fields the Python host does not take as keywords, and why.
     COMMAND_LINE_ONLY = {"csv", "records", "plot", "raw", "raw_format", "all_checks"}
     #: A field the Python host spells differently.
-    SPELLING = {"with_respect_to": "wrt"}
+    SPELLING = {"with_respect_to": "wrt", "fast_step": "fast"}
     #: The keywords that are no field of `RequestOverrides`: the alias of `resolution`
     #: and the token, a field of `RequestOptions`.
     HOST_ONLY = {"time_resolution", "cancel"}

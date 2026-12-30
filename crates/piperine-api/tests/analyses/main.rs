@@ -4,6 +4,7 @@ mod analyses;
 mod circuit_faults;
 mod default_signals;
 mod explicit_forms;
+mod fast_mode;
 mod float_widths;
 mod flow_terms;
 mod fourier;

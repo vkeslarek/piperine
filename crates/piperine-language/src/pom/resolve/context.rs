@@ -11,6 +11,7 @@ use super::super::language_items::LanguageItem;
 use super::super::resolution::{DeferReason, PomResolution};
 use super::imports::{ImportEntry, Prefer, Visit, WalkError, Walked};
 use super::Output;
+use super::suggestion::Suggestion;
 use super::prelude_family::PreludeFamilyAnswer;
 use crate::msl::Diagnostic;
 use crate::msl::words::PathWord;
@@ -33,6 +34,9 @@ pub(super) struct ResolveContext<'a> {
     /// Set by a lookup that found a name through two glob imports of
     /// different declarations: the walk reports it as `E0162`, not `E0161`.
     pub(super) ambiguous: Cell<bool>,
+    /// How many unresolved names have had what they may have meant looked for: [`Suggestion::LIMIT`] bounds it, so a source
+    /// with a name unknown in every line costs no more than its size.
+    suggested: Cell<usize>,
 }
 
 impl<'a> ResolveContext<'a> {
@@ -47,6 +51,7 @@ impl<'a> ResolveContext<'a> {
             links: BTreeMap::new(),
             impls: BTreeMap::new(),
             ambiguous: Cell::new(false),
+            suggested: Cell::new(0),
         };
         context.release_path_patterns();
         context
@@ -167,12 +172,12 @@ impl ResolveContext<'_> {
     }
 
     /// The crate that holds the namespace `ns`.
-    fn crate_of(&self, ns: DeclarationId) -> usize {
+    pub(super) fn crate_of(&self, ns: DeclarationId) -> usize {
         self.design.file_data(self.design.declaration_data(ns).file).crate_id.index()
     }
 
     /// The root namespace of the crate that holds `ns`: what `crate` names there.
-    fn crate_root(&self, ns: DeclarationId) -> DeclarationId {
+    pub(super) fn crate_root(&self, ns: DeclarationId) -> DeclarationId {
         self.design.crate_data(self.design.file_data(self.design.declaration_data(ns).file).crate_id).root
     }
 
@@ -616,11 +621,84 @@ impl ResolveContext<'_> {
                 if let Some(error) = walked.error
                     && !self.enters_unread_namespace(&walked.resolution)
                 {
-                    out.diagnostics.push((file, error.diagnostic(self.design, &node.segments, node.span)));
+                    let in_scope = || self.names_seen_in(*ns, *ns);
+                    out.diagnostics.push((file, self.unresolved(error, &walked.resolution, node, &in_scope)));
                 }
             }
             self.import_collisions(*ns, &named_targets, out);
         }
+    }
+
+    /// The diagnostic of a path that stopped at `error`, resolved as far as `resolution` says: an unresolved name has what it
+    /// may have meant, `in_scope` being the names that could have been written where a first segment is.
+    pub(super) fn unresolved(&self, error: WalkError, resolution: &[PomResolution], node: &PathNode, in_scope: &dyn Fn() -> BTreeSet<String>) -> Diagnostic {
+        let diagnostic = error.diagnostic(self.design, &node.segments, node.span);
+        let WalkError::Missing { at } = error else { return diagnostic };
+        if diagnostic.help.is_some() {
+            return diagnostic;
+        }
+        let before = self.suggested.replace(self.suggested.get() + 1);
+        if before == Suggestion::LIMIT {
+            return diagnostic.with_help(format!("only the first {} unresolved names of a design are given a suggestion: this one and the ones after it have none", Suggestion::LIMIT));
+        }
+        if before > Suggestion::LIMIT {
+            return diagnostic;
+        }
+        let candidates = match at.checked_sub(1).map(|owner| resolution[owner]) {
+            None => in_scope().into_iter().chain(self.implicit_names()).collect(),
+            Some(PomResolution::Declaration(owner)) => self.names_seen_in(owner, node.owner),
+            Some(_) => BTreeSet::new(),
+        };
+        match Suggestion::new(self, node.owner).help(&node.segments[at].name.text, &candidates) {
+            Some(help) => diagnostic.with_help(help),
+            None => diagnostic,
+        }
+    }
+
+    /// The names every place has with no `use`: those of `std::prelude` and `gnd`.
+    pub(super) fn implicit_names(&self) -> BTreeSet<String> {
+        let mut names = self.prelude.map(|prelude| self.names_seen_in(prelude, prelude)).unwrap_or_default();
+        names.insert(PomResolution::GROUND_KEYWORD.to_string());
+        names
+    }
+
+    /// The names of `owner`, a namespace or an enum, that a path written in `reader` may name: the private ones only from
+    /// inside it.
+    pub(super) fn names_seen_in(&self, owner: DeclarationId, reader: DeclarationId) -> BTreeSet<String> {
+        let mut names = BTreeSet::new();
+        self.gather_names(owner, reader, &mut BTreeSet::new(), &mut names);
+        names
+    }
+
+    /// Adds the names of `owner` that `reader` may name to `names`, through its globs, each namespace once.
+    fn gather_names(&self, owner: DeclarationId, reader: DeclarationId, seen: &mut BTreeSet<DeclarationId>, names: &mut BTreeSet<String>) {
+        if !seen.insert(owner) {
+            return;
+        }
+        let data = self.design.declaration_data(owner);
+        if matches!(data.kind, DeclarationKind::Enum(_)) {
+            let variants = data.children.iter().map(|child| self.design.declaration_data(*child)).filter(|child| matches!(child.kind, DeclarationKind::Variant(_)));
+            names.extend(variants.filter_map(|variant| variant.name.as_ref()).map(|name| name.text.clone()));
+            return;
+        }
+        let inside = self.within(Some(reader), owner);
+        if let Some(table) = self.scopes.namespaces.get(&owner) {
+            let declared = table.types.iter().chain(&table.values).filter(|(_, declaration)| inside || self.design.declaration_data(*declaration).public);
+            names.extend(declared.map(|(name, _)| name.clone()));
+        }
+        let Some(imports) = self.imports.by_namespace.get(&owner) else { return };
+        names.extend(imports.named.iter().filter(|entry| inside || entry.public).map(|entry| entry.name.clone()));
+        for glob in imports.globs.iter().filter(|entry| inside || entry.public) {
+            if let Some(target) = self.import_target(glob, true, owner, &mut Vec::new()) {
+                self.gather_names(target, reader, seen, names);
+            }
+        }
+    }
+
+    /// The names of the modules the namespace `ns` declares.
+    pub(super) fn modules_of(&self, ns: DeclarationId) -> BTreeSet<String> {
+        let declared = self.scopes.namespaces.get(&ns).into_iter().flat_map(|table| &table.values);
+        declared.filter(|(_, declaration)| matches!(self.design.declaration_data(*declaration).kind, DeclarationKind::Module(_))).map(|(name, _)| name.clone()).collect()
     }
 
     /// Whether a path resolved as `resolution` goes into a namespace whose file was not read (§3.6.2): the re-export
