@@ -62,7 +62,7 @@ Sonnet lanes in parallel, one Opus verdict per lane. F6 is a lane of about 10 ta
 - **As a user sees it.** A fast transient that watches a threshold ends between 2.0 s and 4.5 s with "64
   consecutive rejected attempts from t = 2.000002 s ...: the step does not converge". The same circuit runs without
   the watcher, and runs before 2 s.
-- **Cause** (proven by the agent of `fix/fast-stop-edge`, `/var/tmp/hunt-notes/buck-fast-2s.md`).
+- **Cause** (proven by the agent of `fix/fast-stop-edge`, in its notes).
   `TransientSolver::assess_step` (`crates/piperine-solver/src/analyses/transient/step_control.rs:320`) leaves a step
   untested when `time_step_actual <= floor + tick`. From 2 s two neighbouring doubles are 0.44 fs apart, so a step
   that was asked at the fast step comes out more than one tick long (9.300000010092901e-7 against 9.30000001e-7).
@@ -310,4 +310,4 @@ Not surveyed whole: the hunt measured where the time goes. What was seen on the 
 T2 differ only in how the watchdog is given (the source, a real param, a text param), and each pays a full
 watchdog; they stay, at the cost T2 removes. `DigitalLimits::time_epsilon` is read by nothing. A survey of
 duplicate coverage is a task of lane T, on the list the per-test times of this hunt give
-(`/var/tmp/hunt-work/session-cold.log`, `book-cold.log`).
+(the logs of its cold run of `session` and `book`).
