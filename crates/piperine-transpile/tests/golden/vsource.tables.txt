@@ -4,8 +4,8 @@ section (owner 0, kind 1): 2 rows of 12 words
 section (owner 0, kind 2): 1 rows of 4 words
 section (owner 0, kind 3): 1 rows of 4 words
 section (owner 0, kind 23): 142 words
-  continuous pin 0: ContinuousPinSpecification { name: "p", origin: "devices.msl:17:20", unit: "", linkage: Linkage { kind: Port, port_position: 0, optional: false }, hold_potential: None, potential_tolerance: Some(1e-6), flow_tolerance: Some(1e-12) }
-  continuous pin 1: ContinuousPinSpecification { name: "n", origin: "devices.msl:17:35", unit: "", linkage: Linkage { kind: Port, port_position: 1, optional: false }, hold_potential: None, potential_tolerance: Some(1e-6), flow_tolerance: Some(1e-12) }
+  continuous pin 0: ContinuousPinSpecification { name: "p", origin: "devices.msl:17:20", unit: "V", linkage: Linkage { kind: Port, port_position: 0, optional: false }, hold_potential: None, potential_tolerance: Some(1e-6), flow_tolerance: Some(1e-12) }
+  continuous pin 1: ContinuousPinSpecification { name: "n", origin: "devices.msl:17:35", unit: "V", linkage: Linkage { kind: Port, port_position: 1, optional: false }, hold_potential: None, potential_tolerance: Some(1e-6), flow_tolerance: Some(1e-12) }
   continuous pin 2: ContinuousPinSpecification { name: "b0.flow", origin: "devices.msl:21:30", unit: "", linkage: Linkage { kind: Private, port_position: 0, optional: false }, hold_potential: None, potential_tolerance: Some(1e-6), flow_tolerance: Some(1e-12) }
   term 0: TermSpecification { name: "b0.flow", origin: "devices.msl:21:30", operator: Direct, positive: Pin(ContinuousPinIndex(0)), negative: Pin(ContinuousPinIndex(1)), state_tolerance: SessionDefault, maximum_delay: SessionDefault, compaction_relative_tolerance: SessionDefault, compaction_absolute_tolerance: SessionDefault, interpolation: Linear }
   term 1: TermSpecification { name: "b0.eq", origin: "devices.msl:21:30", operator: Direct, positive: Pin(ContinuousPinIndex(2)), negative: Ground, state_tolerance: SessionDefault, maximum_delay: SessionDefault, compaction_relative_tolerance: SessionDefault, compaction_absolute_tolerance: SessionDefault, interpolation: Linear }

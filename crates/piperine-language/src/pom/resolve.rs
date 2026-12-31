@@ -10,6 +10,7 @@ mod imports;
 mod leaves;
 mod members;
 mod name_resolution;
+mod named_children;
 mod names;
 mod output;
 mod prelude_family;
