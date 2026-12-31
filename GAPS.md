@@ -5,7 +5,7 @@ Appendices A–H), section by section. It replaces the incremental file written 
 `msl-cli` and `long-run`; every entry of that file that still holds is kept here, re-verified.
 
 This file lists **known gaps**: what is missing, wrong or unproven today. Planned work and its
-order live in `ROADMAP.md` ("Queue after ir-rust"); this file says what a user hits *now*. Remove
+order live in `ROADMAP.md` ("Order of work"); this file says what a user hits *now*. Remove
 an entry in the commit that closes it.
 
 **Ranking**, most serious first: **silent** (accepted, then wrong or ignored) › **broken** (does
