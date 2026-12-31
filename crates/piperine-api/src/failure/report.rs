@@ -3,6 +3,7 @@
 //! failure, so the command line and the Python host show the same bytes; the library prints
 //! nothing itself.
 
+use piperine_solver::prelude::RunError;
 use std::fmt::Write;
 
 use piperine_language::pom::{Design, DesignDiagnostic};
@@ -53,9 +54,9 @@ impl Failure {
         let _ = writeln!(text, "error: {self}");
         // a fault that names no placement has no frame to carry the help of its code
         if let Failure::Solver { error, frame: None, .. } = self
-            && let Some(run) = Failure::run_fault(error)
+            && let Some(help) = Failure::run_fault(error).and_then(RunError::help)
         {
-            let _ = writeln!(text, "  help: {}", run.code.help());
+            let _ = writeln!(text, "  help: {help}");
         }
         text
     }

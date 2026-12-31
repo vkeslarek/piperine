@@ -85,6 +85,13 @@ fn each_setting_gives_its_linker_or_says_why_not() {
         let missing = places.found(None, host, false, true);
         assert!(missing.contains("needs the system linker") && !missing.contains("carries its linker"), "{missing}");
     }
+    // a `cc` that is there and fails is told so, with what it wrote
+    let broken = places.folder.path().join("cc");
+    std::fs::write(&broken, "#!/bin/sh\necho 'cc: broken toolchain' >&2\nexit 1\n").expect("a cc");
+    assert_eq!(places.found(None, x86, true, true), "own: the `cc` on PATH fails");
+    let failed = places.found(cc, x86, true, true);
+    assert!(failed.contains("the `cc` on PATH fails") && failed.contains("cc: broken toolchain") && !failed.contains("none was found"), "{failed}");
+    std::fs::write(&broken, "#!/bin/sh\nexit 0\n").expect("a cc");
     // on Windows a compiler that carries its linker is linked with it, asked or not, and any other by itself
     let windows = LinkerHost { operating_system: "windows", architecture: "x86_64", gnu: false };
     assert_eq!(places.found(None, windows, false, true), "own: the compiler carries it");

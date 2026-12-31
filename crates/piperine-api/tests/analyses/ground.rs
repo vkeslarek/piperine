@@ -72,3 +72,14 @@ fn a_probe_with_gnd_first_reads_the_negated_potential_in_a_run() {
     assert!((real("Top.o") + 2.0).abs() <= 1e-9, "v(gnd, a) = -2: {table:?}");
     assert!(real("Top.z").abs() <= 1e-9, "v(gnd) = 0: {table:?}");
 }
+
+#[test]
+fn a_thermal_node_with_no_reference_is_told_so() {
+    // heat goes into `tj` and no resistance leads from it to the ambient
+    let top = "module Heat(t: Thermal) {}\nanalog for Heat { pwr(t) +> -1.0; }\nmodule Top() { signal tj: Thermal; let h = Heat(tj); }\n";
+    let failure = GroundRun::operating_point(top, &[]).expect_err("no temperature for `tj`");
+    let text = failure.to_string();
+    assert!(text.contains("the thermal net has no reference") && text.contains("thermal resistance") && text.contains("(node Top.tj)"), "{text}");
+    let report = failure.report();
+    assert!(!report.contains("loop of voltage sources"), "the help of an electrical fault is not given here:\n{report}");
+}

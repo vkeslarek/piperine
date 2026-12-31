@@ -9,7 +9,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use piperine_api::{
-    FastPoints,
+    CancelToken, FastPoints,
     Batch, BatchOptions, BatchReport, BatchSink, CancelledBatch, Code, CompiledDesign, CsvTable, CutPoint, Failure, HostValue, JsonRecord,
     MonteCarloReport, OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweepReport, SweptReport, Table, TargetMargin,
 };
@@ -41,6 +41,8 @@ pub struct BatchCommand<'a> {
     pub base: &'a Path,
     /// Whether the run is judged (`piperine test`) and not shown (`piperine run`).
     pub judge: bool,
+    /// The token of an interrupt the caller watches: a judged batch is stopped by it; a shown one watches its own.
+    pub cancel: Option<CancelToken>,
     /// Standard output, where an output of `-` goes; the report is written where `run` is given.
     pub standard: &'a Out,
 }
@@ -52,6 +54,8 @@ impl BatchCommand<'_> {
     pub fn run(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out, err) {
             Ok(exit) => exit,
+            // a build the interrupt ended is no failure of the run
+            Err(_) if self.cancel.as_ref().is_some_and(CancelToken::is_cancelled) => CliExit::Interrupted,
             Err(CommandRunStop::Failed(failure) | CommandRunStop::Usage(failure)) => {
                 // a closed standard error leaves nothing to tell; the command fails either way
                 let _ = DiagnosticReport::write(&failure, err);
@@ -92,9 +96,10 @@ impl BatchCommand<'_> {
             // a search by gradients takes them of its own params too: the tables are of a request that names some
             printer.gradients = !self.spec.gradients.is_empty();
         }
-        // `test` judges a whole batch or none: an interrupt ends it
+        // `test` judges a whole batch or none, and watches for its interrupt itself
         let interrupt = if self.judge { None } else { Some(Interrupt::handled()?) };
-        let options = BatchOptions { jobs: self.spec.jobs, cancel: interrupt.map(Interrupt::token) };
+        let cancel = self.cancel.clone().or_else(|| interrupt.map(Interrupt::token));
+        let options = BatchOptions { jobs: self.spec.jobs, cancel };
         let report = {
             let _watched = interrupt.map(Interrupt::watch);
             self.batch.run(&design, self.spec, &options, &mut printer)
@@ -114,6 +119,11 @@ impl BatchCommand<'_> {
         let report = match report {
             Ok(report) => report,
             Err(Failure::Cancelled) if !self.judge => return self.interrupted(&mut printer, out),
+            Err(Failure::Cancelled) => {
+                Self::print(out, &printer.held_text())?;
+                Self::print(out, &self.interrupted_lines(Some(printer.finished), &[])?)?;
+                return Ok(CliExit::Interrupted);
+            }
             Err(failure) => {
                 Self::print(out, &printer.held_text())?;
                 return Err(failure.into());

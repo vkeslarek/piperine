@@ -4,8 +4,8 @@ section (owner 0, kind 1): 2 rows of 12 words
 section (owner 0, kind 2): 1 rows of 4 words
 section (owner 0, kind 3): 1 rows of 4 words
 section (owner 0, kind 23): 89 words
-  continuous pin 0: ContinuousPinSpecification { name: "p", origin: "devices.msl:24:20", unit: "", linkage: Linkage { kind: Port, port_position: 0, optional: false }, hold_potential: None, potential_tolerance: Some(1e-6), flow_tolerance: Some(1e-12) }
-  continuous pin 1: ContinuousPinSpecification { name: "n", origin: "devices.msl:24:35", unit: "", linkage: Linkage { kind: Port, port_position: 1, optional: false }, hold_potential: None, potential_tolerance: Some(1e-6), flow_tolerance: Some(1e-12) }
+  continuous pin 0: ContinuousPinSpecification { name: "p", origin: "devices.msl:24:20", unit: "V", linkage: Linkage { kind: Port, port_position: 0, optional: false }, hold_potential: None, potential_tolerance: Some(1e-6), flow_tolerance: Some(1e-12) }
+  continuous pin 1: ContinuousPinSpecification { name: "n", origin: "devices.msl:24:35", unit: "V", linkage: Linkage { kind: Port, port_position: 1, optional: false }, hold_potential: None, potential_tolerance: Some(1e-6), flow_tolerance: Some(1e-12) }
   term 0: TermSpecification { name: "b0.flow", origin: "devices.msl:28:30", operator: Direct, positive: Pin(ContinuousPinIndex(0)), negative: Pin(ContinuousPinIndex(1)), state_tolerance: SessionDefault, maximum_delay: SessionDefault, compaction_relative_tolerance: SessionDefault, compaction_absolute_tolerance: SessionDefault, interpolation: Linear }
   small-signal source 0: SmallSignalSourceSpecification { name: "ac", origin: "devices.msl:28:62", kind: Stimulus }
   function 0: FunctionSpecification { name: "stim:0", origin: "devices.msl:28:62", owns_limit_correction: false, reads: [TypedRead { read: Read { aspect: DiscretePinValue, index: 1, element: 0 }, byte_length: 8 }], writes: [TypedWrite { write: Write { aspect: SmallSignalSourceStrength, index: 0 }, byte_length: 16 }], partials: [] }

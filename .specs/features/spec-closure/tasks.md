@@ -15548,7 +15548,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Done when**:
 
 - [ ] C324 (REF-10 AC 1): `ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner` passes (`lang-refusals`)
-- [ ] C325 (REF-10 AC 2): `ref10_ac2_pin_guard_count_owner_rows_stay_six` passes (`lang-refusals`)
+- [ ] C325 (REF-10 AC 2): `ref10_ac2_pin_guard_count_owner_rows_stay_seven` passes (`lang-refusals`)
 - [ ] C326 (REF-10 AC 3): `ref10_ac3_phase_empties_row_table_same_commits_delete` passes (`lang-refusals`)
 
 **Tests**: integration: `crates/piperine-language/tests/refusals.rs`
@@ -18124,7 +18124,7 @@ Proof: run lang-msl | test errors::ref09_ac1_item_stands_where_grammar_does_not_
 Proof: run lang-refusals | test ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner ... ok
 
 **C325** - The system SHALL pin by a guard the count and the owner of the rows that stay, counting the rows of every owner: six, four of an `extern` item owned by `foreign-models` and two owned by `user` (L121, L122). (REF-10, AC 2; PARA REVISAO)
-Proof: run lang-refusals | test ref10_ac2_pin_guard_count_owner_rows_stay_six ... ok
+Proof: run lang-refusals | test ref10_ac2_pin_guard_count_owner_rows_stay_seven ... ok
 
 **C326** - WHEN a phase empties a row of the table THEN the same commits SHALL delete the row. (REF-10, AC 3)
 Proof: run lang-refusals | test ref10_ac3_phase_empties_row_table_same_commits_delete ... ok
