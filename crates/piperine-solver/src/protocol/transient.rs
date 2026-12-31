@@ -45,7 +45,7 @@ use retake::JumpRetake;
 use super::cancel::CancelFlags;
 use super::gradient::TangentSolve;
 use super::sides::{
-    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, RefusingTest, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, RejectionCause, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
@@ -55,7 +55,7 @@ use super::step::{StepObserver, StepView};
 #[derive(Clone, Copy)]
 enum LastRejection {
     /// A test of the analog side.
-    Test(RefusingTest),
+    Test(RejectionCause),
     /// The attempt was made again to land on a crossing found inside it.
     Crossing,
 }
@@ -64,8 +64,8 @@ impl LastRejection {
     /// What the failure of the run says of it.
     fn sentence(self) -> &'static str {
         match self {
-            LastRejection::Test(RefusingTest::Truncation) => "the truncation-error test refused the last one",
-            LastRejection::Test(RefusingTest::Newton) => "Newton did not converge in the last one",
+            LastRejection::Test(RejectionCause::Truncation) => "the truncation-error test refused the last one",
+            LastRejection::Test(RejectionCause::Newton) => "Newton did not converge in the last one",
             LastRejection::Crossing => "the last one was made again to land on a crossing inside it",
         }
     }
@@ -404,7 +404,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     fn drop_attempt(&mut self, checkpoint: TransientCheckpoint<D::Mark, A::Mark>, target: Option<Tick>, rejections: &mut u32, t_c: f64) -> Result<()> {
         let last = match target {
             Some(_) => LastRejection::Crossing,
-            None => LastRejection::Test(self.analog.refusing_test()),
+            None => LastRejection::Test(self.analog.rejection_cause()),
         };
         self.restore(&checkpoint)?;
         self.release(checkpoint);

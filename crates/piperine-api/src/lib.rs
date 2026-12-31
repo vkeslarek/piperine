@@ -20,6 +20,7 @@
 //! - [`compile_timing`]: how long each stage of an open took: load, check, elaborate, plan, print, build, library, bind.
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
 //! - [`table`]: the result of an analysis as columns of typed cells.
+//! - `print_grid`: the rows of a `print_step` grid: the time of each and the tick it is compared as.
 //! - [`fourier`]: the harmonics and the distortion of one signal over its last period.
 //! - [`record`]: an `emit` record and its decoding.
 //! - `external_records`: the records of an extern device, read by its descriptor and stamped where their commits come due.

@@ -312,7 +312,7 @@ pub enum AttemptOutcome {
 
 /// The test that refused an analog attempt.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum RefusingTest {
+pub enum RejectionCause {
     /// The step failed the truncation-error test.
     Truncation,
     /// Newton did not converge on the step.
@@ -763,7 +763,7 @@ pub trait AnalogSide {
     /// `to` (a scheduled instant, as at a breakpoint) and not on this side's own proposal.
     fn attempt(&mut self, to: f64, landing: bool) -> Result<AttemptOutcome>;
     /// The test that refused the last attempt this side answered `Rejected`.
-    fn refusing_test(&self) -> RefusingTest;
+    fn rejection_cause(&self) -> RejectionCause;
     /// The numbers of a run that has made every attempt it is allowed: the protocol, which knows what ended each step, refuses
     /// the next one with them.
     fn exhausted_budget(&self) -> Option<StepBudget> {

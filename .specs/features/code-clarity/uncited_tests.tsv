@@ -3306,3 +3306,13 @@ piperine-cli	commands	a_verdict_and_the_shell_warn_of_the_pulses_a_fast_run_show
 piperine-api	host	a_long_chain_of_stops_reaches_each_one	kept: every stop of a long chain of continue_to past 2^52 ticks is reached bit for bit, which the runs of a few microseconds never get to
 piperine-solver	(unit tests) analyses/transient/step_control.rs	a_stop_keeps_its_time_and_no_later_one_is_told_before_it	kept: the stop moved on from is told as it was asked for and the ticks beside it on their side of it, which a host run meets by chance
 piperine-solver	analyses	the_step_at_a_stop_past_2_52_ticks_carries_its_terms_and_the_time_of_the_stop	kept: the kept step at a stop past 2^52 ticks is at the stop and holds its recorded terms; its nearest test in the file, every_step_of_an_orbit_carries_the_recorded_terms, runs a millisecond
+piperine-api	(unit tests) render_number.rs	rows_of_one_text_take_the_digits_that_tell_them_apart	kept: the time column of the terminal table at rows 0.1 ps apart, which the CSV tests never format
+piperine-api	analyses	a_panic_of_a_model_is_told_at_its_time_and_a_stop_past_the_ticks_says_the_longest_run	kept: the two sentences a run that cannot go on says: a panic in seconds and the longest run of the resolution
+piperine-api	analyses	a_step_asked_at_the_floor_is_not_tested_late_in_a_run	kept: a fast run late in time counts no step at the floor as close, past the lengths a difference of seconds holds
+piperine-api	host	the_step_budget_is_of_each_stretch_of_a_continued_run	kept: a run continued many times spends a budget per stretch and the refusal names the stretch
+piperine-api	params	a_refusal_says_the_true_reason_and_the_condition_and_an_integer_axis_is_of_integers	kept: the text of E0803 and E0802 and the cell type of an integer axis
+piperine-api	records	every_row_late_in_a_run_shows_one_edge_more_than_the_row_before	kept: print grid rows late in a run read the value of their own edge
+piperine-api	records	the_rows_of_a_table_file_late_in_a_run_read_back_as_the_tables	kept: a table file holds every digit of rows that seven digits would merge
+piperine-api	records	the_time_of_an_event_is_the_number_it_was_asked_at_in_one_go_and_continued	kept: a record, its now() and the asked time are one number where the discrete side holds the design alone
+piperine-digital-solver	boundary	the_time_of_a_tick_is_the_number_nearest_it_and_names_the_tick_again	kept: seconds_of and tick_of round trip over a million ticks and past 2^50
+piperine-solver	protocol	the_failure_of_a_run_of_rejections_names_what_refused_the_last	kept: the sentence names the test that refused, truncation error or Newton

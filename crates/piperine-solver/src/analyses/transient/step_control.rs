@@ -1,6 +1,6 @@
 //! The step controller of a transient: the TR-BDF2 step, its truncation test, the next step's size, the cut after a failure and the crossing locator.
 
-use crate::protocol::RefusingTest;
+use crate::protocol::RejectionCause;
 use super::pulses::PulseWatch;
 use piperine_analog_solver::crossing::{CrossDirection, Prediction};
 use piperine_analog_solver::device::{JumpPosition, Rising, SolveEnvironment};
@@ -180,6 +180,14 @@ impl TimeLoop {
     /// The run ends later: at `stop` of this clock, `seconds` since the start.
     pub(super) fn move_stop(&mut self, stop: f64, seconds: f64) {
         (self.stop, self.stop_instant, self.stop_seconds) = (stop, stop, seconds);
+    }
+
+    /// Takes the length `taken` of an accepted step into the smallest and the largest of the run, and the smallest of the
+    /// stretch.
+    pub(super) fn see_step(&mut self, taken: f64) {
+        self.min_time_step_seen = self.min_time_step_seen.min(taken);
+        self.stretch.smallest_time_step = self.stretch.smallest_time_step.min(taken);
+        self.max_time_step_seen = self.max_time_step_seen.max(taken);
     }
 
     /// A new stretch begins at the last accepted time.
@@ -479,13 +487,13 @@ impl TransientSolver<'_> {
     /// be at or under `dt_min` is `dt_min` instead, and the attempt retaken there is counted in
     /// `min_time_step_floor_hits`, once; `true` when the failed attempt was itself at the floor, which has
     /// no retake left.
-    pub(super) fn cut_after_failure(&mut self, run: &mut DeviceRun, prediction: &StepPrediction, cause: RefusingTest) -> bool {
+    pub(super) fn cut_after_failure(&mut self, run: &mut DeviceRun, prediction: &StepPrediction, cause: RejectionCause) -> bool {
         let at_floor = self.is_at_floor(run, prediction);
         run.refused_by = cause;
         let st = &mut run.time_loop;
         match cause {
-            RefusingTest::Truncation => st.rejected_truncation += 1,
-            RefusingTest::Newton => st.rejected_newton += 1,
+            RejectionCause::Truncation => st.rejected_truncation += 1,
+            RejectionCause::Newton => st.rejected_newton += 1,
         }
         st.jump_retakes += usize::from(st.next_step.reads_jump());
         st.last_step_accepted = false;
@@ -494,7 +502,7 @@ impl TransientSolver<'_> {
         let failed_from = if prediction.kind.reads_jump() { prediction.time_step_actual } else { prediction.time_step_proposed };
         st.time_step = self.stepper.reject_time_step(failed_from, &self.options.step_limits());
         // A fast run asks for no step under its fast step for the truncation error; Newton's cut has no such floor.
-        if matches!(cause, RefusingTest::Truncation) {
+        if matches!(cause, RejectionCause::Truncation) {
             st.time_step = st.time_step.max(self.options.truncation_floor());
         }
         let falls_to_floor = st.time_step <= self.options.min_time_step;

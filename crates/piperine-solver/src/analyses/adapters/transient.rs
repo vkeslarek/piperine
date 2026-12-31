@@ -8,7 +8,7 @@ use piperine_digital_solver::engine::EngineCheckpoint;
 use super::digital::Settled;
 use crate::analyses::transient::{DeviceMark, DeviceRun, TransientSolver};
 use crate::circuit::result::{ReentryState, TransientStep};
-use crate::protocol::{RefusingTest, 
+use crate::protocol::{RejectionCause, 
     VariableReading,
     AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, EventNetId, HostCrossing, InstantMotion, Motion, PointMotions, ProposalBound,
     Restart, SideObservation, SideOrigin, SlotMotion, StepBudget, TangentSolve,
@@ -94,8 +94,8 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_attempt(&mut self.run, to, landing)
     }
 
-    fn refusing_test(&self) -> RefusingTest {
-        self.run.refusing_test()
+    fn rejection_cause(&self) -> RejectionCause {
+        self.run.rejection_cause()
     }
 
     fn exhausted_budget(&self) -> Option<StepBudget> {

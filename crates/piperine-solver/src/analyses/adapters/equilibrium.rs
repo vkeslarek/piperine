@@ -5,7 +5,7 @@ use piperine_analog_solver::error::Result;
 
 use crate::analyses::dc::DcSolver;
 use crate::circuit::bind::BindBound;
-use crate::protocol::{RefusingTest, AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, HostCrossing, InstantMotion, Motion, PointMotions, Restart, SideObservation, SlotMotion, TangentSolve, VariableReading};
+use crate::protocol::{RejectionCause, AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, HostCrossing, InstantMotion, Motion, PointMotions, Restart, SideObservation, SlotMotion, TangentSolve, VariableReading};
 
 /// The analog side of an operating point: the DC driver's plan and the assembly.
 pub(crate) struct EquilibriumSide<'s, 'c> {
@@ -33,8 +33,8 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
     }
 
     /// The operating point is solved, not stepped: what refuses it is Newton.
-    fn refusing_test(&self) -> RefusingTest {
-        RefusingTest::Newton
+    fn rejection_cause(&self) -> RejectionCause {
+        RejectionCause::Newton
     }
 
     fn observe(&mut self, changes: &[DeliveredChange]) {
