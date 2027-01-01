@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{RecordField, Project, Failure, Record, RunSink, RequestOverrides, Session, Table, TableCell, Advanced};
+use piperine_api::{HostValue, RecordField, Project, Failure, Record, RunSink, RequestOverrides, Session, Table, TableCell, Advanced};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -247,4 +247,219 @@ fn a_record_of_a_dc_sweep_is_stamped_with_its_point() {
         let line = String::from_utf8(line).expect("text");
         assert!(line.starts_with(&format!("{{\"point\":{{\"Top.v1.dc\":{value:?}}},\"microstep\":0,\"instance\":\"Top.r1\"")), "{line}");
     }
+}
+
+#[test]
+fn every_row_late_in_a_run_shows_one_edge_more_than_the_row_before() {
+    // a row at k * 100 ns from 1 s and the edge at its instant are one tick, though their two times in seconds differ
+    let clock = "module Top() {\n    signal clk: Bit = false;\n    signal n: Bit<u32> = 0;\n}\ndigital for Top {\n    on at(1.0) { clk <- !clk; }\n    on clk.changed() { if now() >= 1.0 - 50n { clk <- !clk after 100n; n <- n + 1; } }\n}\n";
+    let dir = tempfile::tempdir().expect("a directory");
+    let (file, csv) = (dir.path().join("clock.msl"), dir.path().join("table.csv"));
+    std::fs::write(&file, clock).expect("the design is written");
+    let asked = RequestOverrides { top: Some("Top".into()), from: Some(1.0), print_step: Some(1e-7), ..GridRun::tran(1.0 + 1000e-7, &["n"]) };
+    let counts = |table: &Table| table.rows.iter().map(|row| match row[1] { TableCell::Integer(n) => n, ref other => panic!("a count, not {other:?}") }).collect::<Vec<_>>();
+    let shown = counts(&GridRun::run(&file, asked.clone()));
+    let first = shown[0];
+    assert_eq!(shown, (first..first + 1001).collect::<Vec<_>>());
+    // the rows of a table file are the same ones
+    let mut session = GridRun::session(&file, RequestOverrides { table_file: Some(csv.clone()), ..asked });
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let written = std::fs::read_to_string(&csv).expect("the table file");
+    let filed = written.lines().skip(1).map(|line| line.rsplit(',').next().and_then(|cell| cell.parse::<f64>().ok()).expect("a count") as i128);
+    assert_eq!(filed.collect::<Vec<_>>(), shown);
+}
+
+/// A delay that turns itself every half period or so into an RC, from `t0` on: past 2^50 fs the times the delays, the
+/// filter and the crossings ask for are numbers whose counts in ticks can lie on a half.
+const LATE_ANALOG: &str = "use std::spice::passive::{Capacitor, Inductor, Resistor};\nuse std::spice::source::{VoltageSource, sine};\nuse std::spice::diode::Diode;\nuse std::convert::A2D;\nmodule Top() { t0: f64 = 0.0; per: f64 = 1.7u; r: f64 = 1k; signal q: Bit = false; signal n: Bit<u32> = 0; signal o: Electrical; signal a: Electrical; signal hi: Bit; signal over: Tracked;\n let r1 = Resistor(o, a) { r: r }; let c1 = Capacitor(a, gnd) { c: 1n }; let cmp = A2D(a, hi) { vth: 2.0 }; }\nanalog for Top { v(o) +> transition(if q { 5.0 } else { 0.0 }, 0.0, 10n, 10n); potential(over) +> v(a) - 3.0; }\ndigital for Top { on at(t0) { q <- true; } on q.changed() { if now() >= t0 - 1n { q <- !q after if hi { per * 0.55 } else { per * 0.45 }; n <- n + 1; emit(\"q\", t: now(), a: v(a)); } }\n on hi.changed() { emit(\"hi\", t: now(), h: hi); } on cross(over) { emit(\"c\", t: now(), a: v(a)); } }\n";
+
+#[test]
+fn a_run_with_an_analog_device_past_2_to_the_50_ticks_keeps_every_bit() {
+    // the steps of an analog run are differences of its times: how a time becomes a tick there is not to be refined.
+    // The numbers are the ones of release 0.5.0
+    let dir = tempfile::tempdir().expect("a directory");
+    let file = dir.path().join("late.msl");
+    std::fs::write(&file, LATE_ANALOG).expect("the design is written");
+    let got = [2.0, 2.3, 4.50359].map(|start| {
+        let params = vec![("t0".to_string(), HostValue::Real(start))];
+        let table = GridRun::run(&file, RequestOverrides { top: Some("Top".into()), from: Some(start), params, ..GridRun::tran(start + 4e-5, &["a", "q", "n"]) });
+        // an FNV-1a fold of the bits of every cell, row by row
+        let bits = table.rows.iter().flatten().fold(0xcbf2_9ce4_8422_2325_u64, |fold, cell| {
+            let word = match cell {
+                TableCell::Real(value) => value.to_bits(),
+                TableCell::Bool(value) => u64::from(*value),
+                TableCell::Integer(value) => *value as u64,
+                other => panic!("a real, a bool or a count, not {other:?}"),
+            };
+            (fold ^ word).wrapping_mul(0x0100_0000_01b3)
+        });
+        (table.rows.len(), bits)
+    });
+    assert_eq!(got, [(1361, 3_064_331_831_801_890_125), (1361, 17_317_111_288_302_201_103), (1361, 8_615_906_034_319_010_315)]);
+}
+
+/// A counter of the edges of a clock whose period is the step of the print grid: each row shows one edge more.
+const COUNTED: &str = "module Top() {\n    t0: f64 = 1.0;\n    period: f64 = 1u;\n    signal n: Bit<u32> = 0;\n}\ndigital for Top {\n    on every(t0, period) { n <- n + 1; }\n}\n";
+
+/// The counter of `COUNTED` started at `start` seconds with the period of the print step, over the rows from the
+/// multiple `first` of the step to the multiple `last`.
+struct CountedGrid {
+    file: PathBuf,
+    start: f64,
+    step: f64,
+    first: u64,
+    last: u64,
+}
+
+impl CountedGrid {
+    /// `rows` rows from the first multiple of `step` not before `from`.
+    fn new(file: &Path, start: f64, step: f64, from: f64, rows: u64) -> CountedGrid {
+        let first = CountedGrid::ticks(from).div_euclid(CountedGrid::ticks(step)) as u64 + u64::from(CountedGrid::ticks(from) % CountedGrid::ticks(step) != 0);
+        CountedGrid { file: file.to_path_buf(), start, step, first, last: first + rows }
+    }
+
+    /// `seconds` in femtoseconds: every time of the table below is a whole number of them.
+    fn ticks(seconds: f64) -> i64 {
+        (seconds * 1e15).round() as i64
+    }
+
+    /// A stop half a step after the row `multiple`.
+    fn stop_after(&self, multiple: u64) -> f64 {
+        (multiple as f64 + 0.5) * self.step
+    }
+
+    fn overrides(&self, from: f64, stop: f64, print_step: Option<f64>) -> RequestOverrides {
+        let params = vec![("t0".to_string(), HostValue::Real(self.start)), ("period".to_string(), HostValue::Real(self.step))];
+        RequestOverrides { top: Some("Top".into()), from: Some(from), print_step, params, ..GridRun::tran(stop, &["n"]) }
+    }
+
+    /// The rows that do not show the count of the edges up to their instant, worked out in whole femtoseconds.
+    fn wrong(&self, how: &str, from: f64, table: &Table) -> Option<String> {
+        let (start, step) = (CountedGrid::ticks(self.start), CountedGrid::ticks(self.step));
+        let want: Vec<(u64, i128)> = (self.first..=self.last)
+            .map(|k| (k, if k as i64 * step >= start { i128::from((k as i64 * step - start) / step + 1) } else { 0 }))
+            .collect();
+        let got: Vec<(u64, i128)> = table.rows.iter().map(|row| match (&row[0], &row[1]) {
+            (TableCell::Real(time), TableCell::Integer(n)) => ((time / self.step).round() as u64, *n),
+            other => panic!("a time and a count, not {other:?}"),
+        }).collect();
+        let wrong = got.iter().zip(&want).filter(|(got, want)| got != want).count();
+        (got != want).then(|| format!("{how}: start {} from {from} step {:e}: {} rows for {}, {wrong} wrong, first {:?}", self.start, self.step, got.len(), want.len(), got.iter().zip(&want).find(|(got, want)| got != want)))
+    }
+
+    /// The rows of the run in one go and continued at a third of the way.
+    fn check(&self, from: f64, wrong: &mut Vec<String>) {
+        let stop = self.stop_after(self.last);
+        let one = GridRun::run(&self.file, self.overrides(from, stop, Some(self.step)));
+        wrong.extend(self.wrong("one go", from, &one));
+        let mut session = GridRun::session(&self.file, self.overrides(from, self.stop_after(self.first + (self.last - self.first) / 3), Some(self.step)));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        session.continue_to(stop).unwrap_or_else(|f| panic!("{f}"));
+        let continued = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        wrong.extend(self.wrong("continued", from, &continued));
+    }
+}
+
+#[test]
+fn each_row_shows_the_edges_up_to_its_instant_from_any_origin() {
+    // a row time `k * step` and the edge `start + j * step` name one instant, however the two numbers were summed
+    let dir = tempfile::tempdir().expect("a directory");
+    let file = dir.path().join("counted.msl");
+    std::fs::write(&file, COUNTED).expect("the design is written");
+    let mut wrong = Vec::new();
+    // 1000 rows of 10 ms from a clock that starts at its first period
+    CountedGrid::new(&file, 1e-2, 1e-2, 0.0, 1000).check(0.0, &mut wrong);
+    for origin in [0.0, 1.0, 4.0, 10.0, 64.0, 100.0, 1000.0] {
+        for step in [1e-7, 1e-6, 3.3e-8, 1e-5, 1e-2] {
+            CountedGrid::new(&file, origin, step, origin, 100).check(origin, &mut wrong);
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_tick_as_long_as_the_step_puts_no_row_after_the_stop() {
+    let dir = tempfile::tempdir().expect("a directory");
+    let file = dir.path().join("counted.msl");
+    std::fs::write(&file, COUNTED).expect("the design is written");
+    let params = vec![("t0".to_string(), HostValue::Real(1e-6))];
+    let asked = RequestOverrides { top: Some("Top".into()), print_step: Some(7e-7), resolution: Some(1e-6), params, ..GridRun::tran(2e-6, &["n"]) };
+    let table = GridRun::run(&file, asked);
+    let got: Vec<(f64, &TableCell)> = table.rows.iter().map(|row| match row[0] {
+        TableCell::Real(time) => (time, &row[1]),
+        ref other => panic!("a time, not {other:?}"),
+    }).collect();
+    assert_eq!(got, [(0.0, &TableCell::Integer(0)), (7e-7, &TableCell::Integer(0)), (2.0 * 7e-7, &TableCell::Integer(1))]);
+}
+
+/// The edges of `every(period, period)` counted up to a stop.
+struct StoppedClock;
+
+impl StoppedClock {
+    /// The tick of 1 fs nearest the number `seconds`, a positive one under 2^60 fs, worked out in whole numbers from its
+    /// bits.
+    fn tick(seconds: f64) -> i128 {
+        let bits = seconds.to_bits();
+        let shift = 1075 - (bits >> 52) as u32;
+        let mantissa = i128::from(bits & ((1_u64 << 52) - 1) | (1_u64 << 52)) * 1_000_000_000_000_000;
+        (mantissa + (1_i128 << (shift - 1))) >> shift
+    }
+
+    /// The edges `period + k * period` due at a tick not after the one of `stop`.
+    fn edges(period: f64, stop: f64) -> i128 {
+        (0_u32..).take_while(|k| StoppedClock::tick(period + f64::from(*k) * period) <= StoppedClock::tick(stop)).count() as i128
+    }
+
+    /// The count the last row of `table` shows.
+    fn counted(table: &Table) -> i128 {
+        match table.rows.iter().last().map(|row| row[1].clone()) {
+            Some(TableCell::Integer(n)) => n,
+            other => panic!("a count, not {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_edges_due_at_a_round_stop_are_run_in_one_go_and_continued() {
+    // `at(x)` is due at the tick nearest `x` (§15 T2), whatever the time it was armed at: an edge whose sum is a unit in
+    // the last place off a round stop runs there when its tick is the stop's, and only then
+    let dir = tempfile::tempdir().expect("a directory");
+    let file = dir.path().join("counted.msl");
+    std::fs::write(&file, COUNTED).expect("the design is written");
+    let stops = [1.0, 2.0, 3.0, 5.0, 6.0, 7.0, 10.0, 10.5, 12.0, 20.0, 21.0, 30.0, 50.0, 64.0, 70.0, 100.0];
+    let mut wrong = Vec::new();
+    for period in [0.1, 0.2, 0.3, 0.7] {
+        let asked = |stop: f64| {
+            let params = vec![("t0".to_string(), HostValue::Real(period)), ("period".to_string(), HostValue::Real(period))];
+            RequestOverrides { top: Some("Top".into()), params, ..GridRun::tran(stop, &["n"]) }
+        };
+        let mut session = GridRun::session(&file, asked(stops[0]));
+        for (run, stop) in stops.into_iter().enumerate() {
+            let want = StoppedClock::edges(period, stop);
+            if run > 0 {
+                session.continue_to(stop).unwrap_or_else(|f| panic!("{f}"));
+            }
+            let continued = StoppedClock::counted(&session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")));
+            let one = StoppedClock::counted(&GridRun::run(&file, asked(stop)));
+            if (one, continued) != (want, want) {
+                wrong.push(format!("every {period} to {stop}: {want} edges, {one} in one go, {continued} continued"));
+            }
+        }
+    }
+    // the print rows of a run continued through those stops are the ones of one go, the row at a stop included: an edge
+    // due right after the stop reaches it when the run goes on
+    for (period, step) in [(0.1, 0.1), (0.1, 0.25)] {
+        let asked = |stop: f64| {
+            let params = vec![("t0".to_string(), HostValue::Real(period)), ("period".to_string(), HostValue::Real(period))];
+            RequestOverrides { top: Some("Top".into()), print_step: Some(step), params, ..GridRun::tran(stop, &["n"]) }
+        };
+        let mut session = GridRun::session(&file, asked(10.5));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        for stop in [20.0, 30.0] {
+            session.continue_to(stop).unwrap_or_else(|f| panic!("{f}"));
+            let continued = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+            TableEquality::assert_bit_equal(&continued, &GridRun::run(&file, asked(stop)), &format!("every {period}, rows of {step}, to {stop}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

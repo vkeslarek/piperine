@@ -11,6 +11,11 @@ impl FrameAccess {
         format!("{cx}.read::<f64>(ReadPosition::at({i}))?")
     }
 
+    /// The `I64` the read at `i` holds.
+    pub fn integer(cx: &str, i: usize) -> String {
+        format!("{cx}.read::<i64>(ReadPosition::at({i}))?")
+    }
+
     /// The `BOOL` the read at `i` holds: any byte but 0 is true. Printed as the initializer of a `let`.
     pub fn flag(cx: &str, i: usize) -> String {
         format!("{cx}.read::<u8>(ReadPosition::at({i}))? != 0")
@@ -82,6 +87,11 @@ impl SlotAccess {
         format!("runtime::FlatState::real(work_, {})", self.at(i))
     }
 
+    /// The `I64` the read at `i` holds.
+    pub fn integer(&self, i: usize) -> String {
+        format!("runtime::FlatState::integer(work_, {})", self.at(i))
+    }
+
     /// The `BOOL` the read at `i` holds: any byte but 0 is true.
     pub fn flag(&self, i: usize) -> String {
         format!("work_[{}] != 0", self.at(i))
@@ -119,6 +129,14 @@ impl ReadAccess<'_> {
         match self {
             ReadAccess::Frame(cx) => FrameAccess::real(cx, i),
             ReadAccess::Slots(slots) => slots.real(i),
+        }
+    }
+
+    /// The `I64` the read at `i` holds.
+    pub fn integer(&self, i: usize) -> String {
+        match self {
+            ReadAccess::Frame(cx) => FrameAccess::integer(cx, i),
+            ReadAccess::Slots(slots) => slots.integer(i),
         }
     }
 

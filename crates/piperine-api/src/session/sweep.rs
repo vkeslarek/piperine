@@ -61,7 +61,7 @@ impl<'s> DcSweepRunner<'s> {
                 .dc()
                 // the settle commits of a point land at the next one (§15 S6)
                 .and_then(|dc| PointGradients::solve(dc.as_a_sweep_point().followed_by_another_point(k + 1 < count).after_another_point(k > 0), request))
-                .map_err(|error| Failure::from_fault("dc", error, None, &design))?;
+                .map_err(|error| Failure::from_fault("dc", error, None, &design, session.tick_resolution()))?;
             let circuit = solver.circuit();
             let held = session.held_params(circuit.bound().digital.plan(), &[])?;
             let net = |path: &str, range| Session::point_bytes(circuit, &held, path, range);

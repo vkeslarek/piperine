@@ -23,6 +23,14 @@ impl StopTick {
         Self { seconds, resolution }
     }
 
+    /// The refusal of a stop at `seconds` that no count of ticks of `resolution` holds: the longest run at it, and what
+    /// gives a longer one (§15, `E0502`).
+    pub(crate) fn past_the_ticks(seconds: f64, resolution: TickResolution) -> String {
+        let spt = resolution.seconds_per_tick;
+        let longest = i64::MAX as f64 * spt;
+        format!("the stop time {} is outside the range of the tick count: the longest run at a resolution of {} is {}, so give a coarser `resolution`", Seconds(seconds), Seconds(spt), Seconds(longest))
+    }
+
     /// The stop in seconds.
     pub fn seconds(&self) -> f64 {
         self.seconds

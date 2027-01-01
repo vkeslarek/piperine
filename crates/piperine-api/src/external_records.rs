@@ -5,6 +5,7 @@
 //! later stop (`Session::continue_to`). A transient in pieces keeps its delivery between two calls: what a device wrote before
 //! a pause and is due after it is not lost.
 
+use piperine_digital_solver::tick::TickResolution;
 use std::collections::{HashMap, VecDeque};
 
 use piperine_abi::raw::{discrete_pin_flag, leaf};
@@ -313,7 +314,7 @@ impl ExternalDelivery {
 
     /// The time of the tick `due`, seconds; infinite for one that never comes.
     fn seconds(&self, due: Tick) -> f64 {
-        if due == Tick::MAX { f64::INFINITY } else { due as f64 * self.seconds_per_tick }
+        if due == Tick::MAX { f64::INFINITY } else { TickResolution { seconds_per_tick: self.seconds_per_tick }.seconds_of(due) }
     }
 
     /// The record `o`, of a stream of `streams`, stamped at the tick `due`.
@@ -381,17 +382,17 @@ mod tests {
     fn a_record_due_after_the_stop_waits_for_a_later_one() {
         let mut delivery = ExternalDelivery::new(ByteStream::records(), 1e-9);
         delivery.stop_at(10e-9);
-        assert_eq!(ByteStream::given(&mut delivery, 0, 10, 1), Some((10.0 * 1e-9, RecordField::Integer(1))), "the stop's own tick is delivered");
+        assert_eq!(ByteStream::given(&mut delivery, 0, 10, 1), Some((10.0 / 1e9, RecordField::Integer(1))), "the stop's own tick is delivered");
         assert_eq!(ByteStream::given(&mut delivery, 1, 30, 2), None);
         assert_eq!(ByteStream::given(&mut delivery, 2, 20, 3), None);
         assert_eq!(ByteStream::given(&mut delivery, 3, Tick::MAX, 4), None);
         assert!(delivery.released().expect("decoded").is_empty(), "the stop did not move");
         delivery.stop_at(20e-9);
         let released: Vec<_> = delivery.released().expect("decoded").iter().map(ByteStream::shown).collect();
-        assert_eq!(released, [(20.0 * 1e-9, RecordField::Integer(3))]);
+        assert_eq!(released, [(20.0 / 1e9, RecordField::Integer(3))]);
         delivery.stop_at(1.0);
         let released: Vec<_> = delivery.released().expect("decoded").iter().map(ByteStream::shown).collect();
-        assert_eq!(released, [(30.0 * 1e-9, RecordField::Integer(2))], "each once, and the one that is never due never");
+        assert_eq!(released, [(30.0 / 1e9, RecordField::Integer(2))], "each once, and the one that is never due never");
     }
 
     #[test]

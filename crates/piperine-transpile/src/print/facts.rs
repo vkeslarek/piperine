@@ -54,6 +54,12 @@ impl<'a> PrintFacts<'a> {
         &self.names[function.index()]
     }
 
+    /// Whether the discrete side holds the design alone: no body of it has a node, so that no analog side computes with
+    /// it. Its timers are then armed by ticks (`TimerClock`).
+    pub fn discrete_alone(&self) -> bool {
+        self.ir.bodies().all(|body| body.nodes().is_empty())
+    }
+
     /// The design.
     pub fn ir(&self) -> &'a Ir {
         self.ir

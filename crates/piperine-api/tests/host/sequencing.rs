@@ -259,7 +259,7 @@ impl Pieces {
     /// `hello <n>` at 2 us and each 1.002 ms after it (`tests/records/extern_records.rs`).
     fn serial_lines() -> Vec<(f64, String)> {
         let long = "0123456789".repeat(30);
-        let hello = |ticks: u64, n: u32| (ticks as f64 * 1e-15, format!("hello {n}"));
+        let hello = |ticks: u64, n: u32| (ticks as f64 / 1e15, format!("hello {n}"));
         vec![(0.0, long[..256].to_string()), (0.0, long[256..].to_string()), hello(2_000_000_000, 0), hello(1_004_000_000_000, 1), hello(2_006_000_000_000, 2)]
     }
 

@@ -169,7 +169,7 @@ mod tests {
         }
         // the `where` that fails is the release's: with no release given, the refusal names the value that made it false
         match BoundedParams::at(&[pick, ("t.x", HostValue::Real(-0.0))]) {
-            Err(Failure::Host { code: "E0802", message }) => assert_eq!(message, "`Top.t.v_pick` refuses the value 1: where condition Top.t.v_release is false"),
+            Err(Failure::Host { code: "E0802", message }) => assert_eq!(message, "`Top.t.v_pick` refuses the value 1: where condition Top.t.v_release is false: `v_release < v_pick` does not hold for v_pick = 1, v_release = 1.2"),
             other => panic!("E0802, found {:?}", other.map(|_| "a session")),
         }
     }

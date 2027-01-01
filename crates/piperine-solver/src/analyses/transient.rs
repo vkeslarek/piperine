@@ -393,7 +393,7 @@ impl TransientSolver<'_> {
 
     /// How the protocol of `run` maps time and bounds its loops.
     fn protocol_options(&self, run: &DeviceRun) -> ProtocolOptions {
-        ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(run.sample_point) }
+        ProtocolOptions { analog: run.analog_devices, max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(run.sample_point) }
     }
 
     /// The stop of the run on its tick grid: after [`TransientSolver::solve`], the stop the run ended at.
@@ -411,7 +411,7 @@ impl TransientSolver<'_> {
             return Err(AnalogError::run(
                 piperine_analog_solver::error::RunCode::E0502,
                 SolverDomain::Transient,
-                format!("the stop time {stop} is outside the range of the tick count", stop = Seconds(stop)),
+                StopTick::past_the_ticks(stop, resolution),
             ));
         };
         if self.options.exact_stop.is_some() {
@@ -524,6 +524,7 @@ impl TransientSolver<'_> {
         let net_names: std::sync::Arc<[String]> = digital.plan().nets.iter().map(|n| n.name.clone()).collect();
         let net_records: std::sync::Arc<[bool]> = digital.plan().nets.iter().map(|n| n.record).collect();
         let net_params = digital.plan().param_blocks().clone();
+        let analog_devices = digital.plan().analog;
         let mut side = DigitalSolverAdapter::new(digital, bound, &TransientSolver::ANALYSES)?;
         if let Some(gradients) = &self.gradients
             && let Err(refused) = side.carry_gradients(&bound.names, gradients.request(), gradients.reasons(), false)
@@ -550,6 +551,7 @@ impl TransientSolver<'_> {
         let locates = bound.analog.has_crossings();
         let mut run = DeviceRun::new(&self.options, spt, net_names, locates);
         run.net_records = net_records;
+        run.analog_devices = analog_devices;
         run.net_params = net_params;
         if let Some((_, state)) = &resume {
             run.time_loop.stop_instant = self.stop().instant_time(state.digital.now(), self.options.exact_stop);

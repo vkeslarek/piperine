@@ -287,7 +287,8 @@ fn a_method_call_placement_derives_in_a_timed_set() {
 fn a_timed_set_derives_against_the_sets_due_before_it() {
     // HII-18 AC 3 and HII-13 (F2): `q = 1500` at 2 us given BEFORE `k = 3` at 0. At the time of `q`
     // the table holds k = 3, so rr = 1500 * 3 = 4500 after 2 us: 0.6 (q * k = 500 * 3) at the rows
-    // of 0, 1 and 2 us (the row at 2 us holds the old value), 4500 / 5500 = 0.818 at 3 us
+    // of 0, 1 and 2 us (the row at 2 us holds the old solution: the step that ends there is solved
+    // with it, and the row shows q as the set of that instant left it), 4500 / 5500 = 0.818 at 3 us
     let mut session = DerivedSession::open(&DerivedSource::product_source(), DerivedSession::product_run());
     session.set("Top.q", HostValue::Real(1500.0), At::Time(2e-6)).unwrap_or_else(|f| panic!("{f}"));
     session.set("Top.k", HostValue::Real(3.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
@@ -295,7 +296,7 @@ fn a_timed_set_derives_against_the_sets_due_before_it() {
     for (got, wanted) in DerivedReading::column(&table, 1).iter().zip([0.6, 0.6, 0.6, 4500.0 / 5500.0]) {
         DerivedReading::close(*got, wanted, "a grid row of b");
     }
-    assert_eq!(DerivedReading::column(&table, 2), [500.0, 500.0, 500.0, 1500.0], "the param q, in force at each row");
+    assert_eq!(DerivedReading::column(&table, 2), [500.0, 500.0, 1500.0, 1500.0], "the param q, in force at each row");
 }
 
 #[test]
@@ -336,7 +337,7 @@ fn metadata_lists_a_derived_param_at_the_value_the_run_uses() {
 fn a_param_no_pin_holds_prints_the_value_the_run_used() {
     // HII-09 AC 1 (F4): `Top.q` is read by a placement only, so no net holds it: an `op` with
     // `q = 1500` prints 1500, a `dc` sweep prints each point, and the transient's timed set shows
-    // 500 until the step after 2 us (the print failed with "no net of the digital plan has that path")
+    // 1500 from the row of its own instant, 2 us (the print failed with "no net of the digital plan has that path")
     let print = || vec!["b".to_string(), "Top.q".to_string()];
     let mut set = DerivedSession::open(&DerivedSource::product_source(), RequestOverrides { print: print(), params: vec![("Top.q".into(), HostValue::Real(1500.0))], ..DerivedSession::op() });
     DerivedReading::close(DerivedReading::real(&DerivedSession::run(&mut set).unwrap_or_else(|f| panic!("{f}")).rows[1][1]), 1500.0, "op");
@@ -345,7 +346,7 @@ fn a_param_no_pin_holds_prints_the_value_the_run_used() {
     assert_eq!(DerivedReading::column(&table, 2), [1000.0, 2000.0, 3000.0], "dc");
     let mut timed = DerivedSession::open(&DerivedSource::product_source(), DerivedSession::product_run());
     timed.set("Top.q", HostValue::Real(1500.0), At::Time(2e-6)).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(DerivedReading::column(&DerivedSession::run(&mut timed).unwrap_or_else(|f| panic!("{f}")), 2), [500.0, 500.0, 500.0, 1500.0], "transient");
+    assert_eq!(DerivedReading::column(&DerivedSession::run(&mut timed).unwrap_or_else(|f| panic!("{f}")), 2), [500.0, 500.0, 1500.0, 1500.0], "transient");
 }
 
 #[test]

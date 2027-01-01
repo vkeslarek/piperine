@@ -92,3 +92,19 @@ impl TickCounts {
         TickResolution { seconds_per_tick }
     }
 }
+
+#[test]
+fn the_time_of_a_tick_is_the_number_nearest_it() {
+    let r = TickResolution::default();
+    // the number names its tick again under 2^50 ticks; past them numbers are half a tick apart and more, and the count of
+    // one may round to another tick within that spacing (GAPS V46): around 2^52, the tick beside
+    for tick in (0..1_000_000_i64).map(|k| k * 1_000_003) {
+        assert_eq!(r.tick_of(r.seconds_of(tick)), Ok(DigitalTick(tick)));
+    }
+    for tick in (-500..500).map(|k| (1_i64 << 52) + k) {
+        let named = r.tick_of(r.seconds_of(tick)).expect("in range").0;
+        assert!((tick - 1..=tick + 1).contains(&named), "{tick}: {named}");
+    }
+    // a whole number of nanoseconds is told as it is written
+    assert!((0..1_000_000_i64).all(|k| r.seconds_of(k * 1_000_000) == k as f64 / 1e9));
+}

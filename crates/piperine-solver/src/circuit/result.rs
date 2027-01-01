@@ -125,10 +125,10 @@ pub struct FastCounts {
 }
 
 impl FastCounts {
-    /// Counts the accepted step of `length` seconds: whether it lies closer than `floor` to the point before (by more than
-    /// a `tick`), whether it was under the raised bound `cap`, and whether its truncation error was `untested`.
-    pub(crate) fn count(&mut self, length: f64, floor: f64, tick: f64, cap: f64, untested: bool) {
-        if length + tick < floor {
+    /// Counts the accepted step of `length` seconds: whether it is `close`, its point nearer the one before than the fast
+    /// step `floor`, whether it was under the raised bound `cap`, and whether its truncation error was `untested`.
+    pub(crate) fn count(&mut self, length: f64, close: bool, floor: f64, cap: f64, untested: bool) {
+        if close {
             self.closest = if self.close_points == 0 { length } else { self.closest.min(length) };
             self.close_points += 1;
         }

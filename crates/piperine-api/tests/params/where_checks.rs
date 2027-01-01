@@ -1,7 +1,8 @@
 //! A `set` a `where` refuses (docs/spec part VIII §23.1 rule 6): the param's own, the `where` of a composite param set by
 //! a leaf and the `where` of the module that reads it are each `E0802`, and a refused write changes nothing.
 
-use piperine_api::{At, Failure, HostValue, Project, RecordField, RequestOverrides, Session};
+use piperine_api::batch::{BatchOptions, Sweep, SweepAxis, Unwatched};
+use piperine_api::{At, CompiledDesign, Failure, HostValue, Project, RecordField, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -273,4 +274,31 @@ fn chk01_ac3_host_value_that_an_initial_value_fails_ends_the_run() {
     // a value it holds for runs
     let mut host = WhereHost::given(STARTED, &[("Top.max", 100.0)]).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(host.seen(), [("code".to_string(), RecordField::Integer(100))]);
+}
+
+/// A resistor whose second placement reads the first's param, and a top with an integer param and a `where`.
+const READ: &str = "module Held(p: Electrical) { pub r: f64 = 1.0 where r > 0.0; }\n\
+analog for Held { v(p) +> r; }\n\
+module Plain(p: Electrical) { r: f64 = 1.0 where r > 0.0; }\n\
+analog for Plain { v(p) +> r; }\n\
+module Top() { n: u8 = 1; signal a: Electrical; signal b: Electrical; let first = Held(a) { r: 1.0 }; signal c: Electrical; let second = Held(b) { r: first.r * 2.0 }; let third = Plain(c); }\n";
+
+#[test]
+fn a_refusal_says_the_true_reason_and_the_condition_and_an_integer_axis_is_of_integers() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("read.msl");
+    std::fs::write(&file, READ).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    // another placement's param is worked out from `first.r`, which selects no body
+    let read = session.set("Top.first.r", HostValue::Real(3.0), At::Start).expect_err("a read param").to_string();
+    assert!(read.contains("E0803") && read.contains("another placement's param is worked out from it") && !read.contains("selects the body"), "{read}");
+    // the condition as written and the value that did not meet it
+    let refused = session.set("Top.third.r", HostValue::Real(-1.0), At::Start).expect_err("a false where").to_string();
+    assert!(refused.contains("where condition Top.third.r is false: `r > 0.0` does not hold for r = -1"), "{refused}");
+    let design = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let axis = Sweep { axes: vec![SweepAxis::Values { param: "Top.n".into(), values: vec![HostValue::Real(2.0)] }] };
+    let swept = axis.run(&design, &spec, &BatchOptions::default(), &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(swept.rows[0][0], TableCell::Integer(2));
 }

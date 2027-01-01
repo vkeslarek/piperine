@@ -12,7 +12,7 @@ use std::rc::Rc;
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
     AnalogCopySlot, CancelFlags, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, HostCrossing, HostPlace, HostWork, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
-    ProposalBound, Restart, ShadowOutcome, Tick,
+    ProposalBound, RejectionCause, Restart, ShadowOutcome, Tick,
 };
 
 /// One recorded call.
@@ -303,6 +303,8 @@ pub struct ScriptedAnalog {
     pub next_dues: Vec<Option<f64>>,
     /// The answers to `attempt`, in order.
     pub attempts: VecDeque<AttemptOutcome>,
+    /// The test said to have refused a rejected attempt.
+    pub rejection_cause: RejectionCause,
     /// The acceptances, in order.
     pub accepts: VecDeque<AcceptedSolution>,
     /// The equilibrium answers, in order.
@@ -325,6 +327,7 @@ impl ScriptedAnalog {
             last_bound: ProposalBound::Controller,
             next_dues: Vec::new(),
             attempts: VecDeque::new(),
+            rejection_cause: RejectionCause::default(),
             accepts: VecDeque::new(),
             equilibria: VecDeque::new(),
             traces: VecDeque::new(),
@@ -363,6 +366,9 @@ impl AnalogSide for ScriptedAnalog {
         self.record(Call::Attempt { to, landing });
         self.buffer.extend(self.traces.pop_front().unwrap_or_default());
         Ok(self.attempts.pop_front().unwrap_or(AttemptOutcome::Converged))
+    }
+    fn rejection_cause(&self) -> RejectionCause {
+        self.rejection_cause
     }
     fn accept(&mut self) -> Result<AcceptedSolution> {
         self.record(Call::Accept);

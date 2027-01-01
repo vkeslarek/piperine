@@ -149,12 +149,13 @@ impl<'a> DigitalPrinter<'a> {
         let now = self.names.read_name(PlanSource::Time);
         let timed = self.names.read_name(PlanSource::Analysis(ValueAnalysisKind::Transient));
         // a time a carrier or a param moves is armed once for each value (§13 rule 4): the timer's own pin holds the one it fired for
+        let (tick, alone) = (self.names.read_name(PlanSource::Tick), self.names.values.facts.discrete_alone());
         let line = if self.is_rearmed(e) {
             let (reached, resolution) = (self.names.read_name(PlanSource::Reached(e)), self.names.read_name(PlanSource::Resolution));
-            format!("commits_.rearm({at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: {reached} }}, {timed});")
+            format!("commits_.rearm({at}, runtime::TimerClock {{ alone: {alone}, tick: {tick}, now: {now}, resolution: {resolution}, reached: {reached} }}, {timed});")
         } else {
             let resolution = self.names.read_name(PlanSource::Resolution);
-            format!("commits_.arm(0, {at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: f64::NEG_INFINITY }}, {timed});")
+            format!("commits_.arm(0, {at}, runtime::TimerClock {{ alone: {alone}, tick: {tick}, now: {now}, resolution: {resolution}, reached: f64::NEG_INFINITY }}, {timed});")
         };
         Ok(ReactionLines { values, lines: vec![line], origin: event.origin.clone() })
     }
@@ -191,7 +192,7 @@ impl<'a> DigitalPrinter<'a> {
     pub(crate) fn forced_sources(plan: &ReactionPlan) -> Vec<PlanSource> {
         match plan.mode {
             ReactionMode::Delayed(d) => vec![PlanSource::Delayed(d)],
-            ReactionMode::Arm(e) => vec![PlanSource::Time, PlanSource::Analysis(ValueAnalysisKind::Transient), PlanSource::Reached(e), PlanSource::Resolution],
+            ReactionMode::Arm(e) => vec![PlanSource::Time, PlanSource::Analysis(ValueAnalysisKind::Transient), PlanSource::Reached(e), PlanSource::Resolution, PlanSource::Tick],
             ReactionMode::Reaction(_) => Vec::new(),
         }
     }

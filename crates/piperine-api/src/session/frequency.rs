@@ -37,7 +37,7 @@ impl<'s> FrequencyRunner<'s> {
             })
         });
         rows.finish()?;
-        solved.map_err(|error| Failure::from_fault("ac", error, None, &design))?;
+        solved.map_err(|error| Failure::from_fault("ac", error, None, &design, session.tick_resolution()))?;
         Ok(())
     }
 
@@ -65,7 +65,7 @@ impl<'s> FrequencyRunner<'s> {
             })
         });
         rows.finish()?;
-        let result = solved.map_err(|error| Failure::from_fault("noise", error, None, &design))?;
+        let result = solved.map_err(|error| Failure::from_fault("noise", error, None, &design, session.tick_resolution()))?;
         session.outcome.noise = Some(NoiseReport::of(&result, unit));
         Ok(())
     }

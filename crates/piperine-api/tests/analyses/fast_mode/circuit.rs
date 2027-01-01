@@ -138,6 +138,24 @@ module Steep() {
 }
 "#;
 
+/// A sine of 430 kHz that begins at 2 s into 1 kohm and 100 pF, with a comparator whose level it never reaches: from 2 s
+/// neighbouring times are 0.44 fs apart, so a step asked at the floor comes out more than a tick longer than it.
+const LATE_SINE: &str = r#"
+use std::convert::A2D;
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::{VoltageSource, sine};
+
+module Late() {
+    signal input: Electrical;
+    signal a: Electrical;
+    signal over: Bit;
+    let v1 = VoltageSource(input, gnd) { waveform: sine { vo: 0.0, va: 5.0, freq: 430k, td: 2.0 } };
+    let r1 = Resistor(input, a) { r: 1k };
+    let c1 = Capacitor(a, gnd) { c: 100p };
+    let watch = A2D(a, over) { vth: 100.0 };
+}
+"#;
+
 /// One of the circuits with the span of its run.
 #[derive(Clone, Copy)]
 pub struct Circuit {
@@ -168,6 +186,9 @@ impl Circuit {
 
     /// The tank with its watch and its bound.
     pub const WATCHED_TANK: Circuit = Circuit { source: WATCHED_TANK, pin: None, ..Circuit::TANK };
+
+    /// A millisecond of the sine that begins at 2 s.
+    pub const LATE_SINE: Circuit = Circuit { source: LATE_SINE, top: "Late", node: "a", stop: 2.001, max_step: None, pin: None };
 
     /// Two periods of the steep element.
     pub const STEEP: Circuit = Circuit { source: STEEP, top: "Steep", node: "a", stop: 2e-3, max_step: None, pin: None };

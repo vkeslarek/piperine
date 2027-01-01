@@ -707,7 +707,8 @@ again, nothing is held, no `changed()` fires and `init()` does not.
    transient**. `is_static()` is never true in it. The old stop time remains a time
    point. Whatever the host `set` or drove between the two runs is a commit at the next
    microstep of that instant (§23.1 W6), not an initial value. Where the host gave no largest
-   step, it is the new stop time over 100 from there on.
+   step, it is the new stop time over 100 from there on. The budget of transient steps
+   (Appendix C.2) is of each stretch, from where the run stood when its stop moved to the new stop.
 2. **An analysis without time (`Dc`, `Ac`, `Noise`) run there is one more instant of that
    transient, at which time does not advance** (§16.1). `now()` stays. The queue stays and
    nothing in it comes due.

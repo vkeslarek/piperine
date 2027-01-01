@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use piperine_digital_solver::tick::TickResolution;
 use piperine_ir::Ir;
 use piperine_language::msl::Diagnostic;
 use piperine_language::pom::{Design, DesignDiagnostic};
@@ -382,9 +383,9 @@ impl Failure {
     /// model panic under known control is `E0105` naming the operation, the instance and the time;
     /// a panic whose message starts with a spec code keeps that code (design D19). `time` is the
     /// simulated time the run had reached, when the analysis has one; a digital fault gives its
-    /// own tick. A loop that did not settle is `E0511` naming its drives by their holders (`ir` knows them). A run its
+    /// own tick, told as a time at `resolution`. A loop that did not settle is `E0511` naming its drives by their holders (`ir` knows them). A run its
     /// `CancelToken` stopped is `Failure::Cancelled`. Any other error is the solver's, as it was.
-    pub fn from_fault(analysis: &'static str, error: piperine_solver::prelude::AnalogError, time: Option<f64>, ir: &Ir) -> Failure {
+    pub fn from_fault(analysis: &'static str, error: piperine_solver::prelude::AnalogError, time: Option<f64>, ir: &Ir, resolution: TickResolution) -> Failure {
         if matches!(error, piperine_solver::prelude::AnalogError::Cancelled { .. }) {
             return Failure::Cancelled;
         }
@@ -394,11 +395,11 @@ impl Failure {
         let Some(panic) = PanicFault::read(&error.to_string()) else { return Failure::Solver { analysis, error, frame: None } };
         let (code, operation) = panic.leading_code().unwrap_or(("E0105", panic.operation.as_str()));
         let at = match (&panic.tick, time) {
-            (Some(tick), _) => format!("tick {tick}"),
+            (Some(tick), _) => tick.parse().map_or_else(|_| format!("tick {tick}"), |tick| format!("t = {}", Seconds(resolution.seconds_of(tick)))),
             (None, Some(seconds)) => format!("t = {}", Seconds(seconds)),
             (None, None) => format!("the {analysis} analysis"),
         };
-        Failure::Host { code, message: format!("a model panicked under known control in `{}` at {at}: {operation}", panic.instance) }
+        Failure::Host { code, message: format!("a model panicked in `{}` at {at}: {operation}", panic.instance) }
     }
 }
 

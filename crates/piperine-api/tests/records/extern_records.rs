@@ -66,7 +66,7 @@ struct McuIo {
 
     /// The time of `ticks` of the engine's default resolution, one femtosecond: what a due tick is stamped at.
     fn at(ticks: u64) -> f64 {
-        ticks as f64 * 1e-15
+        ticks as f64 / 1e15
     }
 }
 

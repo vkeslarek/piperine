@@ -27,7 +27,7 @@ impl<'s> SmallSignalRunner<'s> {
         let result = solver
             .tf(options)
             .and_then(|mut tf| tf.solve())
-            .map_err(|error| Failure::from_fault("tf", error, None, &design))?;
+            .map_err(|error| Failure::from_fault("tf", error, None, &design, session.tick_resolution()))?;
         rows.give(Table::transfer(&result));
         Ok(())
     }
@@ -41,7 +41,7 @@ impl<'s> SmallSignalRunner<'s> {
         let roots = solver
             .pz(options)
             .and_then(|pz| Ok(PoleZeroResult { poles: pz.poles()?, zeros: pz.zeros()? }))
-            .map_err(|error| Failure::from_fault("pz", error, None, &design))?;
+            .map_err(|error| Failure::from_fault("pz", error, None, &design, session.tick_resolution()))?;
         rows.give(Table::roots(&roots));
         Ok(())
     }

@@ -25,6 +25,8 @@ pub(crate) struct ProtocolParts<D, A> {
     settle_delivered: bool,
     held_settle: Option<InstantOutcome>,
     statistics: StepStatistics,
+    /// What `statistics` held when the stretch of the step budget began.
+    stretch_statistics: StepStatistics,
     jump: JumpRetake,
     step: Option<StepInProgress<D, A>>,
     host: Option<RunHost>,
@@ -46,6 +48,7 @@ impl<D, A> ProtocolParts<D, A> {
             settle_delivered: false,
             held_settle: None,
             statistics: StepStatistics::default(),
+            stretch_statistics: StepStatistics::default(),
             jump: JumpRetake::new(false),
             step: None,
             host: None,
@@ -65,7 +68,7 @@ impl<D, A> ProtocolParts<D, A> {
 
     /// The time `time` of the tick `tick` as the analog side counts it: from the epoch, once a run past 2^52 ticks has one.
     pub(crate) fn from_epoch(&self, time: f64, tick: Tick) -> f64 {
-        if self.epoch == 0 { time } else { (tick - self.epoch) as f64 * self.options.seconds_per_tick }
+        if self.epoch == 0 { time } else { self.options.step_seconds(tick - self.epoch) }
     }
 
     /// The same state, of a run that carries `gradients`.
@@ -81,6 +84,11 @@ impl<D, A> ProtocolParts<D, A> {
     /// Whether the model finished the run.
     pub(crate) fn is_finished(&self) -> bool {
         self.finished.is_some()
+    }
+
+    /// A new stretch of the step budget begins: its refusal counts the steps from here on.
+    pub(crate) fn begin_stretch(&mut self) {
+        self.stretch_statistics = self.statistics.clone();
     }
 
     /// How the steps so far ended.
@@ -102,7 +110,7 @@ impl<D, A> ProtocolParts<D, A> {
 impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     /// The protocol over its sides in the state `parts`, with no sink, waiter, observer or cancel flag.
     pub(crate) fn from_parts(discrete: D, analog: A, parts: ProtocolParts<D::Mark, A::Mark>) -> Protocol<'s, D, A> {
-        let ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, jump, step, host, gradients } = parts;
+        let ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, stretch_statistics, jump, step, host, gradients } = parts;
         Protocol {
             discrete,
             analog,
@@ -120,6 +128,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             settle_delivered,
             held_settle,
             statistics,
+            stretch_statistics,
             jump,
             step,
             host,
@@ -146,13 +155,14 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             settle_delivered,
             held_settle,
             statistics,
+            stretch_statistics,
             jump,
             step,
             host,
             gradients,
         } = self;
         let delivery = delivery.into_buffers();
-        let parts = ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, jump, step, host, gradients };
+        let parts = ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, stretch_statistics, jump, step, host, gradients };
         (discrete, analog, parts)
     }
 }

@@ -24,7 +24,7 @@ use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions}
 
 use piperine_solver::protocol::{
     AnalogCopySlot, EventNetId, HostStop, NetId, ProtocolWaits, AcceptedSolution, AdvanceOutcome, SideLandingCause, SideAnalysisKind, AttemptOutcome, DeliveredChange, Ended, InstantMode, SideObservation, ObservationKind, InstantOutcome,
-    Protocol, ProtocolOptions, Restart, SetOutcome, Sink, ZeroWidthCause,
+    Protocol, ProtocolOptions, RejectionCause, Restart, SetOutcome, Sink, ZeroWidthCause,
 };
 
 /// Half a second per tick: every time below is exact in binary.
@@ -889,5 +889,24 @@ impl TransientAttempts {
         ScriptedLog::calls(log, |c| {
             matches!(c, Call::LandSettleCommits(_) | Call::DropSettleCommits | Call::RunInstant { .. } | Call::Attempt { .. } | Call::DiscreteRestore(_))
         })
+    }
+}
+
+#[test]
+fn the_failure_of_a_run_of_rejections_names_what_refused_the_last() {
+    let cases = [
+        (RejectionCause::Truncation, [AttemptOutcome::Rejected; 3], "the truncation-error test refused the last one"),
+        (RejectionCause::Newton, [AttemptOutcome::Rejected; 3], "Newton did not converge in the last one"),
+        (RejectionCause::Newton, [0.5, 0.25, 0.125].map(AttemptOutcome::LandedEarlier), "made again to land on a crossing"),
+    ];
+    for (refusing, outcomes, sentence) in cases {
+        let (_log, d, mut a) = TransientAttempts::sides();
+        a.rejection_cause = refusing;
+        a.attempts.extend(outcomes);
+        // a tick fine enough for each crossing to lie inside the step before it
+        let mut options = ProtocolOptions::new(1e-3);
+        options.max_rejections = 3;
+        let err = Protocol::new(d, a, options).transient(1.0).expect_err("three rejections are the bound");
+        assert!(err.to_string().contains(sentence), "{err}");
     }
 }

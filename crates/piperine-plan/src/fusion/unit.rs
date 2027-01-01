@@ -86,6 +86,7 @@ impl MemberAmbientRead {
     fn of(source: PlanSource) -> Option<MemberAmbientRead> {
         match source {
             PlanSource::Time => Some(MemberAmbientRead::Ambient(aspect::TIME)),
+            PlanSource::Tick => Some(MemberAmbientRead::Ambient(aspect::TICK)),
             PlanSource::Static => Some(MemberAmbientRead::Ambient(aspect::EQUILIBRIUM)),
             PlanSource::Frequency => Some(MemberAmbientRead::Ambient(aspect::FREQUENCY)),
             PlanSource::Gmin => Some(MemberAmbientRead::Ambient(aspect::MINIMUM_CONDUCTANCE)),

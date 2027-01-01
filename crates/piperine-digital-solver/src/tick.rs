@@ -49,6 +49,14 @@ impl TickResolution {
         if 1.0 / per_second == self.seconds_per_tick { seconds * per_second } else { quotient }
     }
 
+    /// The time of the tick `ticks`, in seconds: the `f64` nearest it, which dividing by the whole number of ticks in a
+    /// second gives when the tick is such a part of one (1e-15 is no `f64`, and a product by it is one off for half of all
+    /// ticks); the product otherwise. Every tick told as a time goes through here.
+    pub fn seconds_of(&self, ticks: i64) -> f64 {
+        let per_second = (1.0 / self.seconds_per_tick).round();
+        if 1.0 / per_second == self.seconds_per_tick { ticks as f64 / per_second } else { ticks as f64 * self.seconds_per_tick }
+    }
+
     /// The tick nearest `seconds`, a half-tick tie toward the later tick (§15 T2); E0502 when it
     /// is not a representable count.
     pub fn tick_of(&self, seconds: f64) -> Result<DigitalTick, DigitalError> {

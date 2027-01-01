@@ -37,7 +37,7 @@ impl<'s> PeriodicRunner<'s> {
         let orbit = solver
             .pss(options)
             .and_then(|pss| pss.solve())
-            .map_err(|error| Failure::from_fault("pss", error, None, &design))?;
+            .map_err(|error| Failure::from_fault("pss", error, None, &design, session.tick_resolution()))?;
         // the orbit starts at `tstab` and holds one period
         let table = Table::transient_with(&session.probes, &orbit.trace, &held, &flows)?;
         // the Fourier tables are of the orbit's own steps, whatever grid the run prints on

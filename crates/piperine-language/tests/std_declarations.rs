@@ -460,7 +460,7 @@ impl SpellingComparisons {
 
     /// The same, over the sources of the workspace.
     pub fn in_workspace() -> Vec<String> {
-        Self::in_files(SourceTree::of_workspace().files())
+        SourceTree::with_workspace(|tree| Self::in_files(tree.files()))
     }
 
     /// Whether `expression` is a string literal, or holds one as the argument of a call, an element of a tuple or an array,
