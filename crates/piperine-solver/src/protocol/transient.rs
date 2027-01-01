@@ -103,15 +103,6 @@ impl ProtocolOptions {
         if !self.analog && 1.0 / per_second == self.seconds_per_tick { ticks as f64 / per_second } else { ticks as f64 * self.seconds_per_tick }
     }
 
-    /// The tick nearest `t` seconds, by the rule of the discrete side's own clock (`TickResolution::tick_of`): past 2^50
-    /// ticks a count can round up to the half over a tick its true value lies under, and that half is the tick under it.
-    pub fn nearest_tick(&self, t: f64) -> Tick {
-        let count = self.count(t);
-        let per_second = (1.0 / self.seconds_per_tick).round();
-        let half_from_under = count.abs() >= (1_i64 << 50) as f64 && count - count.floor() == 0.5 && 1.0 / per_second == self.seconds_per_tick && t.mul_add(per_second, -count) < 0.0;
-        if half_from_under { count.floor() as Tick } else { count.round() as Tick }
-    }
-
     /// `t` seconds as a count of ticks, not rounded, by the rule of the discrete side's own clock
     /// (`TickResolution::count`): past 2^50 ticks the quotient errs by up to half a tick and more, as the `f64` nearest
     /// 1e-15 is not 1e-15, so a tick that is a whole part of a second counts by its number in one.
@@ -336,7 +327,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
 
     /// Rounds a time in seconds to the nearest protocol tick.
     pub(super) fn tick(&self, t: f64) -> Tick {
-        self.options.nearest_tick(t)
+        self.options.count(t).round() as Tick
     }
 
     /// The last tick not after `t` (a step never ends past what was proposed): `ProtocolOptions::floor_tick`.

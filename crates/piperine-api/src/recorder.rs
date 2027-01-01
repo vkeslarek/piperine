@@ -570,7 +570,7 @@ impl Recorder {
                     (TableCell::Real(a), TableCell::Real(b)) => TableCell::Real(a + (b - a) * (at - t0) / (time - t0)),
                     (before, _) => before.clone(),
                 },
-                (Column::Held { held }, _) => held.cell_at(print.on_tick(at)),
+                (Column::Held { held }, _) => held.cell_at(print.latest(at)),
                 (Column::Unknown { .. } | Column::Empty | Column::Constant { .. } | Column::Current { .. } | Column::Variable { .. }, _) => b.clone(),
             });
             let place = match prev {

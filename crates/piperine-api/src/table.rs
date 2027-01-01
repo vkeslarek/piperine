@@ -763,6 +763,19 @@ mod tests {
     }
 
     #[test]
+    fn a_step_at_the_instant_of_a_row_is_in_it_far_from_the_start() {
+        // the edges `start + j * step` as a run tells them, in whole femtoseconds, and the rows `k * step`: at these times
+        // the two numbers of one instant differ by units in the last place
+        for (start, step, femtoseconds) in [(4_i64, 1e-6, 1_000_000_000_i64), (64, 1e-7, 100_000_000), (1000, 3.3e-8, 33_000_000)] {
+            let first = start * 1_000_000_000_000_000 / femtoseconds + 1;
+            let edges: Vec<(f64, f64, bool, i128)> = (0..100).map(|j| (((first + j) * femtoseconds) as f64 / 1e15, 0.0, false, i128::from(j))).collect();
+            let grid = SampleTable::run(&edges).on_grid(step, edges[0].0, edges[99].0).expect("grid");
+            let counts: Vec<&TableCell> = grid.rows.iter().map(|row| &row[3]).collect();
+            assert_eq!(counts, (0..100).map(TableCell::Integer).collect::<Vec<_>>().iter().collect::<Vec<_>>(), "start {start} step {step:e}");
+        }
+    }
+
+    #[test]
     fn continuous_is_interpolated_and_discrete_is_held() {
         // CLI-11 AC 5: v is 1 at 0.7 and 9 at 1.0, so at 0.9 it is 1 + 8 * 0.2 / 0.3 = 6.333...;
         // at 1.0, an accepted step, it is that step's 9 exactly; b and n hold the last step at
