@@ -5,7 +5,7 @@
 
 Executors, as the house rule has it: **Sonnet** writes every task; an independent **Opus** verifies each lane (an
 author never verifies). Each lane is a worktree and a branch `fix/051-<lane>`, with its own `CARGO_TARGET_DIR` and
-`PIPERINE_CACHE_DIR` under `/var/tmp`, in a scope of 6 GB, nice, 300 % CPU; at most three lanes at once. Fewest
+`PIPERINE_CACHE_DIR`, in a scope of 6 GB, nice, 300 % CPU; at most three lanes at once. Fewest
 tests for the most behaviours, none slow: each task has **one** test, on a design of a few lines. No free
 functions, no macro, doc comments on every item, fail loud, never a tolerance retuned, never an assertion
 weakened; a re-pin is exact and says why. Never kill a process you did not start.
@@ -80,7 +80,7 @@ Files: `crates/piperine-repository-guards/`, `crates/piperine-mcu-fixtures/`, `c
 | T3 | Python | S | `piperine py init --source` takes a wheel file too; `test_setup.py` hands it the wheel the suite built | `pip install <checkout>` is a release build with fat LTO in one unit: 19 min, over 5 GB | `test_setup.py` as it is, under a minute |
 | T4 | Python | S | `[profile.wheel]` (inherits `release`, `lto = "thin"`, 16 codegen units) and `[tool.maturin] profile = "wheel"`; `py init` shows pip's output as it comes. **The owner's choice 7** | a user's `py init` is the same 19 minutes | measured once by the verifier: `py init` from a checkout, cold |
 | T5 | Book | S | Measure `book` `host::` alone in a warm target directory; if the listings' `cargo build`s wait on one another, build them as one workspace in one call | not ended in 290 s cold; three builds on one lock | none new; the time before and after |
-| T6 | survey | S | From `/var/tmp/hunt-work/session-cold.log` and `book-cold.log` (every test's time): the twenty slowest tests of `piperine-api`, each sorted into "a build F6 removes", "a long solve" (then: is the stop longer than the behaviour needs?) or "held twice" (then: which other test holds it). A list for the owner, no test removed | | none |
+| T6 | survey | S | From the logs of the hunt's cold run of `session` and `book` (every test's time): the twenty slowest tests of `piperine-api`, each sorted into "a build F6 removes", "a long solve" (then: is the stop longer than the behaviour needs?) or "held twice" (then: which other test holds it). A list for the owner, no test removed | | none |
 
 ## Lane M: messages and old items of the owner's list. Each begins by reproducing
 

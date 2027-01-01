@@ -2,8 +2,8 @@
 
 **Status**: PROPOSAL. Nothing is repaired until the owner has read `design.md` (owner, 2026-12-30). **Base**:
 `origin/main` at `bd8cfd77f` (Piperine 0.5.0 plus linking without `cc` and the stop of long transients).
-**Made by**: the hunt of 2026-12-30 (Fable), by running small circuits against an oracle. The probes are in
-`/var/tmp/hunt-work/` (`c/`, `b/`, `g/`, `probe/src/bin/`); each find below names the one that shows it.
+**Made by**: the hunt of 2026-12-30 (Fable), by running small circuits against an oracle. The probes are the hunt's own,
+not in the repository (`c/`, `b/`, `g/`, `probe/src/bin/`); each find below names the one that shows it.
 
 0.5.1 is a repair release: no new feature, no broken API, no language decision. `design.md` says, for each find,
 what is wrong, why, what is proposed and what it could break; `tasks.md` is the proposal of the work in lanes.
@@ -36,7 +36,7 @@ reproduced, the cause is read in the code), **read** (seen in the code, no run m
 
 | Id | Find | Harm | Sure | Size |
 | --- | --- | --- | --- | --- |
-| F1 | A fast transient that holds a crossing stops between 2.0 s and 4.5 s with "64 consecutive rejected attempts ... the step does not converge" (the owner's buck; in 0.5.0 too). Also from t = 0 beside a digital instant, and in a precise run that gives `dt_min` | a legal run stops by itself, and the sentence blames Newton, which converged | proven (by the agent of `fix/fast-stop-edge`; `/var/tmp/hunt-notes/buck-fast-2s.md`) | S, in the frozen step control |
+| F1 | A fast transient that holds a crossing stops between 2.0 s and 4.5 s with "64 consecutive rejected attempts ... the step does not converge" (the owner's buck; in 0.5.0 too). Also from t = 0 beside a digital instant, and in a precise run that gives `dt_min` | a legal run stops by itself, and the sentence blames Newton, which converged | proven (by the agent of `fix/fast-stop-edge`, in its notes) | S, in the frozen step control |
 | F2 | Rows of a print grid late in a run tell a discrete value one edge early or late. A 100 ns clock printed every 100 ns with `--from 1.0`: 2 629 of 10 000 rows see no new edge and 2 629 see two | wrong values in a table, in silence. Reachable with `from`, with a `table_file` and in continued runs, once time/step passes about 1e7 | proven (`c/clk2.msl`) | S |
 | F3 | A continued transient spends one budget of attempts for its whole life: `max_steps` (2 000 000) is never renewed by `continue_to`. A Live run ends with "exceeded the 2000000 step budget", and the sentence gives the share of the last stretch | a Live run stops by itself; a buck at 1 MHz reaches it after about 60 ms of simulated time | proven (`probe/src/bin/p2.rs` with `MAXSTEPS=1000`: fails in piece 39 of 100, each of 25 steps) | S; one sentence of spec |
 | F4 | The CSV file and the text table write every real with 7 digits, the time included: 51 rows of 100 ns from 8 s carry 6 distinct times, from 1000 s one. The Rust and Python tables and the JSON records hold the whole number | data lost in the file a user post-processes; the hosts disagree | proven (`c/late.msl --csv`) | S; changes what a file looks like |

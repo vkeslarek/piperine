@@ -3,7 +3,7 @@
 **Status**: a list for the owner. No test was removed.
 
 **Source of the times**: the hunt's cold run, module by module, at 300 % CPU
-(`/var/tmp/hunt-notes-051/logs/session-cold.log`, 748 tests of the `session` target). A time is a test's wall time
+(748 tests of the `session` target). A time is a test's wall time
 while its neighbours ran beside it, so it ranks the tests and is not the cost of one alone. The twenty below are
 all of the `session` target.
 
