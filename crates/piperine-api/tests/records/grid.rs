@@ -269,9 +269,9 @@ fn every_row_late_in_a_run_shows_one_edge_more_than_the_row_before() {
     assert_eq!(filed.collect::<Vec<_>>(), shown);
 }
 
-/// A source that starts at 2.3 s, past 2^50 fs, into a lossless line and a load: the times the line and the source ask
-/// for are numbers whose counts in ticks can lie on a half.
-const LATE_ANALOG: &str = "use std::spice::passive::{Capacitor, Inductor, Resistor};\nuse std::spice::source::{VoltageSource, sine};\nuse std::spice::diode::Diode;\nuse std::convert::A2D;\nuse std::spice::line::lossless::LosslessTransmissionLine;\nmodule W(a: Electrical) { signal over: Tracked; } analog for W { potential(over) +> v(a) - 0.3; } digital for W { on cross(over) { emit(\"x\", v: v(a), t: now()); } }\nmodule Top() { t0: f64 = 2.3; r: f64 = 80.0; signal s: Electrical; signal a: Electrical; signal b: Electrical;\n let v1 = VoltageSource(s, gnd) { waveform: sine { vo: 0.0, va: 1.0, freq: 5e6, td: t0 } }; let r1 = Resistor(s, a) { r: r };\n let t = LosslessTransmissionLine { z0: 50.0, td: Some(33n) }(a, gnd, b, gnd); let c = Capacitor(b, gnd) { c: 20p }; let r2 = Resistor(b, gnd) { r: 120.0 }; let w = W(b); }\n";
+/// A delay that turns itself every half period or so into an RC, from `t0` on: past 2^50 fs the times the delays, the
+/// filter and the crossings ask for are numbers whose counts in ticks can lie on a half.
+const LATE_ANALOG: &str = "use std::spice::passive::{Capacitor, Inductor, Resistor};\nuse std::spice::source::{VoltageSource, sine};\nuse std::spice::diode::Diode;\nuse std::convert::A2D;\nmodule Top() { t0: f64 = 0.0; per: f64 = 1.7u; r: f64 = 1k; signal q: Bit = false; signal n: Bit<u32> = 0; signal o: Electrical; signal a: Electrical; signal hi: Bit; signal over: Tracked;\n let r1 = Resistor(o, a) { r: r }; let c1 = Capacitor(a, gnd) { c: 1n }; let cmp = A2D(a, hi) { vth: 2.0 }; }\nanalog for Top { v(o) +> transition(if q { 5.0 } else { 0.0 }, 0.0, 10n, 10n); potential(over) +> v(a) - 3.0; }\ndigital for Top { on at(t0) { q <- true; } on q.changed() { if now() >= t0 - 1n { q <- !q after if hi { per * 0.55 } else { per * 0.45 }; n <- n + 1; emit(\"q\", t: now(), a: v(a)); } }\n on hi.changed() { emit(\"hi\", t: now(), h: hi); } on cross(over) { emit(\"c\", t: now(), a: v(a)); } }\n";
 
 #[test]
 fn a_run_with_an_analog_device_past_2_to_the_50_ticks_keeps_every_bit() {
@@ -280,14 +280,22 @@ fn a_run_with_an_analog_device_past_2_to_the_50_ticks_keeps_every_bit() {
     let dir = tempfile::tempdir().expect("a directory");
     let file = dir.path().join("late.msl");
     std::fs::write(&file, LATE_ANALOG).expect("the design is written");
-    let asked = RequestOverrides { top: Some("Top".into()), from: Some(2.3), ..GridRun::tran(2.3 + 1e-6, &["b"]) };
-    let table = GridRun::run(&file, asked);
-    // an FNV-1a fold of the bits of every cell, row by row
-    let bits = table.rows.iter().flatten().fold(0xcbf2_9ce4_8422_2325_u64, |fold, cell| match cell {
-        TableCell::Real(value) => (fold ^ value.to_bits()).wrapping_mul(0x0100_0000_01b3),
-        other => panic!("a real, not {other:?}"),
+    let got = [2.0, 2.3, 4.50359].map(|start| {
+        let params = vec![("t0".to_string(), HostValue::Real(start))];
+        let table = GridRun::run(&file, RequestOverrides { top: Some("Top".into()), from: Some(start), params, ..GridRun::tran(start + 4e-5, &["a", "q", "n"]) });
+        // an FNV-1a fold of the bits of every cell, row by row
+        let bits = table.rows.iter().flatten().fold(0xcbf2_9ce4_8422_2325_u64, |fold, cell| {
+            let word = match cell {
+                TableCell::Real(value) => value.to_bits(),
+                TableCell::Bool(value) => u64::from(*value),
+                TableCell::Integer(value) => *value as u64,
+                other => panic!("a real, a bool or a count, not {other:?}"),
+            };
+            (fold ^ word).wrapping_mul(0x0100_0000_01b3)
+        });
+        (table.rows.len(), bits)
     });
-    assert_eq!((table.rows.len(), bits), (506, 4_429_862_379_106_392_481));
+    assert_eq!(got, [(1361, 3_064_331_831_801_890_125), (1361, 17_317_111_288_302_201_103), (1361, 8_615_906_034_319_010_315)]);
 }
 
 /// A counter of the edges of a clock whose period is the step of the print grid: each row shows one edge more.
