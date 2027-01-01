@@ -391,3 +391,75 @@ fn a_tick_as_long_as_the_step_puts_no_row_after_the_stop() {
     }).collect();
     assert_eq!(got, [(0.0, &TableCell::Integer(0)), (7e-7, &TableCell::Integer(0)), (2.0 * 7e-7, &TableCell::Integer(1))]);
 }
+
+/// The edges of `every(period, period)` counted up to a stop.
+struct StoppedClock;
+
+impl StoppedClock {
+    /// The tick of 1 fs nearest the number `seconds`, a positive one under 2^60 fs, worked out in whole numbers from its
+    /// bits.
+    fn tick(seconds: f64) -> i128 {
+        let bits = seconds.to_bits();
+        let shift = 1075 - (bits >> 52) as u32;
+        let mantissa = i128::from(bits & ((1_u64 << 52) - 1) | (1_u64 << 52)) * 1_000_000_000_000_000;
+        (mantissa + (1_i128 << (shift - 1))) >> shift
+    }
+
+    /// The edges `period + k * period` due at a tick not after the one of `stop`.
+    fn edges(period: f64, stop: f64) -> i128 {
+        (0_u32..).take_while(|k| StoppedClock::tick(period + f64::from(*k) * period) <= StoppedClock::tick(stop)).count() as i128
+    }
+
+    /// The count the last row of `table` shows.
+    fn counted(table: &Table) -> i128 {
+        match table.rows.iter().last().map(|row| row[1].clone()) {
+            Some(TableCell::Integer(n)) => n,
+            other => panic!("a count, not {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_edges_due_at_a_round_stop_are_run_in_one_go_and_continued() {
+    // `at(x)` is due at the tick nearest `x` (§15 T2), whatever the time it was armed at: an edge whose sum is a unit in
+    // the last place off a round stop runs there when its tick is the stop's, and only then
+    let dir = tempfile::tempdir().expect("a directory");
+    let file = dir.path().join("counted.msl");
+    std::fs::write(&file, COUNTED).expect("the design is written");
+    let stops = [1.0, 2.0, 3.0, 5.0, 6.0, 7.0, 10.0, 10.5, 12.0, 20.0, 21.0, 30.0, 50.0, 64.0, 70.0, 100.0];
+    let mut wrong = Vec::new();
+    for period in [0.1, 0.2, 0.3, 0.7] {
+        let asked = |stop: f64| {
+            let params = vec![("t0".to_string(), HostValue::Real(period)), ("period".to_string(), HostValue::Real(period))];
+            RequestOverrides { top: Some("Top".into()), params, ..GridRun::tran(stop, &["n"]) }
+        };
+        let mut session = GridRun::session(&file, asked(stops[0]));
+        for (run, stop) in stops.into_iter().enumerate() {
+            let want = StoppedClock::edges(period, stop);
+            if run > 0 {
+                session.continue_to(stop).unwrap_or_else(|f| panic!("{f}"));
+            }
+            let continued = StoppedClock::counted(&session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")));
+            let one = StoppedClock::counted(&GridRun::run(&file, asked(stop)));
+            if (one, continued) != (want, want) {
+                wrong.push(format!("every {period} to {stop}: {want} edges, {one} in one go, {continued} continued"));
+            }
+        }
+    }
+    // the print rows of a run continued through those stops are the ones of one go, the row at a stop included: an edge
+    // due right after the stop reaches it when the run goes on
+    for (period, step) in [(0.1, 0.1), (0.1, 0.25)] {
+        let asked = |stop: f64| {
+            let params = vec![("t0".to_string(), HostValue::Real(period)), ("period".to_string(), HostValue::Real(period))];
+            RequestOverrides { top: Some("Top".into()), print_step: Some(step), params, ..GridRun::tran(stop, &["n"]) }
+        };
+        let mut session = GridRun::session(&file, asked(10.5));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        for stop in [20.0, 30.0] {
+            session.continue_to(stop).unwrap_or_else(|f| panic!("{f}"));
+            let continued = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+            TableEquality::assert_bit_equal(&continued, &GridRun::run(&file, asked(stop)), &format!("every {period}, rows of {step}, to {stop}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

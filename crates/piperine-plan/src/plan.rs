@@ -229,6 +229,8 @@ pub enum PlanSource {
     Time,
     /// The `VALUE` of the `GLOBAL` `RESOLUTION` pin: the seconds of a tick (§15 T1).
     Resolution,
+    /// The ambient `TICK`: the tick of the instant (ABI §7.1), which its time in seconds does not tell far from 0.
+    Tick,
     /// The `KERNEL_LAG` of the `CONVOLUTION` term at this index of the shape: the lag the solver asks the
     /// kernel at (ABI §7.1).
     KernelLag(u32),
@@ -984,6 +986,7 @@ impl BodyPlan {
             PlanSource::LimitAge(k) => s.input_read(k, aspect::LIMIT_AGE),
             PlanSource::Static => Read::equilibrium(),
             PlanSource::Time => Read::time(),
+            PlanSource::Tick => Read::tick(),
             PlanSource::Resolution => s.pin_read(pins.resolution.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Frequency => Read::frequency(),
             PlanSource::Analysis(kind) => s.pin_read(pins.analysis.iter().find(|(k, _)| *k == kind).map_or(GROUND, |(_, pin)| *pin), aspect::DISCRETE_PIN_VALUE),

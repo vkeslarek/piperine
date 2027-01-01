@@ -97,7 +97,7 @@ impl TickCounts {
 fn the_time_of_a_tick_is_the_number_nearest_it() {
     let r = TickResolution::default();
     // the number names its tick again under 2^50 ticks; past them numbers are half a tick apart and more, and the count of
-    // one may round to the next tick (GAPS V46)
+    // one may round to another tick within that spacing (GAPS V46): around 2^52, the tick beside
     for tick in (0..1_000_000_i64).map(|k| k * 1_000_003) {
         assert_eq!(r.tick_of(r.seconds_of(tick)), Ok(DigitalTick(tick)));
     }

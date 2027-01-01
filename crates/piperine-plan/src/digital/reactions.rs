@@ -318,6 +318,7 @@ impl PlanDigital {
             let event = k as u32;
             let mut set = ReadSet::target(body, Query::At(event));
             set.0.insert(PlanSource::Time);
+            set.0.insert(PlanSource::Tick);
             // `at` is armed in a transient alone (§16.1 rule 3)
             set.0.insert(PlanSource::Analysis(ValueAnalysisKind::Transient));
             // the tick that tells the time from the time of the instant (§13 rule 4), and the time the timer fired for last

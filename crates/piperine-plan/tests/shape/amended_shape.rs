@@ -263,10 +263,10 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     assert!(shape.functions.iter().all(|f| f.name.as_str() != "event:0"), "an unguarded timer fires its event pin itself");
     assert_eq!(plan.functions().iter().filter(|f| matches!(f.mode, PlanMode::Rearm { .. })).count(), 3);
 
-    // the arming reactions: on START and the re-arming pins; they read what the time reads and
-    // TIME (ABI §7.2: a reaction reads TIME); one commit site that replaces what is pending on the pin the timer
+    // the arming reactions: on START and the re-arming pins; they read what the time reads,
+    // TIME and TICK (ABI §7.2: a reaction reads both); one commit site that replaces what is pending on the pin the timer
     // fires, length 0 (a commit site on an event pin), no minimum delay (a delay of 0 is legal)
-    let time = AmendedShapeProbe::ambient(aspect::TIME);
+    let (time, tick) = (AmendedShapeProbe::ambient(aspect::TIME), AmendedShapeProbe::ambient(aspect::TICK));
     let rearm = |pin: u32| (AmendedShapeProbe::fire(pin), 0, 0, commit_site_flag::REPLACES_PENDING, Promise::Never);
     let value = |pin: u32| AmendedShapeProbe::discrete(pin, aspect::DISCRETE_PIN_VALUE);
     // and whether a transient is running: an `at` is armed in one alone (§16.1 rule 3)
@@ -278,9 +278,9 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     let keep = |pin: u32| (ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, pin), 0, 8, commit_site_flag::REPLACES_PENDING, Promise::Never);
     assert_eq!(
         ShapeEntry::reaction(shape, "at:0"),
-        (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), value(reached0), time, resolution, timed], vec![rearm(event0), keep(reached0)])
+        (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), value(reached0), time, resolution, tick, timed], vec![rearm(event0), keep(reached0)])
     );
-    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), value(reached1), time, resolution, timed], vec![rearm(timer1), keep(reached1)]));
+    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), value(reached1), time, resolution, tick, timed], vec![rearm(timer1), keep(reached1)]));
     // the body's own reactions listen to the event pins and commit `fired`
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));
     assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![event1], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));

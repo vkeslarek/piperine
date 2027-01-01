@@ -12,7 +12,9 @@
 //!
 //! A row is settled once no later change can reach it. Settled rows leave in order, to the table file and to the sink of the
 //! host (`Recorder::hand_settled`). A run that reached its stop closes the recorder and may still go on to a later stop: the
-//! last step stays the left end of the next row, so a continued grid repeats no row and misses none.
+//! last step stays the left end of the next row, so a continued grid repeats no row and misses none. A row made at the stop
+//! that takes an instant due after it (`PrintGrid::takes`) shows it once that instant runs, as in one go; a row a file holds
+//! stays as written.
 
 mod cell_change;
 
@@ -187,6 +189,9 @@ pub(crate) struct Recorder {
     /// The rows already made that still take the last step's tick (`PrintGrid::takes`): the place among all rows
     /// and the time. A change that arrives before one's end reaches it.
     pending: Vec<(usize, f64)>,
+    /// The rows of `pending` when the run last reached a stop, which a change later than half a tick after the last step
+    /// there still reaches, and that time. They are settled for the sink, which has them.
+    stopped: Option<(f64, Vec<(usize, f64)>)>,
     /// The file the rows go to as they settle, when the run names one: a row leaves `table` once it is written and handed on.
     file: Option<TableFile>,
     /// How many rows were written to `file`.
@@ -235,6 +240,7 @@ impl Recorder {
             changes,
             started: false,
             pending: Vec::new(),
+            stopped: None,
             file: None,
             written: 0,
             handed: 0,
@@ -290,6 +296,12 @@ impl Recorder {
                 Ok(Some(change)) => {
                     let pending = PendingRows { rows: &mut self.table.rows, dropped: self.dropped, pending: &self.pending, grid, gradients: self.gradients.as_ref() };
                     pending.reach(column, time, &change);
+                    if let Some((after, rows)) = &self.stopped
+                        && time > *after
+                    {
+                        let stopped = PendingRows { rows: &mut self.table.rows, dropped: self.dropped, pending: rows, grid, gradients: self.gradients.as_ref() };
+                        stopped.reach(column, time, &change);
+                    }
                     self.changes.push(column, time, change, grid);
                 }
                 Err(failure) => {
@@ -363,8 +375,13 @@ impl Recorder {
     /// Makes the last rows, settles every row and writes out the file, whose number of rows it gives.
     fn settle_all(&mut self) -> Result<Option<u64>, Failure> {
         self.make_last_rows()?;
-        // the host has the table now: a change that comes later is of the rows after it
-        self.pending.clear();
+        // the host has the table now: what happens at the stop's instant after this (a write of the host) is of the rows after
+        // it. An instant due after the stop that a row takes still reaches it, as in a run that did not stop there; a row a
+        // file holds cannot change
+        let last = self.grid.as_ref().and_then(|grid| grid.prev.as_ref()).map(|(last, _)| *last);
+        let rows = std::mem::take(&mut self.pending);
+        let half_a_tick = 0.5 * self.table.resolution.seconds_per_tick;
+        self.stopped = last.filter(|_| self.file.is_none()).map(|last| (last + half_a_tick, rows));
         self.write_rows(self.made())?;
         self.file.as_mut().map(TableFile::write_out).transpose()
     }

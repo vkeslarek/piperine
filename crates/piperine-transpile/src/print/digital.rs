@@ -158,6 +158,8 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::Frequency => {
                 format!("let {name} = {};", access.real(i))
             }
+            // ABI §7.1: `TICK` is an `I64`
+            PlanSource::Tick => format!("let {name} = {};", access.integer(i)),
             // ABI §7.1: `STATIC` is one `BOOL` byte
             PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", access.flag(i)),
             // a param's previous bytes are in the param's own layout (ABI §7.1)

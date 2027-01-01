@@ -288,6 +288,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::LimitAge(k) => site(self.body.limits(), k, "age"),
             PlanSource::Static => Text::generated("is_static"),
             PlanSource::Time => Text::generated("time"),
+            PlanSource::Tick => Text::generated("tick"),
             PlanSource::Resolution => Text::generated("resolution"),
             PlanSource::Fired(k) => Text::generated(&format!("event{k}_fired")),
             PlanSource::Settle => Text::generated("settle_changed"),
