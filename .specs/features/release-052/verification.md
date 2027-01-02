@@ -3,8 +3,10 @@
 Judged on 2027-01-02 by an agent that wrote none of it. Nothing was repaired and no tolerance or assertion was touched. Trials ran on the
 released binaries of v0.5.0 and v0.5.1 and on a release build of the branch. "v0.5.1" below is always the released binary.
 
-**2484c1f5f: PASS.** Everything below was judged on it or on d46006087, whose solver and standard library are the same. Three texts (sections 2 and 3)
-were corrected in 37b450df3; the repair of the `Vdmos` law announced after it is judged apart, in section 10.
+**e6b49ae33: PASS**, but for the Python tests, red at 2484c1f5f and being repaired (section 8).
+
+Sections 1 to 9 were judged on d46006087 and 2484c1f5f; no commit after them touches what they judge, except the law of `Vdmos`, judged in
+section 10 on the file of e6b49ae33 (`vdmos.msl`, md5 b4abe29e). The full gate is the author's and is not part of this verdict.
 
 ## 1. Gradients after an edge (4091d63d1): PASS
 
@@ -22,6 +24,8 @@ A refusal became a number here, so each new number was held to something.
   changed. A level touched or missed by up to 1e-5 of it stays `E0807` or `E0808`.
 
 ## 2. The warning of `Vdmos` (05559248a): PASS
+
+The numbers of this section are those before the repair of section 10.
 
 - It fires once an instance on every wrong point and on no right one: 15 of 15 (12 V high side with a resistive load), 15 of 15 and 13 of
   13 (current load, P and N channel), 5 of 5 (12 to 40 V, `lambda` 0.03 and 0.0174), 329 of 329 (the four cells over 1 200 points).
@@ -113,3 +117,34 @@ Python, from an installed wheel of 2484c1f5f: 239 of 245. The package behaves as
    -1.094e-9), with nothing said. At `reltol` 1e-5 and 10 ps steps it is within 1 %.
 2. `piperine test` passes a Monte Carlo whose `constraints` every draw misses, beside `yield: 0 %`.
 3. A yield search over a param that decides the structure builds a design a draw: 32 candidates of 10 draws take minutes, in v0.5.1 too.
+
+## 10. The repaired law of `Vdmos` (e6b49ae33): PASS
+
+Each operating point was compared with ngspice's own for the same circuit; "wrong" is more than 0.1 % + 2 mV away.
+
+| Grid | Points | Wrong before | Wrong now | Largest move of a right one |
+|---|---|---|---|---|
+| P high side, resistive load, 12 V | 364 | 15 | 0 | 0.5 uV |
+| P high side, current load, 12 V | 520 | 15 | 0 | 0.3 uV |
+| N low side, current load | 520 | 13 | 0 | 0.1 uV |
+| P high side, 12 to 40 V, `lambda` 0.0174 and 0.03, both loads | 1 368 | 5 | 0 | 9.3 uV |
+| the four cells | 4 800 | 329 | 0 | 0.1 uV |
+| N and P pulled to either side of zero through 0.01 to 1 ohm | 3 856 | 2 | 0 | 0.6 uV |
+| **All** | **11 428** | **379** | **0** | |
+
+- No warning is left on them. The 16 circuits of the last grid that end in `E0505` (-60 and -40 V through 10 mohm, thousands of amperes)
+  are the same 16 as before.
+- Transients, 240 runs: the 13 with the gate on at time 0 that started on the false solution start right. Of the others one differs by
+  73 mV on a moving edge (24 V, 0.3 ohm, `lambda` 0.2), the rest by less than 50 mV. A synchronous buck over 100 us: within 17 uV.
+- The 41 twins run without a warning: 19 the same bits, 22 within 2e-8. A 2 ms switching run takes no longer than before.
+- `VdmosSelfHeating`, 528 circuits of one N and one P at constant current, `rthjc` 0.5, `rthca` 1:
+
+| | v0.5.1 | now |
+|---|---|---|
+| ends on the false solution | 160 | 2, both with the warning |
+| of those, was right before | | 1: 12 A, gate 4.4 V, `lambda` 0.2, -3.194 V for 0.2421 V |
+| false before, an error now | | 13, near thermal runaway (gate 3.6 or 4 V, 10 to 20 A) |
+| an error before, an answer now | | 6: 5 right, 1 the other of the two false ones |
+
+  ngspice ends on the false solution at 2 A, gate 9 V, `lambda` 0.1 (-5.112 V), where this gives the right 0.0206 V. At 12 A, gate 4 V,
+  `lambda` 0.02 the two differ (0.498 V, ngspice 0.446 V), in v0.5.1 too. `CHANGELOG.md` and V49 say that the rare case is left.
