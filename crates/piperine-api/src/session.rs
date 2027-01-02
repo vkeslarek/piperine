@@ -782,13 +782,19 @@ impl Session {
         (decision, report)
     }
 
-    /// The session as it was before the run whose circuit is `run`'s, which a cancel ended inside its operating point: nothing
-    /// of it happened. The design is bound again, for the solve was left half done, and everything the host said is kept: the
-    /// next call begins again. The run is gone before the new circuit is bound, for an extern library may hold what a circuit
+    /// The session as it was before the run whose circuit is `run`'s, which a cancel ended inside its operating point
+    /// ([`Session::unbegun`]). The run is gone before the new circuit is bound, for an extern library may hold what a circuit
     /// runs with.
     pub(crate) fn never_ran(&mut self, run: LiveRun) -> Result<(), Failure> {
         let written = Session::written_nets(run.transient.circuit());
         drop(run);
+        self.unbegun(written)
+    }
+
+    /// The session as it was before a run a cancel ended with nothing to keep, whose circuit had the host's writes on the nets
+    /// `written`: nothing of it happened. The design is bound again, for the solve was left half done, and everything the
+    /// host said is kept: the next call begins again.
+    fn unbegun(&mut self, written: Vec<(String, Vec<u8>)>) -> Result<(), Failure> {
         let (decision, report) = Session::fusion_of(&self.design, &self.spec);
         self.circuit = Some(self.bound_again(written, decision.choice(&self.spec.options))?);
         self.outcome.fusion = report;
@@ -1228,10 +1234,12 @@ impl Session {
 
     /// The run of an analysis that is no transient, in one call: its table is kept, and the session is over. `true` when
     /// the run's `CancelToken` ended an analysis with points at the point it was at: its rows are kept too, and it is over.
-    /// A failed run keeps the rows it made (`Session::table`).
+    /// `true` too for an analysis with no points, whose cancel leaves the session as it was before the run, as one inside a
+    /// transient's operating point does. A failed run keeps the rows it made (`Session::table`).
     pub(crate) fn run_analysis(&mut self, sink: &mut dyn RunSink) -> Result<bool, Failure> {
         self.refuse_not_ready()?;
         let circuit = self.circuit.take().ok_or_else(Session::ran)?;
+        let written = Session::written_nets(&circuit);
         match self.analysis_table(circuit, sink) {
             Ok(()) => {
                 self.stage = RunStage::Over;
@@ -1239,6 +1247,11 @@ impl Session {
             }
             Err(Failure::Cancelled) if self.spec.analysis.has_points() => {
                 self.stage = RunStage::Over;
+                Ok(true)
+            }
+            Err(Failure::Cancelled) => {
+                self.rows = Table::default();
+                self.unbegun(written).map_err(|failure| self.failed(failure))?;
                 Ok(true)
             }
             Err(failure) => Err(self.failed(failure)),

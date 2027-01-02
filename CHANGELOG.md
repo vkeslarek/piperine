@@ -10,6 +10,7 @@ What each version of Piperine means for the people who use it, newest first. Ope
 - A Monte Carlo run or a judged sweep of a design with no check at all (no `require`, `target` or `fatal`, and no
   `constraints`) no longer says a yield of 100 % and passes: it is refused. Draws that reach none of a design's checks
   still count as passing, and the yield line, `test`, a warning and `draws_with_no_check` say how many they were.
+- A cancelled `op` no longer leaves its session failed: after a reset it runs, as a cancelled transient resumes.
 - A Monte Carlo spread given as `rel` around a param whose value is 0 drew 0 every time and said a yield of 100 %: it
   is refused, and `sigma` says a spread there.
 - `fourier` of a `pss` run with a frequency that is no whole multiple of the orbit's printed the harmonics of a cut
