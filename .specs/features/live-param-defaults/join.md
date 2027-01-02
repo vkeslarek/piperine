@@ -43,7 +43,14 @@ Base `release-051/join` (bb6786ca5), feature `live-defaults-join` (0005caec7), m
 | `run`, a chain of 2 000 defaults, cold | 9 s, 279 kB of Rust | 22 s, 629 kB: one derive function per default |
 | `run`, `Bsim4`, `Bjt` and `Diode`, cold | same generated size and result | |
 
-## Proposal for L126 (an amendment of §8.2.8, not built; the user's to approve)
+## Proposal for L126 (an amendment of §8.2.8; approved 2027-01-02, not built)
+
+**What the first attempt found (2027-01-02).** The cost below is too low. A param a bound value reads through an instance
+is made a key of its module (`structure/structural.rs`, `is_read_through_an_instance`), so it stays structural however the
+derive plan follows it. Taking it out of the keys also takes out the keys that feed it (`add_keys_that_feed_keys`), and a
+body then shared by instances whose params differ folds the reading value over one instance's items. It needs one of: the
+host deriving the values that read a sibling once at `open`, or elaboration folding them per instance. Unfinished code
+(IR, plan, transpile and host sides written; elaborator not working) is on `v060/live-param-defaults-l126-wip`.
 
 **Rule.** A value of a placement block, or a default, that reads a public param of a placed instance is *derived* from that
 param, as one that reads the module's own params is: the host's `set` of the source recomputes it. The instances of a module are
