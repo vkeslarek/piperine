@@ -113,6 +113,16 @@ def test_a_gradient_search_with_no_slope_at_its_start_says_flat(repository: Path
     assert (best.stopped, best.candidates) == ("flat", 1)
 
 
+def test_a_monte_carlo_that_judged_nothing_has_no_yield(repository: Path) -> None:
+    vary = {"x": piperine.uniform(lo=0.0, hi=1.0)}
+    asked = {"draws": 8, "seed": 7, "vary": vary, "top": "Gated", "analysis": "transient"}
+    with pytest.raises(piperine.HostError, match="never reaches the `require`"):
+        Bench.open(repository, "gated").monte_carlo(stop=5e-7, **asked)
+    report = Bench.open(repository, "gated").monte_carlo(stop=2e-6, **asked)
+    reached = [draw for draw in report.draws if draw.requires]
+    assert 0 < len(reached) < 8 and report.yield_share == len(reached) / 8 and not report.passed
+
+
 def test_the_axes_are_linear_listed_and_logarithmic(repository: Path) -> None:
     points: list[tuple[int, dict[str, object], object]] = []
     table = Bench.open(repository, "family").sweep(

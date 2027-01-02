@@ -502,8 +502,9 @@ impl<'a> Candidates<'a> {
             let given = Candidates::given(&values);
             let (share, result) = match self.drawn(monte_carlo, &given) {
                 Ok((share, point)) => (Some(share), Ok(point)),
-                // a value the param's `where` refuses: the candidate is not simulated, and the search goes on
-                Err(refusal) if refusal.is_refused_by_where() => (None, Err(refusal)),
+                // a value the param's `where` refuses: the candidate is not simulated, and the search goes on. One whose draws
+                // judged nothing has no yield, and fails
+                Err(refusal) if refusal.is_refused_by_where() || refusal.is_nothing_judged() => (None, Err(refusal)),
                 Err(Failure::Cancelled) => {
                     self.cut.push(CutPoint { index: self.judged.len() as u32, values: given });
                     return Err(Failure::Cancelled);

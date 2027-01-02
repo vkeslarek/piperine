@@ -116,6 +116,17 @@ fn a_gradient_search_with_no_slope_at_its_start_says_flat() {
 }
 
 #[test]
+fn a_monte_carlo_that_judged_nothing_does_not_pass() {
+    let early = BatchProject::piperine(&["test", "early"]);
+    let said = PiperineProcess::text(&early.stdout);
+    assert!(said.lines().any(|line| line == "FAIL early (nothing was judged)"), "{said}");
+    assert!(PiperineProcess::text(&early.stderr).contains("never reaches the `require`"), "{early:?}");
+    // some draws of `gated` reach the check and pass it; the others are no pass
+    let gated = PiperineProcess::text(&BatchProject::piperine(&["test", "gated"]).stdout).to_string();
+    assert!(gated.lines().any(|line| line.starts_with("FAIL gated (")) && gated.contains(" of them judged nothing)") && gated.contains(" judged nothing)\n"), "{gated}");
+}
+
+#[test]
 fn a_candidate_whose_margin_is_nan_fails_by_name() {
     // Book claim held here: sizing~692ffb30 (the line of a candidate whose margin is no number)
     // `room` is the root of a negative number past `x = 0.5`

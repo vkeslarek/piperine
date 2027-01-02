@@ -152,3 +152,19 @@ top = "Level"
 analysis = "transient"
 stop = 2e-6
 optimize = { vary = ["x"], objectives = ["rise"], method = "gradient" }
+
+[run.early]
+bench = "benches/gated.msl"
+top = "Gated"
+analysis = "transient"
+stop = 5e-7
+mc = { draws = 8, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+
+[run.gated]
+bench = "benches/gated.msl"
+top = "Gated"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 8, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]

@@ -649,3 +649,5 @@ RunStatus::linked_by	-	exception	the command line's status line says the linker;
 RunSummary	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
 RunSummary::line	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
 RunSummary::of	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
+DrawOutcome::judged_nothing	-	exception	`Draw.requires`, `Draw.targets` empty and `Draw.fatal` false, on a run with no `constraints`, say it
+Failure::is_nothing_judged	-	exception	Python raises the failure with its message

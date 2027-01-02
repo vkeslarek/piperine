@@ -71,11 +71,16 @@ impl BatchLines {
         format!("at {}:", BatchLines::assignments(values))
     }
 
-    /// `yield: <share> % (<passed> of <draws> draws)`, the share with one decimal, or none when it is a whole number.
-    pub fn yield_line(passed: usize, draws: usize) -> String {
+    /// `yield: <share> % (<passed> of <draws> draws)`, the share with one decimal, or none when it is a whole number; the draws
+    /// that judged nothing, which are no pass, are counted after them.
+    pub fn yield_line(passed: usize, draws: usize, judged_nothing: usize) -> String {
         let share = format!("{:.1}", 100.0 * passed as f64 / draws.max(1) as f64);
+        let unjudged = match judged_nothing {
+            0 => String::new(),
+            count => format!("; {count} judged nothing"),
+        };
         format!(
-            "yield: {} % ({passed} of {draws} draws)",
+            "yield: {} % ({passed} of {draws} draws{unjudged})",
             share.strip_suffix(".0").unwrap_or(&share)
         )
     }
@@ -243,12 +248,16 @@ mod tests {
     #[test]
     fn a_yield_is_a_percentage_of_the_draws() {
         assert_eq!(
-            BatchLines::yield_line(863, 1000),
+            BatchLines::yield_line(863, 1000, 0),
             "yield: 86.3 % (863 of 1000 draws)"
         );
         assert_eq!(
-            BatchLines::yield_line(64, 64),
+            BatchLines::yield_line(64, 64, 0),
             "yield: 100 % (64 of 64 draws)"
+        );
+        assert_eq!(
+            BatchLines::yield_line(3, 8, 5),
+            "yield: 37.5 % (3 of 8 draws; 5 judged nothing)"
         );
     }
 

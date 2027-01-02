@@ -184,7 +184,8 @@ fn smo05_ac6_a_module_entry_reaches_the_instances_of_an_alias_and_of_a_generic()
                   pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\n\
                   analog for Vsource { v(p, n) +> dc; }\n\
                   alias Kilo = Resistor { r: 2e3 };\n\
-                  module Top() { signal vin: Electrical; signal mid: Electrical; let v1 = Vsource(vin, gnd); let r1 = Kilo(vin, mid); let g1 = Leg(mid, gnd); let g2 = Leg(mid, gnd); }\n";
+                  module Top() { signal vin: Electrical; signal mid: Electrical; let v1 = Vsource(vin, gnd); let r1 = Kilo(vin, mid); let g1 = Leg(mid, gnd); let g2 = Leg(mid, gnd); }\n\
+                  digital for Top { on settle() { require(\"solved\", true); } }\n";
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, source).expect("write");
@@ -409,4 +410,29 @@ fn smo08_edge_every_draw_failing_where_gives_a_yield_of_zero() {
     let table = report.table();
     assert_eq!(table.columns, ["draw", "Divider.r1.r"]);
     assert_eq!(table.rows.len(), 4);
+}
+
+#[test]
+fn a_run_of_which_no_draw_judged_anything_has_no_yield() {
+    // the transient stops before the instant the divider judges itself at: every draw ran and none wrote a check
+    let mut early = Drawing::divider();
+    let project = Project::file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/batch_divider.msl")).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(5e-7), ..RequestOverrides::default() };
+    early.spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let (report, seen) = early.run(&Ask::run(4, vec![Ask::percent("r1.r")]), 1);
+    let failure = report.expect_err("no yield");
+    assert!(failure.is_nothing_judged() && failure.to_string().contains("never reaches the `require`"), "{failure}");
+    assert_eq!(seen.0, [0, 1, 2, 3]);
+}
+
+#[test]
+fn a_draw_that_judged_nothing_is_no_pass() {
+    let gated = Drawing::fixture("batch_gated.msl", &[]);
+    let report = gated.report(&Ask::run(8, vec![Ask::entry("x", Distribution::Uniform { lo: 0.0, hi: 1.0 })]));
+    for draw in &report.draws {
+        let low = draw.values[0].1 < 0.5;
+        assert_eq!((draw.passed(&[]), draw.judged_nothing()), (low, !low), "draw {}: {:?}", draw.index, draw.values);
+    }
+    let reached = report.draws.iter().filter(|draw| !draw.judged_nothing()).count();
+    assert!(reached > 0 && reached < 8 && report.yield_share == reached as f64 / 8.0 && !report.passed(), "{report:?}");
 }

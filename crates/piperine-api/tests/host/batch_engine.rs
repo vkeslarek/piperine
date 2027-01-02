@@ -298,7 +298,7 @@ impl LeafStructure {
     const SOURCE: &'static str = "module Source(a: Electrical) { dc: f64 = 1.0; }\nanalog for Source { v(a, gnd) +> dc; }\n\
         module Conductance(a: Electrical, b: Electrical) { g: f64 = 1.0; }\nanalog for Conductance { i(a, b) +> v(a, b) * g; }\n\
         module Mid(a: Electrical, b: Electrical) { p: (f64, i8) = (1.0, 1); for k in 0..(p.1 as usize) { let branch = Conductance(a, b) { g: p.0 }; } }\n\
-        module Top() { signal a: Electrical; signal r#out: Electrical; let source = Source(a); let series = Conductance(a, r#out); let m = Mid(r#out, gnd); }\n";
+        module Top() { signal a: Electrical; signal r#out: Electrical; let source = Source(a); let series = Conductance(a, r#out); let m = Mid(r#out, gnd); }\n\ndigital for Top { on settle() { require(\"solved\", true); } }\n";
 
     /// The operating point of the design with the request's `params`, built.
     fn built(params: &[(&str, f64)]) -> EngineRun {

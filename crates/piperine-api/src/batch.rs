@@ -320,6 +320,9 @@ pub struct DrawResult {
     pub requires: Vec<(String, CheckVerdict)>,
     /// Whether the model called `fatal`.
     pub fatal: bool,
+    /// Whether the draw judged anything: it wrote a `require` or a `target`, called `fatal`, or its run names `constraints`.
+    /// One that judged nothing is no pass.
+    pub judged: bool,
 }
 
 /// Whether every record of a `require` passed.

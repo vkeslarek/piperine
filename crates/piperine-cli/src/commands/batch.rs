@@ -63,6 +63,7 @@ impl BatchCommand<'_> {
                     let why = match &failure {
                         Failure::Infeasible { .. } => "no feasible candidate".to_string(),
                         Failure::MarginNotFinite { .. } => failure.to_string(),
+                        _ if failure.is_nothing_judged() => "nothing was judged".to_string(),
                         _ => "did not run".to_string(),
                     };
                     let _ = Self::print(out, &self.judged("FAIL", &why));
@@ -344,7 +345,12 @@ impl BatchCommand<'_> {
         if failed == 0 {
             self.judged("PASS", &Self::counted(draws, "draw"))
         } else {
-            self.judged("FAIL", &format!("{failed} of {draws} draws failed"))
+            let unjudged = reports.iter().flat_map(|report| &report.draws).filter(|draw| draw.judged_nothing()).count();
+            let why = match unjudged {
+                0 => format!("{failed} of {draws} draws failed"),
+                _ => format!("{failed} of {draws} draws failed, {unjudged} of them judged nothing"),
+            };
+            self.judged("FAIL", &why)
         }
     }
 
@@ -361,7 +367,8 @@ impl BatchCommand<'_> {
     /// The yield line of `report`, the constraints of the run counted.
     fn yield_of(report: &MonteCarloReport, printer: &BatchPrinter) -> String {
         let passed = report.draws.iter().filter(|draw| draw.passed(&printer.constraints)).count();
-        BatchLines::yield_line(passed, report.draws.len())
+        let unjudged = report.draws.iter().filter(|draw| draw.judged_nothing()).count();
+        BatchLines::yield_line(passed, report.draws.len(), unjudged)
     }
 
     /// `table` as `run` prints a table.
