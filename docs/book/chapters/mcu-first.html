@@ -11,7 +11,7 @@
 
 <p>So the question of this part is: <em>how do you simulate a board whose behavior is a program?</em> You could rewrite the program as an MSL model. Then you would test the copy and ship the original. Piperine does the other thing: it runs the <strong>real firmware</strong>, the same Rust source you will flash into the chip, beside the circuit. The firmware is compiled for your computer, and each time it touches a pin, the simulator makes that happen on a net of the circuit, at the right simulated time.</p>
 
-<p>The five chapters of this part are one path. This one makes a pin blink and looks at what a pin is. In <a class="ch" href="#mcu-measure">chapter 30</a> a firmware measures a voltage and regulates the converter of <a class="ch" href="#converter">chapter 18</a>. In <a class="ch" href="#mcu-buses">chapter 31</a> it talks to a sensor over a bus, with a driver taken from the Rust community. <a class="ch" href="#mcu-time">Chapter 32</a> is about time and about what goes wrong. In <a class="ch" href="#mcu-targets">chapter 33</a> one firmware gets two targets: the generic chip and the description of an ESP32 module, a widely used family of microcontrollers.</p>
+<p>The five chapters of this part are one path. This one makes a pin blink and looks at what a pin is. In <a class="ch" href="#mcu-measure">chapter 30</a> a firmware measures a voltage and regulates the converter of <a class="ch" href="#converter">chapter 18</a>. In <a class="ch" href="#mcu-buses">chapter 31</a> it talks to a sensor over a bus, with a driver taken from the Rust community. <a class="ch" href="#mcu-time">Chapter 32</a> is about time and about what goes wrong. In <a class="ch" href="#mcu-targets">chapter 33</a> one firmware gets two targets: the generic chip and a second chip, smaller and with other numbers, that the chapter describes itself.</p>
 
 <h3>Three pieces</h3>
 
@@ -90,7 +90,7 @@ pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
     Simulated::export::<BlinkOnGeneric>()
 }</pre>
 
-<p><code>Simulated</code> is the simulated chip: the type that takes the place of <code>C</code>. A <strong>chip description</strong> is the chip as plain data: how many pins, which of them can do what, how many converters and timers, how much memory. <code>ChipDescription::GENERIC</code> is a made-up chip with 64 pins that can all do everything, good for learning. <a class="ch" href="#mcu-targets">Chapter 33</a> uses the description of a real module.</p>
+<p><code>Simulated</code> is the simulated chip: the type that takes the place of <code>C</code>. A <strong>chip description</strong> is the chip as plain data: how many pins, which of them can do what, how many converters and timers, how much memory. <code>ChipDescription::GENERIC</code> is a made-up chip with 64 pins that can all do everything, good for learning. <a class="ch" href="#mcu-targets">Chapter 33</a> writes the description of a second chip.</p>
 
 <p>The last function is how the simulator finds the firmware. Every device library that Piperine loads has one entry with that name (<a class="ch" href="#abi">chapter 45</a>), and <code>Simulated::export</code> writes everything behind it. The attribute is spelled <code>unsafe(no_mangle)</code> because Rust asks for that word on any exported name. It is the only place in this part where the word appears, and no firmware has it: the firmware crate forbids unsafe code in its second line.</p>
 
@@ -145,10 +145,6 @@ module Board() {
 piperine run blink --print chip.gpio0 --print-step 0.5e-3</pre>
 
 <pre data-lang="text" data-mcu-output="blink">run blink: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=10873 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=336 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 
 time         Board.chip.gpio0
 0.000000e0   0.000000e0
@@ -162,8 +158,6 @@ time         Board.chip.gpio0
 4.000000e-3  1.571672e-14
 4.500000e-3  3.219512e0
 5.000000e-3  3.219512e0</pre>
-
-<p>The four lines before the table are records of the stream <code>limits</code>, which every run with a firmware writes at its start: what the firmware takes of the chip's memory, as an estimate. <a class="ch" href="#mcu-time">Chapter 32</a> reads them. Skip them until then, and expect other numbers after <code>host=</code> on your machine: they are sizes of the code your compiler made.</p>
 
 <p>The pin is a square wave with a period of 2&nbsp;ms: high for a millisecond, low for a millisecond. The low level is printed as some femtovolts: that is the solver's zero. Note the high level: 3.22&nbsp;V, not the 3.3&nbsp;V of the supply. A real pin has a real driver, and the next section says where the 80&nbsp;mV went.</p>
 
@@ -230,10 +224,6 @@ time         Board.chip.gpio0
 <p>The same run with that load, <code>piperine run blink --print chip.gpio0 --print-step 0.5e-3</code>, ends like this:</p>
 
 <pre data-lang="text" data-mcu-output="overcurrent">run blink: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=10873 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=336 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @2.007576e-6 Board.mcu.chip.cells[0] checks kind="require" name="overcurrent" pass=false
 @2.007576e-6 Board.mcu.chip.cells[0] overcurrent amperes=-2.640000e-2 limit=2.000000e-2
 @2.004008e-3 Board.mcu.chip.cells[0] checks kind="require" name="overcurrent" pass=false
@@ -288,7 +278,7 @@ while high - low &gt; 1.0:
 print(f"the pin drives {high:.1f} ohms and not {low:.1f}, found in {runs} runs")</pre>
 <pre data-lang="rust" data-host-run="load" data-host-project="board">use std::path::Path;
 
-use piperine::{Project, RequestOverrides, Session, Settings, Unobserved};
+use piperine::{HostValue, Project, RequestOverrides, Session, Settings, Unobserved};
 
 /// The board of the blink, run once for each load it is asked about.
 struct Blink {
@@ -301,7 +291,7 @@ impl Blink {
     /// Whether the pin drives a load of `ohms` with every check passed.
     fn survives(&amp;mut self, ohms: f64) -&gt; Result&lt;bool, Box&lt;dyn std::error::Error&gt;&gt; {
         self.runs += 1;
-        let flags = RequestOverrides { params: vec![("load.r".into(), ohms)], ..RequestOverrides::default() };
+        let flags = RequestOverrides { params: vec![("load.r".into(), HostValue::Real(ohms))], ..RequestOverrides::default() };
         let spec = self.project.request(Some("blink"), &amp;flags)?;
         let mut session = Session::open(&amp;self.project, &amp;spec, &amp;self.settings)?;
         session.run(&amp;mut Unobserved)?;
@@ -410,10 +400,6 @@ module Board() {
 piperine run follow.msl --top Board --analysis transient --stop 3e-3 --print chip.gpio1 --print chip.gpio0 --print-step 0.25e-3</pre>
 
 <pre data-lang="text" data-mcu-output="follow">run follow: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=11362 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=624 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 
 time         Board.chip.gpio1  Board.chip.gpio0
 0.000000e0   3.299851e0        0.000000e0
@@ -454,7 +440,7 @@ time         Board.chip.gpio1  Board.chip.gpio0
 <tr><td><code>rleak</code></td><td>1&nbsp;TΩ</td><td>The leak of the pin to ground.</td></tr>
 </tbody></table></div>
 
-<p><code>GenericPackage</code> uses these defaults. A real chip is a package module of its own with the numbers of its datasheet: <code>std::mcu::esp32</code> has the first one, and <a class="ch" href="#mcu-targets">chapter 33</a> places it. To try other numbers on the generic chip, place the module underneath it, <code>std::mcu::Mcu</code>, which takes every one of them as a param.</p>
+<p><code>GenericPackage</code> uses these defaults. A real chip is a package module of its own with the numbers of its datasheet. The library ships none: such a module is a few lines of your own, and <a class="ch" href="#mcu-targets">chapter 33</a> writes one. To try other numbers on the generic chip, place the module underneath it, <code>std::mcu::Mcu</code>, which takes every one of them as a param.</p>
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
