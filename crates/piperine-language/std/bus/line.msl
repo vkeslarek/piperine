@@ -1,0 +1,44 @@
+//! The two ends of an electrical line: an open-drain driver and a receiver.
+
+/// An open-drain line end: pulls the line to `vss` through `ron` while `low` is true.
+pub module OpenDrain(in low: Bit, line: Electrical, vss: Electrical) {
+    ron: f64 = 40.0 where ron > 0.0;
+    roff: f64 = 1e12 where roff > 0.0;
+    tf: f64 = 10n where tf > 0.0;
+    let pulling = transition(
+        if low {
+            1.0
+        } else {
+            0.0
+        },
+        0.0,
+        tf,
+        tf,
+    );
+}
+
+analog for OpenDrain {
+    i(line, vss) +> v(line, vss) * (pulling / ron + (1.0 - pulling) / roff);
+}
+
+/// A line receiver with thresholds from the supply.
+pub module LineReceiver(line: Electrical, vdd: Electrical, vss: Electrical, out high: Bit = true) {
+    vil: f64 = 0.3;
+    vih: f64 = 0.7;
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+
+analog for LineReceiver {
+    potential(rising) +> v(line, vss) - vih * v(vdd, vss);
+    potential(falling) +> vil * v(vdd, vss) - v(line, vss);
+}
+
+digital for LineReceiver {
+    on above(rising) {
+        high <- true;
+    }
+    on above(falling) {
+        high <- false;
+    }
+}

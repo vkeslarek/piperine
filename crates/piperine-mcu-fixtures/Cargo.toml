@@ -8,7 +8,23 @@ publish = false
 
 [dependencies]
 piperine-abi = { path = "../piperine-abi" }
+piperine-embedded = { path = "../piperine-embedded" }
 piperine-mcu = { path = "../piperine-mcu" }
+
+# The drivers of crates.io the firmwares run unmodified, each at the version read in the design (§9.5), and the crates
+# that share a bus or bridge the 0.2 line. `sht4x` 0.1.0 is the one that knows `embedded-hal` 0.2 alone.
+[dev-dependencies]
+critical-section = "=1.2.0"
+ds18b20 = "=1.0.0"
+embedded-hal-bus = "=0.3.0"
+embedded-hal-compat = "=0.13.0"
+ina219 = "=0.2.1"
+one-wire-bus = "=1.0.0"
+piperine-embedded-esp32 = { path = "../piperine-embedded-esp32" }
+pmsx003 = "=1.0.0"
+sht4x = "=0.2.0"
+sht4x-01 = { package = "sht4x", version = "=0.1.0" }
+w25q32jv = "=0.5.1"
 
 # Each library is one example built as a `cdylib` by `McuFixtureLibrary::path`, in its own target directory.
 
@@ -34,6 +50,14 @@ crate-type = ["cdylib"]
 
 [[example]]
 name = "cosim_newer_minor"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_starts"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_idle"
 crate-type = ["cdylib"]
 
 [[example]]
@@ -82,6 +106,70 @@ crate-type = ["cdylib"]
 
 [[example]]
 name = "mcu_heartbeat"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_buck"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_shared_bus"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_sensor"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_sht4x"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_ina219"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_w25q32"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_ds18b20"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_pmsx003"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_legacy"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_echo_interrupt"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_echo_polled"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_echo_async"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_conformance"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_all"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_pins"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_converters"
 crate-type = ["cdylib"]
 
 [lints]

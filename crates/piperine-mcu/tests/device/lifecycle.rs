@@ -1,78 +1,90 @@
-//! Create, start and stop: the params `create` refuses, the start of each analysis (a transient starts the
-//! firmware from `setup`, any other analysis holds the initial outputs), a cost under one tick, and two instances.
+//! The lifecycle of a core: what `create` refuses, the start of each analysis (a transient starts the firmware from `setup`,
+//! any other analysis holds the initial outputs), the stop, and two cores of one firmware.
 
 use std::fmt::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use piperine_digital_solver::error::DigitalError;
+use piperine_embedded::configuration::Pull;
+use piperine_embedded::description::ChipDescription;
+use piperine_embedded::hal::delay::DelayNs;
 use piperine_mcu::device::PanicStrategy;
-use piperine_mcu::firmware::Firmware;
-use piperine_mcu::mcu::Mcu;
+use piperine_mcu::peripheral::DriveCode;
 use piperine_mcu::reaction::McuFault;
-use piperine_mcu::serial::Serial;
+use piperine_mcu::serial::Console;
+use piperine_mcu::simulated::Simulated;
+use piperine_mcu::sketch::Sketch;
+use piperine_mcu::tick::CallKind;
 
-use crate::bench::{Bench, Core};
+use crate::bench::{Bench, CHIP, Core};
+use crate::kernel::KernelCalls;
 
 /// Prints `setup`, then `pass n` and a delay of 1 µs at each pass.
 struct Greeter {
-    /// The serial line.
-    serial: Serial,
+    /// The console.
+    console: Console,
     /// The passes so far.
     passes: u32,
 }
 
-impl Firmware for Greeter {
-    fn setup(mcu: &mut Mcu) -> Greeter {
-        let mut serial = mcu.serial();
-        writeln!(serial, "setup").expect("a serial line is written");
-        Greeter { serial, passes: 0 }
+impl Sketch for Greeter {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn setup(chip: &mut Simulated) -> Greeter {
+        let mut console = chip.console();
+        writeln!(console, "setup").expect("a line cannot fail");
+        Greeter { console, passes: 0 }
     }
 
-    fn loop_once(&mut self, mcu: &mut Mcu) {
-        writeln!(self.serial, "pass {}", self.passes).expect("a serial line is written");
+    fn loop_once(&mut self, chip: &mut Simulated) {
+        writeln!(self.console, "pass {}", self.passes).expect("a line cannot fail");
         self.passes += 1;
-        mcu.delay_us(1);
+        chip.delay_us(1);
     }
 }
 
-/// Drives pad 0 high, pulls pad 1 up, writes 100 to DAC 0 and prints a line in `setup`; then waits.
+/// Drives pad 0 high, pulls pad 1 up, puts 100 on the DAC channel 0 and prints a line in `setup`; then waits.
 struct Driver;
 
-impl Firmware for Driver {
-    fn setup(mcu: &mut Mcu) -> Driver {
-        use piperine_mcu::analog::AnalogOutput;
-        use piperine_mcu::embedded_hal::digital::OutputPin;
-        mcu.output(0).set_high().expect("a pad drives");
-        let _input = mcu.input(1, piperine_mcu::digital::Pull::Up);
-        mcu.dac(0).write(100).expect("100 is a DAC code");
-        writeln!(mcu.serial(), "driven").expect("a serial line is written");
+impl Sketch for Driver {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn setup(chip: &mut Simulated) -> Driver {
+        KernelCalls::drive(chip.clock(), 0, DriveCode::High, 0);
+        chip.clock().on_bus(|bus| {
+            bus.pull(KernelCalls::pad(1), Pull::Up, bus.now());
+            bus.output(0, 100, bus.now());
+        });
+        writeln!(chip.console(), "driven").expect("a line cannot fail");
         Driver
     }
 
-    fn loop_once(&mut self, mcu: &mut Mcu) {
-        mcu.delay_us(1);
+    fn loop_once(&mut self, chip: &mut Simulated) {
+        chip.delay_us(1);
     }
 }
 
 /// Prints its thread in `setup`, then `n = k` at each pass, `k` counted in its own state.
 struct Counter {
-    /// The serial line.
-    serial: Serial,
+    /// The console.
+    console: Console,
     /// The passes so far.
     count: u32,
 }
 
-impl Firmware for Counter {
-    fn setup(mcu: &mut Mcu) -> Counter {
-        let mut serial = mcu.serial();
-        writeln!(serial, "{:?}", std::thread::current().id()).expect("a serial line is written");
-        Counter { serial, count: 0 }
+impl Sketch for Counter {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn setup(chip: &mut Simulated) -> Counter {
+        let mut console = chip.console();
+        writeln!(console, "{:?}", std::thread::current().id()).expect("a line cannot fail");
+        Counter { console, count: 0 }
     }
 
-    fn loop_once(&mut self, mcu: &mut Mcu) {
-        writeln!(self.serial, "n = {}", self.count).expect("a serial line is written");
+    fn loop_once(&mut self, chip: &mut Simulated) {
+        writeln!(self.console, "n = {}", self.count).expect("a line cannot fail");
         self.count += 1;
-        mcu.delay_us(1);
+        chip.delay_us(1);
     }
 }
 
@@ -82,19 +94,40 @@ static PARKED_DROPS: AtomicUsize = AtomicUsize::new(0);
 /// Waits 1 µs a pass and counts its own drop in `PARKED_DROPS`.
 struct Parked;
 
-impl Firmware for Parked {
-    fn setup(_mcu: &mut Mcu) -> Parked {
+impl Sketch for Parked {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn setup(_chip: &mut Simulated) -> Parked {
         Parked
     }
 
-    fn loop_once(&mut self, mcu: &mut Mcu) {
-        mcu.delay_us(1);
+    fn loop_once(&mut self, chip: &mut Simulated) {
+        chip.delay_us(1);
     }
 }
 
 impl Drop for Parked {
     fn drop(&mut self) {
         PARKED_DROPS.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Drives pad 0 low, high, low and high, a write after the other, then waits.
+struct FourWrites;
+
+impl Sketch for FourWrites {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn setup(chip: &mut Simulated) -> FourWrites {
+        for code in [DriveCode::Low, DriveCode::High, DriveCode::Low, DriveCode::High] {
+            KernelCalls::drive(chip.clock(), 0, code, 0);
+            chip.clock().call(CallKind::PinWrite);
+        }
+        FourWrites
+    }
+
+    fn loop_once(&mut self, chip: &mut Simulated) {
+        chip.delay_ms(1);
     }
 }
 
@@ -107,7 +140,7 @@ impl Seen {
         bench.lines(path).into_iter().filter(|(due, _)| *due <= end).collect()
     }
 
-    /// The message and instance of the fault an analysis ended with.
+    /// The code, the message and the instance of the fault an analysis ended with.
     fn fault(result: Result<(), DigitalError>) -> (u32, String, String) {
         match result {
             Err(DigitalError::Fault { code, message, instance, .. }) => (code, message, instance),
@@ -117,22 +150,20 @@ impl Seen {
 }
 
 #[test]
-fn cost_under_one_tick_faults_naming_param_and_resolution() {
-    for param in ["call_cost", "loop_cost"] {
-        let core = Core::of::<Greeter>("top.mcu", &[(param, 0.5e-9)]).expect("half a nanosecond is positive: create takes it");
-        let mut bench = Bench::with(vec![core]);
-        let (code, message, instance) = Seen::fault(bench.start(true));
-        assert_eq!((code, instance.as_str()), (McuFault::TIMING, "top.mcu"), "{param}: the fault of the core, at the start");
-        assert!(message.contains(&format!("`{param}`")) && message.contains("500 ps") && message.contains("resolution 1 ns"), "{param}: {message}");
-        assert!(bench.lines("top.mcu").is_empty(), "{param}: the firmware never ran");
-    }
+fn a_call_takes_one_tick_at_a_resolution_coarser_than_its_cost() {
+    // At 100 ns per tick a write (10 ns) and a pass (3 ns) are under a tick; each takes one, so no two calls share an instant.
+    let mut bench = Bench::at(1e-7, vec![Core::of::<FourWrites>("top.mcu", &[]).expect("the core creates")]);
+    bench.start(true).expect("the transient starts");
+    bench.run_until(100).expect("the transient runs");
+    let mut drive = bench.drive("top.mcu", 0);
+    drive.retain(|(at, code)| (*at, *code) != (0, 2));
+    assert_eq!(drive, [(0, 0), (1, 1), (2, 0), (3, 1)]);
 }
 
 #[test]
 fn a_resolution_with_no_exact_ratio_faults_naming_the_unit() {
     // At 1e-23 s per tick a millisecond is 10^20 ticks: no exact ratio in 64 bits, so the run is refused.
-    let core = Core::of::<Greeter>("top.mcu", &[]).expect("the defaults create");
-    let mut bench = Bench::at(1e-23, vec![core]);
+    let mut bench = Bench::at(1e-23, vec![Core::of::<Greeter>("top.mcu", &[]).expect("the defaults create")]);
     let (code, message, instance) = Seen::fault(bench.start(true));
     assert_eq!((code, instance.as_str()), (McuFault::TIMING, "top.mcu"), "the fault of the core, at the start");
     assert!(message.contains("resolution 1e-23 s") && message.contains("ticks per ms"), "{message}");
@@ -176,11 +207,12 @@ fn a_new_analysis_or_the_end_of_the_session_stops_and_joins_the_earlier_thread()
 fn non_transient_analysis_holds_initial_outputs() {
     let mut bench = Bench::of::<Driver>();
     let holds_initial = |bench: &Bench, what: &str| {
-        for pin in 0..16 {
-            assert_eq!(bench.element("top.mcu.drive", pin), [2], "{what}: pad {pin} released");
-            assert_eq!(bench.element("top.mcu.pull", pin), [0], "{what}: pad {pin} with no pull");
+        for pin in 0..64 {
+            for (port, initial) in [("drive", 2), ("pull", 0), ("sense", 1), ("watch", 0)] {
+                assert_eq!(bench.element(&format!("top.mcu.{port}"), pin), [initial], "{what}: `{port}` of pad {pin}");
+            }
         }
-        for channel in 0..2 {
+        for channel in 0..4 {
             assert_eq!(bench.element("top.mcu.dac_code", channel), [0, 0, 0, 0], "{what}: DAC {channel} at 0");
         }
         assert!(bench.commits("top.mcu").is_empty(), "{what}: the core commits nothing");
@@ -215,7 +247,7 @@ fn abort_build_check_faults_at_create() {
 
 #[test]
 fn non_finite_or_non_positive_param_faults_naming_it() {
-    for param in ["call_cost", "loop_cost", "lookahead", "watchdog"] {
+    for param in ["lookahead", "watchdog"] {
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.0, -1e-6] {
             let Err(refused) = Core::of::<Greeter>("top.mcu", &[(param, value)]) else { panic!("{param} = {value}: create refuses it") };
             assert_eq!(refused.code, McuFault::TIMING, "{param} = {value}");
@@ -232,8 +264,7 @@ fn two_instances_run_their_own_threads() {
     bench.run_until(3_000).expect("the transient runs");
     let (a, b) = (Seen::lines_until(&bench, "a.mcu", 3_000), Seen::lines_until(&bench, "b.mcu", 3_000));
     assert_ne!(a[0].1, b[0].1, "each core runs its firmware on its own thread");
-    let counts = |lines: &[(u64, String)]| lines[1..].to_vec();
     let expected: Vec<(u64, String)> = [(13, "n = 0"), (1_026, "n = 1"), (2_039, "n = 2")].iter().map(|(at, text)| (*at, text.to_string())).collect();
-    assert_eq!(counts(&a), expected, "a counts in its own state");
-    assert_eq!(counts(&b), expected, "and b in its own");
+    assert_eq!(a[1..], expected, "a counts in its own state");
+    assert_eq!(b[1..], expected, "and b in its own");
 }

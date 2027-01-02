@@ -1,0 +1,51 @@
+// board/src/sensors.msl: um SHT4x do ponto de vista do barramento
+use crate::bus::I2cTarget;
+
+/// Responde no endereço 0x44. O comando 0xFD pede uma medida de alta precisão, pronta 8,3 ms depois;
+/// a leitura devolve temperatura, CRC, umidade, CRC (folha de dados do SHT4x, seção 4).
+pub module Sht4xModel(sda: Electrical, scl: Electrical, vdd: Electrical, vss: Electrical) {
+    celsius: f64 = 25.0;
+    humidity: f64 = 50.0;
+    signal ready: Bit = false;
+    signal frame: [Bit<u8>; 6] = [0; 6];
+    signal received: Bit<u8>;                  // o último byte que o mestre escreveu
+    signal written: Bit<u32>;                  // quantos bytes ele já escreveu
+    // Enquanto `ready` é falso, o sensor não reconhece o endereço de leitura: NACK.
+    let port = I2cTarget(sda, scl, vdd, vss, ready, frame, received, written) { address: 0x44, ron: 40.0 };
+}
+
+digital for Sht4xModel {
+    on written.changed() {
+        if received == 0xFD {
+            ready <- false;
+            ready <- true after 8.3m;
+            let bytes = Sht4xFrame::of(celsius, humidity);
+            for k in 0..6 {
+                frame[k] <- bytes[k];
+            }
+        }
+    }
+}
+
+pub struct Sht4xFrame {}
+
+impl Sht4xFrame {
+    /// Os seis bytes de uma medida: `t = -45 + 175 · raw / 65535`, `rh = -6 + 125 · raw / 65535`.
+    pub fn of(celsius: f64, humidity: f64) -> [u8; 6] {
+        let t = (((celsius + 45.0) / 175.0) * 65535.0).round() as u16;
+        let h = (((humidity + 6.0) / 125.0) * 65535.0).round() as u16;
+        [(t >> 8) as u8, t as u8, Sht4xFrame::crc(t), (h >> 8) as u8, h as u8, Sht4xFrame::crc(h)]
+    }
+
+    /// CRC-8 do SHT4x: polinômio 0x31, início 0xFF.
+    pub fn crc(word: u16) -> u8 {
+        let crc: u8 = 0xFF;
+        for byte in [(word >> 8) as u8, word as u8] {
+            crc = crc ^ byte;
+            for _ in 0..8 {
+                crc = if crc & 0x80 != 0 { (crc << 1) ^ 0x31 } else { crc << 1 };
+            }
+        }
+        crc
+    }
+}

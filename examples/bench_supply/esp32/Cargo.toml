@@ -1,0 +1,15 @@
+# The chip's target. It is outside the workspace: another toolchain (`+esp`) and another target, so nothing here builds it,
+# and it has its own lock. A binary of `esp-hal` also needs a panic handler and an application descriptor.
+[package]
+name = "bench-supply-esp32"
+version = "0.1.0"
+edition = "2024"
+description = "The bench supply's firmware on an ESP32-WROOM-32E"
+publish = false
+
+[dependencies]
+bench-supply-firmware = { path = "../firmware" }
+esp-hal = { version = "=1.3.0", features = ["esp32", "unstable"] }
+piperine-embedded-esp32 = { path = "../../../crates/piperine-embedded-esp32", features = ["chip"] }
+
+[workspace]

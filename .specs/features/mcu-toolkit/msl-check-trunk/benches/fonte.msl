@@ -1,0 +1,44 @@
+// board/src/board.msl
+use kit::mcu::McuIo;
+use kit::esp32::{Esp32Wroom32E, Esp32Wroom32EPins};
+use kit::bus::{I2cMonitor, UartEnd};
+use kit::power;       // Supply, SynchronousBuck, Load, Resistor, Capacitor: o estágio de potência do projeto
+use kit::sensors;     // Sht4xModel
+
+module Fonte(io: McuIo) {}
+
+module Board(in host_tx: Bit<u8>) {
+    signal chip: Esp32Wroom32EPins;
+    signal v3: Electrical;
+    signal vin: Electrical;
+    signal vout: Electrical;
+
+    let rail = power::Supply(v3, gnd) { volts: 3.3 };
+    let input = power::Supply(vin, gnd) { volts: 12.0 };
+    let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: Fonte };
+
+    // O buck síncrono: GPIO18 comanda o MOSFET de cima, GPIO19 o de baixo, GPIO23 habilita o driver.
+    let stage = power::SynchronousBuck(vin, vout, chip.gpio18, chip.gpio19, chip.gpio23, gnd) { l: 22u, c: 47u };
+    let load = power::Load(vout, gnd) { r: 5.0 };
+
+    // GPIO34 lê vout por um divisor de 22k / 10k com 1 nF no pino.
+    let upper = power::Resistor(vout, chip.gpio34) { r: 22k };
+    let lower = power::Resistor(chip.gpio34, gnd) { r: 10k };
+    let filter = power::Capacitor(chip.gpio34, gnd) { c: 1n };
+
+    // O I2C: dois pull-ups, a capacitância da trilha, o sensor e um analisador.
+    let pull_sda = power::Resistor(v3, chip.gpio21) { r: 4.7k };
+    let pull_scl = power::Resistor(v3, chip.gpio22) { r: 4.7k };
+    let trace_sda = power::Capacitor(chip.gpio21, gnd) { c: 100p };
+    let trace_scl = power::Capacitor(chip.gpio22, gnd) { c: 100p };
+    let heatsink = sensors::Sht4xModel(chip.gpio21, chip.gpio22, v3, gnd) { celsius: 41.5, humidity: 38.0 };
+    let analyzer = I2cMonitor(chip.gpio21, chip.gpio22, v3, gnd);
+
+    // A serial: o host lê os bytes como records e manda bytes pelo `host_tx`.
+    let terminal = UartEnd(chip.gpio17, chip.gpio16, v3, gnd, host_tx) { baud: 115200.0 };
+}
+
+module Top() {
+    signal host: Bit<u8> = 0;
+    let board = Board(host);
+}

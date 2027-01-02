@@ -1,0 +1,51 @@
+//! An array of resolved carriers through a module port: the form the digital chip (`McuLogic`, D2) needs. Two chips
+//! drive one bus of four pads: pad 0 agree, pad 1 contend, pad 2 one drives, pad 3 none.
+nature McuPad;
+
+impl Discrete<Driven> for McuPad {}
+
+impl Resolve<Driven> for McuPad {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
+        Driven::strongest(drives)
+    }
+}
+
+/// The code of a level: 0 or 1, and 2 for X or Z.
+struct PadLevel {}
+
+impl PadLevel {
+    pub fn code(pad: Driven) -> u8 {
+        match pad.v.to_bit() {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => 2,
+        }
+    }
+
+    pub fn driven(code: u8) -> Driven {
+        if code == 0 {
+            Driven::strong(false)
+        } else if code == 1 {
+            Driven::strong(true)
+        } else {
+            Driven::Z
+        }
+    }
+}
+
+module LogicPads<const N: usize>(pin: [McuPad; N], in drive: [Bit<u8>; N], out level: [Bit<u8>; N]) {
+    for k in 0..N {
+        pin[k] = PadLevel::driven(drive[k]);
+        level[k] = PadLevel::code(pin[k]);
+    }
+}
+
+module Top() {
+    signal pin: [McuPad; 4];
+    signal first: [Bit<u8>; 4] = [1, 1, 0, 2];
+    signal second: [Bit<u8>; 4] = [1, 0, 2, 2];
+    signal seen: [Bit<u8>; 4];
+    signal echo: [Bit<u8>; 4];
+    let left = LogicPads(pin, first, seen);
+    let right = LogicPads(pin, second, echo);
+}

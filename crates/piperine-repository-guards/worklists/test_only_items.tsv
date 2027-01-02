@@ -68,13 +68,6 @@ crates/piperine-language/src/types/stage/positions.rs::PositionRow::emits_cell	k
 crates/piperine-language/src/types/stage/positions.rs::PositionRow::places_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
 crates/piperine-language/src/types/stage/positions.rs::PositionRow::position_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
 crates/piperine-language/src/types/traits/lookup.rs::MethodLookup::rank_candidates	kept: the functions of one rank without their impls, the shape the lookup tests of types_generics read; the checker reads rank_entries, which holds each impl to the receiver's arguments
-crates/piperine-mcu/src/digital.rs::FlexPin::set_as_input	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/digital.rs::FlexPin::set_as_open_drain	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/digital.rs::FlexPin::set_as_output	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/mcu.rs::Mcu::flex	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/mcu.rs::Mcu::micros	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/mcu.rs::Mcu::millis	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/mcu.rs::Mcu::now_seconds	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
 crates/piperine-numbers/src/convert.rs::NumberConversion::signed_to_float	-
 crates/piperine-numbers/src/convert.rs::NumberConversion::unsigned_to_float	-
 crates/piperine-numbers/src/decimal.rs::DecimalText::shortest_scientific	-
@@ -151,3 +144,26 @@ crates/piperine-transpile/src/transpiler.rs::Transpiler::derivation_count	kept: 
 crates/piperine-transpile/src/transpiler.rs::Transpiler::with_dual_partials	kept: the dual numbers the written partials are compared with
 crates/piperine-parity/src/mixed_design.rs::Seen::from_observations	kept: the fixes tests read a run made once from several tests; the parity crate is a test library
 crates/piperine-parity/src/project.rs::ParityProject::elaborate_each	kept: a test loads and checks one design for the several benches it refuses; the parity crate is a test library
+crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::set_limits	kept: the host's seam to move the three evaluation limits together (Appendix C.2); the tests of the evaluator use it to cross a limit without a 2^24 run
+crates/piperine-conformance/src/change_list.rs::ChangeList::of_run	kept: the crate is a test suite, and its integration target is the caller: the MSL side of the digital oracles
+crates/piperine-embedded/src/adc.rs::AdcConfig::with_resolution_bits	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/adc.rs::AdcConfig::with_sample_time_ns	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::I2cConfig::with_timeout_us	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::SpiConfig::with_bit_order	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::SpiConfig::with_mode	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::UartConfig::with_baud	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::UartConfig::with_receive_buffer	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/capture.rs::CaptureConfig::with_edge	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/capture.rs::CaptureConfig::with_prescale	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/description.rs::ChipDescription::can_port	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::dac_pin	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::spi_bus	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/power_pwm.rs::PowerPwmConfig::with_alignment	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/power_pwm.rs::PowerPwmConfig::with_update	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-mcu/src/drivers/gpio.rs::FlexPin::set_as_input	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/drivers/gpio.rs::FlexPin::set_as_open_drain	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/drivers/gpio.rs::FlexPin::set_as_output	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/interrupts.rs::SimulatedInterrupts::on_closure	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::flex	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::i2c_target	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::spi_target	kept: what a firmware of the simulator alone calls, documented in its module

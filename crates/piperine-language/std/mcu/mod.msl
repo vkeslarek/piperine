@@ -1,0 +1,38 @@
+//! A microcontroller whose firmware runs outside the language (§22.15): a library of one device type (an `extern "cosim"`
+//! module, §8.5.9) speaks to the design through one bundle, `McuIo`, and `Mcu` turns that bundle into pins. No item of
+//! `std::mcu` is in the prelude: a design names the path (`use std::mcu::{Mcu, McuIo};`), which is also what reads the
+//! namespace's file (§3.6.2).
+//!
+//! `io` holds the bundle and its arithmetic; `pad`, `adc`, `dac` and `supervisor` one cell each; `chip` the generic chip
+//! with electrical pads; `logic` the chip whose pins are digital nets. Their items are also here by name; those of `esp32`, a
+//! package of a real part, are under its own path.
+
+pub mod io;
+
+pub mod pad;
+
+pub mod adc;
+
+pub mod dac;
+
+pub mod supervisor;
+
+pub mod chip;
+
+pub mod logic;
+
+pub mod esp32;
+
+pub use crate::mcu::io::*;
+
+pub use crate::mcu::pad::*;
+
+pub use crate::mcu::adc::*;
+
+pub use crate::mcu::dac::*;
+
+pub use crate::mcu::supervisor::*;
+
+pub use crate::mcu::chip::*;
+
+pub use crate::mcu::logic::*;

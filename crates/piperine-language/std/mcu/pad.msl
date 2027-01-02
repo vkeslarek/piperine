@@ -1,0 +1,121 @@
+//! One pad of the generic chip, and the leak of a pin with no pad behind it.
+
+/// One pad: driver, pulls, leak, thresholds from the supply, a watched edge count, a current limit check.
+pub module McuPadCell(
+    in drive: Bit<u8>,
+    in pull: Bit<u8>,
+    in sense: Bit<u8>,
+    in watch: Bit<u8>,
+    out level: Bit<u8> = 2,
+    out edge: Bit<u32> = 0,
+    pad: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    ron: f64 = 25.0 where ron > 0.0;
+    rpull: f64 = 45k where rpull > 0.0;
+    rleak: f64 = 1e12 where rleak > 0.0;
+    vil: f64 = 0.3 where vil > 0.0 && vil < 1.0;
+    vih: f64 = 0.7 where vih > vil && vih < 1.0;
+    tr: f64 = 10n where tr > 0.0;
+    imax: f64 = 20m where imax > 0.0;
+    /// How long the current must stay over `imax` before it is reported, in seconds.
+    timax: f64 = 1u where timax > 0.0;
+    /// The driver's target as a fraction of the supply, with its slew. While the pad is released it is the pad's own level, so
+    /// that a pad a pull-up holds high does not dip when the driver takes it over at the same level.
+    let ramp = transition(
+        if drive == 1 || (drive == 2 && level == 1) {
+            1.0
+        } else {
+            0.0
+        },
+        0.0,
+        tr,
+        tr,
+    );
+    let supply = v(vdd, vss);
+    /// The driver's current; none while the pad is released, whatever its net does.
+    let driven = if drive == 2 {
+        0.0
+    } else {
+        (v(pad, vss) - ramp * supply) / ron
+    };
+    /// What the pad is over each threshold and over its current limit: an event reads a carrier (§13 rule 12).
+    signal rising: Tracked;
+    signal falling: Tracked;
+    signal excess: Tracked;
+    /// 1 while the digital input was turned off, the analog mode, and has not been turned on again.
+    signal analog_mode: Bit = false;
+    /// The number of the last time the current passed `imax`.
+    signal episode: Bit<u32> = 0;
+    /// `episode`, `timax` after the current passed `imax`.
+    signal due: Bit<u32> = 0;
+}
+
+analog for McuPadCell {
+    potential(rising) +> v(pad, vss) - vih * supply;
+    potential(falling) +> vil * supply - v(pad, vss);
+    potential(excess) +> driven.abs() - imax;
+    i(pad, vss) +> v(pad, vss) / rleak;
+    i(pad, vss) +> driven;
+    if pull == 1 {
+        i(pad, vdd) +> v(pad, vdd) / rpull;
+    }
+    if pull == 2 {
+        i(pad, vss) +> v(pad, vss) / rpull;
+    }
+}
+
+digital for McuPadCell {
+    on above(rising) {
+        if sense == 1 && level != 1 {
+            level <- 1;
+            if watch == 1 {
+                edge <- edge + 1;
+            }
+        }
+    }
+    on above(falling) {
+        if sense == 1 && level != 0 {
+            level <- 0;
+            if watch == 1 {
+                edge <- edge + 1;
+            }
+        }
+    }
+    // Analog mode reads unknown (PAD-05); on return the level is the pad's, with no edge counted.
+    on sense.changed() {
+        if sense == 0 {
+            level <- 2;
+            analog_mode <- true;
+        } else if analog_mode {
+            analog_mode <- false;
+            if v(pad, vss) > vih * v(vdd, vss) {
+                level <- 1;
+            } else if v(pad, vss) < vil * v(vdd, vss) {
+                level <- 0;
+            }
+        }
+    }
+    // An excess is reported once it has lasted `timax`: a new one starts a new count, and one that ended is not over
+    // the limit when its time comes.
+    on above(excess) {
+        episode <- episode + 1;
+        due <- episode + 1 after timax;
+    }
+    on due.changed() && due != 0 && due == episode {
+        if driven.abs() > imax {
+            require("overcurrent", false);
+            emit("overcurrent", amperes: driven, limit: imax);
+        }
+    }
+}
+
+/// A package pin with no pad behind it (an enable, a strap): its leakage alone, so that it is not a floating node.
+pub module McuPinLeak(pin: Electrical, vss: Electrical) {
+    rleak: f64 = 1e12 where rleak > 0.0;
+}
+
+analog for McuPinLeak {
+    i(pin, vss) +> v(pin, vss) / rleak;
+}

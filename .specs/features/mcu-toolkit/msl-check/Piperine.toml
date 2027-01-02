@@ -1,0 +1,15 @@
+[package]
+name = "kit"
+version = "0.1.0"
+
+[run.board]
+bench = "benches/board.msl"
+analysis = "transient"
+stop = 1e-6
+print_step = 1e-7
+
+[run.fonte]
+bench = "benches/fonte.msl"
+analysis = "transient"
+stop = 1e-6
+print_step = 1e-7

@@ -18,8 +18,8 @@ impl OwnershipRules {
         format!("{}::{}", item.file.display(), item.name)
     }
 
-    /// Product code defines no free function (or nested function) but `main`, an `extern` function
-    /// and a `#[test]`.
+    /// Product code defines no free function (or nested function) but `main`, an `extern` function,
+    /// a `#[panic_handler]` and a `#[test]`.
     pub fn free_functions(scan: &ItemScan) -> Findings {
         Self::functions_of(scan, CodeOrigin::Product)
     }

@@ -1,0 +1,13 @@
+[package]
+name = "bench_supply"
+version = "0.1.0"
+description = "The board of the bench supply: a simulated ESP32 with its firmware, a synchronous buck, a sensor and a terminal"
+
+[dependencies]
+
+# `cargo build -p bench-supply-sim` first, for the library of the firmware; then `piperine run board`.
+[run.board]
+bench = "benches/board.msl"
+top = "Board"
+analysis = "transient"
+stop = 50e-3

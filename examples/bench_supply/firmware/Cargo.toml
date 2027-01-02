@@ -1,0 +1,14 @@
+[package]
+name = "bench-supply-firmware"
+version.workspace = true
+edition.workspace = true
+description = "The firmware of the bench supply, generic over the chip: the same crate for the simulator and the ESP32"
+publish = false
+
+[dependencies]
+piperine-embedded = { path = "../../../crates/piperine-embedded" }
+piperine-embedded-esp32 = { path = "../../../crates/piperine-embedded-esp32", default-features = false }
+sht4x = "=0.2.0"
+
+[lints]
+workspace = true
