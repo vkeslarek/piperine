@@ -1,8 +1,8 @@
 //! The fixture library `mcu_conformance`: the conformance suite on the simulated chip with a description of its own, the
-//! generic chip with 40 pads, two I2C buses and claimed memory limits, and the small firmwares the tests of the described
+//! generic chip with 20 pads, two I2C buses and claimed memory limits, and the small firmwares the tests of the described
 //! chips run beside it. Two straps of the board, read once, choose:
 //!
-//! | GPIO39 | GPIO36 | firmware |
+//! | GPIO2 | GPIO5 | firmware |
 //! |---|---|---|
 //! | low | low | the suite, on the jumpers of `BoardJig::WIRED` |
 //! | high | low | a blink of GPIO0, 1 ms high and 1 ms low |
@@ -31,10 +31,10 @@ static HEAP: FirmwareHeap = FirmwareHeap::new();
 /// Constant data of 1 MiB, which the estimate of the flash must show.
 static TABLE: [u8; 1 << 20] = [1; 1 << 20];
 
-/// The chip: the generic one with 40 pads, 8 ADC inputs and two DAC outputs, two I2C buses, 4 MiB of flash and 520 KiB of
+/// The chip: the generic one with 20 pads, 6 ADC inputs and two DAC outputs, two I2C buses, 4 MiB of flash and 520 KiB of
 /// RAM, as a chip described outside the toolkit would state them.
 const CHIP: ChipDescription = {
-    let mut chip = ChipDescription::generic(40, 8, 2);
+    let mut chip = ChipDescription::generic(20, 6, 2);
     chip.name = "TestChip";
     chip.peripherals.i2c = 2;
     chip.limits = ChipLimits { flash_bytes: Some(4 * 1024 * 1024), ram_bytes: Some(520 * 1024), stack_bytes: None };
@@ -45,24 +45,24 @@ const CHIP: ChipDescription = {
 struct BoardJig;
 
 impl BoardJig {
-    /// The serial port 0 to the host (GPIO1 sends, GPIO3 receives); GPIO18 to GPIO35; pulls on GPIO27 (up) and GPIO26
-    /// (down) with nothing wired; GPIO25 open-drain with nothing wired; GPIO23 to GPIO4 (the ADC); the PWM on GPIO16 and
-    /// GPIO17, read on GPIO32 and GPIO33; the serial port 2 looped (GPIO13 to GPIO14); I2C 0 on GPIO21 and GPIO22 with
+    /// The serial port 0 to the host (GPIO1 sends, GPIO3 receives); GPIO18 to GPIO6; pulls on GPIO7 (up) and GPIO8
+    /// (down) with nothing wired; GPIO9 open-drain with nothing wired; GPIO19 to GPIO4 (the ADC); the PWM on GPIO16 and
+    /// GPIO17, read on GPIO10 and GPIO15; the serial port 2 looped (GPIO13 to GPIO14); I2C 0 on GPIO11 and GPIO12 with
     /// pull-ups, a device at 0x44 and none at 0x13.
     const WIRED: Jig = Jig::with_console(UartPins { port: CHIP.uart_port(0), tx: CHIP.output_pin(1), rx: CHIP.input_pin(3) })
-        .with_gpio_loop(CHIP.output_pin(18), CHIP.input_pin(35))
-        .with_pulls(CHIP.input_pin(27), CHIP.input_pin(26))
-        .with_open_drain(CHIP.open_drain_pin(25))
-        .with_adc_loop(CHIP.output_pin(23), CHIP.adc_pin(4))
+        .with_gpio_loop(CHIP.output_pin(18), CHIP.input_pin(6))
+        .with_pulls(CHIP.input_pin(7), CHIP.input_pin(8))
+        .with_open_drain(CHIP.open_drain_pin(9))
+        .with_adc_loop(CHIP.output_pin(19), CHIP.adc_pin(4))
         .with_pwm(PwmJumpers {
             timer: CHIP.power_timer(0),
             legs: LegPins { high: CHIP.output_pin(16), low: CHIP.output_pin(17) },
-            sense_high: CHIP.input_pin(32),
-            sense_low: CHIP.input_pin(33),
+            sense_high: CHIP.input_pin(10),
+            sense_low: CHIP.input_pin(15),
         })
         .with_uart_loop(UartPins { port: CHIP.uart_port(2), tx: CHIP.output_pin(13), rx: CHIP.input_pin(14) })
         .with_i2c(I2cJumpers {
-            pins: I2cPins { bus: CHIP.i2c_bus(0), sda: CHIP.open_drain_pin(21), scl: CHIP.open_drain_pin(22) },
+            pins: I2cPins { bus: CHIP.i2c_bus(0), sda: CHIP.open_drain_pin(11), scl: CHIP.open_drain_pin(12) },
             target: 0x44,
             absent: 0x13,
         });
@@ -92,7 +92,7 @@ impl ConformanceRun {
     fn ask(mut chip: Simulated) -> ! {
         let mut console = chip.console();
         // The fourth bus of the full generic chip: this one has two.
-        let pins = I2cPins { bus: ChipDescription::GENERIC.i2c_bus(3), sda: CHIP.open_drain_pin(21), scl: CHIP.open_drain_pin(22) };
+        let pins = I2cPins { bus: ChipDescription::GENERIC.i2c_bus(3), sda: CHIP.open_drain_pin(11), scl: CHIP.open_drain_pin(12) };
         match chip.i2c(pins, &I2cConfig::default()) {
             Ok(_) => writeln!(console, "given: an I2C bus"),
             Err(error) => writeln!(console, "{error}"),
@@ -119,8 +119,8 @@ impl SimulatedFirmware for ConformanceRun {
     const DESCRIPTION: &'static ChipDescription = &CHIP;
 
     fn run(mut chip: Simulated) -> ! {
-        let mut first = chip.input(CHIP.input_pin(39), Pull::None).expect("GPIO39 is an input");
-        let mut second = chip.input(CHIP.input_pin(36), Pull::None).expect("GPIO36 is an input");
+        let mut first = chip.input(CHIP.input_pin(2), Pull::None).expect("GPIO2 is an input");
+        let mut second = chip.input(CHIP.input_pin(5), Pull::None).expect("GPIO5 is an input");
         chip.delay().delay_us(100);
         // A strap with no decided level reads as low.
         match (first.is_high().unwrap_or(false), second.is_high().unwrap_or(false)) {

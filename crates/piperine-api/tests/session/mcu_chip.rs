@@ -70,10 +70,10 @@ impl BoardRun {
 
 /// A board with the firmware library `mcu_conformance` on `Mcu`, with the pads of the generic chip or with its own.
 struct ConformanceBoard {
-    /// Whether GPIO39 is strapped high.
-    strap_39: bool,
-    /// Whether GPIO36 is strapped high.
-    strap_36: bool,
+    /// Whether GPIO2 is strapped high.
+    strap_first: bool,
+    /// Whether GPIO5 is strapped high.
+    strap_second: bool,
     /// Whether the pads are those of a real part, 33 Ω with a leak of 66 MΩ, or those of `Mcu` as it stands.
     own_pads: bool,
     /// The params of the core, as the extern module declares them.
@@ -85,7 +85,7 @@ struct ConformanceBoard {
 impl ConformanceBoard {
     /// The chip with its own pads and nothing but its straps low and a load of 1 kΩ on GPIO0.
     fn new() -> ConformanceBoard {
-        ConformanceBoard { strap_39: false, strap_36: false, own_pads: true, params: "", wires: String::new() }
+        ConformanceBoard { strap_first: false, strap_second: false, own_pads: true, params: "", wires: String::new() }
     }
 
     /// The source of the board; its top is `Top`.
@@ -94,7 +94,7 @@ impl ConformanceBoard {
         let rail = |high: bool| if high { "v3" } else { "gnd" };
         let pads = if self.own_pads { ", ron: 33.0, rleak: 66M" } else { "" };
         let chip = format!(
-            "signal pad: [Electrical; 40];\n    let mcu = Mcu(pad, [pad[0], pad[1], pad[2], pad[3], pad[4], pad[5], pad[6], pad[7]], \
+            "signal pad: [Electrical; 20];\n    let mcu = Mcu(pad, [pad[0], pad[1], pad[2], pad[3], pad[4], pad[5]], \
              [pad[16], pad[17]], v3, v3, gnd) {{ firmware: Conformance{pads} }};"
         );
         format!(
@@ -112,10 +112,10 @@ impl ConformanceBoard {
              let led_wire = Short({led}, led);\n    let load = Resistor(led, gnd) {{ r: 1k }};\n{wires}}}\n",
             library = McuFixtureLibrary::path(McuFixtureLibrary::CONFORMANCE).display(),
             params = self.params,
-            first = pin(39),
-            first_rail = rail(self.strap_39),
-            second = pin(36),
-            second_rail = rail(self.strap_36),
+            first = pin(2),
+            first_rail = rail(self.strap_first),
+            second = pin(5),
+            second_rail = rail(self.strap_second),
             led = pin(0),
             wires = self.wires,
         )
@@ -135,7 +135,7 @@ impl ConformanceBoard {
 fn two_sets_of_pads_run_the_same_blink() {
     let mut runs = Vec::new();
     for own_pads in [true, false] {
-        let board = ConformanceBoard { strap_39: true, own_pads, ..ConformanceBoard::new() };
+        let board = ConformanceBoard { strap_first: true, own_pads, ..ConformanceBoard::new() };
         let run = board.run(8e-3, &["Top.led"]).unwrap_or_else(|report| panic!("{report}"));
         runs.push(run.crossings("Top.led", 1.6));
     }
@@ -157,14 +157,15 @@ fn two_sets_of_pads_run_the_same_blink() {
 }
 
 /// The part of the bench supply's board that its telemetry needs: the sensor on its bus with a monitor, the terminal, and
-/// a fixed voltage where the divider of the output is. The power stage is left out.
+/// a fixed voltage where the divider of the output is. The power stage is left out, and the chip has the 8 pads of the
+/// wiring of the fixture `mcu_supply`: the cost of a step grows with the pads.
 struct TelemetryBoard;
 
 impl TelemetryBoard {
     /// The model of the sensor, as the example writes it.
     const SENSOR: &'static str = include_str!("../../../../examples/bench_supply/board/src/sensors.msl");
 
-    /// A transient of the board to `stop` seconds. The pad of the output voltage holds 2 V, the code 2482 of the loop.
+    /// A transient of the board to `stop` seconds. The pad of the output voltage holds 3 V, more than the loop holds.
     fn run(stop: f64) -> BoardRun {
         let source = format!(
             "{sensor}\n\
@@ -177,16 +178,16 @@ impl TelemetryBoard {
              module Supply(p: Electrical) {{ volts: f64; }}\n\
              analog for Supply {{ v(p) +> volts; }}\n\
              #[link(\"{library}\")]\nextern \"cosim\" module BenchSupply(io: McuIo) {{}}\n\
-             module Top() {{\n    signal v3: Electrical;\n    signal pad: [Electrical; 24];\n    \
+             module Top() {{\n    signal v3: Electrical;\n    signal pad: [Electrical; 8];\n    \
              signal host_tx: Bit<u8> = 0;\n    signal host_count: Bit<u32> = 0;\n    signal received: Bit<u8>;\n    signal count: Bit<u32>;\n    \
              let rail = Supply(v3) {{ volts: 3.3 }};\n    \
-             let mcu = Mcu(pad, [pad[0], pad[1], pad[2], pad[3], pad[4]], [pad[5], pad[6]], v3, v3, gnd) {{ firmware: BenchSupply }};\n    \
-             let divider = Supply(pad[4]) {{ volts: 3.0 }};\n    \
-             let pull_sda = Resistor(v3, pad[21]) {{ r: 4.7k }};\n    let pull_scl = Resistor(v3, pad[22]) {{ r: 4.7k }};\n    \
-             let trace_sda = Capacitor(pad[21], gnd) {{ c: 100p }};\n    let trace_scl = Capacitor(pad[22], gnd) {{ c: 100p }};\n    \
-             let heatsink = Sht4xModel(pad[21], pad[22], v3, gnd) {{ celsius: 41.5, humidity: 38.0 }};\n    \
-             let analyzer = I2cMonitor(pad[21], pad[22], v3, gnd);\n    let pull_rx = Resistor(v3, pad[16]) {{ r: 10k }};\n    \
-             let terminal = UartEnd(pad[17], pad[16], v3, gnd, host_tx, host_count, received, count) {{ baud: 115200.0 }};\n}}\n",
+             let mcu = Mcu(pad, [pad[0]], [], v3, v3, gnd) {{ firmware: BenchSupply }};\n    \
+             let divider = Supply(pad[0]) {{ volts: 3.0 }};\n    \
+             let pull_sda = Resistor(v3, pad[4]) {{ r: 4.7k }};\n    let pull_scl = Resistor(v3, pad[5]) {{ r: 4.7k }};\n    \
+             let trace_sda = Capacitor(pad[4], gnd) {{ c: 100p }};\n    let trace_scl = Capacitor(pad[5], gnd) {{ c: 100p }};\n    \
+             let heatsink = Sht4xModel(pad[4], pad[5], v3, gnd) {{ celsius: 41.5, humidity: 38.0 }};\n    \
+             let analyzer = I2cMonitor(pad[4], pad[5], v3, gnd);\n    let pull_rx = Resistor(v3, pad[7]) {{ r: 10k }};\n    \
+             let terminal = UartEnd(pad[6], pad[7], v3, gnd, host_tx, host_count, received, count) {{ baud: 115200.0 }};\n}}\n",
             sensor = TelemetryBoard::SENSOR,
             library = McuFixtureLibrary::path(McuFixtureLibrary::SUPPLY).display(),
         );
@@ -202,12 +203,12 @@ impl TelemetryBoard {
 fn the_bench_supply_reads_its_sensor_and_reports() {
     // The first report follows 10 ms of the loop: the command to the sensor, 8.3 ms of its measurement and 1 ms of margin
     // in the driver, the read, then the line at 115200 baud.
-    let run = TelemetryBoard::run(21.5e-3);
+    let run = TelemetryBoard::run(21e-3);
     let transactions: Vec<f64> = run.records.iter().filter(|record| record.stream == "i2c.transaction").filter_map(|record| record.time).collect();
     let [asked, read] = transactions[..] else { panic!("the command and the read: {transactions:?}") };
     assert!((asked - 10.08e-3).abs() < 0.05e-3 && (read - 19.28e-3).abs() < 0.05e-3, "asked at {asked} s, read at {read} s");
     // The sensor at 41.5 °C answers raw = round((41.5 + 45) / 175 · 65535) = 32393; `sht4x` computes it in fixed point of
-    // 16 bits and gives 41498 thousandths. The code of 2 V of 3.3 V in 12 bits is 2482.
+    // 16 bits and gives 41498 thousandths. The code of 3 V of 3.3 V in 12 bits is 3723.
     assert_eq!(run.received("Top.terminal"), "vout=3723 t=41498\n");
 }
 
@@ -253,17 +254,17 @@ impl ConformanceBoard {
     /// The jumpers of the fixture's `BoardJig::WIRED` on the board, without those of `removed`.
     fn jig(removed: &str) -> ConformanceBoard {
         let jumpers = [
-            ("gpio_loop", "let gpio_loop = Short(pad[18], pad[35]);"),
-            ("adc_loop", "let adc_loop = Short(pad[23], pad[4]);"),
-            ("pwm_high", "let pwm_high = Short(pad[16], pad[32]);"),
-            ("pwm_low", "let pwm_low = Short(pad[17], pad[33]);"),
+            ("gpio_loop", "let gpio_loop = Short(pad[18], pad[6]);"),
+            ("adc_loop", "let adc_loop = Short(pad[19], pad[4]);"),
+            ("pwm_high", "let pwm_high = Short(pad[16], pad[10]);"),
+            ("pwm_low", "let pwm_low = Short(pad[17], pad[15]);"),
             ("uart_loop", "let uart_loop = Short(pad[13], pad[14]);"),
         ];
-        let bus = "let pull_sda = Resistor(v3, pad[21]) { r: 4.7k };\n    \
-                   let pull_scl = Resistor(v3, pad[22]) { r: 4.7k };\n    \
+        let bus = "let pull_sda = Resistor(v3, pad[11]) { r: 4.7k };\n    \
+                   let pull_scl = Resistor(v3, pad[12]) { r: 4.7k };\n    \
                    signal ready: Bit = true;\n    signal reply: [Bit<u8>; 1] = [0];\n    \
                    signal received: Bit<u8>;\n    signal written: Bit<u32>;\n    \
-                   let target = I2cTarget(pad[21], pad[22], v3, gnd, ready, reply, received, written) { address: 0x44 };\n    \
+                   let target = I2cTarget(pad[11], pad[12], v3, gnd, ready, reply, received, written) { address: 0x44 };\n    \
                    signal host_tx: Bit<u8> = 0;\n    signal host_count: Bit<u32> = 0;\n    \
                    signal echoed: Bit<u8>;\n    signal echoes: Bit<u32>;\n    \
                    let pull_rx = Resistor(v3, pad[3]) { r: 10k };\n    \
@@ -367,7 +368,7 @@ impl BoardRun {
 
 #[test]
 fn the_table_of_limits_holds_the_hosts_bytes_to_each_limit() {
-    let run = ConformanceBoard { strap_39: true, ..ConformanceBoard::new() }.run(3e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
+    let run = ConformanceBoard { strap_first: true, ..ConformanceBoard::new() }.run(3e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
     // The chip's limits: 4 MiB of flash and 520 KiB of RAM; it gives the stack none, so nothing is written of it.
     for (resource, limit) in [("flash", 4_194_304), ("static ram", 532_480), ("heap", 532_480)] {
         let (_, of, state) = run.limit(resource);
@@ -386,7 +387,7 @@ fn the_table_of_limits_holds_the_hosts_bytes_to_each_limit() {
 
 #[test]
 fn a_constant_of_one_mebibyte_is_in_the_flash_bytes() {
-    let run = ConformanceBoard { strap_39: true, ..ConformanceBoard::new() }.run(1e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
+    let run = ConformanceBoard { strap_first: true, ..ConformanceBoard::new() }.run(1e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
     // The library's constant table is 1 MiB = 1048576 bytes; its code is far under 3 MiB.
     let flash = run.limit("flash").0;
     assert!((1_048_576..4_194_304).contains(&flash), "{flash}");
@@ -395,7 +396,7 @@ fn a_constant_of_one_mebibyte_is_in_the_flash_bytes() {
 #[test]
 fn over_the_limit_warns_or_fails_as_asked() {
     // The firmware holds 1 MiB of heap, over the chip's 532480 bytes of RAM.
-    let held = ConformanceBoard { strap_39: true, strap_36: true, ..ConformanceBoard::new() };
+    let held = ConformanceBoard { strap_first: true, strap_second: true, ..ConformanceBoard::new() };
     let run = held.run(3e-3, &[]).unwrap_or_else(|report| panic!("over a limit is a warning: {report}"));
     let (host, limit, _) = run.limit("heap");
     assert!(host >= 1_048_576 && host > limit, "{host} of {limit}");
@@ -409,7 +410,7 @@ fn over_the_limit_warns_or_fails_as_asked() {
 
 #[test]
 fn a_count_or_a_rate_the_chip_lacks_is_refused() {
-    let asked = ConformanceBoard { strap_36: true, ..ConformanceBoard::new() };
+    let asked = ConformanceBoard { strap_second: true, ..ConformanceBoard::new() };
     let run = asked.run(2e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
     let said: Vec<String> = run
         .records
