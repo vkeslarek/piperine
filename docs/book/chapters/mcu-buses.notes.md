@@ -4,6 +4,31 @@ Base: `content.html` of `origin/mcu/join` (b63ed4b70), its chapter 42, with `tes
 rewritten. Every block ran with the firmware kit (b63ed4b70); sources in `/var/tmp/book-part4-work/src31/`, laid out by
 `mk31.py`, run by `runs31.sh`. **All outputs must run again on the final tree.**
 
+## Run again with the toolkit joined (2027-01-02)
+Tree: branch `book-excellence/mcu`, the merge 06d8df7e2 of the new Book (5158187d8) with `origin/v060/mcu-toolkit`
+(fab468b3b). Programs: `piperine` and `piperine-mcu` of that tree, debug build (`cargo build -p piperine-cli`,
+`cargo build -p piperine-mcu --features runner --bin piperine-mcu`). The files that ran are in the repository, under
+`tests/book/fixtures/mcu/`: `ws/` is one Cargo workspace with a crate for each firmware and target of the part (one
+per stage where a chapter changes a file step by step) and the boards; `host/` holds the host programs. Where the
+notes below name `/var/tmp/book-part4-work/ws` or the kit, read `tests/book/fixtures/mcu/ws` and this tree. To run
+them: `cargo build --workspace --exclude bare-target` in `ws/` (`bare-target` must not build); a board that links
+`../firmware/target/debug/lib*.so` needs `<board>/firmware/target` to be the workspace's target directory (a link,
+not kept in the repository); the lone `.msl` files of `ws/` link `target/debug/lib*.so` beside themselves. Every
+output block below is the standard output of its command, byte for byte.
+
+| Block | Where | Command |
+| --- | --- | --- |
+| `i2c_4_7k` | `ws/sensor` (`thermometer-firmware`, `thermometer-sim`) | `piperine run read` |
+| `i2c_100k` | `ws/sensor` | `piperine run read --param pull=100e3` |
+| host `bus` | `host/bus.rs`, run in `ws/sensor` | a binary built against this tree |
+| `i2c_timeout_10us_100k` | `ws/sensor-hasty` (`hasty-firmware`, `hasty-sim`) | `piperine run read --param pull=100e3` |
+
+What changed on the page: the `limits` lines left the three output blocks; with the timeout and 4.7 kΩ the run now
+equals the first one byte for byte, so the clause "but for the size of the firmware in its limits lines" is gone; the
+goal box says "a second chip" for "a real module"; the Rust host program passes `HostValue::Real(ohms)`. The two runs
+of the Try it printed the times the notes below give. **Not run again:** `host/bus.py`; the SPI fragment is built
+(`spi-firmware`), not run, as before.
+
 ## What changed for the tests
 - The three lone files (`i2c_4_7k.msl`, `i2c_100k.msl`, `i2c_timeout_10us_100k.msl`) are one project `sensor` with one
   bench `benches/i2c.msl` and one run `read`; the pull-ups (`pull`, 4.7 kΩ) and the trace capacitance (`trace`, 100 pF)
