@@ -717,7 +717,7 @@ fn a_param_with_two_live_defaults_is_named() {
 
 #[test]
 fn a_structural_param_with_a_live_default_is_named() {
-    let broken = LiveEdits::broken(|v| v["bodies"][0]["params"][1]["structural"] = json!(true));
+    let broken = LiveEdits::broken(|v| v["bodies"][0]["params"][1]["structure"] = json!("Whole"));
     assert_eq!(broken.len(), 1, "{broken:#?}");
     LiveEdits::named(&broken, "body R", "param g is structural and has a live default");
 }
@@ -757,7 +757,7 @@ fn a_live_default_that_reads_more_than_params_is_named() {
         (json!({"Local": 0}), "a local, a block or a closure"),
         (json!({"Flow": {"branch": 0}}), "a branch flow"),
         (json!({"Environment": "Time"}), "an environment read"),
-        (json!({"Derivative": 0}), "a site of the `analog` block"),
+        (json!({"History": {"operator": "Derivative", "index": 0}}), "a site of the `analog` block"),
         (json!({"ParamPrevious": 0}), "the previous value of a param"),
     ] {
         let broken = LiveEdits::reading(kind);

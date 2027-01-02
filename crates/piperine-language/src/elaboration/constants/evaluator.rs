@@ -418,6 +418,11 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.written(ty).map(|ty| self.resolved(ty))
     }
 
+    /// Whether the type written `ty` is a type parameter, as declared: under no instance's substitution.
+    pub(in crate::elaboration) fn writes_a_type_parameter(types: &Types<'_>, ty: BodyTypeId) -> bool {
+        matches!(types.written(ty), Some(CheckedType::Param(_)))
+    }
+
     /// Whether the type written `ty` is an enum some variant of which carries a value. The answer is of the declaration as
     /// written, with no instance's substitution, which is why it needs no evaluator.
     pub(in crate::elaboration) fn writes_a_payload_enum(design: &Design, types: &Types<'_>, ty: BodyTypeId) -> bool {

@@ -162,6 +162,11 @@ impl KeyParams {
         self.variant.contains(&param)
     }
 
+    /// Whether a read of the whole of `param` by elaboration alone would change what the keys of `module` hold of it.
+    fn takes_more_of(&self, module: DeclarationId, param: DeclarationId) -> bool {
+        !self.is_key(module, param) || self.variant.contains(&param) || (!self.reads_conditions && self.conditional.contains(&(module, param)))
+    }
+
     /// Records a read of the part `part` of `param` that makes it a key of `module`; `true` when it was no key, or was one by
     /// its variant alone and the whole is read now.
     fn add(&mut self, design: &Design, module: DeclarationId, param: DeclarationId, part: ParamPart) -> bool {
@@ -892,7 +897,8 @@ impl StructureLowering<'_, '_, '_> {
         for (position, key) in order.iter().enumerate().filter(|(_, param)| self.state.structure.keys.is_key(module, **param)) {
             let DeclarationKind::Param(declared) = &self.state.design.declaration_data(*key).kind else { continue };
             let Some(default) = declared.default else { continue };
-            found.extend(self.params_a_fold_reads(default).into_iter().filter(|read| order[..position].contains(read)));
+            let keys = &self.state.structure.keys;
+            found.extend(self.params_a_fold_reads(default).into_iter().filter(|read| order[..position].contains(read) && keys.takes_more_of(module, *read)));
         }
         found
     }

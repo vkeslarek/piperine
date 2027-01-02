@@ -9,7 +9,7 @@ use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, LiveDefault, TypeConstant
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
 use crate::elaboration::analog::observables::BodyLets;
-use crate::elaboration::constants::{Bindings, ConstFault};
+use crate::elaboration::constants::{Bindings, ConstEval, ConstFault};
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::structural::BodyKey;
 use super::templates::HeldTrees;
@@ -447,8 +447,7 @@ impl StructureLowering<'_, '_, '_> {
         // the default of a param of a type parameter is of the default type of the parameter (§8.4.3): under an argument of another
         // type it is the default of no instance
         let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return None };
-        let of_a_type_parameter = matches!(self.state.types.written(declared.value_type), Some(CheckedType::Param(_)));
-        if !of_a_type_parameter || self.type_of(lowered) == *ty {
+        if !ConstEval::writes_a_type_parameter(self.state.types, declared.value_type) || self.type_of(lowered) == *ty {
             self.state.digital.structure.live_defaults.push(LiveDefault { param: index, expression: lowered });
         }
         Some(())

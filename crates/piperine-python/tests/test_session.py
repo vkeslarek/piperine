@@ -165,3 +165,40 @@ def test_a_table_file_and_a_record_file_are_written_as_the_run_goes(repository: 
     assert record_file.exists()
 
 
+
+
+LIVE_DEFAULTS = """module R(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; }
+analog for R { i(a, gnd) +> v(a, gnd) * g; }
+module Watch(a: Electrical) { level: f64 = 0.5; twice: f64 = 2.0 * level; }
+digital for Watch { on initial { require("follows", twice == 2.0 * level); } }
+module Top() {
+    k: f64 = 4.0;
+    signal x: Electrical;
+    let u = R(x) { r: k };
+    let w = Watch(x);
+}
+analog for Top { i(x, gnd) +> -1.0; }
+"""
+
+
+def test_a_default_follows_the_params_it_reads(tmp_path: Path) -> None:
+    file = tmp_path / "live.msl"
+    file.write_text(LIVE_DEFAULTS)
+    asked = {"analysis": "op", "top": "Top", "print": ["x"]}
+    project = piperine.Project.open(file)
+    session = project.session(**asked)
+    params = lambda: {param.path: (param.value, param.origin, param.structure) for param in session.metadata().params}
+    assert list(session.run()["Top.x"]) == [pytest.approx(4.0)]
+    session.set("k", 8.0)
+    assert list(session.run()["Top.x"]) == [pytest.approx(8.0)]
+    assert params()["Top.u.g"] == (0.125, "default", "none")
+    # a value the host gives is kept when what the default reads moves
+    session.set("u.g", 0.5)
+    session.set("k", 100.0)
+    assert list(session.run()["Top.x"]) == [pytest.approx(2.0)]
+    assert params()["Top.u.g"] == (0.5, "host", "none")
+    swept = project.sweep(axes=[piperine.Axis.linear("Top.k", 2.0, 6.0, 2.0)], **asked)
+    assert list(swept["Top.x"]) == [pytest.approx(value) for value in (2.0, 4.0, 6.0)]
+    levels = {"Top.w.level": piperine.uniform(lo=1.0, hi=4.0)}
+    report = project.monte_carlo(draws=3, seed=3, vary=levels, **asked)
+    assert [draw.requires for draw in report.draws] == [{"Top.w.follows": True}] * 3

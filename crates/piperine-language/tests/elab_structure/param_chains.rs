@@ -26,6 +26,12 @@ impl LongChain {
         format!("module Top() {{ signal o: Electrical; let r = R {{ {given} }}(o); }}\nmodule R(a: Electrical) {{\n    p0: f64 = 1.0;\n{params}}}\nanalog for R {{ i(a) +> v(a) * p{links}; }}\n")
     }
 
+    /// `of_params` in `usize`, the last param the length of an array of nodes: every param of the chain fixes the body.
+    fn of_lengths(links: usize) -> String {
+        let params: String = (1..=links).map(|link| format!("    p{link}: usize = p{} + 1;\n", link - 1)).collect();
+        format!("module Top() {{ signal o: Electrical; let r = R {{ }}(o); }}\nmodule R(a: Electrical) {{\n    p0: usize = 1;\n{params}    signal q: [Electrical; {{ p{links} }}];\n}}\nanalog for R {{ i(a) +> v(a); i(q[0]) +> v(q[0]); }}\n")
+    }
+
     /// `Top` over a chain of `links` modules, each of which hands its `n` to the one it places; the last has `n` nodes.
     fn of_modules(links: usize) -> String {
         let modules: String = (1..=links).map(|link| format!("module M{}(a: Electrical) {{ n: usize = 1; let c = M{link} {{ n: n }}(a); }}\n", link - 1)).collect();
@@ -47,8 +53,9 @@ fn each_param_of_a_chain_has_the_value_its_default_gives_over_the_one_before() {
 
 #[test]
 fn a_chain_of_params_is_classified_in_steps_in_line_with_its_length() {
-    // every param but the last fixes the body, for the default after it reads it: each is a key once, and none moves for another
-    let (_, steps) = LongChain::elaborated(&LongChain::of_params(LongChain::LINKS, ""));
+    // every param fixes the body: the length reads the last, and the default of each reads the one before (§8.1.2). Each is a key
+    // once, and none moves for another
+    let (_, steps) = LongChain::elaborated(&LongChain::of_lengths(LongChain::LINKS));
     assert!((LongChain::LINKS..=2 * LongChain::LINKS).contains(&steps), "{steps} steps for {} params", LongChain::LINKS);
 }
 
