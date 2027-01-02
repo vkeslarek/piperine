@@ -2,7 +2,7 @@
 
 What each version of Piperine means for the people who use it, newest first. Open problems are listed in `GAPS.md`.
 
-## 0.6.0 — unreleased
+## 0.5.2 — unreleased
 
 ### Fixed
 - `method = "gradient"` that starts where the objective has no slope, as on a least of the margin it maximizes, says
@@ -17,6 +17,10 @@ What each version of Piperine means for the people who use it, newest first. Ope
   is refused, and `sigma` says a spread there.
 - `fourier` of a `pss` run with a frequency that is no whole multiple of the orbit's printed the harmonics of a cut
   signal (a THD of 21.8 % where it is 12.9 %): it is refused, with the orbit's frequency.
+
+- A power MOSFET (`Vdmos`) with a large `lambda` can settle where its channel law has no meaning (far in reverse,
+  with a current that circulates), as the same law in ngspice can: the run now warns, naming the instance, `lambda` and
+  the voltage.
 
 ## 0.5.1 — 2027-01-02
 

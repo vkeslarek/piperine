@@ -166,6 +166,18 @@ fn channel_current(
     mode * current
 }
 
+/// Whether the channel conducts where `channel_current` has no physical meaning: its length modulation `1 + lambda * vds`
+/// keeps the sign of `vds` in the reverse mode, as `vdmosload.c` does, and at or below zero it turns the current round.
+/// The equations have a solution there that no transistor has.
+fn channel_law_is_void(vgs: f64, vds: f64, threshold: f64, lambda: f64) -> bool {
+    let overdrive = (if vds >= 0.0 {
+        vgs
+    } else {
+        vgs - vds
+    }) - threshold;
+    1.0 + lambda * vds <= 0.0 && overdrive > 0.0
+}
+
 /// The gate-drain capacitance at the gate-drain voltage `vgd`: `s tanh(a vgd) + y` above zero and `s atan(a vgd) + y`
 /// below, with `s = (cgdmax - cgdmin) / (1 + pi / 2)` and `y = cgdmax - s`; twice the half `DevCapVDMOS` returns.
 /// From ngspice-47 `src/spicelib/devices/devsup.c` (`DevCapVDMOS`); see `std/spice/NOTICE`.
@@ -592,6 +604,8 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
     signal stored_diode_charge: Charge;
     /// The charge of the soft reverse recovery, kept for its rate.
     signal stored_recovery_charge: Charge;
+    /// Whether the run has been told that the channel stands where its law has no meaning.
+    signal told_of_void_channel: Bit = false;
 
     let polarity_sign = sign_of(polarity);
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
@@ -917,7 +931,18 @@ analog for Vdmos {
 }
 
 digital for Vdmos {
+    // an accepted solution alone is read: a passing iterate of the solver warns of nothing
     on settle() {
+        if !told_of_void_channel && channel_law_is_void(gate_source_voltage, drain_source_voltage, polarity_sign * threshold, lambda) {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "the channel conducts where 1 + lambda * vds is not above 0: its current is reversed, and this solution is not one of a transistor; give a lambda below 1 / |vds| of the part, or start the nodes nearer their solution with a value on their signal",
+                lambda: lambda,
+                vds: drain_source_voltage,
+            );
+            told_of_void_channel <- true;
+        }
         check_gate_source_voltage(v(g, s), vgs_max, vgsr_max, polarity_sign);
         check_gate_drain_voltage(v(g, d), vgd_max, vgdr_max, polarity_sign);
         check_drain_source(v(d, s), vds_max, drain_current, diode_current, id_max, idr_max);
@@ -1128,6 +1153,8 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     signal stored_diode_charge: Charge;
     /// The charge of the soft reverse recovery, kept for its rate.
     signal stored_recovery_charge: Charge;
+    /// Whether the run has been told that the channel stands where its law has no meaning.
+    signal told_of_void_channel: Bit = false;
     /// The heat of the junction, kept for its rate.
     signal stored_heat: StoredHeat;
 
@@ -1498,7 +1525,18 @@ analog for VdmosSelfHeating {
 }
 
 digital for VdmosSelfHeating {
+    // an accepted solution alone is read: a passing iterate of the solver warns of nothing
     on settle() {
+        if !told_of_void_channel && channel_law_is_void(gate_source_voltage, drain_source_voltage, polarity_sign * threshold, lambda) {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "the channel conducts where 1 + lambda * vds is not above 0: its current is reversed, and this solution is not one of a transistor; give a lambda below 1 / |vds| of the part, or start the nodes nearer their solution with a value on their signal",
+                lambda: lambda,
+                vds: drain_source_voltage,
+            );
+            told_of_void_channel <- true;
+        }
         check_gate_source_voltage(v(g, s), vgs_max, vgsr_max, polarity_sign);
         check_gate_drain_voltage(v(g, d), vgd_max, vgdr_max, polarity_sign);
         check_drain_source(v(d, s), vds_max, drain_current, diode_current, id_max, idr_max);

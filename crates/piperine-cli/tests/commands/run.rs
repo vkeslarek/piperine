@@ -940,3 +940,28 @@ fn gen03_ac5_run_prints_default_table_hide_items_anonymous() {
     let named = table(&["--print", "Lag#[0].y"]);
     assert!(named.contains("Top.Lag#[0].y") && named.contains("2.000000e0"), "{named}");
 }
+
+/// A `Vdmos` with its drain at `forced` volts, past `1 / lambda` in reverse when that is -15.
+struct ForcedChannel;
+
+impl ForcedChannel {
+    /// The standard output of `piperine run` of it with `args`.
+    fn run(forced: &str, args: &[&str]) -> String {
+        let (cache, dir) = (tempfile::tempdir().expect("tmp"), tempfile::tempdir().expect("tmp"));
+        let source = format!("use std::spice::mosfet::Vdmos;\nuse std::spice::source::VoltageSource;\n\nmodule Top() {{\n    signal d: Electrical;\n    signal g: Electrical;\n    let vd = VoltageSource(d, gnd) {{ dc: {forced} }};\n    let vg = VoltageSource(g, gnd) {{ dc: 5.0 }};\n    let m = Vdmos(d, g, gnd) {{ kp: 1.0, lambda: 0.1, rb: 1.0 }};\n}}\n");
+        std::fs::write(dir.path().join("forced.msl"), source).expect("bench");
+        let out = PiperineProcess::piperine_cached(dir.path(), cache.path(), &[&["run", "forced.msl"], args].concat());
+        PiperineProcess::stdout_of(&out)
+    }
+}
+
+#[test]
+fn a_vdmos_says_once_that_its_channel_stands_where_its_law_has_no_meaning() {
+    let told = ForcedChannel::run("-15.0", &["--analysis", "transient", "--stop", "1e-6"]);
+    let warnings: Vec<&str> = told.lines().filter(|line| line.contains("severity=Warning")).collect();
+    assert_eq!(warnings.len(), 1, "{told}");
+    assert!(warnings[0].contains("Top.m log") && warnings[0].contains("1 + lambda * vds") && warnings[0].ends_with("lambda=1.000000e-1 vds=-1.500000e1"), "{told}");
+    // a reverse voltage the law holds for says nothing
+    let healthy = ForcedChannel::run("-0.5", &["--analysis", "op"]);
+    assert!(!healthy.contains("Warning"), "{healthy}");
+}
