@@ -6,7 +6,7 @@ use piperine_plan::{GradientReach, GradientReads};
 
 use super::{GradientAvailability, NoGradientReason};
 use crate::failure::Failure;
-use crate::request::RunSpec;
+use crate::request::{RequestAnalysis, RunSpec};
 use crate::session::{ParamPath, ParamTarget};
 
 /// The params a request differentiates by, those of `gradients` or of the `wrt` of a `sens` run, and those it gives no gradient.
@@ -35,8 +35,20 @@ impl GradientParams {
             return Ok(GradientParams { asked: Vec::new(), excluded });
         }
         let reach = GradientReach::of(ir);
-        let asked = spec.differentiated().iter().map(|entry| GradientParams::asked(ir, &reach, &excluded, entry)).collect::<Result<_, Failure>>()?;
+        let asked = spec.differentiated().iter().map(|entry| GradientParams::asked(ir, &reach, &excluded, entry)).collect::<Result<Vec<_>, Failure>>()?;
+        GradientParams::refuse_repeated(spec, &asked)?;
         Ok(GradientParams { asked, excluded })
+    }
+
+    /// `P0010` for a param the key names twice, however each entry is written: its column would come twice under one name.
+    fn refuse_repeated(spec: &RunSpec, asked: &[ParamPath]) -> Result<(), Failure> {
+        let Some((_, path)) = asked.iter().enumerate().find(|(at, path)| asked[..*at].contains(path)) else { return Ok(()) };
+        let key = match spec.analysis {
+            RequestAnalysis::Sensitivity { .. } => "wrt",
+            _ => "gradients",
+        };
+        let message = format!("run `{}`: `{key}` names `{}` twice; name each param once", spec.name, path.label());
+        Err(Failure::Host { code: "P0010", message })
     }
 
     /// The params `exclude_gradients` names: `E0801` for an entry that names none. A param of an instance of a module with a

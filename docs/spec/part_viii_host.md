@@ -90,7 +90,8 @@ Appendix C.2.1 lists the defaults.
 The run key `gradients` lists the params, by path, that a run differentiates by, and
 `exclude_gradients` those the session gives no gradient (§23.3). `gradients` belongs to the
 analyses `op`, `dc` and `transient`: any other refuses it with `P0010`, as it refuses every key
-it does not read. Every analysis takes `exclude_gradients`.
+it does not read. Every analysis takes `exclude_gradients`. A param that `gradients`, or the `wrt`
+of a `sens` run, names twice is refused (`P0010`).
 
 These are not model text (§8.1.3).
 

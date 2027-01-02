@@ -114,3 +114,18 @@ fn info_prints_an_empty_opvars_table() {
     let stdout = PiperineProcess::stdout_of(&out);
     assert_eq!(VariableTable::of(&stdout), [["path", "type"]], "{stdout}");
 }
+
+#[test]
+fn a_long_where_does_not_widen_the_table_of_params() {
+    // a `where` of hundreds of characters is written whole and moves the rest of its own line alone
+    let cache = tempfile::tempdir().expect("tmp");
+    let dir = tempfile::tempdir().expect("tmp");
+    let long = vec!["k > 0.0"; 40].join(" && ");
+    let source = format!("module Top() {{ k: f64 = 1.0 where {long}; g: f64 = 2.0; }}\n");
+    std::fs::write(dir.path().join("long.msl"), source).expect("bench");
+    let out = PiperineProcess::piperine_cached(dir.path(), cache.path(), &["info", "long.msl"]);
+    let stdout = PiperineProcess::stdout_of(&out);
+    let line = |path: &str| stdout.lines().find(|line| line.starts_with(path)).unwrap_or_else(|| panic!("no {path} in\n{stdout}"));
+    assert!(line("Top.k").contains(&long), "{stdout}");
+    assert!(line("Top.g").len() < 120 && line("path").len() < 120, "{stdout}");
+}
