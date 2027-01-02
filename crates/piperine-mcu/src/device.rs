@@ -158,7 +158,7 @@ impl<F: SimulatedFirmware> McuDevice<F> {
         if !TAKEN.swap(true, Ordering::Relaxed) {
             return Ok(());
         }
-        let message = format!("this process has run the firmware library once, and a second run or chip would share its `static` values, for the library cannot be copied: {reason}");
+        let message = format!("a second run or chip of this firmware would share its `static` values, for its library cannot be copied: {reason}");
         Err(Fault::new(McuFault::FIRMWARE, message))
     }
 

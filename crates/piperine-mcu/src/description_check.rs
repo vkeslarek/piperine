@@ -34,7 +34,7 @@ impl ElectricalSide {
         ];
         match fields.into_iter().find(|(_, chip, described)| u16::from(*chip) != *described) {
             Some((field, chip, described)) => Err(McuFault::protocol(format!(
-                "the chip is not the one the firmware was built for: `{field}` is {chip} in the design and {described} in the description of `{}`",
+                "E0373: the chip is not the one the firmware was built for: `{field}` is {chip} in the design and {described} in the description of `{}`",
                 description.name
             ))),
             None => Ok(()),
@@ -65,7 +65,7 @@ mod tests {
         for (side, message) in cases {
             let fault = side.check(&description).expect_err(message);
             assert_eq!(fault.code, McuFault::PROTOCOL, "{message}");
-            assert!(fault.message.contains(message) && fault.message.ends_with("the description of `generic`"), "{}", fault.message);
+            assert!(fault.message.starts_with("E0373: ") && fault.message.contains(message) && fault.message.ends_with("the description of `generic`"), "{}", fault.message);
         }
     }
 }

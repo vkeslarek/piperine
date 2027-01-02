@@ -156,6 +156,61 @@ fn two_sets_of_pads_run_the_same_blink() {
     assert!((generic_high - 3.219512).abs() < 1e-4, "{generic_high}");
 }
 
+/// The part of the bench supply's board that its telemetry needs: the sensor on its bus with a monitor, the terminal, and
+/// a fixed voltage where the divider of the output is. The power stage is left out.
+struct TelemetryBoard;
+
+impl TelemetryBoard {
+    /// The model of the sensor, as the example writes it.
+    const SENSOR: &'static str = include_str!("../../../../examples/bench_supply/board/src/sensors.msl");
+
+    /// A transient of the board to `stop` seconds. The pad of the output voltage holds 2 V, the code 2482 of the loop.
+    fn run(stop: f64) -> BoardRun {
+        let source = format!(
+            "{sensor}\n\
+             use std::mcu::{{Mcu, McuIo}};\n\
+             use std::bus::{{I2cMonitor, UartEnd}};\n\
+             module Resistor(p: Electrical, n: Electrical) {{ r: f64; }}\n\
+             analog for Resistor {{ i(p, n) +> v(p, n) / r; }}\n\
+             module Capacitor(p: Electrical, n: Electrical) {{ c: f64; signal q: Charge; }}\n\
+             analog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\n\
+             module Supply(p: Electrical) {{ volts: f64; }}\n\
+             analog for Supply {{ v(p) +> volts; }}\n\
+             #[link(\"{library}\")]\nextern \"cosim\" module BenchSupply(io: McuIo) {{}}\n\
+             module Top() {{\n    signal v3: Electrical;\n    signal pad: [Electrical; 24];\n    \
+             signal host_tx: Bit<u8> = 0;\n    signal host_count: Bit<u32> = 0;\n    signal received: Bit<u8>;\n    signal count: Bit<u32>;\n    \
+             let rail = Supply(v3) {{ volts: 3.3 }};\n    \
+             let mcu = Mcu(pad, [pad[0], pad[1], pad[2], pad[3], pad[4]], [pad[5], pad[6]], v3, v3, gnd) {{ firmware: BenchSupply }};\n    \
+             let divider = Supply(pad[4]) {{ volts: 3.0 }};\n    \
+             let pull_sda = Resistor(v3, pad[21]) {{ r: 4.7k }};\n    let pull_scl = Resistor(v3, pad[22]) {{ r: 4.7k }};\n    \
+             let trace_sda = Capacitor(pad[21], gnd) {{ c: 100p }};\n    let trace_scl = Capacitor(pad[22], gnd) {{ c: 100p }};\n    \
+             let heatsink = Sht4xModel(pad[21], pad[22], v3, gnd) {{ celsius: 41.5, humidity: 38.0 }};\n    \
+             let analyzer = I2cMonitor(pad[21], pad[22], v3, gnd);\n    let pull_rx = Resistor(v3, pad[16]) {{ r: 10k }};\n    \
+             let terminal = UartEnd(pad[17], pad[16], v3, gnd, host_tx, host_count, received, count) {{ baud: 115200.0 }};\n}}\n",
+            sensor = TelemetryBoard::SENSOR,
+            library = McuFixtureLibrary::path(McuFixtureLibrary::SUPPLY).display(),
+        );
+        let directory = tempfile::tempdir().expect("a directory for the design");
+        let file = directory.path().join("top.msl");
+        std::fs::write(&file, source).expect("the design is written");
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{}", failure.report()));
+        BoardRun::of(&project, None, Some("Top"), stop, &[]).unwrap_or_else(|report| panic!("{report}"))
+    }
+}
+
+#[test]
+fn the_bench_supply_reads_its_sensor_and_reports() {
+    // The first report follows 10 ms of the loop: the command to the sensor, 8.3 ms of its measurement and 1 ms of margin
+    // in the driver, the read, then the line at 115200 baud.
+    let run = TelemetryBoard::run(21.5e-3);
+    let transactions: Vec<f64> = run.records.iter().filter(|record| record.stream == "i2c.transaction").filter_map(|record| record.time).collect();
+    let [asked, read] = transactions[..] else { panic!("the command and the read: {transactions:?}") };
+    assert!((asked - 10.08e-3).abs() < 0.05e-3 && (read - 19.28e-3).abs() < 0.05e-3, "asked at {asked} s, read at {read} s");
+    // The sensor at 41.5 °C answers raw = round((41.5 + 45) / 175 · 65535) = 32393; `sht4x` computes it in fixed point of
+    // 16 bits and gives 41498 thousandths. The code of 2 V of 3.3 V in 12 bits is 2482.
+    assert_eq!(run.received("Top.terminal"), "vout=3723 t=41498\n");
+}
+
 /// The example `bench_supply`: its firmware against a second chip. Its board is run by the Book's target (`mcu_targets`).
 struct BenchSupply;
 

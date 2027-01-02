@@ -215,7 +215,7 @@ impl MappedLibrary {
     pub(crate) fn containing(address: usize) -> Result<PathBuf, String> {
         let maps = std::fs::read_to_string("/proc/self/maps").map_err(|error| format!("the firmware's library is not known: /proc/self/maps: {error}"))?;
         let file = MappedLibrary::file_at(&maps, address).ok_or_else(|| format!("the firmware's library is not known: no file is mapped at {address:#x}"))?;
-        if file.is_file() { Ok(file) } else { Err(format!("the firmware's library {} is no longer there", file.display())) }
+        if file.is_file() { Ok(file) } else { Err(format!("the firmware's library is no longer there: {}", file.display())) }
     }
 
     /// The file of the line of `maps` whose range holds `address`: `<from>-<to> <access> <offset> <device> <inode> <file>`.

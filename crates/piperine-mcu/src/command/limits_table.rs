@@ -53,10 +53,10 @@ impl LimitsRow {
         rest[..rest.find(|letter: char| !letter.is_ascii_digit()).unwrap_or(rest.len())].parse().ok()
     }
 
-    /// The row as a line: the margin is what the limit leaves of the host's bytes.
-    fn line(&self) -> String {
+    /// The row as a line, its instance in `width` columns: the margin is what the limit leaves of the host's bytes.
+    fn line(&self, width: usize) -> String {
         let margin = i128::from(self.limit) - i128::from(self.host);
-        format!("{:<20} {:<10} {:>10} {:>10} {:>11}  {}\n", self.instance, self.resource, self.host, self.limit, margin, self.state)
+        format!("{:<width$} {:<10} {:>10} {:>10} {:>11}  {}\n", self.instance, self.resource, self.host, self.limit, margin, self.state)
     }
 }
 
@@ -84,10 +84,25 @@ impl LimitsTable {
             return Err("no record of the stream `limits` in the file: a chip that states no limit writes none".to_string());
         }
         let mut table = String::from("Bytes of the host's build of the firmware, not measurements of the chip.\n");
-        table += &format!("{:<20} {:<10} {:>10} {:>10} {:>11}  {}\n", "instance", "memory", "host", "limit", "margin", "state");
+        // as wide as the longest path of an instance, so every column of every row starts at one place
+        let width = rows.iter().map(|row| row.instance.chars().count()).max().unwrap_or(0).max("instance".len());
+        table += &format!("{:<width$} {:<10} {:>10} {:>10} {:>11}  {}\n", "instance", "memory", "host", "limit", "margin", "state");
         for row in &rows {
-            table += &row.line();
+            table += &row.line(width);
         }
         Ok(table)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LimitsTable;
+
+    #[test]
+    fn a_long_instance_path_keeps_the_columns_of_every_row_in_line() {
+        let record = |instance: &str| format!("{{\"stream\":\"limits\",\"instance\":\"{instance}\",\"resource\":\"flash\",\"host\":1,\"limit\":2,\"state\":\"host bytes (debug)\"}}\n");
+        let table = LimitsTable::of_text(&(record("Top.mcu.core") + &record("Top.supply.module.chip.core"))).expect("two records");
+        let columns: Vec<Option<usize>> = table.lines().skip(1).map(|line| line.find(" memory").or_else(|| line.find(" flash"))).collect();
+        assert_eq!(columns, [Some(27); 3], "{table}");
     }
 }

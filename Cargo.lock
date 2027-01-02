@@ -2005,6 +2005,7 @@ dependencies = [
 name = "piperine-mcu-fixtures"
 version = "0.5.1"
 dependencies = [
+ "bench-supply-firmware",
  "critical-section",
  "ds18b20",
  "embedded-hal-bus",

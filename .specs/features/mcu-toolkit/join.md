@@ -119,9 +119,11 @@ Sentences:
 ### The run of the bench supply (chapter 44)
 
 The test no longer runs 30 ms (447 s in release, see `step-cost.md`). It runs 3.5 ms with `--fast-step 1e-6` and holds
-that the output reaches 98 % of 6.4 V before 3 ms and stays within 2 % from 3.2 ms. The claims about the telemetry line, the
-transaction times of the sensor and the break input are no longer held by a run (their rows are `prose`); the chapter's
-command, `--stop 30e-3`, is unchanged and takes minutes.
+that the output reaches 98 % of 6.4 V before 3 ms and stays within 2 % from 3.2 ms. The Book's claims about its telemetry line and the transaction times of
+the sensor are rows of `prose`; what the firmware does there is held by `mcu_chip::the_bench_supply_reads_its_sensor_and_reports`,
+which builds the part of the board that reports, without the power stage. The board has no break input: a claim that
+named one was wrong. The break input itself is held by `mcu_modulators`, the device tests of `piperine-mcu` and the run
+of chapter 30. The chapter's command, `--stop 30e-3`, is unchanged and takes minutes.
 
 ## The new Book's 124 blocks against the joined code
 

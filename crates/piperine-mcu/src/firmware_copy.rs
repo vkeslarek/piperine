@@ -74,7 +74,7 @@ impl FirmwarePlace {
             std::ffi::CStr::from_ptr(found.assume_init_ref().dli_fname)
         };
         let file = PathBuf::from(std::ffi::OsStr::from_bytes(name.to_bytes()));
-        if file.is_file() { Ok(file) } else { Err(format!("the firmware's library {} is no longer there", file.display())) }
+        if file.is_file() { Ok(file) } else { Err(format!("the firmware's library is no longer there: {}", file.display())) }
     }
 
     /// The file `address` is mapped from.

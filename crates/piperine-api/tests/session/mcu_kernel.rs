@@ -98,6 +98,34 @@ analog for Dip { v(p) +> transition(if down { low } else { high }, 0.0, 1u, 1u);
         KernelBench::written(source)
     }
 
+    /// The run of the design `source`, whose text names `{library}`, over a library of its own (`name` with `mark` after
+    /// its last byte) whose loaded file is removed once the session has loaded it: the firmware cannot be copied at a
+    /// start.
+    #[cfg(target_os = "linux")]
+    fn run_without_its_file(source: &str, name: &str, mark: &str, stop: f64) -> Result<KernelRun, Failure> {
+        let directory = tempfile::tempdir().expect("a directory for the design and its library");
+        let library = directory.path().join("removed_firmware.so");
+        // Bytes no other design links, so the cache entry that is removed is this run's alone.
+        let mark = format!("{mark} of process {}", std::process::id());
+        let mut bytes = std::fs::read(McuFixtureLibrary::path(name)).expect("the library is a file");
+        bytes.extend(mark.as_bytes());
+        std::fs::write(&library, bytes).expect("the library is written");
+        let file = directory.path().join("top.msl");
+        std::fs::write(&file, source.replace("{library}", &library.display().to_string())).expect("the design is written");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
+        let maps = std::fs::read_to_string("/proc/self/maps").expect("the mapped files");
+        let loaded = maps.lines().filter_map(|line| line.find('/').map(|start| &line[start..])).find(|path| {
+            path.contains("/external-") && std::fs::read(path).is_ok_and(|bytes| bytes.ends_with(mark.as_bytes()))
+        });
+        std::fs::remove_file(loaded.expect("the library is mapped")).expect("the loaded file is removed");
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept)?;
+        Ok(KernelRun::of(&table, kept.0))
+    }
+
     /// The design `source`, written to a directory of its own.
     fn written(source: String) -> KernelBench {
         let directory = tempfile::tempdir().expect("a directory for the design");
@@ -303,6 +331,47 @@ fn a_transaction_in_flight_at_the_stop_leaves_no_record_after_it() {
     assert_eq!(run.texts("serial"), expected);
     // The generic chip limits no memory, so nothing else comes from another stream.
     assert!(run.records.iter().all(|record| record.stream == "serial"), "a record of another stream: {:?}", run.records);
+}
+
+/// Boards whose firmware library is removed after it is loaded, so no start can copy it (Part III §8.5.18).
+#[cfg(target_os = "linux")]
+struct UncopiedBench;
+
+#[cfg(target_os = "linux")]
+impl UncopiedBench {
+    /// `chips` chips of the generic part over one library, each with its pad 40 high (the case that counts its starts in
+    /// a `static` value), on a supply that leaves 3.3 V from 1.5 ms to 2.5 ms.
+    fn source(chips: usize) -> String {
+        let placed: String = (0..chips)
+            .map(|chip| {
+                format!(
+                    "    signal pad{chip}: [Electrical; 64];\n    signal adc{chip}: [Electrical; 16];\n    signal dac{chip}: [Electrical; 4];\n    \
+                     let strap{chip} = Resistor(vdd, pad{chip}[40]) {{ r: 1k }};\n    let level{chip} = Resistor(gnd, pad{chip}[38]) {{ r: 1k }};\n    \
+                     let mcu{chip} = Mcu(pad{chip}, adc{chip}, dac{chip}, vdd, vdd, gnd) {{ firmware: Firmware }};\n"
+                )
+            })
+            .collect();
+        format!(
+            "use std::mcu::{{Mcu, McuIo}};\n{board}#[link(\"{{library}}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 60.0; }}\n\
+             module Top() {{\n    signal vdd: Electrical;\n    let supply = Dip(vdd) {{ high: 3.3, low: 1.0, t1: 1.5e-3, t2: 2.5e-3 }};\n{placed}}}\n",
+            board = KernelBench::BOARD
+        )
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_firmware_that_cannot_be_copied_keeps_its_statics_and_runs_once() {
+    // One chip: it runs where it is, so the start after the brown-out finds the count of the first, and says so.
+    let run = KernelBench::run_without_its_file(&UncopiedBench::source(1), McuFixtureLibrary::ALL, "one chip", 4e-3)
+        .unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let resets: Vec<Vec<String>> = run.records.iter().filter(|record| record.stream == "reset").map(|record| record.fields.iter().map(|(_, field)| format!("{field:?}")).collect()).collect();
+    assert_eq!(resets, [["Text(\"brown-out\")", "Text(\"kept\")"]]);
+    let lines: Vec<&Record> = run.records.iter().filter(|record| record.stream == "serial").collect();
+    assert!(format!("{:?}", lines[2].fields).contains("boot 2 at 0 us"), "the `static` count went on: {lines:?}");
+    // Two chips would share those values: the second is refused by name.
+    let refused = KernelBench::run_without_its_file(&UncopiedBench::source(2), McuFixtureLibrary::ALL, "two chips", 1e-3).expect_err("a second chip").report();
+    assert!(refused.contains("would share its `static` values") && refused.contains("the firmware's library is no longer there: "), "{refused}");
 }
 
 #[test]

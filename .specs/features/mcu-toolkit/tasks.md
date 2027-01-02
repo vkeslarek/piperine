@@ -1553,7 +1553,7 @@ T74 -> T75
 - [ ] the tests below are written, each failing when its claim is broken
 - [ ] the two binaries are a few lines each and call the same function
 
-**Tests**: `Run session`: `mcu_targets::the_chapter_bench_supply_run_prints_its_table`, `mcu_chip::the_bench_supply_builds_for_a_second_chip`
+**Tests**: `Run session`: `mcu_targets::the_chapter_bench_supply_run_prints_its_table`, `mcu_chip::the_bench_supply_builds_for_a_second_chip`, `mcu_chip::the_bench_supply_reads_its_sensor_and_reports`
 **Gate**: lane
 
 **Commit**: `feat(examples): a bench supply for the simulator and the ESP32`
