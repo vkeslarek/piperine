@@ -173,17 +173,17 @@ and is driven by blocking, `nb` and async callers; the three read the same count
 
 ---
 
-### Proposed: a watcher's latency (PARA REVISÃO, 2027-01-02, not built; `design-quiet-waits.md`)
+### P1: A wait that nothing interrupts costs no time point (`design-quiet-waits.md`)
 
 **Part**: A (the kernel)
 
 **Acceptance Criteria**:
 
-1. A peripheral SHALL give, with the pads whose crossings it must see, a latency: the least time from a crossing of those pads to the first instant at which it needs an input or changes what a driver can read; a peripheral that gives none has a latency of 0.  <!-- KER-11 -->
-2. WHILE pads are watched THE system SHALL let the firmware run ahead of the last meeting with the solver by the least latency of their watchers, and by no more than `lookahead`; with a latency of 0 it SHALL meet the solver at every stop, as before.  <!-- KER-12 -->
-3. WHEN a watched pad crosses behind the firmware time THEN the system SHALL run the peripherals with the instant of the crossing.  <!-- KER-13 -->
-4. IF a peripheral run for such a crossing asks for an instant that is not after the firmware time, or writes an output before it, THEN the system SHALL fail the run naming the peripheral and the two ticks.  <!-- KER-14 -->
-5. The system SHALL give the same records and pad levels, tick for tick, with the latencies as declared and with every latency forced to 0.  <!-- KER-15 -->
+1. A peripheral SHALL give, with the pads whose crossings it must see, a latency: the least time from a crossing of those pads to the first instant at which it needs an input or changes what a driver can read; a peripheral that gives none has a latency of 0.  <!-- KER-15 -->
+2. WHILE pads are watched THE system SHALL let the firmware run ahead of the last meeting with the solver by the least latency of their watchers, and by no more than `lookahead`; with a latency of 0 it SHALL meet the solver at every stop, as before.  <!-- KER-16 -->
+3. WHEN a watched pad crosses behind the firmware time THEN the system SHALL run the peripherals with the instant of the crossing.  <!-- KER-17 -->
+4. IF a peripheral run for such a crossing asks for an instant that is not after the firmware time, or writes an output before it, THEN the system SHALL fail the run naming the peripheral and the two ticks.  <!-- KER-18 -->
+5. The system SHALL give the same records and pad levels, tick for tick, with the latencies as declared and with every latency forced to 0.  <!-- KER-19 -->
 
 ---
 
@@ -577,6 +577,11 @@ one consistent story.
 | KER-12 | Edge cases | Design | Pending |
 | KER-13 | Edge cases | Design | Pending |
 | KER-14 | Edge cases | Design | Pending |
+| KER-15 | P1: A wait that nothing interrupts costs no time point | Design | Pending |
+| KER-16 | P1: A wait that nothing interrupts costs no time point | Design | Pending |
+| KER-17 | P1: A wait that nothing interrupts costs no time point | Design | Pending |
+| KER-18 | P1: A wait that nothing interrupts costs no time point | Design | Pending |
+| KER-19 | P1: A wait that nothing interrupts costs no time point | Design | Pending |
 | PAD-01 | P1: Pins that are nets | Design | Pending |
 | PAD-02 | P1: Pins that are nets | Design | Pending |
 | PAD-03 | P1: Pins that are nets | Design | Pending |

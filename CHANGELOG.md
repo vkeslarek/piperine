@@ -10,6 +10,8 @@ What each version of Piperine means for the people who use it, newest first. Ope
   timers, interrupts, UART, I2C, SPI, the watchdog and brown-out reset act on the simulated board. Community drivers work
   unchanged, and `piperine-mcu-embassy` runs `async` tasks.
 - `std::bus` puts the other end of a UART, I2C or SPI bus on the board, with a monitor that records the traffic.
+- A firmware that polls while its serial port or CAN controller listens costs no time point of its own: it runs ahead
+  by half a bit (a UART) or to the sample point (CAN), and does exactly what it would do in step.
 - For a chip that states limits, a run records the bytes the firmware takes on this computer against them, which is
   no estimate of the chip; `piperine-mcu size <elf> --limits <file>` reads the numbers from a build for the real chip.
 - One chip ships: a generic one. It simulates the order of what a firmware does and the timing of its buses, not how long

@@ -2259,6 +2259,18 @@ Proof: run book | test inventory_guard::every_block_of_the_book_has_one_row ... 
 **C119** - Part VII specifies `std::mcu` and `std::bus`, each item verbatim (the artifacts are republished in T75). (DOC-03; T69)
 Proof: run std | test excerpts::every_item_of_the_mcu_and_bus_directories_is_in_a_fence ... ok
 
+**C120** - A peripheral gives the latency of the pads it watches, 0 unless it says otherwise. (KER-15; quiet waits T2)
+Proof: run mculib | test peripheral::tests::only_an_idle_serial_port_and_an_idle_can_controller_let_the_firmware_run_ahead ... ok
+
+**C121** - Polls run ahead of a watched pad by its latency, and a crossing behind them runs the peripherals at its own instant. (KER-16, KER-17; quiet waits T3)
+Proof: run mculib | test clock::tests::polls_run_ahead_by_the_latency_and_a_crossing_behind_them_runs_at_its_own_instant ... ok
+
+**C122** - A peripheral that needs or writes something the firmware has passed fails the run. (KER-18; quiet waits T3)
+Proof: run mculib | test clock::tests::a_peripheral_that_needs_less_than_its_latency_fails_the_run ... ok
+
+**C123** - Run ahead or in step, a listening serial port gives the same records and pad changes. (KER-19; quiet waits T4)
+Proof: run session | test mcu_quiet::a_serial_port_that_listens_lets_the_firmware_run_ahead_and_changes_nothing_it_does ... ok
+
 ---
 
 ## For the user (PARA REVISÃO)

@@ -32373,7 +32373,7 @@ loop {
     }
 }</pre>
 
-<p>Each attempt costs one call, so the loop moves forward in time even when nothing arrives.</p>
+<p>Each attempt costs one call, so the loop moves forward in time even when nothing arrives. Such a loop costs the simulation little while the port listens: a start edge needs nothing of the port until half a bit later, so the firmware runs that far ahead of the circuit, and does exactly what it would do in step with it.</p>
 
 <p><strong>Interrupts.</strong> The firmware registers a handler, and the chip calls it when the byte is there:</p>
 
