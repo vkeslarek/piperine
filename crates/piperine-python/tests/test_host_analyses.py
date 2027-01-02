@@ -145,5 +145,11 @@ def test_the_outcome_holds_noise_fourier_and_statistics(repository: Path) -> Non
 
 
 def test_a_fourier_beside_the_orbit_of_a_pss_run_is_refused(repository: Path) -> None:
-    with pytest.raises(piperine.HostError, match="no whole multiple of the frequency of the orbit, 250000 Hz"):
+    with pytest.raises(piperine.HostError, match="the frequency of the orbit, 250000 Hz"):
         Bench.orbit(repository, fourier=3e5, max_step=1e-8).run()
+
+
+def test_a_fourier_that_leaves_a_component_of_the_orbit_out_warns(repository: Path) -> None:
+    session = Bench.orbit(repository, fourier=5e5, max_step=1e-8)
+    with pytest.warns(UserWarning, match="250000 Hz.*the THD does not count it"):
+        session.run()

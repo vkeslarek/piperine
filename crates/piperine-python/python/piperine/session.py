@@ -225,18 +225,22 @@ class Session:
     def run(self, sink: object = None) -> Table:
         """Run the selected analysis to its end, a suspended transient from where it is, and return its typed table."""
         table = Table(self._native.run(_Arguments.sink(sink)))
-        self._warn_of_pulses()
+        self._warn_of_run()
         return table
 
     def run_until(self, waits: Wait | Iterable[Wait] = (), stop: float | None = None, sink: object = None) -> Stop:
         """Run the transient until the first of ``waits`` fires or to ``stop`` (the run's own when ``None``) and suspend
         it there."""
         time, microstep, reason, index, record = self._native.run_until(_Arguments.waits(waits), stop, _Arguments.sink(sink))
-        self._warn_of_pulses()
+        self._warn_of_run()
         return Stop(Instant(time, microstep), reason, index, None if record is None else Record._from_native(record))
 
-    def _warn_of_pulses(self) -> None:
-        """Gives ``warnings``, once a session, the text of a fast run whose points show pulses shorter than its fast step."""
+    def _warn_of_run(self) -> None:
+        """Gives ``warnings`` the warnings of the Fourier tables of the run, and, once a session, the text of a fast run
+        whose points show pulses shorter than its fast step."""
+        for *_, warning in self._native.outcome[1]:
+            if warning is not None:
+                warnings.warn(warning, stacklevel=3)
         fast = None if self._warned_of_pulses else self.outcome.fast
         if fast is not None and fast.warning is not None:
             self._warned_of_pulses = True

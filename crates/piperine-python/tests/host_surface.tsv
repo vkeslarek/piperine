@@ -175,10 +175,6 @@ FourierRequest::new	-	exception	the keywords `fourier` and `harmonics` of a run,
 FourierTable	FourierTable	bound	the harmonics of one signal
 FourierTable	FourierTable.harmonics	bound	a field of the table
 BesideComponent	-	exception	Python gives the table's warning to `warnings`
-BesideComponent.frequency	-	exception	Python gives the table's warning to `warnings`
-BesideComponent.magnitude	-	exception	Python gives the table's warning to `warnings`
-BesideComponent.orbit_frequency	-	exception	Python gives the table's warning to `warnings`
-FourierTable.beside_component	-	exception	Python gives the table's warning to `warnings`
 FourierTable::warning	-	exception	Python gives the table's warning to `warnings`
 FourierTable	FourierTable.hd2	bound	a field of the table
 FourierTable	FourierTable.hd3	bound	a field of the table
@@ -424,7 +420,6 @@ MonteCarloReport	MonteCarloReport.draws	bound	a field of the report
 MonteCarloReport	MonteCarloReport.yield_share	bound	a field of the report
 MonteCarloReport::table	MonteCarloReport.table	bound	the report as a table
 MonteCarloReport::passed	MonteCarloReport.passed	bound	a property
-MonteCarloReport.not_varied	-	exception	Python gives the batch's warning to `warnings`
 MonteCarloReport::nothing_judged	-	exception	`yield_share` is `None` then
 DrawOutcome	Draw	bound	one draw
 DrawOutcome	Draw.index	bound	a field of the draw
@@ -443,7 +438,6 @@ OptimizeReport	OptimizeReport.failed	bound	a field of the report
 OptimizeReport	OptimizeReport.not_simulated	bound	a field of the report
 OptimizeReport	OptimizeReport.iterations	bound	a field of the report
 OptimizeReport	OptimizeReport.stopped	bound	a field of the report
-OptimizeReport.not_varied	-	exception	Python gives the batch's warning to `warnings`
 OptimizeReport	OptimizeReport.draws_with_no_check	bound	a field of the report
 OptimizeStop	OptimizeReport.stopped	bound	`converged`, `flat` or `max_iterations`
 Batch	-	exception	the three methods of a project are the kinds of batch

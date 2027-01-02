@@ -13,8 +13,8 @@ use crate::table::NativeTable;
 /// One row of a Fourier table: index, frequency, magnitude, phase, normalized magnitude, normalized phase.
 type HarmonicRow = (u32, f64, f64, f64, f64, f64);
 
-/// One Fourier table as the facade reads it: signal, rows, `thd`, `hd2` and `hd3`.
-pub(crate) type FourierSections = (String, Vec<HarmonicRow>, f64, f64, f64);
+/// One Fourier table as the facade reads it: signal, rows, `thd`, `hd2`, `hd3` and the table's warning.
+pub(crate) type FourierSections = (String, Vec<HarmonicRow>, f64, f64, f64, Option<String>);
 
 /// The Fourier computation of the Rust host, and the crossing of its tables.
 #[pyclass(module = "piperine._piperine", name = "_Fourier")]
@@ -33,7 +33,7 @@ impl NativeFourier {
             .iter()
             .map(|row| (row.index, row.frequency, row.magnitude, row.phase, row.normalized_magnitude, row.normalized_phase))
             .collect();
-        (table.signal.clone(), rows, table.thd, table.hd2, table.hd3)
+        (table.signal.clone(), rows, table.thd, table.hd2, table.hd3, table.warning())
     }
 }
 

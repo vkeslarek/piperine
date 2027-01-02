@@ -115,8 +115,8 @@ def test_a_gradient_search_with_no_slope_at_its_start_says_flat(repository: Path
 
 def test_a_monte_carlo_of_a_design_with_no_check_has_no_yield(repository: Path) -> None:
     asked = {"draws": 8, "seed": 7, "vary": {"x": piperine.uniform(lo=0.0, hi=1.0)}, "top": "Blind"}
-    with pytest.raises(piperine.HostError, match="nothing can be judged"):
-        Bench.open(repository, "blind").monte_carlo(analysis="transient", stop=2e-6, **asked)
+    report = Bench.open(repository, "blind").monte_carlo(analysis="transient", stop=2e-6, **asked)
+    assert (len(report.draws), report.yield_share, report.passed) == (8, None, False)
 
 
 def test_the_draws_that_reached_no_check_are_counted(repository: Path) -> None:
@@ -258,16 +258,20 @@ def test_an_optimization_reports_its_best(repository: Path) -> None:
 def test_an_optimization_of_a_yield_draws_at_every_candidate(repository: Path, tmp_path: Path) -> None:
     package = Bench.yield_search(repository, tmp_path)
     shares: list[float | None] = []
+    unreached: list[int] = []
 
     def keep(index: int, values: dict[str, object], outcome: object) -> None:
         assert isinstance(outcome, piperine.PointResult)
         shares.append(outcome.yield_share)
+        unreached.append(outcome.draws_with_no_check)
 
     report = piperine.Project.open(package).optimize("centre", jobs=2, on_point=keep)
     assert len(shares) == report.candidates and report.margins["yield"] in shares
     assert set(report.best) == {"Centre.vth"}
     assert list(report.margins) == ["yield"] and 0.0 < report.margins["yield"] <= 1.0
     assert report.stopped == "max_iterations"
+    # every draw of every candidate reached the check
+    assert unreached == [0] * report.candidates and report.draws_with_no_check == 0
 
 
 def test_a_cancelled_batch_raises_cancelled_error(repository: Path) -> None:

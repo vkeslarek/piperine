@@ -216,6 +216,9 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
     },
     "RunOutcome.timing": ("Session.run", "the timing of a run's phases is the Rust bench's measurement; a Python host times its own `run`"),
     "RunOutcome.fusion": ("Session.outcome", "the fusion report is the Rust host's diagnostic; a Python member waits for question D2's run key"),
+    "FourierTable.beside_component": ("Session.run", "`Session.run` gives the table's warning, which names the component, to `warnings`"),
+    "MonteCarloReport.not_varied": ("Project.monte_carlo", "the call gives the batch's warning, which names them, to `warnings`"),
+    "OptimizeReport.not_varied": ("Project.optimize", "the call gives the batch's warning, which names them, to `warnings`"),
     "Table.rows": ("Table.row_count", "the rows are read through `row_count` and the typed columns"),
     "Gradients.signal_params": ("Gradients.signal_columns", "each name `d(<signal>)/d(<param>)` carries its param; the field serves `Gradients::lost`"),
 }
