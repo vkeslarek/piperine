@@ -47,7 +47,8 @@ impl<'s> PeriodicRunner<'s> {
         // the Fourier tables are of the orbit's own steps, whatever grid the run prints on
         if let Some(request) = &session.spec.fourier {
             let analog = session.probes.iter().filter(|probe| probe.is_analog_signal());
-            session.outcome.fourier = analog.map(|probe| Fourier::of(&table, &probe.label(), request)).collect::<Result<Vec<_>, Failure>>()?;
+            let reltol = session.context.tolerances.reltol;
+            session.outcome.fourier = analog.map(|probe| Fourier::of_orbit(&table, &probe.label(), request, period, reltol)).collect::<Result<Vec<_>, Failure>>()?;
         }
         // the orbit is whole once it is found: its rows are handed together
         rows.give(match print_step {

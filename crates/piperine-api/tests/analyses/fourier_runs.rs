@@ -154,8 +154,30 @@ fn a_fundamental_beside_the_orbit_of_a_pss_run_is_refused_with_its_frequency() {
         Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("frequency of the orbit, 250000 Hz"), "{message}"),
         other => panic!("P0010, found {other:?}"),
     }
-    // the second multiple is read, over half the orbit
-    assert_eq!(FourierRun::tables(PSS_RC, asked(5e5)).len(), 1);
+}
+
+#[test]
+fn a_multiple_of_the_orbit_frequency_is_read_over_the_whole_orbit() {
+    let asked = |fundamental: f64| RequestOverrides { fourier: Some(fundamental), max_step: Some(1e-8), ..FourierRun::square_wave() };
+    let orbit = FourierRun::tables(PSS_RC, asked(2.5e5));
+    assert_eq!(orbit[0].warning(), None);
+    // 500 kHz: its harmonic `k` is harmonic `2 k` of the orbit, and the odd harmonics of the orbit are told as not counted
+    let twice = FourierRun::tables(PSS_RC, asked(5e5));
+    let beside = twice[0].beside_component.expect("the fundamental of the square wave");
+    assert_eq!((beside.frequency, beside.orbit_frequency), (2.5e5, 2.5e5));
+    FourierRun::magnitude("beside_component", orbit[0].harmonics[1].magnitude, beside.magnitude);
+    // the square wave holds no even harmonic: at 500 kHz there is next to nothing to read
+    assert!(twice[0].harmonics[1].magnitude < 0.01 * beside.magnitude, "{:?}", twice[0].harmonics[1]);
+    let warning = twice[0].warning().expect("a warning");
+    assert!(warning.contains("250000 Hz") && warning.contains("the THD does not count it"), "{warning}");
+}
+
+#[test]
+fn an_orbit_of_three_periods_of_the_drive_is_read_at_the_drive_without_a_warning() {
+    let three = RequestOverrides { period: Some(12e-6), fourier: Some(2.5e5), ..FourierRun::square_wave() };
+    let tables = FourierRun::tables(PSS_RC, three);
+    assert_eq!(tables[0].warning(), None, "{:?}", tables[0].beside_component);
+    FourierRun::magnitude("harmonic", 0.3419115728818938, tables[0].harmonics[1].magnitude);
 }
 
 /// 1 V behind 75 ohms into `a`, and from `a` to `gnd` 1 nF and a load that is 25 ohms where

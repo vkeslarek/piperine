@@ -271,5 +271,5 @@ fn a_pss_run_refuses_a_fourier_beside_its_orbit() {
     let dir = SmallBench::project();
     let out = PiperineProcess::piperine_in(dir.path(), &["run", "pss", "--fourier", "3e5"]);
     let said = PiperineProcess::text(&out.stderr);
-    assert!(!out.status.success() && said.contains("no whole multiple of the frequency of the orbit, 250000 Hz"), "{said}");
+    assert!(!out.status.success() && said.contains("the frequency of the orbit, 250000 Hz"), "{said}");
 }

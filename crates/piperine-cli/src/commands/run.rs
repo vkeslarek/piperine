@@ -308,6 +308,9 @@ impl RunCommand {
             writeln!(out, "fourier {}", table.signal)?;
             TextTable::write(&Table::fourier(table), out)?;
             TextTable::write_summary(&Table::distortion(table), out)?;
+            if let Some(warning) = table.warning() {
+                writeln!(out, "warning: {warning}")?;
+            }
         }
         Ok(())
     }

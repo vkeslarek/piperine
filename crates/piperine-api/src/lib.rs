@@ -118,7 +118,7 @@ pub use json_record::JsonRecord;
 pub use render_number::RenderNumber;
 pub use run_status::{RunPhase, RunStatus, RunSummary};
 pub use failure::{Code, Failure};
-pub use fourier::{Fourier, FourierTable, Harmonic};
+pub use fourier::{Fourier, FourierTable, Harmonic, BesideComponent};
 pub use gradients::{GradientAvailability, GradientEntry, Gradients, NoGradient, NoGradientReason};
 pub use held::Held;
 pub use host_value::HostValue;
