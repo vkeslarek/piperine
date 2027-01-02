@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use piperine_api::{Project, RecordField, Record, RequestOverrides, Session};
+use piperine_mcu_fixtures::bench_designs::BenchDesigns;
 use piperine_mcu_fixtures::cosim_device::READY_LINE;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
@@ -14,27 +15,12 @@ use piperine_parity::sinks::Kept;
 struct ExternDesign;
 
 impl ExternDesign {
-    /// The interface of the fixture device and of the generic MCU, as a bundle.
-    const MCU_IO: &'static str = "\
-struct McuIo {
-    out drive: [Bit<u8>; 16] = [2; 16],
-    out pull: [Bit<u8>; 16] = [0; 16],
-    in level: [Bit<u8>; 16] = [0; 16],
-    out adc_request: [Bit<u32>; 4] = [0; 4],
-    in adc_reply: [Bit<u32>; 4] = [0; 4],
-    in adc_code: [Bit<u32>; 4] = [0; 4],
-    out dac_code: [Bit<u32>; 2] = [0; 2],
-    in adc_bits: Bit<u8> = 12,
-    in dac_bits: Bit<u8> = 8,
-}
-";
-
     /// The records of a transient to `stop` of the design whose `Core` links `library`, naming `model` when given.
     fn records(library: &Path, model: Option<&str>, stop: f64) -> Vec<Record> {
         let model = model.map(|model| format!(", model = \"{model}\"")).unwrap_or_default();
         let source = format!(
             "{}#[link(\"{}\"{model})]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = 10.0; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n",
-            ExternDesign::MCU_IO,
+            BenchDesigns::INTERFACE,
             library.display()
         );
         let directory = tempfile::tempdir().expect("a directory for the design");

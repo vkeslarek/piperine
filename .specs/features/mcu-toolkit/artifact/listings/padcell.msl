@@ -1,0 +1,69 @@
+// std::mcu -- a célula de um pad
+/// One pad: driver, pulls, leak, thresholds from the supply, a watched edge count, a current limit check.
+pub module McuPadCell(
+    in drive: Bit<u8>,
+    in pull: Bit<u8>,
+    in sense: Bit<u8>,
+    in watch: Bit<u8>,
+    out level: Bit<u8> = 2,
+    out edge: Bit<u32> = 0,
+    pad: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    ron: f64 = 25.0 where ron > 0.0;
+    rpull: f64 = 45k where rpull > 0.0;
+    rleak: f64 = 1e12 where rleak > 0.0;
+    vil: f64 = 0.3 where vil > 0.0 && vil < 1.0;
+    vih: f64 = 0.7 where vih > vil && vih < 1.0;
+    tr: f64 = 10n where tr > 0.0;
+    imax: f64 = 20m where imax > 0.0;
+    /// The driver's target as a fraction of the supply, with its slew.
+    let ramp = transition(
+        if drive == 1 {
+            1.0
+        } else {
+            0.0
+        },
+        0.0,
+        tr,
+        tr,
+    );
+    let supply = v(vdd, vss);
+    let driven = (v(pad, vss) - ramp * supply) / ron;
+}
+
+analog for McuPadCell {
+    i(pad, vss) +> v(pad, vss) / rleak;
+    if drive != 2 {
+        i(pad, vss) +> driven;
+    }
+    if pull == 1 {
+        i(pad, vdd) +> v(pad, vdd) / rpull;
+    }
+    if pull == 2 {
+        i(pad, vss) +> v(pad, vss) / rpull;
+    }
+}
+
+digital for McuPadCell {
+    on above(v(pad, vss) - vih * supply) {
+        if sense == 1 {
+            level <- 1;
+            if watch == 1 {
+                edge <- edge + 1;
+            }
+        }
+    }
+    on above(vil * supply - v(pad, vss)) {
+        if sense == 1 {
+            level <- 0;
+            if watch == 1 {
+                edge <- edge + 1;
+            }
+        }
+    }
+    on above(driven.abs() - imax) {
+        emit("overcurrent", amperes: driven, limit: imax);
+    }
+}

@@ -1,0 +1,5 @@
+//! The modules of the bench supply's board.
+
+pub mod power;
+
+pub mod sensors;

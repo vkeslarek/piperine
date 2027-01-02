@@ -1,0 +1,33 @@
+//! items: 22.15.1/1, 22.15.1/2, 22.15.1/4, 22.15.7/1, 22.15.7/2
+//! expect: run transient top=Top stop=5u
+//! checks: 22.15.1/1 reads, 22.15.1/2 past the chip, 22.15.1/4 initial, 22.15.7/1 driven, 22.15.7/1 released, 22.15.7/2 back
+
+use std::mcu::{McuIo, McuLogic, McuPad};
+
+// A module over `McuIo` is a firmware: this one writes what it drives and reads what the chip gives it.
+module Firmware(io: McuIo) {}
+digital for Firmware {
+    on at(1u) {
+        require("22.15.1/4 initial", io.drive[0] == 2 && io.pull[0] == 0 && io.sense[0] == 1 && io.watch[0] == 0 && io.dac_code[0] == 0);
+        require("22.15.7/1 released", io.level[0] == 2);
+        require("22.15.1/2 past the chip", io.level[63] == 2 && io.adc_done[15] == 0 && io.edge[63] == 0);
+        io.watch[0] <- 1;
+        io.drive[0] <- 1;
+    }
+    on at(2u) {
+        require("22.15.1/1 reads", io.pads == 2 && io.adc_channels == 0);
+        require("22.15.7/1 driven", io.level[0] == 1 && io.edge[0] == 1);
+        io.drive[0] <- 2;
+    }
+    on at(3u) {
+        io.drive[0] <- 1;
+    }
+    on at(4u) {
+        require("22.15.7/2 back", io.level[0] == 1 && io.edge[0] == 1);
+    }
+}
+
+module Top() {
+    signal pin: [McuPad; 2];
+    let mcu = McuLogic(pin) { firmware: Firmware };
+}

@@ -2,6 +2,31 @@
 
 What each version of Piperine means for the people who use it, newest first. Open problems are listed in `GAPS.md`.
 
+## 0.6.0 — unreleased
+
+### New
+- A microcontroller on your board. You write its firmware in Rust, against `embedded-hal` and the traits of
+  `piperine-embedded`; Piperine runs that same code in lockstep with the circuit, so the pins, the ADC, the DAC, PWM,
+  timers, interrupts, UART, I2C, SPI, the watchdog and brown-out reset act on the simulated board. Community drivers work
+  unchanged, and `piperine-mcu-embassy` runs `async` tasks.
+- `std::bus` puts the other end of a UART, I2C or SPI bus on the board, with a monitor that records the traffic.
+- For a chip that states limits, a run records the bytes the firmware takes on this computer against them, which is
+  no estimate of the chip; `piperine-mcu size <elf> --limits <file>` reads the numbers from a build for the real chip.
+- One chip ships: a generic one. It simulates the order of what a firmware does and the timing of its buses, not how long
+  your code takes to execute. Support for a real part is a crate of its own, outside Piperine.
+
+### Changed
+
+- The microcontroller of 0.5 is gone, and a design or a firmware written for it no longer builds:
+  - In MSL, `std::mcu::GenericMcu(gpio, adc, dac, vdd, vss)` is now `GenericPackage(pins, vdd, vss)`, with one signal
+    `pins: GenericPins` whose fields are the pins by name (`pins.gpio0`), or `Mcu(pad, adc, dac, reference, vdd, vss)` in a
+    package of your own.
+  - In Rust, `piperine_mcu::Firmware` (`setup`, `loop_once`, `export`) is now `piperine_mcu::sketch::Sketch` (`setup`
+    and `loop_once`, on the chip `Simulated`), and the library's entry returns `Simulated::export::<YourFirmware>()`.
+    A firmware that must also build for a real chip is a function over the traits of `piperine-embedded` instead.
+  - `AnalogInput` and `AnalogOutput` are now the ADC and DAC traits of `piperine_embedded`, and the crate has no
+    `no_std` form: what a real chip shares with the simulator is `piperine-embedded`.
+
 ## 0.5.1 — 2027-01-02
 
 A repair release: long and continued runs no longer stop or misreport by themselves, output files keep every digit, and

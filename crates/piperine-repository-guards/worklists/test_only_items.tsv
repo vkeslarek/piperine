@@ -7,7 +7,10 @@ crates/piperine-analog-solver/src/device/assembly.rs::Assembly::convolution_hist
 crates/piperine-analog-solver/src/device/plan.rs::AnalogPlan::analog_functions	kept: a host that lists the analog functions
 crates/piperine-analog-solver/src/device/workers.rs::Workers::split_from_passes_of	kept: a test splits a circuit too small to measure, to hold equal bits over counts of threads
 crates/piperine-analog-solver/src/error.rs::AnalogError::with_code	kept: a host that tags errors with a code
+crates/piperine-analog-solver/src/math/faer.rs::FaerSparseLinearSystem::forget_order	kept: the seam a unit test uses to have the column order chosen again without changing the pattern
 crates/piperine-analog-solver/src/netlist.rs::BranchIdentifier::from_component	kept: a host naming a branch from a component
+crates/piperine-analog-solver/src/tolerances.rs::UnknownTolerances::newton_converged	kept: the convergence criterion as one question, by which sweep_start judges a returned point
+crates/piperine-api/src/outcome.rs::RunOutcome::fourier_of	kept: the public host read of the Fourier table of one signal, which the Book lists
 crates/piperine-api/src/session.rs::Session::noise_probe	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/session/source.rs::NodeSource::with_ac	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/session/source.rs::NodeSource::with_corners	kept: the Rust host of `piperine-api`
@@ -33,6 +36,34 @@ crates/piperine-digital-solver/src/plan.rs::DigitalPlan::shape_readings	kept: th
 crates/piperine-digital-solver/src/queue.rs::Queue::take_due	kept: the take of a caller that keeps no list of its own; the engine takes into its list (take_due_into, digital-performance T71)
 crates/piperine-digital-solver/src/queue.rs::Queue::visited_by_last_push	kept: the diagnostic count of the entries a push visits the digital-performance tests read (before T23)
 crates/piperine-digital-solver/src/store.rs::Store::listed_nets	kept: the diagnostic of the entries the lists of moved nets hold, which proves a released mark leaves one microstep's (digital-performance T35, T36)
+crates/piperine-embedded/src/adc.rs::AdcConfig::with_resolution_bits	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/adc.rs::AdcConfig::with_sample_time_ns	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::I2cConfig::with_timeout_us	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::SpiConfig::with_bit_order	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::SpiConfig::with_mode	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::UartConfig::with_baud	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::UartConfig::with_parity	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::UartConfig::with_receive_buffer	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/capture.rs::CaptureConfig::with_edge	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/capture.rs::CaptureConfig::with_prescale	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/conformance.rs::Jig::with_adc_loop	kept: how a chip's support crate, outside the repository, writes the jumpers of its board
+crates/piperine-embedded/src/conformance.rs::Jig::with_console	kept: how a chip's support crate, outside the repository, writes the jumpers of its board
+crates/piperine-embedded/src/conformance.rs::Jig::with_gpio_loop	kept: how a chip's support crate, outside the repository, writes the jumpers of its board
+crates/piperine-embedded/src/conformance.rs::Jig::with_i2c	kept: how a chip's support crate, outside the repository, writes the jumpers of its board
+crates/piperine-embedded/src/conformance.rs::Jig::with_open_drain	kept: how a chip's support crate, outside the repository, writes the jumpers of its board
+crates/piperine-embedded/src/conformance.rs::Jig::with_pulls	kept: how a chip's support crate, outside the repository, writes the jumpers of its board
+crates/piperine-embedded/src/conformance.rs::Jig::with_pwm	kept: how a chip's support crate, outside the repository, writes the jumpers of its board
+crates/piperine-embedded/src/conformance.rs::Jig::with_uart_loop	kept: how a chip's support crate, outside the repository, writes the jumpers of its board
+crates/piperine-embedded/src/description.rs::ChipDescription::adc_pin	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::can_port	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::dac_pin	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::i2c_bus	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::input_pin	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::open_drain_pin	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::output_pin	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::spi_bus	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/power_pwm.rs::PowerPwmConfig::with_alignment	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/power_pwm.rs::PowerPwmConfig::with_update	kept: a builder of the configuration a firmware writes in one line
 crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder host
 crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
 crates/piperine-ir/src/build.rs::IrBuilder::observable_entries_read	kept: the count of listed `let`s the listings read, which the linear-work test reads (T763)
@@ -40,6 +71,7 @@ crates/piperine-ir/src/model/print.rs::Ir::print_structural	kept: an IR printing
 crates/piperine-ir/src/model/reading.rs::Ir::carrier_use_passes	kept: the diagnostic count of the passes that built the table of carrier uses, which proves one pass answers every question (front-end-scaling T17)
 crates/piperine-ir/src/model/reading.rs::Ir::record_at	kept: the IR's decoder of a record's site for a host that reads one record alone; the host library finds every site once, at `Streams::of` (digital-performance T75)
 crates/piperine-ir/src/model/reading/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
+crates/piperine-ir/src/model/written_locals.rs::Ir::written_local_walks	kept: the count by which a test holds that the walk is made once
 crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::files_read	-
 crates/piperine-language/src/evaluation/classes.rs::PositionClass::is_reduced_at	kept: the one place that says when a class reduces an expression of a stage (EVAL-03 AC 2); the conditional positions of T267 call it
 crates/piperine-language/src/evaluation/classes.rs::PositionClass::panic_code	kept: the one place that says which code a panic has in a class (`E0104` required, none elsewhere); the lowering of T247 onward reads it instead of the diagnostic's own table
@@ -58,9 +90,11 @@ crates/piperine-language/src/pom/reflect/items.rs::ReflectedGenericParam::is_con
 crates/piperine-language/src/pom/reflect/lookups.rs::Design::struct_named	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::Generation::is_for	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::digital_blocks	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::is_extern	kept: the public reflection surface
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedPort::bundle_view	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/types/result_table.rs::Types::content_chain	kept: the chain from an expression to what sets its content stage, which a tool reads beside the stage chain; the judge names the same chain through ContentStage (P2.6, T226)
 crates/piperine-language/src/types/result_table.rs::Types::content_stage	kept: the content stage of an elaboration value, which a tool reads beside its stage; the judge reads the same through ContentStage (P2.6, T226)
+crates/piperine-language/src/types/result_table.rs::Types::stage_chain	kept: the stages of an expression, which a host of the checker may ask (P4.2)
 crates/piperine-language/src/types/result_table.rs::Types::stage_decisions	kept: the count of stage decisions, which the linear-work test reads (T758)
 crates/piperine-language/src/types/result_table.rs::Types::written_instantiation	-
 crates/piperine-language/src/types/stage/positions.rs::PositionRow::admits_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
@@ -68,17 +102,16 @@ crates/piperine-language/src/types/stage/positions.rs::PositionRow::emits_cell	k
 crates/piperine-language/src/types/stage/positions.rs::PositionRow::places_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
 crates/piperine-language/src/types/stage/positions.rs::PositionRow::position_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
 crates/piperine-language/src/types/traits/lookup.rs::MethodLookup::rank_candidates	kept: the functions of one rank without their impls, the shape the lookup tests of types_generics read; the checker reads rank_entries, which holds each impl to the receiver's arguments
-crates/piperine-mcu/src/digital.rs::FlexPin::set_as_input	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/digital.rs::FlexPin::set_as_open_drain	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/digital.rs::FlexPin::set_as_output	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/mcu.rs::Mcu::flex	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/mcu.rs::Mcu::micros	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/mcu.rs::Mcu::millis	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/mcu.rs::Mcu::now_seconds	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/drivers/gpio.rs::FlexPin::set_as_input	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/drivers/gpio.rs::FlexPin::set_as_open_drain	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/drivers/gpio.rs::FlexPin::set_as_output	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/interrupts.rs::SimulatedInterrupts::on_closure	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::flex	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::i2c_target	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::spi_target	kept: what a firmware of the simulator alone calls, documented in its module
 crates/piperine-numbers/src/convert.rs::NumberConversion::signed_to_float	-
 crates/piperine-numbers/src/convert.rs::NumberConversion::unsigned_to_float	-
 crates/piperine-numbers/src/decimal.rs::DecimalText::shortest_scientific	-
-crates/piperine-numbers/src/precision.rs::Rounding::opposite	-
 crates/piperine-numbers/src/wide.rs::WideInteger::minimum_of	-
 crates/piperine-numbers/src/wide.rs::WideUnsignedInteger::low_u128	-
 crates/piperine-parity/src/bench.rs::Bench::load_into	kept: the bench test that must see a build (`the_rust_bench_runs_loaded_modules`) hands the settings of a cache that holds no design (test-suite-speed T4)
@@ -89,6 +122,7 @@ crates/piperine-parity/src/corpus.rs::Twin::expected_stdout	-
 crates/piperine-parity/src/digital_cases.rs::BenchCase::assert_probe	kept: the bench targets of `piperine-api` check the probe of a case against its rule
 crates/piperine-parity/src/digital_cases.rs::BenchCase::calls_per_cycle	kept: the bench targets of `piperine-api` read the device calls of a cycle; the library holds the case table
 crates/piperine-parity/src/digital_cases.rs::BenchSelection::cycles_of	kept: the bench targets of `piperine-api` take the cycles a case runs from the selection
+crates/piperine-parity/src/digital_session.rs::BenchSession::fusion_report	kept: the fusion counts the digital bench prints
 crates/piperine-parity/src/digital_session.rs::BenchSession::open_in	kept: the bench target (`digital_bench`, test = false) opens a case with every fused domain forced into one mode
 crates/piperine-parity/src/digital_session.rs::BenchSession::open_with	kept: the compile bench target (`compile_bench`, test = false) opens a case against a cache of its own
 crates/piperine-parity/src/digital_session.rs::BenchSession::open_with_files	kept: the bench targets (`digital_bench_heap`, test = false) open a case with both files named
@@ -99,8 +133,10 @@ crates/piperine-parity/src/golden.rs::Golden::expect_rows	-
 crates/piperine-parity/src/golden.rs::Golden::scratch_path	-
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::figure	kept: the FIGURE text of a marginal gate, read by the compile bench and the scale spike (front-end-scaling A18): the base it was judged over is printed with the ratio
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::resolved_to	kept: the open gates of the compile bench resolve their lower decade to an open's spread (front-end-scaling A18, FS-P5.1 and FS-P6.3)
+crates/piperine-parity/src/mixed_design.rs::Seen::from_observations	kept: the fixes tests read a run made once from several tests; the parity crate is a test library
 crates/piperine-parity/src/probe.rs::NodeVoltages::at_operating_point	kept: the parity targets read node voltages of an operating point through it
 crates/piperine-parity/src/probe.rs::OutputProbe::ac_magnitudes	kept: test support the structure tests of this crate share (P12-2, the one reading of the output node over an AC sweep)
+crates/piperine-parity/src/project.rs::ParityProject::elaborate_each	kept: a test loads and checks one design for the several benches it refuses; the parity crate is a test library
 crates/piperine-parity/src/scenario/discrete.rs::DiscreteTrace::first_time	-
 crates/piperine-parity/src/scenario/discrete.rs::DiscreteTrace::of_enum	-
 crates/piperine-parity/src/scenario/run.rs::CompletedRun::wall	-
@@ -120,6 +156,7 @@ crates/piperine-parity/src/source/widths.rs::WidthBench::assert_first_edge	kept:
 crates/piperine-parity/src/spice/covering.rs::CoveringSet::feature_count	kept: the exact count of features each covering test of the parity target pins, so a feature cannot be lost in silence
 crates/piperine-parity/src/spice/harmonics.rs::RandomStatistics::assert_closed_form	kept: the 1/f tests of `tests/parity/spice/source.rs` hold a run to the closed form; no other target does
 crates/piperine-parity/src/spice/matrix_walk.rs::MatrixWalk::limited_to	kept: the walk of a covering set is asked for by the parity tests; the whole matrix is walked by `full_matrices`
+crates/piperine-parity/src/spice/matrix_walk.rs::MatrixWalk::with_echo	kept: the seam by which a test reads the progress lines of a walk
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::node_voltage	kept: the BSIM tests of `tests/parity/spice/bsim.rs` take the slope of a twin's operating points through it, where ngspice's own derivative is no oracle
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::noise_density	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the density of one source, which no table of a run gives
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::source_currents	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the channel current a closed form of the noise takes
@@ -128,6 +165,7 @@ crates/piperine-plan/src/derive.rs::DerivePlan::computed_on_this_thread	kept: th
 crates/piperine-plan/src/plan.rs::BodyPlan::shared_shape	kept: the plan's shape behind one reference count; the shape-only devices of the fused-unit tests of piperine-plan are made from it
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_min_time_step	kept: a host bounding the transient step
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
+crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::linear_system_counts	kept: the size of the assembled system, which iteration_bench prints and the term rate tests hold
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::param_block_copies	kept: the count the tests hold that equal instances share their param bytes; no product caller asks
 crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_net	kept: a host reading discrete nets
 crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_nets	kept: a host reading discrete nets
@@ -138,16 +176,5 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_fo
 crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::type_item_tables	kept: the diagnostic count of the type item tables a printer built, which proves a body of real params builds none and a composite param one (front-end-scaling T55)
 crates/piperine-transpile/src/print/text.rs::Text::characters_walked	kept: the diagnostic count of the characters the speller walked, which proves each name is walked once (front-end-scaling T20)
 crates/piperine-transpile/src/transpiler.rs::Transpiler::cache_keys	kept: the public key function of 0.5.0, which a patch release keeps; the compile calls `cache_keys_linked`, and the cache tests find entries through this one
-crates/piperine-analog-solver/src/math/faer.rs::FaerSparseLinearSystem::forget_order	kept: the seam a unit test uses to have the column order chosen again without changing the pattern
-crates/piperine-analog-solver/src/tolerances.rs::UnknownTolerances::newton_converged	kept: the convergence criterion as one question, by which sweep_start judges a returned point
-crates/piperine-api/src/outcome.rs::RunOutcome::fourier_of	kept: the public host read of the Fourier table of one signal, which the Book lists
-crates/piperine-ir/src/model/written_locals.rs::Ir::written_local_walks	kept: the count by which a test holds that the walk is made once
-crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::is_extern	kept: the public reflection surface
-crates/piperine-language/src/types/result_table.rs::Types::stage_chain	kept: the stages of an expression, which a host of the checker may ask (P4.2)
-crates/piperine-parity/src/digital_session.rs::BenchSession::fusion_report	kept: the fusion counts the digital bench prints
-crates/piperine-parity/src/spice/matrix_walk.rs::MatrixWalk::with_echo	kept: the seam by which a test reads the progress lines of a walk
-crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::linear_system_counts	kept: the size of the assembled system, which iteration_bench prints and the term rate tests hold
 crates/piperine-transpile/src/transpiler.rs::Transpiler::derivation_count	kept: the count by which a test holds that a cache hit derives nothing
 crates/piperine-transpile/src/transpiler.rs::Transpiler::with_dual_partials	kept: the dual numbers the written partials are compared with
-crates/piperine-parity/src/mixed_design.rs::Seen::from_observations	kept: the fixes tests read a run made once from several tests; the parity crate is a test library
-crates/piperine-parity/src/project.rs::ParityProject::elaborate_each	kept: a test loads and checks one design for the several benches it refuses; the parity crate is a test library

@@ -9,6 +9,7 @@ use piperine_api::{
     At, CancelToken, CsvTable, Failure, HostValue, NodeSource, Progress, Project, Record, RecordField, RequestAnalysis, RequestOverrides, RunSink, RunSpec, Session, SessionState, Stop, StopReason, Table, TableCell,
     Verdict, Wait,
 };
+use piperine_mcu_fixtures::bench_designs::BenchDesigns;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -93,21 +94,6 @@ const CHECKED: &str = "module Top() {}\ndigital for Top { on at(1u) { require(\"
 
 /// A model that ends the run at its operating point, by a flag it raises there, beside a port the host drives.
 const FINISHING_AT_ONCE: &str = "module Top(in level: Bit<u8> = 0) { signal ready: Bit = false; }\ndigital for Top { on init() { ready <- true; } on ready.rise() { finish(); } }\n";
-
-/// The interface of the serial firmware of the fixtures, as a bundle.
-const MCU_IO: &str = "\
-struct McuIo {
-    out drive: [Bit<u8>; 16] = [2; 16],
-    out pull: [Bit<u8>; 16] = [0; 16],
-    in level: [Bit<u8>; 16] = [0; 16],
-    out adc_request: [Bit<u32>; 4] = [0; 4],
-    in adc_reply: [Bit<u32>; 4] = [0; 4],
-    in adc_code: [Bit<u32>; 4] = [0; 4],
-    out dac_code: [Bit<u32>; 2] = [0; 2],
-    in adc_bits: Bit<u8> = 12,
-    in dac_bits: Bit<u8> = 8,
-}
-";
 
 /// The sessions of this module and what the tests read of them.
 struct Pieces;
@@ -251,7 +237,7 @@ impl Pieces {
     /// The serial firmware of the fixtures to `stop`.
     fn serial(stop: f64) -> Session {
         let library = McuFixtureLibrary::path(McuFixtureLibrary::SERIAL);
-        let design = format!("{MCU_IO}#[link(\"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = 10.0; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n", library.display());
+        let design = format!("{}#[link(\"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = 10.0; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n", BenchDesigns::INTERFACE, library.display());
         Pieces::open(&design, RequestOverrides { analysis: Some("transient".into()), stop: Some(stop), ..RequestOverrides::default() }, |_| {})
     }
 

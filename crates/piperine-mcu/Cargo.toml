@@ -3,23 +3,37 @@ name = "piperine-mcu"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The generic MCU of Piperine: firmware in Rust against embedded-hal, run in lockstep with a transient"
+description = "The simulated chip of Piperine: a firmware generic over piperine-embedded, run in lockstep with a transient"
 
-# `simulator` (the default) is the device that runs a firmware inside Piperine; it needs `std` and the ABI.
-# With `default-features = false` the crate is `no_std` and holds the analog traits alone, so a firmware for a
-# real chip can depend on it.
 [features]
-default = ["simulator"]
-simulator = ["std", "dep:piperine-abi"]
-std = []
+default = []
+# The program `piperine-mcu`, whose child of an isolated firmware opens its library.
+runner = []
+
+[[bin]]
+name = "piperine-mcu"
+required-features = ["runner"]
 
 [dependencies]
-embedded-hal = "1"
-piperine-abi = { path = "../piperine-abi", optional = true }
+# The critical section of the firmware's thread is exported by hand under the symbols of this version, so its feature
+# `std`, which defines the same symbols, must stay off in the whole graph.
+critical-section = "=1.2.0"
+# Each start of a firmware opens a copy of its library.
+libloading.workspace = true
+object = { version = "0.39", default-features = false, features = ["read", "std"] }
+piperine-abi = { path = "../piperine-abi" }
+piperine-embedded = { path = "../piperine-embedded" }
+rustc-demangle = "0.1.27"
+
+[target.'cfg(unix)'.dependencies]
+# The signal mask that marks a firmware's threads, and the count of thread-local keys.
+libc = "0.2"
 
 [dev-dependencies]
+object = { version = "0.39", default-features = false, features = ["read", "std", "write"] }
 piperine-device-fixtures = { path = "../piperine-device-fixtures" }
 piperine-digital-solver = { path = "../piperine-digital-solver" }
+piperine-mcu-fixtures = { path = "../piperine-mcu-fixtures" }
 
 [lints]
 workspace = true

@@ -1,7 +1,7 @@
 [package]
 name = "bench_supply"
 version = "0.1.0"
-description = "The board of the bench supply: a simulated ESP32 with its firmware, a synchronous buck, a sensor and a terminal"
+description = "The board of the bench supply: the generic microcontroller with its firmware, a synchronous buck, a sensor and a terminal"
 
 [dependencies]
 

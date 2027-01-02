@@ -72,3 +72,31 @@ rollback only under an armed interrupt". It is the pull-on-read scheme above, ma
 Renode's state save/load is costly. So under an armed input interrupt, the core speculates at most a
 short bounded window: the quantum shrinks while an interrupt is armed. Rollback is used only if that
 proves too coarse.
+
+## A plugin for the part, outside this repository (2027-01-02)
+
+The repository ships the generic microcontroller alone (user, 2026-12-25: nothing of Espressif in std or crates). The MCU
+toolkit's support for one part, the ESP32-WROOM-32E, was removed on the branch `v060/mcu-toolkit`. It is complete at the
+commit `b63ed4b70` of `origin/mcu/join` and was never compiled for the chip.
+
+Removed, as paths of that commit:
+
+| Path | What it held |
+|---|---|
+| `crates/piperine-embedded-esp32/` | the `ChipDescription`, the conformance `Jig`, `limits.txt`, the chip side over `esp-hal` (feature `chip`), its datasheet test, the binary of the conformance suite for the chip |
+| `crates/piperine-language/std/mcu/esp32.msl` | the package: `Esp32Wroom32EPins` and `Esp32Wroom32E`, `Mcu` with the module's numbers |
+| `docs/spec/part_vii_stdlib.md` §22.15.8 | the text of that package |
+| `examples/bench_supply/esp32/` | the program of the bench supply for the chip |
+
+What the toolkit has to keep public so that such a plugin stands outside:
+
+- `piperine-embedded`: `Chip` and the `Provides*` capabilities; `ChipDescription` with every field public (pins with
+  their functions and `has_pull`, clocks, peripheral counts, ADC and DAC limits with `Reference::Internal`, memory limits,
+  `CostTable`, `Architecture`); `conformance::{Suite, Jig, PwmJumpers, I2cJumpers}`.
+- `piperine-mcu`: `SimulatedFirmware` with its `DESCRIPTION`, `Simulated::export`, and `piperine-mcu size <elf> --limits
+  <file>`, which reads the limits file the plugin ships. Its section rules (`iram`, `rwtext`, `dummy`, `gap`) are what the
+  part's linker script needs.
+- `std::mcu`: `Mcu` with every param, `McuPinLeak` for a package pin with no pad, `McuIo`. A package is a module of the
+  plugin's own `.msl` that places `Mcu`.
+
+The one hook that served the part alone, the list of limits files built into `piperine-mcu`, is gone.

@@ -1,0 +1,39 @@
+//! items: 22.15.3/2, 22.15.6/3
+//! expect: run transient top=Top stop=5u max_step=100n
+//! checks: 22.15.3/2 next microstep, 22.15.6/3 adc, 22.15.6/3 dac
+
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+module Supply(p: Electrical) { volts: f64; }
+analog for Supply { v(p) +> volts; }
+
+// DAC 0 at code 128, and one conversion of ADC input 0.
+module Firmware(io: McuIo) {}
+digital for Firmware {
+    on at(1u) {
+        io.dac_code[0] <- 2147483776;
+        io.adc_sample[0] <- 1;
+    }
+    on at(3u) {
+        io.adc_convert[0] <- 1;
+    }
+    on io.adc_done[0].changed() && io.adc_done[0] != 0 {
+        require("22.15.3/2 next microstep", io.adc_done[0] == 1 && (now() - 3u).abs() < 1p);
+        // ADC 0 sits on GPIO0: 1 V of 3.3 V in 12 bits.
+        require("22.15.6/3 adc", io.adc_code[0] == 1241);
+    }
+}
+
+module Top() {
+    signal chip: GenericPins;
+    signal v3: Electrical;
+    let rail = Supply(v3) { volts: 3.3 };
+    let source = Supply(chip.gpio0) { volts: 1.0 };
+    let mcu = GenericPackage(chip, v3, gnd) { firmware: Firmware };
+}
+digital for Top {
+    on at(4u) {
+        // DAC 0 sits on GPIO16: 128 of 255 of 3.3 V.
+        require("22.15.6/3 dac", (v(chip.gpio16) - 3.3 * 128.0 / 255.0).abs() < 1m);
+    }
+}

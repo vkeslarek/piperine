@@ -1,0 +1,88 @@
+//! One ADC input of the generic chip.
+
+use crate::mcu::io::McuCode;
+
+/// The transfer curve of an ADC with an integral nonlinearity.
+struct McuTransfer {}
+
+impl McuTransfer {
+    /// The code of a voltage over a reference: the ideal count of the clamped ratio, bent by the nonlinearity (in codes,
+    /// given at a quarter, a half and three quarters of the scale, zero at both ends, straight between), kept in the
+    /// range and rounded.
+    pub fn code(volts: f64, vref: f64, bits: u8, inl: [f64; 3]) -> u32 {
+        let full = McuCode::full_scale(bits) as f64;
+        let ratio = (volts / vref).clamp(0.0, 1.0);
+        let quarters = ratio * 4.0;
+        let bend = if quarters < 1.0 {
+            quarters * inl[0]
+        } else if quarters < 2.0 {
+            inl[0] + (quarters - 1.0) * (inl[1] - inl[0])
+        } else if quarters < 3.0 {
+            inl[1] + (quarters - 2.0) * (inl[2] - inl[1])
+        } else {
+            (4.0 - quarters) * inl[2]
+        };
+        (ratio * full + bend).clamp(0.0, full).round() as u32
+    }
+}
+
+/// One ADC channel: a sampling capacitor behind a switch on the pad's node, then a quantiser. The input leaks to `vss`
+/// through `roff`, as a real one does, so a channel nothing is wired to has a voltage; a source of `r` ohms reads `r / roff`
+/// of its voltage low: behind 50 kOhm one part in 20 million, or 0.0002 of a 12-bit code at full scale.
+pub module McuAdcInput(
+    in sample: Bit<u8>,
+    in convert: Bit<u32>,
+    out done: Bit<u32> = 0,
+    out code: Bit<u32> = 0,
+    pad: Electrical,
+    reference: Electrical,
+    vss: Electrical,
+) {
+    bits: u8 = 12 where bits >= 1 && bits <= 16;
+    csample: f64 = 10p where csample > 0.0;
+    rsample: f64 = 500.0 where rsample > 0.0;
+    roff: f64 = 1e12 where roff > 0.0;
+    offset: f64 = 0.0;
+    gain: f64 = 1.0 where gain > 0.0;
+    /// The integral nonlinearity at a quarter, a half and three quarters of the scale, in codes.
+    inl: [f64; 3] = [0.0, 0.0, 0.0];
+    noise: f64 = 0.0 where noise >= 0.0;
+    seed: u64 = 1;
+    signal held: Electrical;
+    /// The charge of the sampling capacitor.
+    signal q: Charge;
+    signal generator: Bit<u64> = seed;
+}
+
+analog for McuAdcInput {
+    i(pad, vss) +> v(pad, vss) / roff;
+    charge(q) +> csample * v(held, vss);
+    i(held, vss) +> ddt(q);
+    if is_static() {
+        // The capacitor starts empty: at the operating point an open switch would charge it to the pad through `roff`.
+        i(held, vss) +> v(held, vss) / rsample;
+    } else if sample == 1 {
+        i(pad, held) +> v(pad, held) / rsample;
+    } else {
+        i(pad, held) +> v(pad, held) / roff;
+    }
+}
+
+digital for McuAdcInput {
+    on convert.changed() {
+        if convert != 0 {
+            if v(reference, vss) <= 0.0 {
+                // A message holds no number (§22.6): the volts are the field of the record, its instance the converter.
+                emit("adc_reference", volts: v(reference, vss));
+                fatal(
+                    "the reference of an ADC is at 0 V or less: see the record `adc_reference` of this converter",
+                );
+            } else {
+                let (error, next) = normal(generator, offset, noise);
+                generator <- next;
+                code <- McuTransfer::code(gain * v(held, vss) + error, v(reference, vss), bits, inl);
+                done <- convert;
+            }
+        }
+    }
+}

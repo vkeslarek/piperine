@@ -1,0 +1,52 @@
+//! items: 22.16.1/2, 22.16.4/1, 22.16.6/1
+//! expect: run transient top=Top stop=200u max_step=100n
+//! checks: 22.16.1/2 high at first, 22.16.1/2 thresholds, 22.16.6/1 no load
+//! record: 22.16.4/1: uart.byte count 0
+
+use std::bus::{LineReceiver, UartMonitor};
+
+module Resistor(p: Electrical, n: Electrical) { r: f64; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Supply(p: Electrical) { volts: f64; }
+analog for Supply { v(p) +> volts; }
+module Follower(p: Electrical, in volts: Bit<f64>) {}
+analog for Follower { v(p) +> volts; }
+
+module Top() {
+    signal v3: Electrical;
+    signal line: Electrical;
+    signal watched: Electrical;
+    signal alone: Electrical;
+    // Between the two thresholds at first, then under the lower one, then between them again.
+    signal held: Bit<f64> = 1.5;
+    signal high: Bit;
+    let rail = Supply(v3) { volts: 3.3 };
+    let source = Follower(line, held);
+    let receiver = LineReceiver(line, v3, gnd, high);
+    let first = Resistor(v3, watched) { r: 4.7k };
+    let first_load = Resistor(watched, gnd) { r: 1M };
+    let second = Resistor(v3, alone) { r: 4.7k };
+    let second_load = Resistor(alone, gnd) { r: 1M };
+    let monitor = UartMonitor(watched, v3, gnd);
+    // A line that is low from the first settling on and rises once: it never falls, so it carries no frame.
+    signal idle: Electrical;
+    signal level: Bit<f64> = 0.0;
+    let late = Follower(idle, level);
+    let late_monitor = UartMonitor(idle, v3, gnd) { baud: 100k };
+}
+digital for Top {
+    on at(0.5u) {
+        require("22.16.1/2 high at first", high);
+        require("22.16.6/1 no load", (v(watched) - v(alone)).abs() < 1u);
+        held <- 0.0;
+    }
+    on at(20u) {
+        level <- 3.3;
+    }
+    on at(1.5u) {
+        held <- 1.5;
+    }
+    on at(2.5u) {
+        require("22.16.1/2 thresholds", !high);
+    }
+}

@@ -1,0 +1,12 @@
+// Um firmware que usa o DAC, compilado para um chip sem DAC (o ESP32-C3 não tem):
+error[E0277]: the trait bound `Esp32C3: ProvidesDac` is not satisfied
+  --> esp32c3/src/main.rs:11:5
+   |
+11 |     Supply::run(chip, &Wiring::BENCH_SUPPLY)
+   |     ^^^^^^^^^^^ the trait `ProvidesDac` is not implemented for `Esp32C3`
+   |
+note: required by a bound in `Supply::run`
+  --> firmware/src/lib.rs:27:60
+   |
+27 |         C: Chip + ProvidesGpio + ProvidesPowerPwm + ProvidesDac + ...
+   |                                                     ^^^^^^^^^^^ required by this bound

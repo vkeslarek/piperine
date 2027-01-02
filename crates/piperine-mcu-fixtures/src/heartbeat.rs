@@ -4,12 +4,16 @@
 //! Each step mirrors the button onto the LED and waits 500 µs; every fourth step it blinks the LED off for 100 µs
 //! first, a heartbeat on top of the mirror.
 
-use piperine_mcu::digital::{InputPin, OutputPin};
-use piperine_mcu::embedded_hal::delay::DelayNs;
-use piperine_mcu::embedded_hal::digital;
-use piperine_mcu::firmware::Firmware;
-use piperine_mcu::mcu::Mcu;
-use piperine_mcu::serial::McuDelay;
+use piperine_embedded::chip::{Chip, ProvidesGpio};
+use piperine_embedded::configuration::{Level, Pull};
+use piperine_embedded::description::{ChipDescription, PinId};
+use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::hal::digital;
+use piperine_mcu::drivers::gpio::{SimulatedInput, SimulatedOutput};
+use piperine_mcu::simulated::{Simulated, SimulatedDelay};
+use piperine_mcu::sketch::Sketch;
+
+use crate::firmwares::FixtureChip;
 
 /// The LED, the button and the delay of the heartbeat, of any `embedded-hal` implementation.
 pub struct Heartbeat<Led, Button, Delay> {
@@ -44,13 +48,17 @@ impl<Led: digital::OutputPin, Button: digital::InputPin, Delay: DelayNs> Heartbe
     }
 }
 
-impl Firmware for Heartbeat<OutputPin, InputPin, McuDelay> {
+impl Sketch for Heartbeat<SimulatedOutput, SimulatedInput, SimulatedDelay> {
+    const DESCRIPTION: &'static ChipDescription = &FixtureChip::DESCRIPTION;
+
     /// The LED on GPIO 4, the button on GPIO 5 (pulled down).
-    fn setup(mcu: &mut Mcu) -> Self {
-        Heartbeat::new(mcu.output(4), mcu.input(5, piperine_mcu::digital::Pull::Down), mcu.delay())
+    fn setup(chip: &mut Simulated) -> Self {
+        let led = chip.output(PinId(4), Level::Low).expect("GPIO 4 is an output");
+        let button = chip.input(PinId(5), Pull::Down).expect("GPIO 5 is an input");
+        Heartbeat::new(led, button, chip.delay())
     }
 
-    fn loop_once(&mut self, _mcu: &mut Mcu) {
+    fn loop_once(&mut self, _chip: &mut Simulated) {
         self.step();
     }
 }
@@ -58,8 +66,8 @@ impl Firmware for Heartbeat<OutputPin, InputPin, McuDelay> {
 #[cfg(test)]
 mod tests {
     use super::Heartbeat;
-    use piperine_mcu::embedded_hal::delay::DelayNs;
-    use piperine_mcu::embedded_hal::digital::{ErrorType, InputPin, OutputPin};
+    use piperine_embedded::hal::delay::DelayNs;
+    use piperine_embedded::hal::digital::{ErrorType, InputPin, OutputPin};
     use std::cell::RefCell;
     use std::convert::Infallible;
     use std::rc::Rc;

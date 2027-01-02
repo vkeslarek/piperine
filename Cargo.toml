@@ -9,12 +9,14 @@ members = [
     "crates/piperine-conformance",
     "crates/piperine-device-fixtures",
     "crates/piperine-digital-solver",
+    "crates/piperine-embedded",
     "crates/piperine-ir",
     "crates/piperine-heap-fixtures",
     "crates/piperine-ir-fixtures",
     "crates/piperine-language-fixtures",
     "crates/piperine-language",
     "crates/piperine-mcu",
+    "crates/piperine-mcu-embassy",
     "crates/piperine-mcu-fixtures",
     "crates/piperine-project",
     "crates/piperine-python",
@@ -25,9 +27,11 @@ members = [
     "crates/piperine-plan",
     "crates/piperine-solver",
     "crates/piperine-transpile",
+    "examples/bench_supply/firmware",
+    "examples/bench_supply/sim",
 ]
 
-default-members = [".", "crates/piperine-abi", "crates/piperine-abi-conformance", "crates/piperine-analog-solver", "crates/piperine-api", "crates/piperine-cli", "crates/piperine-conformance", "crates/piperine-device-fixtures", "crates/piperine-digital-solver", "crates/piperine-heap-fixtures", "crates/piperine-ir", "crates/piperine-ir-fixtures", "crates/piperine-language", "crates/piperine-language-fixtures", "crates/piperine-mcu", "crates/piperine-mcu-fixtures", "crates/piperine-numbers", "crates/piperine-numbers-fixtures", "crates/piperine-parity", "crates/piperine-plan", "crates/piperine-project", "crates/piperine-repository-guards", "crates/piperine-solver", "crates/piperine-transpile"]
+default-members = [".", "crates/piperine-abi", "crates/piperine-abi-conformance", "crates/piperine-analog-solver", "crates/piperine-api", "crates/piperine-cli", "crates/piperine-conformance", "crates/piperine-device-fixtures", "crates/piperine-digital-solver", "crates/piperine-embedded", "crates/piperine-heap-fixtures", "crates/piperine-ir", "crates/piperine-ir-fixtures", "crates/piperine-language", "crates/piperine-language-fixtures", "crates/piperine-mcu", "crates/piperine-mcu-fixtures", "crates/piperine-numbers", "crates/piperine-numbers-fixtures", "crates/piperine-parity", "crates/piperine-plan", "crates/piperine-project", "crates/piperine-repository-guards", "crates/piperine-solver", "crates/piperine-transpile"]
 
 [workspace.package]
 license = "MIT"
@@ -63,7 +67,7 @@ piperine-abi-macros = { path = "crates/piperine-abi-macros" }
 piperine-device-fixtures = { path = "crates/piperine-device-fixtures" }
 # The Book targets read the assembled Book (`book_assembly`).
 piperine-language-fixtures = { path = "crates/piperine-language-fixtures" }
-# The integrated target runs a firmware library of `piperine-mcu-fixtures` on `std::mcu::GenericMcu` (`tests/integrated/mcu_cosim.rs`).
+# The integrated target runs a firmware library of `piperine-mcu-fixtures` on `std::mcu::Mcu` (`tests/integrated/mcu_cosim.rs`).
 piperine-mcu-fixtures = { path = "crates/piperine-mcu-fixtures" }
 tempfile = { workspace = true }
 num-complex = { workspace = true }

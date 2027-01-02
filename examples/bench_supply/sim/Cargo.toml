@@ -1,0 +1,17 @@
+[package]
+name = "bench-supply-sim"
+version.workspace = true
+edition.workspace = true
+description = "The bench supply's firmware as a library of the simulator"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bench-supply-firmware = { path = "../firmware" }
+piperine-embedded = { path = "../../../crates/piperine-embedded" }
+piperine-mcu = { path = "../../../crates/piperine-mcu" }
+
+[lints]
+workspace = true

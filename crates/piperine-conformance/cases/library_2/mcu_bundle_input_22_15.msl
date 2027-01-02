@@ -1,0 +1,14 @@
+//! items: 22.15.1/1
+//! expect: refuse E0222 at 8:5
+
+use std::mcu::{McuIo, McuLogic, McuPad};
+
+// `level` is the chip's field: a firmware that writes it is its second driver.
+module Firmware(io: McuIo) {
+    io.level[0] = 1;
+}
+
+module Top() {
+    signal pin: [McuPad; 1];
+    let mcu = McuLogic(pin) { firmware: Firmware };
+}

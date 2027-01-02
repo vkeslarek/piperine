@@ -1,0 +1,13 @@
+[package]
+name = "bench-supply-firmware"
+version.workspace = true
+edition.workspace = true
+description = "The firmware of the bench supply, generic over the chip: the same crate for every chip"
+publish = false
+
+[dependencies]
+piperine-embedded = { path = "../../../crates/piperine-embedded" }
+sht4x = "=0.2.0"
+
+[lints]
+workspace = true

@@ -1,0 +1,31 @@
+//! An open-drain pad released at 1 us and pulled low again at 2.5 us: 4.7 kOhm and 100 pF reach 0.7 of the supply 1.204 RC = 565.9 ns later.
+use kit::mcu::McuPadCell;
+use kit::power::{Supply, Resistor, Capacitor};
+
+module Top() {
+    signal pad: Electrical;
+    signal v3: Electrical;
+    signal drive: Bit<u8> = 0;
+    signal pull: Bit<u8> = 0;
+    signal sense: Bit<u8> = 1;
+    signal watch: Bit<u8> = 1;
+    signal level: Bit<u8>;
+    signal edge: Bit<u32>;
+    let rail = Supply(v3, gnd) { volts: 3.3 };
+    let cell = McuPadCell(drive, pull, sense, watch, level, edge, pad, v3, gnd);
+    let up = Resistor(v3, pad) { r: 4.7k };
+    let trace = Capacitor(pad, gnd) { c: 100p };
+    signal crossed: Bit<f64> = 0.0;
+}
+
+digital for Top {
+    on at(1u) {
+        drive <- 2;
+    }
+    on at(2.5u) {
+        drive <- 0;
+    }
+    on edge.changed() {
+        crossed <- now();
+    }
+}
