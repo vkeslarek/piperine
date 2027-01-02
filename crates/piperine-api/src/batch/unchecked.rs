@@ -1,6 +1,6 @@
 //! `UncheckedDraws`: the draws of a batch that reached no check, for the one warning of the batch.
 
-use super::{Batch, PointResult};
+use super::{Batch, BatchReport, PointResult};
 
 /// The draws of a Monte Carlo run, or of the candidates of a yield search, that reached no check. They count as passing, so a
 /// host says how many there were.
@@ -25,6 +25,19 @@ impl UncheckedDraws {
             true => usize::from(verdict.requires().is_empty() && verdict.targets().is_empty() && verdict.fatal().is_none()),
             false => point.draws_with_no_check,
         };
+    }
+
+    /// Counts again from what `report` tells: the draws of a swept point nothing of which was judged are no draws that
+    /// passed, and are not counted.
+    pub fn told(&mut self, report: &BatchReport) {
+        match report {
+            BatchReport::SweptMonteCarlo(points) => {
+                let judged = points.iter().filter_map(|swept| swept.report.as_ref().ok()).filter(|report| report.yield_share.is_some());
+                self.draws = judged.map(|report| report.draws_with_no_check).sum();
+            }
+            report if report.nothing_judged().is_some() => self.draws = 0,
+            _ => {}
+        }
     }
 
     /// The warning of the batch; `None` when every draw reached a check.

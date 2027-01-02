@@ -116,13 +116,40 @@ fn a_gradient_search_with_no_slope_at_its_start_says_flat() {
 }
 
 #[test]
-fn a_batch_of_a_design_with_no_check_does_not_pass() {
+fn a_batch_nothing_of_which_can_fail_gives_its_table_and_no_yield() {
+    let none = "nothing was judged (no require, fatal or constraint in the design)";
     for run in ["blind", "blind_sweep"] {
         let out = BatchProject::piperine(&["test", run]);
         let said = PiperineProcess::text(&out.stdout);
-        assert!(said.lines().any(|line| line == format!("FAIL {run} (nothing can be judged)")), "{said}");
-        assert!(PiperineProcess::text(&out.stderr).contains("nothing can be judged"), "{out:?}");
+        assert_eq!(out.status.code(), Some(1), "{said}");
+        assert!(said.lines().any(|line| line == format!("FAIL {run} ({none})")), "{said}");
     }
+    let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "blind"]));
+    assert!(out.lines().any(|line| line == format!("yield: none, {none}")) && !out.contains('%'), "{out}");
+    assert!(out.lines().any(|line| line.trim_start().starts_with("draw ")), "the table: {out}");
+    // a yield search of it has no objective
+    let search = BatchProject::piperine(&["run", "blind_search"]);
+    assert!(!search.status.success() && PiperineProcess::text(&search.stderr).contains(none), "{search:?}");
+}
+
+#[test]
+fn a_target_judges_only_when_constraints_names_it() {
+    let alone = "nothing was judged (no require, fatal or constraint in the design; a `target` judges only when `constraints` names it)";
+    let said = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "margin"]));
+    assert!(said.lines().any(|line| line == format!("yield: none, {alone}")), "{said}");
+    let held = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "margin_held"]));
+    assert!(held.lines().any(|line| line == "yield: 100 % (8 of 8 draws)"), "{held}");
+}
+
+#[test]
+fn a_batch_whose_checks_stand_at_some_points_alone_is_judged() {
+    // `n = 0` builds no check, `n = 1` does: the batch passes by the second, and the first has no yield
+    let said = PiperineProcess::stdout_of(&BatchProject::piperine(&["test", "count_sweep"]));
+    assert_eq!(said.lines().next(), Some("PASS count_sweep (2 points; 1 of 2 points had nothing to judge)"), "{said}");
+    let said = PiperineProcess::stdout_of(&BatchProject::piperine(&["test", "count_mc"]));
+    assert_eq!(said.lines().next(), Some("PASS count_mc (8 draws; 1 of 2 points had nothing to judge)"), "{said}");
+    assert!(said.lines().any(|line| line.starts_with("yield: none, nothing was judged")), "{said}");
+    assert!(said.lines().any(|line| line == "yield: 100 % (8 of 8 draws)"), "{said}");
 }
 
 #[test]
@@ -140,6 +167,8 @@ fn the_draws_that_reached_no_check_are_told_with_the_yield() {
     let said = PiperineProcess::text(&out.stdout);
     let candidates: Vec<&str> = said.lines().filter(|line| line.starts_with("candidate ")).collect();
     assert!(!candidates.is_empty() && candidates.iter().all(|line| line.ends_with("| feasible; no check was reached in 4 of them")), "{said}");
+    let best = said.lines().find(|line| line.starts_with("best: "));
+    assert!(best.is_some_and(|line| line.ends_with("; no check was reached in 4 of them")), "{said}");
     let warned = PiperineProcess::text(&out.stderr);
     assert!(warned.contains(&format!("no check was reached in {} draws", 4 * candidates.len())), "{warned}");
 }
@@ -148,6 +177,15 @@ fn the_draws_that_reached_no_check_are_told_with_the_yield() {
 fn a_share_of_a_value_of_zero_is_refused() {
     let out = BatchProject::piperine(&["run", "gated", "--param", "x=0", "--vary", "x=normal,rel=0.1"]);
     assert!(!out.status.success() && PiperineProcess::text(&out.stderr).contains("which is 0, so every draw would be 0"), "{out:?}");
+}
+
+#[test]
+fn a_yield_search_that_reaches_a_param_of_zero_goes_on_and_warns_once() {
+    // nothing varies at `x = 0` and the yield there is well defined: every draw passes
+    let out = BatchProject::piperine(&["run", "floor_search"]);
+    let (said, warned) = (PiperineProcess::text(&out.stdout), PiperineProcess::text(&out.stderr));
+    assert!(out.status.success() && said.lines().any(|line| line == "best: Floor.x = 0 | yield = 1.000000e0"), "{said}\n{warned}");
+    assert_eq!(warned.matches("these did not vary: `Floor.x`").count(), 1, "{warned}");
 }
 
 #[test]

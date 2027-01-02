@@ -424,7 +424,9 @@ impl<'py> PyBatch<'py> {
         });
         wait.finish()?;
         let report = ran.map_err(|failure| FailureMap::raised(py, &failure))?;
-        for warning in [fast.warning(), unchecked.warning()].into_iter().flatten() {
+        // draws nothing of was judged count as nothing: their report has no share
+        unchecked.told(&report);
+        for warning in [fast.warning(), unchecked.warning(), report.not_varied_warning()].into_iter().flatten() {
             py.import("warnings")?.call_method1("warn", (warning, py.None(), 2))?;
         }
         Ok(report)
@@ -608,8 +610,8 @@ impl NativeDraw {
 pub(crate) struct NativeMonteCarloReport {
     /// Every draw, in order.
     draws: Vec<NativeDraw>,
-    /// The share of the draws that passed.
-    yield_share: f64,
+    /// The share of the draws that passed; `None` when nothing was judged.
+    yield_share: Option<f64>,
     /// How many draws ran and reached no check.
     draws_with_no_check: usize,
     /// Whether every draw ran with no failing `require` and no `fatal`.
@@ -644,9 +646,9 @@ impl NativeMonteCarloReport {
         self.draws.iter().map(|draw| Py::new(py, draw.clone())).collect()
     }
 
-    /// The share of the draws that passed, from 0 to 1.
+    /// The share of the draws that passed, from 0 to 1; `None` when nothing was judged.
     #[getter]
-    fn yield_share(&self) -> f64 {
+    fn yield_share(&self) -> Option<f64> {
         self.yield_share
     }
 
@@ -694,6 +696,12 @@ impl NativeOptimizeReport {
     #[getter]
     fn margins(&self) -> Vec<(String, f64)> {
         self.report.margins.clone()
+    }
+
+    /// In a yield search, how many draws of the best candidate reached no check; else 0.
+    #[getter]
+    fn draws_with_no_check(&self) -> usize {
+        self.report.draws_with_no_check
     }
 
     /// The varied params whose best value lies on a bound of their `where`, by full path.

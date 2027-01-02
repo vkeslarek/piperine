@@ -148,8 +148,9 @@ class MonteCarloReport:
         return self._draws
 
     @property
-    def yield_share(self) -> float:
-        """The draws that passed over all of them, from 0 to 1."""
+    def yield_share(self) -> float | None:
+        """The draws that passed over all of them, from 0 to 1; ``None`` when nothing was judged: the designs the batch
+        ran hold no ``require``, ``fatal`` or failed ``finish``, and ``constraints`` names nothing."""
         return self._native.yield_share
 
     @property
@@ -159,7 +160,7 @@ class MonteCarloReport:
 
     @property
     def passed(self) -> bool:
-        """Whether every draw ran, with no failing ``require`` and no ``fatal``."""
+        """Whether the run was judged, and every draw ran with no failing ``require`` and no ``fatal``."""
         return self._native.passed
 
     def table(self) -> Table:
@@ -193,7 +194,8 @@ class SweptReport:
 class OptimizeReport:
     """What an optimization gives: the best candidate and its margins, the params it leaves on a bound of their ``where``,
     the candidates simulated, those of them that failed, those a ``where`` refused, the iterations of the search and why it
-    ended: ``converged``, ``flat`` (no feasible candidate changed the objective) or ``max_iterations``."""
+    ended: ``converged``, ``flat`` (no feasible candidate changed the objective) or ``max_iterations``; and, in a yield
+    search, how many draws of the best candidate reached no check."""
 
     best: dict[str, float]
     margins: dict[str, float]
@@ -203,6 +205,7 @@ class OptimizeReport:
     not_simulated: int
     iterations: int
     stopped: str
+    draws_with_no_check: int
 
     @classmethod
     def _from_native(cls, native: _piperine._OptimizeReport) -> OptimizeReport:
@@ -216,6 +219,7 @@ class OptimizeReport:
             native.not_simulated,
             native.iterations,
             native.stopped,
+            native.draws_with_no_check,
         )
 
 

@@ -8,19 +8,26 @@ A repair release: yields, searches, Fourier analyses and power MOSFETs no longer
 Four requests that were accepted are now refused by name; each says what to write instead.
 
 ### Changed
-- A Monte Carlo run, or a `piperine test` of a batch, of a design with no check at all is refused. Add a `require`,
-  `target` or `fatal` to the design, or name `constraints`.
-- A Monte Carlo spread given as `rel` around a value of 0 is refused. Give `sigma`, or `lo` and `hi` of a uniform.
-- `fourier` of a `pss` run with a frequency that is no whole multiple of the orbit's is refused. Give the orbit's
-  frequency, which the refusal states, or a multiple of it.
+- A batch nothing of which can fail has no yield: no point's design holds a `require`, a `fatal`, a `finish` that may
+  fail or another check, and `constraints` names nothing. It runs and gives its table, says `yield: none, nothing was
+  judged`, `piperine test` of it (a sweep too) fails, and a yield search of it is refused. Add a `require` or `fatal` to
+  the design, or name `constraints`; a `target` alone only reports.
+- `MonteCarloReport.yield_share` is `None` (`Option<f64>` in Rust, `float | None` in Python) where there is no yield. In
+  Rust write `if let Some(share) = report.yield_share`; in Python test it against `None` before arithmetic.
+- A Monte Carlo spread given as `rel` is refused when every param it reaches is 0. Give `sigma`, or `lo` and `hi` of a
+  uniform. When some of them are 0 the run goes on and one warning names those that do not vary, and a yield search
+  that brings a param to 0 goes on too, with the same warning.
+- `fourier` of a `pss` run takes the orbit's frequency, `1 / period`, or a whole multiple of it; any other is refused.
+  Give the orbit's frequency, which the refusal states.
 - A param named twice in `gradients` (or the `wrt` of `sens`) is refused. Name each param once.
 
 ### Fixed
-- A Monte Carlo run of a design with no check said a yield of 100 % and passed, and a `rel` spread around 0 drew 0 every
+- A Monte Carlo run of a design with no check, or with targets alone and no `constraints`, said a yield of 100 % and passed, and a `rel` spread around 0 drew 0 every
   time and said the same. Draws that reach none of a design's checks still count as passing, and the yield line, `test`,
-  a warning and `draws_with_no_check` now say how many they were.
-- `fourier` of a `pss` run beside the orbit's frequency printed the harmonics of a cut signal (a THD of 21.8 % where it
-  is 12.9 %).
+  a warning, the `best` line of a yield search and `draws_with_no_check` now say how many they were.
+- `fourier` of a `pss` run away from the orbit's frequency printed the harmonics of a cut signal (a THD of 21.8 % where
+  it is 12.9 %, and 76.6 % at twice the orbit's frequency). The sums now run over the whole orbit, and a warning names a
+  component of the orbit that the fundamental asked for does not count.
 - `method = "gradient"` that starts where the objective has no slope, as on a least of the margin it maximizes, says
   `flat` instead of `converged`.
 - A power MOSFET (`Vdmos`) with a large `lambda` can settle where its channel law has no meaning (far in reverse, with a
@@ -32,10 +39,11 @@ Four requests that were accepted are now refused by name; each says what to writ
 - `piperine info` no longer pads a column to a `where` of thousands of characters, which made the table unreadable.
 
 ### Specification
-- `fourier` on a `pss` run takes a fundamental that is a whole multiple of the orbit's frequency (§23).
+- `fourier` on a `pss` run takes the orbit's frequency or a whole multiple of it, sums over the whole orbit and warns of
+  a component it does not count (§23).
 - A param named twice in `gradients` or `wrt` is refused (§23).
-- A design with no check has no yield; draws that reach no check pass and are counted; `rel` around 0 is refused (§23.1
-  rule 5).
+- A batch nothing of which is judged has no yield; draws that reach no check pass and are counted; `rel` around 0 is
+  refused (§23.1 rule 5).
 - A gradient search that starts with no slope ends `flat` (§23.2 rule 9).
 - What the first row of a held node shows (§16, H1).
 
@@ -43,6 +51,9 @@ Four requests that were accepted are now refused by name; each says what to writ
 - A build with many gradient params takes a lot of memory: a BSIM4 design takes about 1.4 GB with 45 and over 4 GB with
   90. Ask for the params you need.
 - `Option<f64>` params, `vth0`, `toxe` and `u0` of a BSIM4 among them, have no gradient.
+- The derivative of an edge read through a `delay` can be off by up to some 9 % at default tolerances (-1.187e-9 s/V for
+  -1.094e-9); it is within 1 % at `reltol` 1e-5 with 10 ps steps.
+- A gradient search is local: where the objective turns flat on its way it says `converged`.
 - The limits of 0.5.1 below still hold, except that `Vdmos` now warns.
 
 ## 0.5.1 — 2027-01-02

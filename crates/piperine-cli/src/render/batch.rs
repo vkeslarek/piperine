@@ -224,7 +224,7 @@ mod tests {
         /// The report of a search that ended by `stopped` after 8 iterations, with the counts `candidates`, `failed` and
         /// `not_simulated`.
         fn report(stopped: OptimizeStop, [candidates, failed, not_simulated]: [u32; 3]) -> OptimizeReport {
-            OptimizeReport { best: Vec::new(), margins: Vec::new(), at_bounds: Vec::new(), candidates, failed, not_simulated, iterations: 8, stopped }
+            OptimizeReport { best: Vec::new(), margins: Vec::new(), at_bounds: Vec::new(), candidates, failed, not_simulated, iterations: 8, stopped, draws_with_no_check: 0, not_varied: Vec::new() }
         }
     }
 

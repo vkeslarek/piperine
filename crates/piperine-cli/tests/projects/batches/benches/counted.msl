@@ -1,0 +1,29 @@
+//! Batches whose checks stand at some of their points alone, or that hold a `target` and no check.
+
+module Part() {
+    k: f64 = 1.0;
+}
+digital for Part {
+    on at(1u) { require("small", k < 1.5); }
+}
+
+module Count() {
+    x: f64 = 0.25;
+    n: u8 = 0;
+    if n > 0 { let p = Part() { k: x }; }
+}
+
+module Margin() {
+    x: f64 = 0.25;
+}
+digital for Margin {
+    on at(1u) { target("margin", x + 1.0); }
+}
+
+/// Its yield is highest where `x` is 0, on the bound of its `where`.
+module Floor() {
+    x: f64 = 0.1 where x >= 0.0 && x <= 1.0;
+}
+digital for Floor {
+    on at(1u) { require("low", x < 0.05); }
+}

@@ -253,16 +253,22 @@ impl Failure {
         matches!(self, Failure::Host { code: "E0802", .. })
     }
 
-    /// What a batch that is judged on a design with no check says (§23.1 rule 5).
-    const NOTHING_TO_JUDGE: &'static str = "nothing can be judged";
+    /// What a batch that nothing of was judged says (§23.1 rule 5).
+    const NOTHING_TO_JUDGE: &'static str = "nothing was judged";
 
-    /// The `P0010` of a yield, or of a judged batch, on a design that holds no check.
-    pub fn nothing_to_judge() -> Failure {
-        let message = format!("{}: the design holds no `require`, `target` or `fatal`, and `constraints` names none, so there is no yield and no verdict; add a check to the design", Failure::NOTHING_TO_JUDGE);
-        Failure::Host { code: "P0010", message }
+    /// What a batch that has no yield and no verdict says; `targets` says that it writes a `target`, which judges nothing
+    /// unless `constraints` names it.
+    pub(crate) fn nothing_judged_sentence(targets: bool) -> String {
+        let alone = if targets { "; a `target` judges only when `constraints` names it" } else { "" };
+        format!("{} (no require, fatal or constraint in the design{alone})", Failure::NOTHING_TO_JUDGE)
     }
 
-    /// Whether this is the refusal of a batch judged on a design with no check.
+    /// The `P0010` that refuses a batch for `sentence`, of [`Failure::nothing_judged_sentence`].
+    pub(crate) fn nothing_to_judge(sentence: String) -> Failure {
+        Failure::Host { code: "P0010", message: sentence }
+    }
+
+    /// Whether this says that nothing of a batch was judged.
     pub fn is_nothing_to_judge(&self) -> bool {
         matches!(self, Failure::Host { code: "P0010", message } if message.starts_with(Failure::NOTHING_TO_JUDGE))
     }

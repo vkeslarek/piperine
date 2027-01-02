@@ -8,5 +8,5 @@ module Stall() {
 }
 analog for Stall { i(r#out, gnd) +> drive + gain * v(r#out, gnd) * v(r#out, gnd); }
 digital for Stall {
-    on at(1u) { target("push", gain); }
+    on at(1u) { target("push", gain); require("ran", true); }
 }

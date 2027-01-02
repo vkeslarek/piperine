@@ -301,9 +301,12 @@ impl BatchSink for Unwatched {}
 pub struct MonteCarloReport {
     /// Every draw, in order.
     pub draws: Vec<DrawOutcome>,
-    /// The draws that passed over all of them, from 0 to 1.
-    pub yield_share: f64,
-    /// How many draws ran and reached no check ([`DrawOutcome::reached_no_check`]). They count as passing.
+    /// The draws that passed over all of them, from 0 to 1; `None` when nothing was judged: no draw of this report was run on
+    /// a design that holds something that can fail it, and `constraints` names nothing ([`MonteCarloReport::nothing_judged`]).
+    pub yield_share: Option<f64>,
+    /// The params every draw leaves at 0, their `rel` given around 0, by full path.
+    pub not_varied: Vec<String>,
+    /// How many draws ran and reached no check ([`DrawOutcome::reached_no_check`]). They count as passing in a yield.
     pub draws_with_no_check: usize,
 }
 
@@ -359,6 +362,10 @@ pub struct OptimizeReport {
     pub iterations: u32,
     /// Why the search ended.
     pub stopped: OptimizeStop,
+    /// In a yield search, how many draws of the best candidate reached no check, which count as passing; else 0.
+    pub draws_with_no_check: usize,
+    /// In a yield search, the params some candidate left at 0 in every draw, their `rel` given around 0, by full path.
+    pub not_varied: Vec<String>,
 }
 
 /// Why an optimization ended.
@@ -425,8 +432,41 @@ impl BatchReport {
         match self {
             BatchReport::Sweep(report) => report.passed(),
             BatchReport::MonteCarlo(report) => report.passed(),
-            BatchReport::SweptMonteCarlo(points) => points.iter().all(SweptReport::passed),
+            BatchReport::SweptMonteCarlo(points) => SweptReport::all_passed(points),
             BatchReport::Optimize(_) => true,
+        }
+    }
+
+    /// The one warning of the params that a `rel` around 0 did not vary; `None` when every one varied.
+    pub fn not_varied_warning(&self) -> Option<String> {
+        let reports = match self {
+            BatchReport::Sweep(_) => return None,
+            BatchReport::MonteCarlo(report) => vec![&report.not_varied],
+            BatchReport::SweptMonteCarlo(points) => points.iter().filter_map(|swept| swept.report.as_ref().ok()).map(|report| &report.not_varied).collect(),
+            BatchReport::Optimize(report) => vec![&report.not_varied],
+        };
+        let mut named: Vec<&str> = reports.into_iter().flatten().map(String::as_str).collect();
+        named.sort_unstable();
+        named.dedup();
+        if named.is_empty() {
+            return None;
+        }
+        let named: Vec<String> = named.into_iter().map(|name| format!("`{name}`")).collect();
+        Some(format!("`rel` gives no spread around a value of 0, and these did not vary: {}", named.join(", ")))
+    }
+
+    /// Why nothing of a sweep or of a Monte Carlo run was judged; `None` when something was. Each point of a swept Monte
+    /// Carlo run has its own yield or none; this says that no point has one.
+    pub fn nothing_judged(&self) -> Option<String> {
+        match self {
+            BatchReport::Sweep(report) => report.nothing_judged(),
+            BatchReport::MonteCarlo(report) => report.nothing_judged(),
+            BatchReport::SweptMonteCarlo(points) => {
+                let mut reports = points.iter().filter_map(|swept| swept.report.as_ref().ok());
+                let first = reports.next()?.nothing_judged()?;
+                reports.all(|report| report.yield_share.is_none()).then_some(first)
+            }
+            BatchReport::Optimize(_) => None,
         }
     }
 }

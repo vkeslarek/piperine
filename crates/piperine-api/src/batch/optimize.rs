@@ -5,6 +5,7 @@
 //! its [`CandidateRank`], kept with its margins in [`Candidates`] for the report. With `method = "gradient"` each candidate runs on
 //! the design of the same request with every varied param among its `gradients`, and [`TargetSlopes`] ties each margin to its slope.
 
+use std::collections::BTreeSet;
 use piperine_ir::{Ir, ReservedField, ReservedStream};
 
 use super::bounds::WhereBox;
@@ -14,7 +15,7 @@ use super::gradient_search::{AskedMargin, GradientSearch, MarginLine, Slopes};
 use super::point::{BatchPoint, PointOutcome, StructuralValues};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
-use super::{BatchOptions, BatchReport, BatchSink, CancelledBatch, Combine, CutPoint, Method, MonteCarlo, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Unwatched};
+use super::{BatchOptions, BatchReport, BatchSink, CancelledBatch, Combine, CutPoint, Method, MonteCarlo, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::gradients::{GradientEntry, Gradients, NoGradient};
@@ -340,6 +341,8 @@ struct JudgedCandidate {
     rank: CandidateRank,
     /// The margin of each objective, then of each constraint; none for a candidate that did not run.
     margins: Vec<(String, f64)>,
+    /// In a yield search, how many of its draws reached no check.
+    unreached: usize,
     /// What it misses, with how far below 0: each constraint not met, else each `require` that failed and a `fatal`.
     missed: Vec<(String, f64)>,
 }
@@ -350,15 +353,15 @@ impl JudgedCandidate {
 
     /// A candidate that did not run, or whose run failed.
     fn failed(values: Vec<(String, f64)>) -> JudgedCandidate {
-        JudgedCandidate { values, rank: CandidateRank::failed(), margins: Vec::new(), missed: Vec::new() }
+        JudgedCandidate { values, rank: CandidateRank::failed(), margins: Vec::new(), unreached: 0, missed: Vec::new() }
     }
 
     /// A candidate whose Monte Carlo run has the yield `share`. One no draw of which passes misses its yield, so a search that
     /// ends there found no design; its rank stays the lowest yield, below every other candidate that ran.
-    fn of_yield(values: Vec<(String, f64)>, share: f64) -> JudgedCandidate {
+    fn of_yield(values: Vec<(String, f64)>, share: f64, unreached: usize) -> JudgedCandidate {
         let margins = vec![("yield".to_string(), share)];
         let missed = if share > 0.0 { Vec::new() } else { margins.clone() };
-        JudgedCandidate { values, rank: CandidateRank::feasible(share), margins, missed }
+        JudgedCandidate { values, rank: CandidateRank::feasible(share), margins, unreached, missed }
     }
 
     /// A candidate whose run `verdict` judged, under the targets of `optimize`. A candidate with an objective or a constraint
@@ -386,7 +389,7 @@ impl JudgedCandidate {
         } else {
             CandidateRank::infeasible(unmet.iter().chain(&failed_checks).map(|(_, margin)| -margin).sum())
         };
-        Ok(JudgedCandidate { values, rank, margins, missed: if unmet.is_empty() { failed_checks } else { unmet } })
+        Ok(JudgedCandidate { values, rank, margins, unreached: 0, missed: if unmet.is_empty() { failed_checks } else { unmet } })
     }
 
     /// The end of a search whose best candidate this is, when it misses something: the most negative of what it misses.
@@ -411,6 +414,8 @@ struct Candidates<'a> {
     judged: Vec<JudgedCandidate>,
     /// How many of them ran.
     ran: u32,
+    /// The params a candidate of a yield search left at 0 in every draw.
+    not_varied: BTreeSet<String>,
     /// How many of them a `where` refused.
     not_simulated: u32,
     /// Whether the names of the objectives and the constraints were held to the targets of a run.
@@ -424,7 +429,7 @@ struct Candidates<'a> {
 impl<'a> Candidates<'a> {
     /// No candidate yet.
     fn new(call: BatchCall<'a>, space: &'a SearchSpace, sink: &'a mut dyn BatchSink) -> Candidates<'a> {
-        Candidates { shown: &call.spec.streams, call, space, sink, judged: Vec::new(), ran: 0, not_simulated: 0, names_checked: false, first_failure: None, cut: Vec::new() }
+        Candidates { shown: &call.spec.streams, call, space, sink, judged: Vec::new(), ran: 0, not_varied: BTreeSet::new(), not_simulated: 0, names_checked: false, first_failure: None, cut: Vec::new() }
     }
 
     /// Runs the candidates at `points` as one batch and ranks each by the targets of `optimize`.
@@ -501,9 +506,11 @@ impl<'a> Candidates<'a> {
             let values = self.space.values(point);
             let given = Candidates::given(&values);
             let (share, result) = match self.drawn(monte_carlo, &given) {
-                Ok((share, point)) => (Some(share), Ok(point)),
+                Ok((share, point)) => (Some((share, point.draws_with_no_check)), Ok(point)),
                 // a value the param's `where` refuses: the candidate is not simulated, and the search goes on
                 Err(refusal) if refusal.is_refused_by_where() => (None, Err(refusal)),
+                // a later candidate whose draws build nothing that can be judged has no yield; the first one refuses the search
+                Err(none) if none.is_nothing_to_judge() && self.ran > 0 => (None, Err(none)),
                 Err(Failure::Cancelled) => {
                     self.cut.push(CutPoint { index: self.judged.len() as u32, values: given });
                     return Err(Failure::Cancelled);
@@ -512,7 +519,7 @@ impl<'a> Candidates<'a> {
             };
             self.hand_over(&given, result);
             self.judged.push(match share {
-                Some(share) => JudgedCandidate::of_yield(values, share),
+                Some((share, unreached)) => JudgedCandidate::of_yield(values, share, unreached),
                 None => JudgedCandidate::failed(values),
             });
         }
@@ -521,13 +528,15 @@ impl<'a> Candidates<'a> {
 
     /// The yield of the Monte Carlo run around the values `given`, and the point that shows it: the table of its draws. The draws
     /// are many runs, so the point has no verdict and no record of its own, and its outcome is that of a session not yet run.
-    fn drawn(&self, monte_carlo: &MonteCarlo, given: &[(String, HostValue)]) -> Result<(f64, PointResult), Failure> {
+    fn drawn(&mut self, monte_carlo: &MonteCarlo, given: &[(String, HostValue)]) -> Result<(f64, PointResult), Failure> {
         let point = BatchPoint { index: 0, values: given.to_vec() };
         let design = DesignCache::new(self.call.design, self.call.options).design(self.call.spec, &point)?;
         let spec = point.request_on(&design, self.call.spec)?;
         let outcome = monte_carlo.opened(&design, &spec, self.call.options)?;
-        let report = monte_carlo.run(&design, &spec, self.call.options, &mut Unwatched)?;
-        let (share, draws_with_no_check) = (report.yield_share, report.draws_with_no_check);
+        let report = monte_carlo.run_candidate(&design, &spec, self.call.options)?;
+        self.not_varied.extend(report.not_varied.iter().cloned());
+        let draws_with_no_check = report.draws_with_no_check;
+        let Some(share) = report.yield_share else { return Err(Failure::nothing_to_judge(report.nothing_judged().unwrap_or_default())) };
         Ok((share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new(), yield_share: Some(share), draws_with_no_check }))
     }
 
@@ -619,6 +628,8 @@ impl<'a> Candidates<'a> {
             not_simulated: self.not_simulated,
             iterations: 0,
             stopped: OptimizeStop::Interrupted,
+            draws_with_no_check: best.map_or(0, |best| best.unreached),
+            not_varied: self.not_varied.iter().cloned().collect(),
         }
     }
 
@@ -649,6 +660,8 @@ impl<'a> Candidates<'a> {
             not_simulated: self.not_simulated,
             iterations: end.iterations,
             stopped,
+            draws_with_no_check: best.unreached,
+            not_varied: self.not_varied.into_iter().collect(),
         })
     }
 }

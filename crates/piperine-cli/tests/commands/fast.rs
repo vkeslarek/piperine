@@ -57,6 +57,7 @@ digital for Clock { on q.changed() { q <- !q after if q { high } else { 50u - hi
 module Drive(in d: Bit, y: Electrical) { let ramp = transition(if d { 5.0 } else { 0.0 }, 0.0, 1n, 1n); }
 analog for Drive { i(y) +> (v(y) - ramp) / 50.0; }
 pub module Top() { signal b: Electrical; signal q: Bit; let c = Clock(q); let d = Drive(q, b); }
+digital for Top { on at(1u) { require("ran", true); } }
 "#;
 
 /// The pulse at a fast step of a microsecond, alone and at two widths.

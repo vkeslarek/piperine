@@ -118,6 +118,14 @@ impl SweptReport {
     pub fn passed(&self) -> bool {
         self.report.as_ref().is_ok_and(MonteCarloReport::passed)
     }
+
+    /// Whether the swept run of `points` passes: some point was judged, and every point that was passes. A point with nothing
+    /// to judge neither passes nor fails it, and one with no report fails it.
+    pub fn all_passed(points: &[SweptReport]) -> bool {
+        let judged = |swept: &SweptReport| matches!(&swept.report, Ok(report) if report.yield_share.is_some());
+        let idle = |swept: &SweptReport| matches!(&swept.report, Ok(report) if report.yield_share.is_none());
+        points.iter().any(judged) && points.iter().all(|swept| idle(swept) || swept.passed())
+    }
 }
 
 impl SweptRun<'_> {
@@ -144,7 +152,7 @@ impl SweptRun<'_> {
             let mut cut = Vec::new();
             let report = match self.point(&mut designs, &point, sink, &mut reports, &mut cut) {
                 Err(Failure::Cancelled) => {
-                    sink.interrupted(CancelledBatch { report: BatchReport::SweptMonteCarlo(reports), cut });
+                        sink.interrupted(CancelledBatch { report: BatchReport::SweptMonteCarlo(reports), cut });
                     return Err(Failure::Cancelled);
                 }
                 report => report,
