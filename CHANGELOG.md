@@ -21,6 +21,8 @@ What each version of Piperine means for the people who use it, newest first. Ope
 - A power MOSFET (`Vdmos`) with a large `lambda` can settle where its channel law has no meaning (far in reverse,
   with a current that circulates), as the same law in ngspice can: the run now warns, naming the instance, `lambda` and
   the voltage.
+- A gradient was lost (`E0808`) after an ordinary crossing when the run located it very near its level, as with some
+  switching edges of a BSIM4 output: the derivative is given.
 
 ## 0.5.1 — 2027-01-02
 
