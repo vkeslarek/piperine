@@ -5,6 +5,32 @@ Base: `content.html` of `origin/mcu/join` (b63ed4b70), lines 31611-31958 (its ch
 (`/var/tmp/book-kit-mcu`, the same commit); the workspace of the runs is `/var/tmp/book-part4-work/ws`, laid out from
 the listings by `mkws.py` as the old tests lay them out.
 
+## Run again with the toolkit joined (2027-01-02)
+Tree: branch `book-excellence/mcu`, the merge 06d8df7e2 of the new Book (5158187d8) with `origin/v060/mcu-toolkit`
+(fab468b3b). Programs: `piperine` and `piperine-mcu` of that tree, debug build (`cargo build -p piperine-cli`,
+`cargo build -p piperine-mcu --features runner --bin piperine-mcu`). The files that ran are in the repository, under
+`tests/book/fixtures/mcu/`: `ws/` is one Cargo workspace with a crate for each firmware and target of the part (one
+per stage where a chapter changes a file step by step) and the boards; `host/` holds the host programs. Where the
+notes below name `/var/tmp/book-part4-work/ws` or the kit, read `tests/book/fixtures/mcu/ws` and this tree. To run
+them: `cargo build --workspace --exclude bare-target` in `ws/` (`bare-target` must not build); a board that links
+`../firmware/target/debug/lib*.so` needs `<board>/firmware/target` to be the workspace's target directory (a link,
+not kept in the repository); the lone `.msl` files of `ws/` link `target/debug/lib*.so` beside themselves. Every
+output block below is the standard output of its command, byte for byte.
+
+| Block | Where | Command |
+| --- | --- | --- |
+| `blink` | `ws/board` (crates `blink-firmware`, `blink-sim`) | `piperine run blink --print chip.gpio0 --print-step 0.5e-3` |
+| `overcurrent` | `ws/board100` (the load at 100 Ω) | the same command |
+| `follow` | `ws/follow.msl` (crates `follow-firmware`, `follow-sim`) | the command of the page |
+| host `load` | `host/load.rs`, run in `ws/board` | a binary built against this tree (`piperine` by path) |
+
+What changed on the page, and only this: the `limits` lines left the three output blocks (the generic chip states no
+memory, so a run on it writes no such record) and the paragraph that explained them is gone; the three sentences that
+named an ESP32 module (the path of the part, the chip description, the package) now name a second chip that chapter 33
+describes, and say that the library ships no part; the Rust host program passes `HostValue::Real(ohms)`.
+Everything else printed what the page held. **Not run again:** `host/load.py` (no Python host of this tree was
+built; the text is unchanged) and the two runs of the Try it.
+
 ## Run again on the final tree
 Every block below ran on b63ed4b70, a day older than the tree of the other parts. All of them must run again when
 `mcu-cosim` is on main: the three `data-mcu-output` blocks, the host box `load`, and the two runs of the Try it.
