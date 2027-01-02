@@ -20,13 +20,16 @@ Base `release-051/join` (bb6786ca5), feature `live-defaults-join` (0005caec7), m
 - `sens` refusing `wrt` of a param a default reads (Q3, `P0010`), and the branch's extension of the session's derived set: needless,
   `sens` takes the derivatives of `gradients`. The derivative is the whole one, through the default.
 - "Only a structural param's default fixes what it reads": read with three kinds on `main`. A default of a param that is structural
-  by its variant, or that is an initial key, fixes the variant of what it reads, not the whole param.
+  by its variant is folded whole and fixes the whole of each param it reads (`w` of `p: f64? = Some(w)`); the default of an
+  initial key makes what it reads an initial key.
 - GAPS L126 is not closed (R7 keeps it). ROADMAP item 7 said it was.
 
 ## Choices with two readings
 
-- A default of a param that is structural only by its variant fixes only the variant of what it reads (one rule with every
-  other position). The other reading, that it fixes the whole param, refuses more writes.
+- A default of a param that is structural only by its variant fixes the whole of what it reads: the elaborator folds the
+  default to a value, which needs every param in it. The other reading, that it fixes only what chooses the variant (one
+  rule with every other position), refuses fewer writes and needs a fold of a variant without its payload, which is not
+  built (corrected 2027-01-02: this file claimed it was).
 - A param read by the default of an initial key is an initial key too, so it stays writable during a run. The other reading
   keeps it live, which would need the start of the run to move (the rider).
 

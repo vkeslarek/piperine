@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/live-param-defaults/design.md`
 **Spec**: `.specs/features/live-param-defaults/spec.md`
-**Status**: Draft - waits for the user's approval of the spec and of this breakdown; open questions Q1 to Q5 of the spec each carry the default this breakdown builds on
+**Status**: Built and judged (`verification-060.md`). Boxes ticked on 2027-01-02 from the code and the verdict. Open: T15 (not built: `sens` takes the derivatives of `gradients`, see `join.md`), the artifact of T19, the ledger box of T20, and T21 and T22 (the gate)
 **Starts**: from the head of `all-join` (7d89d69d7 when this was written), or from `main` once `all-join` is `main`
 **Worktree**: `/home/keslarek/Git/piperine-live-defaults`, branch `feature/live-param-defaults`. Each lane of phase 1: `/home/keslarek/Git/piperine-live-defaults-<lane>`, branch `live-param-defaults/<lane>`, cut from the same commit. `/var/tmp/spec-closure/lane-rules.md` binds every lane.
 
@@ -117,9 +117,9 @@ T21 -> T22
 **Reuses**: `FrozenParam` and `IrBuilder::frozen_param` (`build.rs:476`); `set_param_origins` (`build.rs:811`)
 **Requirement**: LPD-03, LPD-06
 **Done when**:
-- [ ] the signatures match the contract character for character
-- [ ] both lists are `serde(default, skip_serializing_if = "Vec::is_empty")`, and `release_spare_capacity` shrinks the instance's
-- [ ] `crates/piperine-ir/tests/text/serialization.rs` gains a round trip of a body and an instance with a live default, and a design without one serializes no `live_defaults` key
+- [x] the signatures match the contract character for character
+- [x] both lists are `serde(default, skip_serializing_if = "Vec::is_empty")`, and `release_spare_capacity` shrinks the instance's
+- [x] `crates/piperine-ir/tests/text/serialization.rs` gains a round trip of a body and an instance with a live default, and a design without one serializes no `live_defaults` key
 **Tests**: integration
 **Gate**: quick
 **Commit**: `feat(ir): carry a live default and the instances that hold it`
@@ -135,7 +135,7 @@ T21 -> T22
 **Reuses**: the `frozen` lines (`print/body.rs:245`), the `origins (..)` suffix (`print/body.rs:476`)
 **Requirement**: LPD-06
 **Done when**:
-- [ ] `crates/piperine-ir/tests/text/print.rs` pins both forms and that a design without a live default prints what it printed
+- [x] `crates/piperine-ir/tests/text/print.rs` pins both forms and that a design without a live default prints what it printed
 **Tests**: integration
 **Gate**: quick
 **Commit**: `feat(ir): print a live default and the params that hold it`
@@ -151,7 +151,7 @@ T21 -> T22
 **Reuses**: the rule of `ChildValue::Expression` (`check/code.rs:119`), `check/ids.rs:348`, `check/parents.rs:62`
 **Requirement**: LPD-14
 **Done when**:
-- [ ] `crates/piperine-ir/tests/model/check.rs` has one test per finding, each asserting the finding's text names the param
+- [x] `crates/piperine-ir/tests/model/check.rs` has one test per finding, each asserting the finding's text names the param
 **Tests**: integration
 **Gate**: quick
 **Commit**: `feat(ir): check what a live default reads`
@@ -167,8 +167,8 @@ T21 -> T22
 **Reuses**: row 8 (a bound param value), which admits `param` the same way
 **Requirement**: LPD-01
 **Done when**:
-- [ ] `crates/piperine-language/tests/types_analog/positions.rs:52` is re-pinned to "the default of a param admits at most `param`", with the reason of `design.md` in a comment
-- [ ] a default that reads `now()` is still `E0321` and one that reads `temperature()` still `E0323` (existing tests, untouched)
+- [x] `crates/piperine-language/tests/types_analog/positions.rs:52` is re-pinned to "the default of a param admits at most `param`", with the reason of `design.md` in a comment
+- [x] a default that reads `now()` is still `E0321` and one that reads `temperature()` still `E0323` (existing tests, untouched)
 **Tests**: integration
 **Gate**: quick
 **Commit**: `feat(lang): the default of a param admits a param`
@@ -184,10 +184,10 @@ T21 -> T22
 **Reuses**: `default_owner` (`types/stage/judge.rs:132`), `Design::declared_before`
 **Requirement**: LPD-01, LPD-02
 **Done when**:
-- [ ] `types_modules/structural_params.rs::stage05_ac1_param_read_position_admits_only_const_row` is re-pinned: `base` is `false`
-- [ ] `...::the_checker_and_the_key_params_agree_on_what_is_structural` is re-pinned and gains the case `follows` as an array length, where `base` is structural
-- [ ] new `a_default_of_a_structural_param_fixes_what_it_reads`: a chain of three defaults ending in an array length marks all three; the same chain ending in a value marks none
-- [ ] new `a_default_of_a_str_param_fixes_what_it_reads`
+- [x] `types_modules/structural_params.rs::stage05_ac1_param_read_position_admits_only_const_row` is re-pinned: `base` is `false`
+- [x] `...::the_checker_and_the_key_params_agree_on_what_is_structural` is re-pinned and gains the case `follows` as an array length, where `base` is structural
+- [x] new `a_default_of_a_structural_param_fixes_what_it_reads`: a chain of three defaults ending in an array length marks all three; the same chain ending in a value marks none
+- [x] new `a_default_of_a_str_param_fixes_what_it_reads`
 **Tests**: integration
 **Gate**: quick
 **Commit**: `feat(lang): only a default fixed at elaboration fixes what it reads`
@@ -203,8 +203,8 @@ T21 -> T22
 **Reuses**: `operator_keys` (`structural.rs:942`), which already closes over the defaults of keys
 **Requirement**: LPD-01, LPD-02
 **Done when**:
-- [ ] the module documentation of `structural.rs` states the rule as spec R1
-- [ ] no other classifier is reordered
+- [x] the module documentation of `structural.rs` states the rule as spec R1
+- [x] no other classifier is reordered
 **Tests**: integration (written in T10, the lane's test task, which is the first commit of the lane that can state the IR)
 **Gate**: quick
 **Commit**: `feat(lang): a key's default alone makes its reads keys`
@@ -220,9 +220,9 @@ T21 -> T22
 **Reuses**: the lowering of the param's `where` (`body.rs:346`); `default_at` (`body.rs:136`)
 **Requirement**: LPD-03, LPD-06
 **Done when**:
-- [ ] the readers of `BodyParam::default` (`crates/piperine-plan/src/plan/builder.rs:160`, `crates/piperine-plan/src/netlist.rs:272`) are read and the commit message says what each does with the new value
-- [ ] a generic module's instance lowers its default under its own substitution (`lower_body` sets it before `lower_param` runs)
-- [ ] a default the lowering refuses reports the lowering's diagnostic and records nothing
+- [x] the readers of `BodyParam::default` (`crates/piperine-plan/src/plan/builder.rs:160`, `crates/piperine-plan/src/netlist.rs:272`) are read and the commit message says what each does with the new value
+- [x] a generic module's instance lowers its default under its own substitution (`lower_body` sets it before `lower_param` runs)
+- [x] a default the lowering refuses reports the lowering's diagnostic and records nothing
 **Tests**: integration (T10)
 **Gate**: quick
 **Commit**: `feat(lang): lower a default that reads a live param`
@@ -238,8 +238,8 @@ T21 -> T22
 **Reuses**: `param_origins` and its `set_param_origins` call (`placement.rs:163-167`)
 **Requirement**: LPD-03, LPD-07
 **Done when**:
-- [ ] a param bound by the placement, by an alias block or by a template is not listed; the top's own params are listed like any instance's
-- [ ] the elaborated values of every instance are what trunk gives
+- [x] a param bound by the placement, by an alias block or by a template is not listed; the top's own params are listed like any instance's
+- [x] the elaborated values of every instance are what trunk gives
 **Tests**: integration (T10)
 **Gate**: quick
 **Commit**: `feat(lang): record the params of an instance that hold their default`
@@ -255,8 +255,8 @@ T21 -> T22
 **Reuses**: `freeze_what_gives` (`frozen_params.rs:89`), `collect_params`
 **Requirement**: LPD-11
 **Done when**:
-- [ ] spec example 3 lists `u.g` and `u.r` among the frozen params of `Top`'s body
-- [ ] a param the placement gave is followed through the placement as today, not through its default
+- [x] spec example 3 lists `u.g` and `u.r` among the frozen params of `Top`'s body
+- [x] a param the placement gave is followed through the placement as today, not through its default
 **Tests**: integration (T10)
 **Gate**: quick
 **Commit**: `feat(lang): a read taken at elaboration fixes what its default reads`
@@ -272,9 +272,9 @@ T21 -> T22
 **Reuses**: `SourceElaboration::ir`; the five examples of the spec, verbatim
 **Requirement**: LPD-01, LPD-02, LPD-03, LPD-06, LPD-11
 **Done when**:
-- [ ] each example of the spec is a test that reads `structural`, `live_defaults` of the body and of each instance, and the instance values
-- [ ] one test per fold site of item 5 states why it is unchanged (a key's default reads keys; a const generic is no param; a node choice reads keys)
-- [ ] a grep of `\.default\b` and `default_at` under `crates/piperine-language/src/elaboration` finds no site outside item 5 and T7 to T9; a site it finds is reported, not patched
+- [x] each example of the spec is a test that reads `structural`, `live_defaults` of the body and of each instance, and the instance values
+- [x] one test per fold site of item 5 states why it is unchanged (a key's default reads keys; a const generic is no param; a node choice reads keys)
+- [x] a grep of `\.default\b` and `default_at` under `crates/piperine-language/src/elaboration` finds no site outside item 5 and T7 to T9; a site it finds is reported, not patched
 **Tests**: integration
 **Gate**: quick
 **Commit**: `test(lang): pin the elaboration of a live default`
@@ -290,8 +290,8 @@ T21 -> T22
 **Reuses**: `DeriveParamReads::of`; `ChildIndex`
 **Requirement**: LPD-03, LPD-05
 **Done when**:
-- [ ] the inline tests cover: a default binding of an instance (`parent == child`); a chain inside an instance in declaration order; a placement binding before the default bindings of the same instance and both before the children's; two instances of one body sharing one function; `giving` blind to a default binding; `readers` seeing both sources
-- [ ] the three existing tests pass unchanged except `readers`, whose asserted values are the same numbers
+- [x] the inline tests cover: a default binding of an instance (`parent == child`); a chain inside an instance in declaration order; a placement binding before the default bindings of the same instance and both before the children's; two instances of one body sharing one function; `giving` blind to a default binding; `readers` seeing both sources
+- [x] the three existing tests pass unchanged except `readers`, whose asserted values are the same numbers
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(plan): a default over live params is a derive binding`
@@ -307,8 +307,8 @@ T21 -> T22
 **Reuses**: `ExpressionPrinter::of_placement`; `PinLayout::in_ir`
 **Requirement**: LPD-05, LPD-06
 **Done when**:
-- [ ] `crates/piperine-transpile/tests/print/derive.rs` pins: a default binding's function over its own instance's params; two instances, one function; the symbol and the signature of the export; the source of a design with no binding, unchanged
-- [ ] `LibraryPrinter::reached` (`print/library.rs:488`) is read: it takes the expressions from the bindings and needs no change, or the commit says what changed
+- [x] `crates/piperine-transpile/tests/print/derive.rs` pins: a default binding's function over its own instance's params; two instances, one function; the symbol and the signature of the export; the source of a design with no binding, unchanged
+- [x] `LibraryPrinter::reached` (`print/library.rs:488`) is read: it takes the expressions from the bindings and needs no change, or the commit says what changed
 **Tests**: integration
 **Gate**: quick
 **Commit**: `feat(transpile): print one derive function per expression`
@@ -324,8 +324,8 @@ T21 -> T22
 **Reuses**: `host_set` and `apply` (`params.rs:163,586`)
 **Requirement**: LPD-03, LPD-07, LPD-09, LPD-13
 **Done when**:
-- [ ] inline tests over a hand-built IR: a chain of two defaults; a default behind a placement binding; a host-given default param is skipped and what reads it is recomputed from the host's value; `r` and `g` given together keep `g` in either order; a refused write leaves `host_set` and every value as before; `Underived` names the default param in `E0802`
-- [ ] the four existing tests pass untouched
+- [x] inline tests over a hand-built IR: a chain of two defaults; a default behind a placement binding; a host-given default param is skipped and what reads it is recomputed from the host's value; `r` and `g` given together keep `g` in either order; a refused write leaves `host_set` and every value as before; `Underived` names the default param in `E0802`
+- [x] the four existing tests pass untouched
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(api): a set recomputes the defaults that read it`
@@ -341,7 +341,7 @@ T21 -> T22
 **Reuses**: `Params::holds_default`
 **Requirement**: LPD-09
 **Done when**:
-- [ ] an inline test: the `E0802` of `set r = 0.05` on spec example 1 names `r`, its value and the `where` of `g`
+- [x] an inline test: the `E0802` of `set r = 0.05` on spec example 1 names `r`, its value and the `where` of `g`
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(api): name the set that breaks the where of a default`
@@ -373,9 +373,9 @@ T21 -> T22
 **Reuses**: the helpers of `crates/piperine-api/tests/host/derived.rs` (`open`, `op`, `run`, `column`, `close`); `batch_sweep.rs` for the batch points
 **Requirement**: LPD-03, LPD-04, LPD-07, LPD-09 to LPD-12, LPD-15 to LPD-19
 **Done when**:
-- [ ] the file opens with a `//!` scope header
-- [ ] every refusal asserts the code and the names in the message
-- [ ] the cold-run comparisons assert every printed column
+- [x] the file opens with a `//!` scope header
+- [x] every refusal asserts the code and the names in the message
+- [x] the cold-run comparisons assert every printed column
 **Tests**: integration
 **Gate**: quick
 **Commit**: `test(api): a default follows the param it reads`
@@ -391,7 +391,7 @@ T21 -> T22
 **Reuses**: `metadata_lists_a_derived_param_at_the_value_the_run_uses` (`tests/host/derived.rs:296`)
 **Requirement**: LPD-08
 **Done when**:
-- [ ] two tests, each asserting value, origin and `structural`
+- [x] two tests, each asserting value, origin and `structural`
 **Tests**: integration
 **Gate**: quick
 **Commit**: `test(api): the origin and value of a param that holds its default`
@@ -407,7 +407,7 @@ T21 -> T22
 **Reuses**: the existing `info` table tests of that file
 **Requirement**: LPD-01, LPD-04
 **Done when**:
-- [ ] one test per command, the table rows compared whole
+- [x] one test per command, the table rows compared whole
 **Tests**: integration
 **Gate**: quick
 **Commit**: `test(cli): info and run of a design with a live default`
@@ -423,7 +423,7 @@ T21 -> T22
 **Reuses**: the form of the existing PARA REVISÃO marks of §8.1.2
 **Requirement**: LPD-01, LPD-02, LPD-07
 **Done when**:
-- [ ] the nine texts are in place and no other sentence moved
+- [x] the nine texts are in place and no other sentence moved
 - [ ] the Spec artifact is republished after the merge (memory "Docs artifacts"); the task records the version
 **Tests**: none (documents; the guard of `POSITIONS` against B.2.1 runs in `Run types`)
 **Gate**: quick
@@ -440,7 +440,7 @@ T21 -> T22
 **Reuses**: MD-69's entry as the form; ledger row 30 as the form of a relaxation
 **Requirement**: LPD-01
 **Done when**:
-- [ ] MD-105 names what it supersedes and extends
+- [x] MD-105 names what it supersedes and extends
 - [ ] each ledger row's test path exists on the merged branch
 **Tests**: none (documents; the ledger's guard runs in the `Build` line)
 **Gate**: quick
