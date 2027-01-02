@@ -23,9 +23,8 @@ impl WorkspaceProofs {
     pub fn shared() -> &'static WorkspaceProofs {
         static SHARED: OnceLock<WorkspaceProofs> = OnceLock::new();
         SHARED.get_or_init(|| {
-            let tree = SourceTree::of_workspace();
-            let scan = ItemScan::of(&tree);
-            WorkspaceProofs { tests: TestTargets::of_workspace(&tree, &scan), rows: SpecTableRows::of_workspace(), gaps: GapEntries::of_workspace() }
+            let tests = SourceTree::with_workspace(|tree| TestTargets::of_workspace(tree, &ItemScan::of(tree)));
+            WorkspaceProofs { tests, rows: SpecTableRows::of_workspace(), gaps: GapEntries::of_workspace() }
         })
     }
 

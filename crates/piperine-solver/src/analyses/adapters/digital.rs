@@ -118,7 +118,7 @@ impl DigitalSolverAdapter {
 
     /// A `Digital` over an empty plan: what `Bound` holds while a run owns the real one.
     pub(crate) fn empty_digital(seconds_per_tick: f64) -> Result<EngineDigital> {
-        let plan = DigitalPlan::bind(Vec::new(), Vec::new(), TickResolution { seconds_per_tick }).map_err(DigitalSolverAdapter::digital_error)?;
+        let plan = DigitalPlan::bind(Vec::new(), Vec::new(), TickResolution { seconds_per_tick, discrete_alone: false }).map_err(DigitalSolverAdapter::digital_error)?;
         Ok(EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()))
     }
 
@@ -743,7 +743,6 @@ impl DigitalSide for DigitalSolverAdapter {
     }
 
     fn drain(&mut self, out: &mut SideObservations) {
-        let seconds_per_tick = self.digital.plan().resolution.seconds_per_tick;
         let names = Arc::clone(self.digital.plan().observation_names());
         let first_force_net = self.first_force_net;
         let mut motions = self.record_motions();
@@ -791,7 +790,7 @@ impl DigitalSide for DigitalSolverAdapter {
                 }
             };
             o.analysis = Default::default();
-            o.time = instant.0 .0 as f64 * seconds_per_tick;
+            o.time = plan.time_of(instant.0 .0);
             o.microstep = instant.1;
             o.kind = kind;
             out.push(o);

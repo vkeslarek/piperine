@@ -2,6 +2,8 @@
 //! chain in the order they apply. A derived reading of the authored items: the one slot it fills is what each name of an
 //! alias's block names, as classification found it.
 
+use std::collections::HashSet;
+
 use super::body::{BodyExpressionKind, BodyFieldInitializer};
 use super::declaration::DeclarationKind;
 use super::ids::{PathId, BodyExpressionId, DeclarationId};
@@ -104,7 +106,10 @@ impl Design {
     /// The bindings of `all` no later one of the same name replaces.
     fn later_bindings<'a>(all: impl Iterator<Item = &'a BodyFieldInitializer>) -> Vec<BodyFieldInitializer> {
         let all: Vec<&BodyFieldInitializer> = all.collect();
-        all.iter().enumerate().filter(|(k, field)| !all[k + 1..].iter().any(|later| later.name.text == field.name.text)).map(|(_, field)| (*field).clone()).collect()
+        let mut later = HashSet::new();
+        let mut kept: Vec<BodyFieldInitializer> = all.iter().rev().filter(|field| later.insert(field.name.text.as_str())).map(|field| (*field).clone()).collect();
+        kept.reverse();
+        kept
     }
 
     /// The value the template expression `expr` applies again (`t { p: v }`, `t` holding a template; P5.5): the declaration its

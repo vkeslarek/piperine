@@ -2341,6 +2341,19 @@ Rules:
 **Scope:** `docs/spec/`, `std/`, `std/spice/`, the Book; `.specs/features/spec-closure/amendment/a4-devices-and-instances.md`.
 **Status:** AFK decision 2026-12-11, ruled by the orchestrator under the user's delegation, for the user's review.
 
+### MD-104: 0.5.1 is a repair release, and every release has notes
+
+Release 0.5.1 (2027-01-02), `.specs/features/release-051/`.
+
+Rules:
+
+1. `CHANGELOG.md` is written for users: one section per version, newest first, breaking changes first with what to write instead.
+2. The text of a GitHub release is its version's section; `release.yml` stops before any build when the section is missing or
+   empty, and the specification's release (`docs.yml`) requires a `Specification` list in it.
+
+**Scope:** `CHANGELOG.md`, `.github/workflows/release.yml`, `.github/workflows/docs.yml`.
+**Status:** the user's word of the release and of release notes on every version, past and future.
+
 ## Handoff Snapshot
 
 ### Feature - `interpreter-removal` (2026-12-10)

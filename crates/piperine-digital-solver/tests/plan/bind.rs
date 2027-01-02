@@ -103,11 +103,11 @@ fn later_is_dropped_when_its_bound_is_under_one_tick() {
     specs.push(DigitalNetSpec::event("trig"));
     let pins = vec![BindReading::net(0), BindReading::net(1), BindReading::net(2), BindReading::net(3)];
 
-    let fs = TickResolution { seconds_per_tick: 1e-15 };
+    let fs = TickResolution { seconds_per_tick: 1e-15, discrete_alone: false };
     let a = BindReading::analyze_of(&specs, &[("u", &s, pins.clone())], fs).expect("binds");
     assert!(a.later(0, 0, 0), "1 ps is 1000 ticks of 1 fs: the promise holds");
 
-    let ns = TickResolution { seconds_per_tick: 1e-9 };
+    let ns = TickResolution { seconds_per_tick: 1e-9, discrete_alone: false };
     let a = BindReading::analyze_of(&specs, &[("u", &s, pins)], ns).expect("no error when the flag is lost");
     assert!(!a.later(0, 0, 0), "1 ps is under 1 ns: the flag is dropped");
 

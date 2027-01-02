@@ -15,6 +15,7 @@
 
 use std::fmt::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use piperine_mcu::analog::{AnalogInput, AnalogOutput};
 use piperine_mcu::channels::{AdcChannel, DacChannel, PwmPin};
@@ -191,18 +192,29 @@ impl Firmware for PanicAtPass {
     }
 }
 
-/// Spins in `loop_once` with no HAL call: the watchdog's case.
-pub struct Spinner;
+/// Spins in `loop_once` with no HAL call: the watchdog's case. The spin ends by itself, long after the watchdog
+/// gave the thread up: a detached thread that spun for ever would hold a core of the test process until it exits.
+pub struct Spinner {
+    /// When the spin ends.
+    busy_until: Instant,
+}
+
+impl Spinner {
+    /// How long the firmware spins: ten of the 0.2 s watchdogs its tests give.
+    const BUSY: Duration = Duration::from_secs(2);
+}
 
 impl Firmware for Spinner {
     fn setup(_mcu: &mut Mcu) -> Spinner {
-        Spinner
+        Spinner { busy_until: Instant::now() + Spinner::BUSY }
     }
 
-    fn loop_once(&mut self, _mcu: &mut Mcu) {
-        loop {
+    fn loop_once(&mut self, mcu: &mut Mcu) {
+        while Instant::now() < self.busy_until {
             std::hint::spin_loop();
         }
+        // from here on the passes wait, and a wait ends the thread once the device is gone
+        mcu.delay_ms(1);
     }
 }
 

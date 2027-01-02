@@ -364,7 +364,7 @@ impl EngineDigital {
     /// The ambient of an instant at `tick` (see `InstantEnvironment::at`), with the continuation values.
     pub(crate) fn ambient(&self, tick: DigitalTick) -> InstantEnvironment {
         let (gmin, source_scale) = self.continuation;
-        InstantEnvironment { gmin, source_scale, ..InstantEnvironment::at(tick, self.plan.resolution.seconds_per_tick) }
+        InstantEnvironment { gmin, source_scale, time: self.plan.time_of(tick.0), ..InstantEnvironment::at(tick, self.plan.resolution.seconds_per_tick) }
     }
 
     /// An analysis from initial values (ABI §8.2, §8.3): zero the store, drop the queue, commit every

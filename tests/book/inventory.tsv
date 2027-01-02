@@ -235,7 +235,7 @@ block	simulation#41	5515d87a32fd7321	shown	-	-	-
 block	simulation#42	5c929992a34538e8	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --fast
 block	simulation#43	ced0a6386e7d63a5	shown	-	-	-
 block	simulation#44	190359bf6f50a18a	shown	-	-	-
-block	simulation#45	9fb5dd755c9996ef	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -
+block	simulation#45	09673038aa33949e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -
 block	packages#1	4d5e7db8c23bc8e3	shown	-	-	-
 block	packages#2	0a4e81ad3ff27e96	run	piperine/book::packages::the_lowpass_project_runs_as_the_book_assembles_it	-	-
 block	packages#3	57d2aaeee2a2ed05	run	piperine/book::packages::the_lowpass_project_runs_as_the_book_assembles_it	-	-
@@ -332,7 +332,7 @@ block	cli#26	afc74d50c541f87c	held	piperine-cli/book::every_cli_listing_of_the_b
 block	cli#27	6da8414154f6b0ec	shown	-	-	-
 block	cli#28	cf35104039985c43	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --plot -
 block	cli#29	a3bb061d2d49aa48	shown	-	-	-
-block	cli#30	d17803d876a77377	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --csv step.csv
+block	cli#30	007fcf916ee45301	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --csv step.csv
 block	cli#31	289674467257656e	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	cli#32	be5d140d64debc3a	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	cli#33	70cb623521c01f04	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-

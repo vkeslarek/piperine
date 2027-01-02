@@ -1,7 +1,8 @@
 # Builds the documentation: the site (specification, object model and the MSL Book),
 # the specification PDF and the standalone Book page. Runs on every push to main that
 # touches them; a manual run with a version also publishes a release with the PDF and
-# the Book attached.
+# the Book attached. CHANGELOG.md must then have a section for that version with a
+# `Specification` list, which the release's text points to.
 name: Docs
 
 on:
@@ -37,6 +38,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+
+      - name: Check that CHANGELOG.md lists the specification's changes
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.version != ''
+        env:
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          LIST=$(awk -v version="$VERSION" '$1 == "##" && $2 == version { found = 1; next } found && /^## / { exit } found && /^### / { listed = ($2 == "Specification"); next } found && listed' CHANGELOG.md)
+          if [ -z "$(printf '%s' "$LIST" | tr -d '[:space:]')" ]; then
+            echo "::error::CHANGELOG.md has no section for version $VERSION with a Specification list"
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -85,4 +97,7 @@ jobs:
         with:
           tag_name: spec-v${{ steps.names.outputs.version }}
           name: MSL Specification v${{ steps.names.outputs.version }}
+          body: |
+            The changes of this version of the specification are listed under `Specification` in the section
+            ${{ steps.names.outputs.version }} of [CHANGELOG.md](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/CHANGELOG.md).
           files: out/*

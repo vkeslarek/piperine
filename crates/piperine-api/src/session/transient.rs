@@ -1,6 +1,7 @@
 //! The transient, one call at a time: `LiveRun` is what it keeps between two calls of the host, and `LiveRun::advance` one
 //! call, which records it step by step. A run made in one call and one made in many take this one path.
 
+use piperine_digital_solver::tick::TickResolution;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -120,13 +121,14 @@ impl Session {
             self.begin_gradients(columns.names().to_vec(), columns.column_params());
         }
         let options = LiveOptions { options, context: self.context.clone() };
-        let mut transient = LiveTransient::new(circuit, options).map_err(|error| Failure::from_fault("transient", error, None, self.design.ir()))?;
+        let mut transient = LiveTransient::new(circuit, options).map_err(|error| Failure::from_fault("transient", error, None, self.design.ir(), self.tick_resolution()))?;
         let changes = self.hand_actions(&mut transient)?;
         // every printed signal finds its place in a step before the first one is taken
         let held = self.held_params(transient.digital_plan(), &changes)?;
         let columns = self.probes.iter().map(|probe| probe.column_with(transient.circuit(), &held)).collect::<Result<Vec<_>, Failure>>()?;
         let window = self.fourier_window(&columns);
-        let mut recorder = self.recorder(columns, gradients, stop, print_step, from)?;
+        let resolution = transient.digital_plan().resolution;
+        let mut recorder = self.recorder(columns, gradients, resolution, stop, (print_step, from))?;
         recorder.mark_fast(fast_step);
         let lines = self.spec.options.record_file.as_deref().map(RecordLines::create).transpose()?;
         let mut external = ExternalDelivery::new(self.streams.external_read(), transient.digital_plan().resolution.seconds_per_tick);
@@ -147,8 +149,9 @@ impl Session {
     /// The recorder of `columns` up to `stop`, of the rows at or after `from`, on the grid `print_step` when given. The table
     /// file of the options is written as the run goes, when every column is one value. The derivatives of the signals come after
     /// them.
-    fn recorder(&self, columns: Vec<Column>, gradients: Option<GradientColumns>, stop: f64, print_step: Option<f64>, from: Option<f64>) -> Result<Recorder, Failure> {
-        let mut recorder = Recorder::new(columns, self.probes.iter().map(Probe::label).collect(), from.unwrap_or(0.0));
+    fn recorder(&self, columns: Vec<Column>, gradients: Option<GradientColumns>, resolution: TickResolution, stop: f64, (print_step, from): (Option<f64>, Option<f64>)) -> Result<Recorder, Failure> {
+        let labels = self.probes.iter().map(Probe::label).collect();
+        let mut recorder = Recorder::new(columns, labels, from.unwrap_or(0.0)).with_resolution(resolution);
         if let Some(gradients) = gradients {
             recorder = recorder.with_gradients(GradientRows::new(gradients));
         }

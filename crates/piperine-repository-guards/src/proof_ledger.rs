@@ -38,9 +38,8 @@ pub struct ProofLedger {
 impl ProofLedger {
     /// Reads the repository this crate sits in.
     pub fn of_workspace() -> ProofLedger {
-        let tree = SourceTree::of_workspace();
-        let scan = ItemScan::of(&tree);
-        ProofLedger::over(SourceTree::workspace_root(), &tree, &scan)
+        let scan = ItemScan::of_workspace();
+        SourceTree::with_workspace(move |tree| ProofLedger::over(SourceTree::workspace_root(), tree, scan))
     }
 
     /// Reads the feature files and the inventory under `root`, over a tree and its scan.

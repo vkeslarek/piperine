@@ -6930,11 +6930,11 @@ time         Chopper.load
 <pre data-lang="sh">piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -</pre>
 
 <pre data-lang="text" data-cli-output="piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -">time,Chopper.load
-0.000000e0,0.000000e0
-2.500000e-4,1.768044e0
-5.000000e-4,1.931521e0
-7.500000e-4,1.946635e0
-1.000000e-3,1.948033e0</pre>
+0.0,0.0
+0.00025,1.7680444973167078
+0.0005,1.9315213588813571
+0.00075,1.9466353970407384
+0.001,1.9480327551439371</pre>
 
 <p><code>--records -</code> does the same for the records. Every analysis that has points hands its rows this way, not only a transient. Ctrl-C stops a run at its next step or point and keeps what it made: the files the run names are written whole, the table made so far is printed with a line that says where the run stopped, and the command exits with status 130. In the shell of chapter 15, <code>piperine repl</code>, Ctrl-C suspends the run and <code>continue</code> goes on with it, and <code>fast on</code>, <code>fast off</code> or <code>fast 2e-6</code> before <code>run</code> choose how it goes. A program is handed the same rows by its sink (chapter 23).</p>
 
@@ -8530,7 +8530,7 @@ time         Step.vin    Step.vout
 <h3>Tables and plots as files</h3>
 
 <ul>
-<li><strong><code>--csv file</code></strong> writes the table as CSV: a header row with the column names, cells separated by commas, numbers written as on the terminal. In place of the table the command prints <code>wrote &lt;file&gt; (&lt;n&gt; rows)</code>.</li>
+<li><strong><code>--csv file</code></strong> writes the table as CSV: a header row with the column names, cells separated by commas, each number whole: the shortest text that reads back as the same number, where the terminal keeps seven digits. In place of the table the command prints <code>wrote &lt;file&gt; (&lt;n&gt; rows)</code>.</li>
 <li><strong><code>--plot file.svg</code></strong> writes one SVG picture and prints <code>wrote &lt;file&gt;</code> after the table. The horizontal axis is the time, the swept param or the frequency. Every printed real signal is a curve on one shared axis, with a legend; every digital signal is a step trace in a lane of its own below. An <code>ac</code> run gets two panels, magnitude in dB over phase in degrees, with a logarithmic frequency axis when the grid is <code>per_decade</code>. A <code>noise</code> run draws its densities over the frequency, on a logarithmic axis when the grid is <code>per_decade</code>. A curve breaks where the value is absent. An operating point has nothing to plot.</li>
 <li><strong><code>--plot file.png</code></strong> writes the same picture as a PNG image of 800 by 480 pixels. The ending of the name chooses the form, and a name that ends in neither <code>.svg</code> nor <code>.png</code> is refused (P0010).</li>
 <li><strong><code>--plot -</code></strong> writes no file: it draws the curves in text, after the table. It is shown below.</li>
@@ -8645,12 +8645,12 @@ value
 <div class="ways">
 <pre data-lang="sh">piperine run step --csv step.csv</pre>
 <pre data-lang="text" data-cli-output="piperine run step --csv step.csv" data-cli-project="rc" data-cli-written="step.csv">time,Step.vin,Step.vout
-0.000000e0,1.000000e0,0.000000e0
-1.000000e-6,1.000000e0,6.320928e-1
-2.000000e-6,1.000000e0,8.646682e-1
-3.000000e-6,1.000000e0,9.502193e-1
-4.000000e-6,1.000000e0,9.816886e-1
-5.000000e-6,1.000000e0,9.932653e-1</pre>
+0.0,1.0,0.0
+1e-6,1.0,0.6320927765510751
+2e-6,1.0,0.8646682440783846
+3e-6,1.0,0.9502192862941453
+4e-6,1.0,0.98168855905114
+4.9999999999999996e-6,1.0,0.9932652657780794</pre>
 <pre data-lang="python" data-host-run="csv" data-host-project="rc">import piperine
 
 with piperine.Session(".", "step") as session:
@@ -8683,7 +8683,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }</pre>
 </div>
 
-<p>The shell tab shows the file the command wrote. Python's <code>table.to_csv(path)</code> writes the same header and the same rows; in Rust the library has no CSV writer, and the nine lines of the listing are one. What differs is the text of a number, because that is presentation and each host has its own: the command writes the seven digits of the terminal, <code>6.320928e-1</code>, and a program writes every digit the solver computed, <code>0.6320927765548511</code>. The two programs print:</p>
+<p>The shell tab shows the file the command wrote. Python's <code>table.to_csv(path)</code> writes the same header and the same rows; in Rust the library has no CSV writer, and the nine lines of the listing are one. The command and Python write each number whole, as the shortest text that reads back as the same number, and the listing in Rust does the same with <code>{:?}</code>. The two programs print:</p>
 
 <pre data-lang="text" data-host-output="csv">time,Step.vin,Step.vout
 6 rows</pre>
@@ -13495,7 +13495,7 @@ flowchart TD
 <thead><tr><th>Argument</th><th>What it sets</th><th>Without it</th></tr></thead>
 <tbody>
 <tr><td><code>[DIR]</code></td><td>The project directory.</td><td>The current directory. A directory without a <code>Piperine.toml</code> is refused, and nothing is created.</td></tr>
-<tr><td><code>--source DIR</code></td><td>The directory of the Python package's source, <code>crates/piperine-python</code> of a Piperine checkout.</td><td>The environment variable <code>PIPERINE_PYTHON_SOURCE</code>, else the checkout found upward from the project.</td></tr>
+<tr><td><code>--source PATH</code></td><td>The directory of the Python package's source, <code>crates/piperine-python</code> of a Piperine checkout, or a wheel file built from it.</td><td>The environment variable <code>PIPERINE_PYTHON_SOURCE</code>, else the checkout found upward from the project.</td></tr>
 <tr><td><code>--python PYTHON</code></td><td>The interpreter that creates the environment.</td><td>The environment variable <code>PYTHON</code>, else <code>python3</code>, else <code>python</code>.</td></tr>
 <tr><td><code>--venv DIR</code></td><td>The virtual environment to create or reuse.</td><td><code>.venv</code> in the project. An environment that exists is reused.</td></tr>
 <tr><td><code>--run RUN</code></td><td>A run of the manifest for the first test to run.</td><td>The first test only opens the project.</td></tr>

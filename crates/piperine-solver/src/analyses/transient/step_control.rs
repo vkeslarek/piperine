@@ -1,5 +1,6 @@
 //! The step controller of a transient: the TR-BDF2 step, its truncation test, the next step's size, the cut after a failure and the crossing locator.
 
+use crate::protocol::RejectionCause;
 use super::pulses::PulseWatch;
 use piperine_analog_solver::crossing::{CrossDirection, Prediction};
 use piperine_analog_solver::device::{JumpPosition, Rising, SolveEnvironment};
@@ -49,13 +50,13 @@ pub(super) struct StepPrediction {
     pub(super) kind: StepKind,
 }
 
-/// Why an attempt was rejected.
-#[derive(Clone, Copy)]
-pub(super) enum StepControlRejection {
-    /// The step failed the truncation-error test.
-    Truncation,
-    /// Newton did not converge on the step.
-    Newton,
+impl StepPrediction {
+    /// Whether the step is one at `floor`: asked no longer than it, or come out no longer than it within a `tick`. The
+    /// step asked for decides first: far from t = 0 neighbouring times are a good part of a tick apart, and the length
+    /// of a step asked at the floor comes out more than a tick longer than it.
+    fn is_at(&self, floor: f64, tick: f64) -> bool {
+        self.time_step_proposed <= floor || self.time_step_actual <= floor + tick
+    }
 }
 
 /// Phase 3 output — the Milne-LTE accept-gate verdict for a converged
@@ -68,6 +69,31 @@ pub(super) struct StepAssessment {
     pub(super) accept: bool,
     /// The error of a step a fast run accepts without testing it.
     pub(super) untested: bool,
+}
+
+/// The stretch of a run the step budget is of: all of it, or what follows the stop moved last. What the loop had counted
+/// when it began, so the numbers of the stretch are the difference.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Stretch {
+    /// Its first time, in seconds since the start of the run.
+    pub(super) from: f64,
+    /// The steps accepted before it.
+    pub(super) accepted: usize,
+    /// The attempts rejected before it.
+    pub(super) rejected: usize,
+    /// The steps retaken at `dt_min` before it.
+    pub(super) floor_hits: usize,
+    /// The steps accepted at `dt_min` before it.
+    pub(super) floor_accepts: usize,
+    /// The smallest step of the stretch; infinite before its first.
+    pub(super) smallest_time_step: f64,
+}
+
+impl Stretch {
+    /// The stretch that begins at `from` with nothing counted.
+    pub(super) fn at(from: f64) -> Stretch {
+        Stretch { from, accepted: 0, rejected: 0, floor_hits: 0, floor_accepts: 0, smallest_time_step: f64::INFINITY }
+    }
 }
 
 /// The adaptive time loop's mutable state: the clock, the current step
@@ -119,6 +145,8 @@ pub(super) struct TimeLoop {
     pub(super) next_step: StepKind,
     pub(super) min_time_step_seen: f64,
     pub(super) max_time_step_seen: f64,
+    /// Where the stretch the step budget is of began.
+    pub(super) stretch: Stretch,
     /// What a fast run did not check.
     pub(super) fast: FastCounts,
     /// What a fast run keeps to count the pulses shorter than its step; `None` in a normal run.
@@ -152,6 +180,26 @@ impl TimeLoop {
     /// The run ends later: at `stop` of this clock, `seconds` since the start.
     pub(super) fn move_stop(&mut self, stop: f64, seconds: f64) {
         (self.stop, self.stop_instant, self.stop_seconds) = (stop, stop, seconds);
+    }
+
+    /// Takes the length `taken` of an accepted step into the smallest and the largest of the run, and the smallest of the
+    /// stretch.
+    pub(super) fn see_step(&mut self, taken: f64) {
+        self.min_time_step_seen = self.min_time_step_seen.min(taken);
+        self.stretch.smallest_time_step = self.stretch.smallest_time_step.min(taken);
+        self.max_time_step_seen = self.max_time_step_seen.max(taken);
+    }
+
+    /// A new stretch begins at the last accepted time.
+    pub(super) fn begin_stretch(&mut self) {
+        self.stretch = Stretch {
+            from: self.since_start(self.current_time),
+            accepted: self.steps_accepted,
+            rejected: self.steps_rejected(),
+            floor_hits: self.min_time_step_floor_hits,
+            floor_accepts: self.floor_accepts,
+            smallest_time_step: f64::INFINITY,
+        };
     }
 
     /// The origin moves `moved` seconds on, to `origin` since the start, with the stop at `stop` from there.
@@ -210,6 +258,7 @@ impl TimeLoop {
             last_step_accepted: false,
             next_step: StepKind::Ordinary,
             min_time_step_seen: f64::INFINITY,
+            stretch: Stretch::at(start_time),
             max_time_step_seen: 0.0,
             fast: FastCounts::default(),
             pulse_watch: None,
@@ -306,8 +355,9 @@ impl TransientSolver<'_> {
     /// no `ddt` state has no truncation error, so the controller grows the step. Every step is
     /// tested, whether or not it ends on a landing; the step that reads a jump is tested with the
     /// first-order estimate of its own two stages (`TrBdf2::jump_lte`) against the same `trtol`.
-    /// A fast run does not test a step no longer than its fast step (within a `tick`, as `is_at_floor`): the step is
-    /// accepted and counted, and the controller reads no more than the error it aims at.
+    /// A fast run does not test a step at its fast step, as `is_at_floor` says of `dt_min`: one asked no longer than it,
+    /// whatever the rounding of its two times makes of its length, or one that came out no longer (within a `tick`).
+    /// The step is accepted and counted, and the controller reads no more than the error it aims at.
     pub(super) fn assess_step(&self, prediction: &StepPrediction, tick: f64) -> StepAssessment {
         let tolerances = &self.system.context.tolerances;
         let states = self.system.circuit.abi.analog.ddt_states();
@@ -317,7 +367,7 @@ impl TransientSolver<'_> {
             StepKind::Retake => return StepAssessment { milne: 0.0, accept: true, untested: false },
         };
         let floor = self.options.truncation_floor();
-        if floor > 0.0 && prediction.time_step_actual <= floor + tick {
+        if floor > 0.0 && prediction.is_at(floor, tick) {
             return StepAssessment { milne: error.min(1.0), accept: true, untested: true };
         }
         StepAssessment { milne: error, accept: error <= tolerances.trtol, untested: false }
@@ -426,10 +476,10 @@ impl TransientSolver<'_> {
         run.proposed
     }
 
-    /// Whether a step of `dt_actual` is at the floor: within one tick of `dt_min` (a step on the
-    /// tick grid cannot be told apart from it).
-    pub(super) fn is_at_floor(&self, run: &DeviceRun, dt_actual: f64) -> bool {
-        dt_actual <= self.options.min_time_step + run.sample_point
+    /// Whether the step `prediction` is at the floor `dt_min`: asked no longer than it, or within one tick of it (a step on
+    /// the tick grid cannot be told apart from it).
+    pub(super) fn is_at_floor(&self, run: &DeviceRun, prediction: &StepPrediction) -> bool {
+        prediction.is_at(self.options.min_time_step, run.sample_point)
     }
 
     /// The step after a failed attempt (Newton, or the truncation test above the floor): the
@@ -437,12 +487,13 @@ impl TransientSolver<'_> {
     /// be at or under `dt_min` is `dt_min` instead, and the attempt retaken there is counted in
     /// `min_time_step_floor_hits`, once; `true` when the failed attempt was itself at the floor, which has
     /// no retake left.
-    pub(super) fn cut_after_failure(&mut self, run: &mut DeviceRun, prediction: &StepPrediction, cause: StepControlRejection) -> bool {
-        let at_floor = self.is_at_floor(run, prediction.time_step_actual);
+    pub(super) fn cut_after_failure(&mut self, run: &mut DeviceRun, prediction: &StepPrediction, cause: RejectionCause) -> bool {
+        let at_floor = self.is_at_floor(run, prediction);
+        run.refused_by = cause;
         let st = &mut run.time_loop;
         match cause {
-            StepControlRejection::Truncation => st.rejected_truncation += 1,
-            StepControlRejection::Newton => st.rejected_newton += 1,
+            RejectionCause::Truncation => st.rejected_truncation += 1,
+            RejectionCause::Newton => st.rejected_newton += 1,
         }
         st.jump_retakes += usize::from(st.next_step.reads_jump());
         st.last_step_accepted = false;
@@ -451,7 +502,7 @@ impl TransientSolver<'_> {
         let failed_from = if prediction.kind.reads_jump() { prediction.time_step_actual } else { prediction.time_step_proposed };
         st.time_step = self.stepper.reject_time_step(failed_from, &self.options.step_limits());
         // A fast run asks for no step under its fast step for the truncation error; Newton's cut has no such floor.
-        if matches!(cause, StepControlRejection::Truncation) {
+        if matches!(cause, RejectionCause::Truncation) {
             st.time_step = st.time_step.max(self.options.truncation_floor());
         }
         let falls_to_floor = st.time_step <= self.options.min_time_step;

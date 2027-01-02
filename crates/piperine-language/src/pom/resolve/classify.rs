@@ -5,7 +5,9 @@
 //! helpers on [`Design`] (`declared_type`, `nature_of`) are plain reads of the
 //! resolved tree, shared with the reflection handles.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use super::named_children::NamedChildren;
 
 use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, BodyTypeKind};
 use super::super::declaration::{BindingOrigin, DeclarationKind, FnParamData, GenerationData, GenericParamData, Name};
@@ -461,11 +463,11 @@ impl<'design> Classifier<'design> {
         };
         let from = self.design.expression_node(expr).owner;
         let mut named: Vec<(usize, PomResolution)> = Vec::new();
-        let mut seen: Vec<&str> = Vec::new();
+        let children = NamedChildren::of(self.design, target, want);
+        let mut seen: HashSet<&str> = HashSet::new();
         for (k, f) in fields.iter().enumerate() {
-            let found = self.child_named(target, &f.name.text, want);
-            let repeated = seen.contains(&f.name.text.as_str());
-            seen.push(&f.name.text);
+            let found = children.get(&f.name.text);
+            let repeated = !seen.insert(&f.name.text);
             match (found, class) {
                 (Some(_), StructClass::Template(_)) if repeated => out.diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
                 (Some(_), StructClass::BundleLiteral) if repeated => out.diagnostics.push(self.repeated_binding("E0263", "field", &f.name, from)),
@@ -487,7 +489,7 @@ impl<'design> Classifier<'design> {
 
     /// `E0263` at the bundle literal `expr` of `bundle` when it does not name every field of the `struct` (§7 rule 8):
     /// `named` are the field names it writes.
-    fn fields_left_out(&self, expr: BodyExpressionId, bundle: DeclarationId, named: &[&str], out: &mut Classified) {
+    fn fields_left_out(&self, expr: BodyExpressionId, bundle: DeclarationId, named: &HashSet<&str>, out: &mut Classified) {
         let left_out: Vec<String> = self
             .design
             .declaration_data(bundle)
@@ -496,7 +498,7 @@ impl<'design> Classifier<'design> {
             .map(|child| self.design.declaration_data(*child))
             .filter(|child| Self::is_field(&child.kind))
             .filter_map(|child| child.name.as_ref())
-            .filter(|name| !named.contains(&name.text.as_str()))
+            .filter(|name| !named.contains(name.text.as_str()))
             .map(|name| format!("`{}`", name.text))
             .collect();
         if left_out.is_empty() {
@@ -870,9 +872,10 @@ impl<'design> Classifier<'design> {
     /// variadic (§3.2.12).
     fn named_arguments(&self, owner: DeclarationId, args: &[BodyArgument]) -> Vec<(usize, PomResolution)> {
         let want: fn(&DeclarationKind) -> bool = if matches!(self.design.declaration_data(owner).kind, DeclarationKind::Module(_)) { Self::is_port } else { Self::is_fn_param };
+        let children = NamedChildren::of(self.design, owner, want);
         args.iter()
             .enumerate()
-            .filter_map(|(k, a)| a.name.as_ref().and_then(|name| self.child_named(owner, &name.text, want)).map(|d| (k, PomResolution::Declaration(d))))
+            .filter_map(|(k, a)| a.name.as_ref().and_then(|name| children.get(&name.text)).map(|d| (k, PomResolution::Declaration(d))))
             .collect()
     }
 
@@ -880,9 +883,12 @@ impl<'design> Classifier<'design> {
     /// What the param block of an instance names: params of the module, each once.
     fn param_block(&self, module: DeclarationId, params: &[BodyFieldInitializer], from: DeclarationId, diagnostics: &mut Vec<(FileId, Diagnostic)>) -> Vec<(usize, PomResolution)> {
         let mut links = Vec::new();
+        let children = NamedChildren::of(self.design, module, Self::is_param);
+        let mut seen: HashSet<&str> = HashSet::new();
         for (k, f) in params.iter().enumerate() {
-            match self.child_named(module, &f.name.text, Self::is_param) {
-                Some(_) if params[..k].iter().any(|e| e.name.text == f.name.text) => diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
+            let repeated = !seen.insert(&f.name.text);
+            match children.get(&f.name.text) {
+                Some(_) if repeated => diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
                 Some(d) => links.push((k, PomResolution::Declaration(d))),
                 None => diagnostics.push(self.missing_binding("E0320", module, ("param", Self::is_param), &f.name, from)),
             }

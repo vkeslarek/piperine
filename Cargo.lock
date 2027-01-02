@@ -1445,7 +1445,7 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "piperine"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "num-complex",
  "piperine-abi",
@@ -1465,14 +1465,14 @@ dependencies = [
 
 [[package]]
 name = "piperine-abi"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-device-fixtures",
 ]
 
 [[package]]
 name = "piperine-abi-conformance"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-abi",
  "piperine-transpile",
@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-abi-macros"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-abi",
  "piperine-device-fixtures",
@@ -1493,7 +1493,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-analog-solver"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "bimap",
  "faer",
@@ -1509,7 +1509,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-api"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "corosensei",
  "ndarray",
@@ -1534,7 +1534,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-cli"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "clap",
  "crc32fast",
@@ -1551,7 +1551,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-conformance"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-api",
  "piperine-language",
@@ -1564,7 +1564,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-device-fixtures"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "ndarray",
  "num-complex",
@@ -1576,7 +1576,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-digital-solver"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-abi",
  "piperine-device-fixtures",
@@ -1584,11 +1584,11 @@ dependencies = [
 
 [[package]]
 name = "piperine-heap-fixtures"
-version = "0.5.0"
+version = "0.5.1"
 
 [[package]]
 name = "piperine-ir"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-ir-fixtures",
  "serde",
@@ -1598,14 +1598,14 @@ dependencies = [
 
 [[package]]
 name = "piperine-ir-fixtures"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-ir",
 ]
 
 [[package]]
 name = "piperine-language"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "chumsky",
  "logos",
@@ -1625,7 +1625,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-language-fixtures"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-ir",
  "piperine-language",
@@ -1634,7 +1634,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-mcu"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "embedded-hal",
  "piperine-abi",
@@ -1644,7 +1644,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-mcu-fixtures"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-abi",
  "piperine-mcu",
@@ -1652,7 +1652,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-numbers"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "num-bigint",
  "piperine-numbers-fixtures",
@@ -1660,7 +1660,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-numbers-fixtures"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "num-bigint",
  "piperine-numbers",
@@ -1668,7 +1668,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-parity"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "num-bigint",
  "piperine-abi",
@@ -1688,7 +1688,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-plan"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-abi",
  "piperine-device-fixtures",
@@ -1702,7 +1702,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-project"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "git2",
  "piperine-language",
@@ -1713,7 +1713,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-python"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "piperine-analog-solver",
  "piperine-api",
@@ -1724,7 +1724,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-repository-guards"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "proc-macro2",
  "syn 2.0.118",
@@ -1733,7 +1733,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-solver"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "bimap",
  "bitflags",
@@ -1754,7 +1754,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-transpile"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "flate2",
  "libloading",

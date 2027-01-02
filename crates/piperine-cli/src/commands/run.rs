@@ -220,7 +220,7 @@ impl RunCommand {
         // standard output is the data's when an output asks for it, and the report then goes to standard error
         let report = Self::report_stream(&spec, out);
         if let Some(batch) = Batch::of(&spec)? {
-            return Ok(BatchCommand { project: &project, spec: &spec, batch: &batch, settings: &settings, base: &base, judge: false, standard: out }.run(&report, err));
+            return Ok(BatchCommand { project: &project, spec: &spec, batch: &batch, settings: &settings, base: &base, judge: false, cancel: None, standard: out }.run(&report, err));
         }
         // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot or a raw file needs the rows kept
         if let (Some(file), None, None) = (&spec.csv, &spec.plot, &spec.raw)

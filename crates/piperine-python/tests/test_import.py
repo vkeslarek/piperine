@@ -18,7 +18,7 @@ def test_the_facade_imports_the_native_extension() -> None:
 
 
 def test_the_facade_reports_the_workspace_version() -> None:
-    assert piperine.__version__ == "0.5.0"
+    assert piperine.__version__ == "0.5.1"
     assert native.__version__ == piperine.__version__
 
 

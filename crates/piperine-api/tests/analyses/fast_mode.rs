@@ -150,6 +150,17 @@ fn a_fast_run_goes_under_the_fast_step_for_newton_and_not_for_the_truncation_err
 }
 
 #[test]
+fn a_step_asked_at_the_floor_is_not_tested_late_in_a_run() {
+    let circuit = Circuit::LATE_SINE;
+    // the floor is the fast step
+    let fast = circuit.run_at(930e-9);
+    assert_eq!(fast.wave().last().map(|(time, _)| *time), Some(circuit.stop));
+    // the floor is `dt_min`
+    let precise = Circuit::finish(circuit.open_with(|asked| asked.dt_min = Some(50e-9)));
+    assert_eq!(precise.wave().last().map(|(time, _)| *time), Some(circuit.stop));
+}
+
+#[test]
 fn a_run_that_cannot_be_fast_is_refused_before_it_starts() {
     let stop = Circuit::BUCK.stop;
     let cases: [(&str, fn(&mut RequestOverrides, f64)); 8] = [

@@ -1,15 +1,16 @@
 //! What links the `cdylib`s of a design. On Linux and macOS `rustc` drives the system's `cc`; on Linux with the GNU C
 //! library, x86-64 and AArch64, a compiler that carries `rust-lld` links with it and needs no C toolchain: the
 //! link-time names `std` asks for are stand-ins that lead to the libraries the machine runs with ([`StandIns`]).
-//! `PIPERINE_LINKER` chooses; unset, `cc` when it answers, else the compiler's own. On Windows the pinned
-//! `x86_64-pc-windows-gnu` toolchain carries its linker and nothing is checked.
+//! `PIPERINE_LINKER` chooses; unset, `cc` when it answers, else the compiler's own. On Windows a compiler for
+//! `x86_64-pc-windows-gnullvm`, as the pinned one, links with the `rust-lld` and the libraries in its own folder and
+//! needs nothing of the machine; any other (MSVC's) links as it does by itself.
 
 mod stand_ins;
 
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use crate::error::TranspileError;
 use crate::settings::Settings;
@@ -45,8 +46,12 @@ impl LinkerChoice {
 pub enum OwnLinkerReason {
     /// `PIPERINE_LINKER` is unset and no `cc` answers.
     NoCc,
+    /// `PIPERINE_LINKER` is unset and the `cc` there is does not answer: it exits with a failure.
+    FailingCc,
     /// `PIPERINE_LINKER=own`.
     Asked,
+    /// On Windows, `PIPERINE_LINKER` is unset and the compiler carries its linker.
+    Carried,
 }
 
 impl OwnLinkerReason {
@@ -66,7 +71,9 @@ impl fmt::Display for OwnLinkerReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             OwnLinkerReason::NoCc => "no `cc` on PATH",
+            OwnLinkerReason::FailingCc => "the `cc` on PATH fails",
             OwnLinkerReason::Asked => "`PIPERINE_LINKER=own`",
+            OwnLinkerReason::Carried => "the compiler carries it",
         })
     }
 }
@@ -96,9 +103,33 @@ impl LinkerHost {
             ("linux", _, false) => Err("the C library of this system is not GNU's"),
             ("linux", _, true) => Err("this architecture is neither x86-64 nor AArch64"),
             ("macos", _, _) => Err("on macOS the link needs Apple's SDK (`xcode-select --install`)"),
-            ("windows", _, _) => Err("on Windows the pinned compiler's own choice of linker stands"),
+            ("windows", "x86_64", _) => Ok("x86_64-pc-windows-gnullvm"),
+            ("windows", _, _) => Err("on Windows only x86-64 has a compiler that carries its linker"),
             _ => Err("this operating system is not Linux"),
         }
+    }
+}
+
+/// Why a system linker did not answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum LinkerAnswer {
+    /// No program of its name runs.
+    Missing,
+    /// It ran and failed: how it ended and the last lines it wrote.
+    Failed(String),
+}
+
+impl LinkerAnswer {
+    /// How many of its last lines a failure is told with.
+    const LINES: usize = 5;
+
+    /// What the program of `output`, which did not succeed, said.
+    fn of(output: &std::process::Output) -> LinkerAnswer {
+        let written = [&output.stderr, &output.stdout].into_iter().find(|bytes| !bytes.trim_ascii().is_empty());
+        let text = written.map_or_else(Default::default, |bytes| String::from_utf8_lossy(bytes).into_owned());
+        let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
+        let last = &lines[lines.len().saturating_sub(LinkerAnswer::LINES)..];
+        LinkerAnswer::Failed(format!("{}{}", output.status, last.iter().map(|line| format!("\n  {line}")).collect::<String>()))
     }
 }
 
@@ -134,8 +165,9 @@ pub enum Linker {
 pub struct OwnLinker {
     /// The `rust-lld` of the compiler's sysroot.
     pub program: PathBuf,
-    /// The folder of the stand-ins for the libraries `std` asks for.
-    pub stand_ins: PathBuf,
+    /// The folder of the stand-ins for the libraries `std` asks for; none on Windows, where the compiler's folder holds
+    /// the libraries themselves.
+    pub stand_ins: Option<PathBuf>,
     /// Why it is used.
     pub reason: OwnLinkerReason,
 }
@@ -159,6 +191,7 @@ impl Linker {
             Some(LinkerChoice::Cc) => Linker::system(search).map(|()| None),
             None => match Linker::system(search) {
                 Ok(()) => Ok(None),
+                Err(TranspileError::LinkerFails { .. }) if own.is_ok() => Ok(Some(OwnLinkerReason::FailingCc)),
                 Err(_) if own.is_ok() => Ok(Some(OwnLinkerReason::NoCc)),
                 Err(error) => Err(error),
             },
@@ -178,10 +211,18 @@ impl Linker {
         let Linker::Own(own) = self else { return Vec::new() };
         let mut program = OsString::from("linker=");
         program.push(&own.program);
-        let mut libraries = OsString::from("native=");
-        libraries.push(&own.stand_ins);
-        let words: [OsString; 6] = ["-C".into(), "linker-flavor=ld.lld".into(), "-C".into(), program, "-L".into(), libraries];
-        words.into()
+        let mut words: Vec<OsString> = vec!["-C".into(), "linker-flavor=ld.lld".into(), "-C".into(), program];
+        match &own.stand_ins {
+            Some(stand_ins) => {
+                let mut libraries = OsString::from("native=");
+                libraries.push(stand_ins);
+                words.extend(["-L".into(), libraries]);
+            }
+            // The start objects and libraries of the compiler's folder, and the unwinder within the library, which is
+            // then loaded with no DLL of the compiler's on `PATH`.
+            None => words.extend(["-C".into(), "link-self-contained=yes".into(), "-C".into(), "target-feature=+crt-static".into()]),
+        }
+        words
     }
 
     /// `flags` as a cache key holds them: with the linker's name when it is not the system's, so a library linked one way
@@ -211,20 +252,32 @@ impl Linker {
         search: &LinkerSearch,
         sysroot: impl FnOnce() -> Result<PathBuf, TranspileError>,
     ) -> Result<Linker, TranspileError> {
-        let Some(reason) = expected else { return Ok(Linker::Cc) };
-        let target = search.host.own_target().map_err(|cause| Linker::refused(cause.to_string()))?;
-        let program = sysroot()?.join("lib/rustlib").join(target).join("bin/rust-lld");
+        let windows = search.host.operating_system == "windows";
+        // On Windows which linker stands is the compiler's to say, so it is looked in even when nothing was asked.
+        let carried = (windows && settings.linker.is_none()).then_some(OwnLinkerReason::Carried);
+        let Some(reason) = expected.or(carried) else { return Ok(Linker::Cc) };
+        let target = search.host.own_target().map_err(|cause| Linker::refused(cause.to_string()));
+        let target = match (target, reason) {
+            (Err(_), OwnLinkerReason::Carried) => return Ok(Linker::Cc),
+            (target, _) => target?,
+        };
+        let name = if windows { "rust-lld.exe" } else { "rust-lld" };
+        let program = sysroot()?.join("lib/rustlib").join(target).join("bin").join(name);
         if !program.is_file() {
-            return Err(Linker::not_carried(reason, &program));
+            return match reason {
+                OwnLinkerReason::Carried => Ok(Linker::Cc),
+                reason => Err(Linker::not_carried(reason, &program)),
+            };
         }
-        Ok(Linker::Own(OwnLinker { program, stand_ins: settings.cache.join("linker").join(target), reason }))
+        let stand_ins = (!windows).then(|| settings.cache.join("linker").join(target));
+        Ok(Linker::Own(OwnLinker { program, stand_ins, reason }))
     }
 
     /// The refusal of a compiler with no `rust-lld` at `program`.
     fn not_carried(reason: OwnLinkerReason, program: &Path) -> TranspileError {
         match reason {
             OwnLinkerReason::Asked => Linker::refused(format!("the compiler carries no `rust-lld` (looked at {})", program.display())),
-            OwnLinkerReason::NoCc => TranspileError::NoLinker {
+            OwnLinkerReason::NoCc | OwnLinkerReason::FailingCc | OwnLinkerReason::Carried => TranspileError::NoLinker {
                 looked_for: format!("`cc` on PATH, and `rust-lld` at {}; {}", program.display(), Linker::OTHER_WAY),
                 hint: Linker::INSTALL,
             },
@@ -246,24 +299,23 @@ impl Linker {
     fn system(search: &LinkerSearch) -> Result<(), TranspileError> {
         match search.host.operating_system {
             "windows" => Ok(()),
-            "macos" => Linker::succeeds(&search.xcode_select, &["-p"]).then_some(()).ok_or(TranspileError::NoLinker {
+            "macos" => Linker::succeeds(&search.xcode_select, &["-p"]).ok().ok_or(TranspileError::NoLinker {
                 looked_for: "the Xcode Command Line Tools (`xcode-select -p`)".to_string(),
                 hint: "xcode-select --install",
             }),
-            _ => Linker::succeeds(&search.cc, &["--version"]).then_some(()).ok_or_else(|| TranspileError::NoLinker {
-                looked_for: match search.host.own_target() {
-                    Ok(_) => format!("`cc` on PATH; {}", Linker::OTHER_WAY),
-                    Err(_) => "`cc` on PATH".to_string(),
-                },
-                hint: Linker::INSTALL,
+            _ => Linker::succeeds(&search.cc, &["--version"]).map_err(|silence| {
+                let other_way = search.host.own_target().map(|_| format!("; {}", Linker::OTHER_WAY)).unwrap_or_default();
+                match silence {
+                    LinkerAnswer::Missing => TranspileError::NoLinker { looked_for: format!("`cc` on PATH{other_way}"), hint: Linker::INSTALL },
+                    LinkerAnswer::Failed(said) => TranspileError::LinkerFails { said, other_way, hint: Linker::INSTALL },
+                }
             }),
         }
     }
 
-    /// Whether `program arguments` runs and exits with success, its output discarded.
-    fn succeeds(program: &Path, arguments: &[&str]) -> bool {
-        let mut command = Command::new(program);
-        command.args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        SpawnGate::spawn(&mut command).and_then(|mut child| child.wait()).is_ok_and(|status| status.success())
+    /// `Ok` when `program arguments` runs and exits with success, else why it did not.
+    fn succeeds(program: &Path, arguments: &[&str]) -> Result<(), LinkerAnswer> {
+        let output = SpawnGate::output(Command::new(program).args(arguments)).map_err(|_| LinkerAnswer::Missing)?;
+        if output.status.success() { Ok(()) } else { Err(LinkerAnswer::of(&output)) }
     }
 }

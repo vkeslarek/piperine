@@ -125,7 +125,7 @@ impl Rules<'_> {
     fn a_tick_or_more(&self, key: &str, given: Option<f64>) -> Result<(), Failure> {
         let tick = self.tick();
         if let Some(step) = given
-            && (TickResolution { seconds_per_tick: tick }).tick_of(step).is_ok_and(|ticks| ticks.0 < 1)
+            && (TickResolution { seconds_per_tick: tick, discrete_alone: false }).tick_of(step).is_ok_and(|ticks| ticks.0 < 1)
         {
             let message = format!("run `{}`: `{key}` is {step}, zero ticks of {tick}", self.name, step = Seconds(step), tick = Seconds(tick));
             return Err(self.fault(self.keys.at(key), message, "zero ticks"));

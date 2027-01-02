@@ -310,6 +310,16 @@ pub enum AttemptOutcome {
     LandedEarlier(f64),
 }
 
+/// The test that refused an analog attempt.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RejectionCause {
+    /// The step failed the truncation-error test.
+    Truncation,
+    /// Newton did not converge on the step.
+    #[default]
+    Newton,
+}
+
 /// How the integrator restarts after a delivered change (the kept
 /// discontinuity handling, solver-completeness Q7).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -752,6 +762,8 @@ pub trait AnalogSide {
     /// value at a scheduled instant); `landing` says the step ends exactly on
     /// `to` (a scheduled instant, as at a breakpoint) and not on this side's own proposal.
     fn attempt(&mut self, to: f64, landing: bool) -> Result<AttemptOutcome>;
+    /// The test that refused the last attempt this side answered `Rejected`.
+    fn rejection_cause(&self) -> RejectionCause;
     /// The numbers of a run that has made every attempt it is allowed: the protocol, which knows what ended each step, refuses
     /// the next one with them.
     fn exhausted_budget(&self) -> Option<StepBudget> {

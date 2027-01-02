@@ -144,7 +144,7 @@ fn a_later_commit_below_its_bound_is_a_fault() {
         other => panic!("expected a fault, got {other:?}"),
     }
     // at a resolution of 1 us the flag is dropped at bind, and the same commit is no fault
-    let plan = PlanBinding::bind_by_name(vec![("o", Odd::handle(), vec![])], TickResolution { seconds_per_tick: 1e-6 }).unwrap();
+    let plan = PlanBinding::bind_by_name(vec![("o", Odd::handle(), vec![])], TickResolution { seconds_per_tick: 1e-6, discrete_alone: false }).unwrap();
     let mut store = Store::new(&plan.nets);
     let (mut queue, mut obs, mut dirty, mut calls) = (Queue::new(), ObservationBuffer::new(), DirtyOrder::none(&plan), 0);
     let mut plan = plan;

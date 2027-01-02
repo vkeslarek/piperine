@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use piperine_digital_solver::plan::DigitalPlan;
+use piperine_digital_solver::tick::TickResolution;
 use piperine_ir::{BinaryOp, BodyId, ChildValue, Expression, Ir, ModelTypeKind, ParamProvenance, ParamStructure, ValueType};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
@@ -323,7 +324,7 @@ impl ParamPath {
     /// sensitivity) would reach the child and not that read.
     pub fn refuse_read_at_elaboration(&self, ir: &Ir) -> Result<(), Failure> {
         match self.reader(ir) {
-            Some(reader) => Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`, which took its value when the design was elaborated, so a write after the session opened would not reach that read: give it as a run param (before `open`), which elaborates anew", self.label()) }),
+            Some(reader) => Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`: another placement's param is worked out from it when the design is elaborated, so set it before the session opens (a run param, which elaborates anew)", self.label()) }),
             None => Ok(()),
         }
     }
@@ -410,7 +411,11 @@ impl ParamPath {
         if !self.is_structural(ir, external) {
             return self.refuse_read_at_elaboration(ir);
         }
-        let read = match ir.instance_at(&self.instance).is_some_and(|instance| instance.body().external().is_some()) {
+        let extern_body = ir.instance_at(&self.instance).is_some_and(|instance| instance.body().external().is_some());
+        if !extern_body && self.reader(ir).is_some() {
+            return self.refuse_read_at_elaboration(ir);
+        }
+        let read = match extern_body {
             true => "the descriptor of its extern module reads it when the instance is created",
             false => "its value selects the body at elaboration",
         };
@@ -560,7 +565,7 @@ impl ParamTarget {
     }
 
     /// Whether what this target names is a whole number: the param, the value of its `Some`, or the leaf.
-    fn holds_an_integer(&self, ir: &Ir) -> bool {
+    pub(crate) fn holds_an_integer(&self, ir: &Ir) -> bool {
         match &self.leaf {
             Some(leaf) => self.param.declared_type(ir).is_some_and(|ty| FloatLeaf::named(ir, ty, leaf).is_none()),
             None => self.param.held_type(ir).is_some_and(|ty| ty.is_integer()),
@@ -577,6 +582,11 @@ impl ParamTarget {
 }
 
 impl Session {
+    /// The tick of the runs of this session: the request's `resolution`, else 1 fs.
+    pub(crate) fn tick_resolution(&self) -> TickResolution {
+        self.spec.options.resolution.map_or_else(TickResolution::default, |seconds_per_tick| TickResolution { seconds_per_tick, discrete_alone: false })
+    }
+
     /// Gives `input` to `leaf` of the composite param `path` names, exactly at any width.
     pub(crate) fn give_leaf(write: &mut HostWrite, path: &ParamPath, leaf: &str, input: &HostValue) -> Result<(), Failure> {
         let change = write.table().leaf_change(&path.instance, &path.param, leaf, input)?;

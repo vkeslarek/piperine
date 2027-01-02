@@ -178,9 +178,13 @@ fn what_the_earlier_layouts_left_beside_the_entries_is_removed() {
     std::fs::write(base.path().join("generation-3.lock"), b"").expect("its lock file");
     std::fs::create_dir_all(base.path().join("2648787").join("rust")).expect("a folder of the oldest layout");
     std::fs::create_dir_all(base.path().join("rust")).expect("the entries directory");
+    // what another process of the run writes while this one opens: its compiler, downloading, is not removed
+    std::fs::create_dir_all(base.path().join("toolchain").join("1.0.0-host.download")).expect("a download under way");
     let opened = CompileCache::open(base.path(), CacheLimit::of(1024));
-    let left: Vec<String> = std::fs::read_dir(opened.path()).expect("the cache").map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).collect();
-    assert_eq!(left, vec!["rust".to_string()]);
+    let mut left: Vec<String> = std::fs::read_dir(opened.path()).expect("the cache").map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).collect();
+    left.sort();
+    assert_eq!(left, vec!["rust".to_string(), "toolchain".to_string()]);
+    assert!(opened.path().join("toolchain").join("1.0.0-host.download").is_dir());
 }
 
 #[test]

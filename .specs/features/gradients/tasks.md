@@ -30,7 +30,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run buck**: `cargo test -p piperine-parity --test buck_closed_loop`
 **Run guards**: `cargo test -p piperine-repository-guards --test documentation gradients::`
 **Run book**: `cargo test -p piperine --test book`
-**Run py**: `rm -f /var/tmp/piperine-gradients-wheels/*.whl && /var/tmp/piperine-python-venv/bin/maturin build --manifest-path /home/keslarek/Git/piperine-gradients/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-gradients-wheels && /var/tmp/piperine-python-venv/bin/pip install --force-reinstall --no-deps /var/tmp/piperine-gradients-wheels/*.whl && cd /var/tmp && /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider --ignore=/home/keslarek/Git/piperine-gradients/crates/piperine-python/tests/test_setup.py /home/keslarek/Git/piperine-gradients/crates/piperine-python/tests`
+**Run py**: `rm -f /var/tmp/piperine-gradients-wheels/*.whl && /var/tmp/piperine-python-venv/bin/maturin build --profile dev --manifest-path /home/keslarek/Git/piperine-gradients/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-gradients-wheels && /var/tmp/piperine-python-venv/bin/pip install --force-reinstall --no-deps /var/tmp/piperine-gradients-wheels/*.whl && cd /var/tmp && /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider --ignore=/home/keslarek/Git/piperine-gradients/crates/piperine-python/tests/test_setup.py /home/keslarek/Git/piperine-gradients/crates/piperine-python/tests`
 
 **41 tasks** (phase 1: 8, phase 2: 26, phase 3: 2, phase 4: 2, phase 5: 3) and 45 checks.
 

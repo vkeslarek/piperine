@@ -268,6 +268,7 @@ RequestGrid::sweep	-	exception	the grid is a request key
 RequestOverrides	-	exception	request keys arrive as Python keywords; `test_request_keys.py` compares every field with the keywords
 RenderNumber	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells
 RenderNumber::text	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells
+RenderNumber::told_apart	-	exception	the texts of the command line's table, whose rows it tells apart by their times; Python reads typed cells
 RunSpec	-	exception	the validated request is internal; Python supplies the same keys
 RunSpec::from_flags	-	exception	flags are Python keywords on the session
 RunSpec::merged	-	exception	request merging is internal to Project::request

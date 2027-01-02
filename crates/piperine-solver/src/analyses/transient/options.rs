@@ -129,7 +129,7 @@ impl TransientAnalysisOptions {
     /// The time of the tick of `tick` seconds nearest `seconds` (§15 T2); `seconds` with its own bits when it lies
     /// within a few ulps of that tick.
     pub fn grid_time(seconds: f64, tick: f64) -> f64 {
-        let ticks = TickResolution { seconds_per_tick: tick }.count(seconds);
+        let ticks = TickResolution { seconds_per_tick: tick, discrete_alone: false }.count(seconds);
         let nearest = ticks.round();
         let on_grid = (ticks - nearest).abs() <= (1e-9 + ticks.abs() * 1e-13).min(0.5);
         if on_grid { seconds } else { nearest * tick }

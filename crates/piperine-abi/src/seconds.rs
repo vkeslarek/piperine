@@ -1,5 +1,5 @@
-//! `Seconds`: the one writing of a time for a person, shared by the solvers, the host and the device libraries. It is
-//! text of a report and no part of the contract.
+//! `Seconds`: the one writing of a time for a person and the one count of the tick nearest a time, shared by the
+//! solvers, the host and the device libraries. Neither is part of the contract.
 
 /// A time of a run as a person writes it: at most seven figures, in the largest unit that keeps it at one or more
 /// (`6.832768 us`, `100 us`, `0 s`); a value no run lasts, far above or below, is written with its exponent.
@@ -12,6 +12,23 @@ impl Seconds {
     const EVERY_FIGURE: i32 = 17;
     /// The tick of the finest time resolution, in seconds: two times closer than it are one time of a run.
     const FINEST_TICK: f64 = 1e-15;
+
+    /// The tick of `seconds_per_tick` nearest this time, a half-tick tie toward the later tick (§15 T2), of the number
+    /// the time is and not of its quotient rounded to a number: where the tick is a whole part of a second, what the
+    /// rounding of the product left out is counted too. A count outside the tick range is the end of the range. The one
+    /// rule of the host's times and of the timers of a design the discrete side holds alone.
+    pub fn nearest_tick(&self, seconds_per_tick: f64) -> i64 {
+        let per_second = (1.0 / seconds_per_tick).round();
+        let whole = 1.0 / per_second == seconds_per_tick;
+        let count = if whole { self.0 * per_second } else { self.0 / seconds_per_tick };
+        let below = count.floor();
+        // past the tick range the rest says nothing
+        if count.is_nan() || count.abs() >= i64::MAX as f64 {
+            return below as i64;
+        }
+        let rest = if whole { self.0.mul_add(per_second, -count) } else { 0.0 };
+        (below as i64).saturating_add((count - below + rest + 0.5).floor() as i64)
+    }
 
     /// The times `one` and `other` for a text that sets them against each other: with as many figures over seven as it
     /// takes for two that differ to read differently (`1 ms` and `1.0000000004 ms`). Two closer than the finest tick are

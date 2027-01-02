@@ -161,6 +161,24 @@ fn a_continued_rc_is_the_run_in_one_go() {
 }
 
 #[test]
+fn the_step_budget_is_of_each_stretch_of_a_continued_run() {
+    // §16.4 rule 1: a stretch of 2 us is 25 steps of at most 80 ns, so a hundred of them pass a budget of 1000 steps
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), max_step: Some(8e-8), max_steps: Some(1000), ..RequestOverrides::default() };
+    let mut session = Continued::session(&Continued::rc_file(), overrides);
+    let mut records = Kept::default();
+    Continued::run(&mut session, &mut records);
+    for stretch in 2..=100 {
+        session.continue_to(f64::from(stretch) * 2e-6).unwrap_or_else(|failure| panic!("{failure}"));
+        Continued::run(&mut session, &mut records);
+    }
+    // one stretch of 100 us needs more than the budget, and the failure is of that stretch
+    session.continue_to(300e-6).unwrap_or_else(|failure| panic!("{failure}"));
+    let failure = session.run(&mut records).expect_err("the stretch is past its budget").to_string();
+    assert!(failure.contains("exceeded the 1000 step budget") && failure.contains("% of this stretch, from t = 200 us to 300 us"), "{failure}");
+    assert!(failure.contains("accepted 1000, rejected 0"), "{failure}");
+}
+
+#[test]
 fn the_default_step_follows_the_new_stop() {
     // HIII-11 AC 46: no `max_step` is given, so the largest step is 1.6 us / 100 up to 16 us and 1.6 ms / 100 after it. The
     // circuit has settled by 16 us (ten time constants), so the steps of the continuation grow to the new bound

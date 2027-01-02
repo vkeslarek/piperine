@@ -72,7 +72,7 @@ impl<'s> SensitivityRunner<'s> {
         let mut result = solver
             .sensitivity(SensitivityAnalysisOptions::new(outputs, params).with_currents(currents).with_variables(variables).with_design(moved))
             .and_then(|sens| sens.solve())
-            .map_err(|error| Failure::from_fault("sens", error, None, &design))?;
+            .map_err(|error| Failure::from_fault("sens", error, None, &design, session.tick_resolution()))?;
         // every difference is read from the derivatives the solver gave before any is written under a probe's label
         let formed: Vec<_> = differences.into_iter().map(|difference| difference.of(&result, session.gradients.paths())).collect();
         formed.into_iter().for_each(|difference| difference.write(&mut result));

@@ -536,7 +536,7 @@ fn pss_refuses_an_echo_that_has_not_settled_at_any_size_of_the_signal() {
         let message = AnalysisRun::message(&PastBench::run_in_steps(&echo, 50e-6, 1e-8).err().unwrap_or_else(|| panic!("{volts} V: a past that has not settled ran")));
         assert!(message.contains("E0513") && message.contains("in `Top.t`"), "{volts} V: {message}");
         let table = PastBench::run_in_steps(&echo, 100e-6, 1e-8).unwrap_or_else(|f| panic!("{volts} V: {f}"));
-        assert!((TableReading::real(&table.rows[0][1]) / volts - 1.0).abs() < 1e-3, "{volts} V, a quarter of a period in: {table:?}");
+        assert!((TableReading::real(&table.rows[1][1]) / volts - 1.0).abs() < 1e-3, "{volts} V, a quarter of a period in: {table:?}");
     }
 }
 
@@ -1075,4 +1075,8 @@ fn a_delayed_loop_keeps_its_swing_and_a_delay_at_rest_adds_no_step() {
     let delayed = DelayedLoop::run(&resting("delay(a, 1u)"), "y");
     let direct = DelayedLoop::run(&resting("v(a)"), "y");
     assert_eq!(delayed.len(), direct.len(), "a delay at rest added steps");
+    // §14 rule 9: a module placed outside any arm, with a `let` for its delay time, delays in an arm of its own
+    let outside = "module Late(x: f64, k: f64) -> f64 { signal y: Electrical; if x > 0.3 { delay(y, k) } else { 0.0 } }\nanalog for Late { v(y) +> x; }\nmodule M(o: Electrical) {}\nanalog for M { let q = 1.0e-6; v(o) +> Late(now() * 1.0e6, q); }\nmodule Top() { signal o: Electrical; let m = M(o); }\n";
+    let (time, value) = *DelayedLoop::run(outside, "o").last().expect("rows");
+    assert!((value - (time * 1e6 - 1.0)).abs() < 1e-6, "{value} at {time}");
 }

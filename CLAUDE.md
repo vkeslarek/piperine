@@ -159,6 +159,10 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
 - `.specs/STATE.md` (decision log, MD-numbers) + `.specs/features/<name>/` (spec, design, tasks,
   verification, proofs) — the spec-driven workflow: an author never verifies their own work.
 - `docs/pom/` — the POM guide for tool authors.
+- `CHANGELOG.md` — the release notes, one section per version, for users (user, 2027-01-02). **Every release has notes**:
+  a change a user can see adds its line to the section of the coming version in the same branch, in plain words, under
+  New, Changed, Fixed or Known limits, a breaking change first with what to write instead. The body of the GitHub release
+  is that section: `release.yml` takes it from the file and refuses a version without one.
 
 ## Git
 

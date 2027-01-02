@@ -251,6 +251,8 @@ impl AnalogLowering<'_, '_, '_> {
         if self.state.analog.marked_sites.is_empty() || !self.state.diagnostics.is_empty() {
             return statements;
         }
+        // the places of locals are those of one block
+        self.state.analog.arm_chosen_inputs.clear();
         let statements: Vec<LoweredStmt> = statements.into_iter().flat_map(|statement| self.bound_after_loops(scope, statement)).collect();
         // whether a shadow can fault is read in the functions it calls
         self.functions().flush_functions();
@@ -337,7 +339,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return self.walk_plain_value(scope, walk, arm, id, wanted);
             }
             if let Some(call) = self.state.analog.marked_sites.remove(&id) {
-                self.hoist(scope, walk, arm, id, (call.site, wanted));
+                self.hoist(scope, walk, arm, id, (call, wanted));
                 return wanted.then(|| self.copied(scope, walk, arm, id));
             }
             let kind = self.state.builder.expression_kind(id).cloned()?;
@@ -615,12 +617,14 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Moves the inputs of `site`, marked at `id`, ahead of the statement, and leaves at `id` what the call gives, read by a copy too
     /// where it is `wanted`.
-    fn hoist(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, id: LoweredExpr, (site, wanted): (MarkedSite, bool)) {
+    fn hoist(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, id: LoweredExpr, (call, wanted): (SiteCall, bool)) {
+        let site = call.site;
         let Some(kind) = self.state.builder.expression_kind(id).cloned() else { return };
         match kind {
             Expression::Limit { .. } | Expression::Stimulus { .. } => self.hoist_node(scope, walk, arm, id, (site, kind, wanted)),
             Expression::Block { statements, value } => {
                 let inputs: Vec<LoweredExpr> = statements.iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(Statement::operands).collect();
+                self.refuse_delay_time_through_an_arm(scope, call, &inputs);
                 let mut kept = Vec::new();
                 let inputs = inputs.into_iter().map(|input| self.moved(scope, walk, arm, input, &mut kept)).collect();
                 self.give_inputs(scope, walk, arm, site, inputs);
@@ -633,6 +637,36 @@ impl AnalogLowering<'_, '_, '_> {
                 self.state.builder.replace_expression(id, left);
             }
             _ => self.internal_error("a site is marked at an expression that is no call of one"),
+        }
+    }
+
+    /// `P0001` for a `delay` with no greatest time whose time reads a value input of a module placed in an arm the solution
+    /// chooses: that local is chosen with the arm, and the time is fixed before the run.
+    fn refuse_delay_time_through_an_arm(&mut self, scope: &ElaboratorScope, call: SiteCall, inputs: &[LoweredExpr]) {
+        let (MarkedSite::Delay(k), Some(time)) = (call.site, inputs.get(1)) else { return };
+        if self.state.digital.structure.history_sites.get(HistoryOperator::Delay.site(k)).is_some_and(|site| site.argument(HistoryRole::Maximum).is_some()) {
+            return;
+        }
+        let constants = AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values);
+        let mut read = vec![*time];
+        while let Some(at) = read.pop() {
+            let Some(form) = self.state.builder.expression_kind(at) else { continue };
+            if let Expression::Local(local) = form {
+                if self.state.analog.arm_chosen_inputs.contains(local) {
+                    self.report(call.file, Refusal::of(ValueForm::DelayTimeThroughAnArm).diagnostic(call.span).with_help("give the time as a param or a literal"));
+                    return;
+                }
+                read.extend(constants.initializer(*local));
+            }
+            read.extend(form.operands());
+        }
+    }
+
+    /// Notes the `locals` that hold the value inputs of a module placed in `arm`, where the solution chooses whether it is reached.
+    fn note_arm_chosen_inputs(&mut self, scope: &ElaboratorScope, arm: &ShadowArm, locals: &[u32]) {
+        let constants = AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values);
+        if arm.on.is_some_and(|on| !constants.holds_local(on)) {
+            self.state.analog.arm_chosen_inputs.extend(locals);
         }
     }
 
@@ -663,6 +697,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             MarkedSite::Placement(frame) => {
                 let locals: Vec<u32> = self.state.structure.frames[frame as usize].placed_inputs.values().copied().collect();
+                self.note_arm_chosen_inputs(scope, arm, &locals);
                 for (input, local) in inputs.zip(locals) {
                     let name = scope.values.locals[local as usize].name.clone();
                     let off = if self.type_of(input) == ValueType::F64 { WhereOff::Finite } else { WhereOff::Zero };

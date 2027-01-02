@@ -44,7 +44,7 @@ fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of
 
 #[test]
 fn the_dynamically_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("soi", "bsim3_soi_dd", &[], Pinned { cells: 110, features: 425, walked: 15 });
+    FamilyMatrix::covered("soi", "bsim3_soi_dd", &[], Pinned { cells: 112, features: 425, walked: 15 });
 }
 
 #[test]
@@ -124,18 +124,13 @@ struct RefusedSearch {
     quantities: &'static [&'static str],
     /// The contract of the cell.
     contract: ToleranceContract,
-    /// What the refusal says: the code of the solve, or where the transient stops.
+    /// What the refusal says: the code of the solve.
     refusal: &'static str,
 }
 
 impl RefusedSearch {
     /// The currents of the seven transistors of the full card.
     const FULL_CARD_CURRENTS: &'static [&'static str] = &["i(vd1)", "i(vd2)", "i(vd3)", "i(vd4)", "i(vd5)", "i(vd6)", "i(vd7)"];
-
-    /// The transient that stops at the foot of the gate pulse, under either name.
-    const fn self_heating(case: &'static str) -> RefusedSearch {
-        RefusedSearch { case, analysis: "tran", quantities: &["v(d)"], contract: ToleranceContract::TRAN_VOLTAGE, refusal: "64 consecutive rejected attempts from t = 2.299997 ns" }
-    }
 
     /// Runs the twin and requires its refusal.
     fn hold(self) {
@@ -152,6 +147,14 @@ impl RefusedSearch {
 #[test]
 fn the_searches_the_library_does_not_finish_are_refused_by_name() {
     RefusedSearch { case: "full_card_transfer", analysis: "op", quantities: RefusedSearch::FULL_CARD_CURRENTS, contract: ToleranceContract::DC_CURRENT, refusal: "E0505" }.hold();
-    RefusedSearch::self_heating("self_heating_transient").hold();
-    RefusedSearch::self_heating("self_heating_transient_card").hold();
+}
+
+#[test]
+fn the_self_heating_transient_of_the_card_the_covering_set_leaves_out_matches_ngspice() {
+    // its features are all held by cheaper cells, so no covering set walks it; it solves only with the step at its floor
+    // judged as `step_control` judges it, which is held here on every gate run under the contract of its cell
+    let walk = FamilyMatrix::walk("soi", "bsim3_soi_dd").limited_to(&["self_heating_transient_card"]).unwrap_or_else(|refusal| panic!("{refusal}"));
+    let (cells, comparisons) = walk.walk().totals().unwrap_or_else(|failures| panic!("{failures}"));
+    assert_eq!(cells, 1);
+    assert!(comparisons >= 1, "the cell compares a quantity");
 }

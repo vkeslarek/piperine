@@ -194,7 +194,7 @@ fn raw_with_csv_and_plot_writes_all_three() {
     let wrote: Vec<&str> = out.lines().filter(|line| line.starts_with("wrote ")).collect();
     assert_eq!(wrote, ["wrote a.csv (3 rows)", "wrote a.svg", "wrote a.raw"], "{out}");
     let csv = ProjectDirectory::read(&project.directory.join("a.csv"));
-    assert_eq!(csv, "time,Top.load,Top.level\n0.000000e0,2.000000e0,3\n1.000000e-6,2.000000e0,3\n2.000000e-6,2.000000e0,5\n");
+    assert_eq!(csv, "time,Top.load,Top.level\n0.0,2.0,3\n1e-6,2.0,3\n2e-6,2.0,5\n");
     assert!(ProjectDirectory::read(&project.directory.join("a.svg")).starts_with("<svg"));
     let file = project.file("a.raw");
     let text = file.text();

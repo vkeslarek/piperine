@@ -794,3 +794,29 @@ fn an_emitted_struct_and_enum_with_derive_repr_are_the_record() {
     assert_eq!(pair.leaves(), [("a".to_string(), TableCell::Integer(3)), ("b".to_string(), TableCell::Bool(true))]);
     assert_eq!(mode, &RecordField::Variant("On".to_string()));
 }
+
+#[test]
+fn the_time_of_an_event_is_the_number_it_was_asked_at_in_one_go_and_continued() {
+    // 500 ns is one of the ticks whose product by 1e-15 is one off the number 5e-7
+    let at = 5e-7;
+    // the discrete side holds this design alone: a design with an analog device keeps that side's count of a tick
+    let design = "module E() { t0: f64 = 500n; }\ndigital for E { on at(t0) { emit(\"tick\", t: now(), d: now() - t0); } }\nmodule Top() {\n    let e = E();\n}\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, design).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    for stops in [&[1e-6][..], &[3e-7, 1e-6]] {
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(stops[0]), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let mut kept = Kept::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        for stop in &stops[1..] {
+            session.continue_to(*stop).unwrap_or_else(|f| panic!("{f}"));
+            session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        }
+        let record = &kept.0[0];
+        assert_eq!(record.time, Some(at), "{stops:?}");
+        assert_eq!(record.fields, [("t".to_string(), RecordField::Real(at)), ("d".to_string(), RecordField::Real(0.0))], "{stops:?}");
+    }
+}

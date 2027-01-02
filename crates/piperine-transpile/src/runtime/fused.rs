@@ -43,6 +43,13 @@ impl FlatState {
         f64::from_le_bytes(bytes)
     }
 
+    /// The integer held in the eight bytes at `at`, little-endian (`I64`, ABI §4.2).
+    pub fn integer(work: &[u8], at: usize) -> i64 {
+        let mut bytes = [0u8; 8];
+        bytes.copy_from_slice(&work[at..at + 8]);
+        i64::from_le_bytes(bytes)
+    }
+
     /// Copies read `i` of a function's frame to `work` at `places[i]`, for every read.
     pub fn load_function(work: &mut [u8], cx: &FunctionFrameLens<'_>, places: &[u32]) -> Result<(), Fault> {
         for (i, at) in places.iter().enumerate() {

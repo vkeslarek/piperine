@@ -31,7 +31,7 @@ default-members = [".", "crates/piperine-abi", "crates/piperine-abi-conformance"
 
 [workspace.package]
 license = "MIT"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 
 [package]
@@ -165,6 +165,13 @@ debug = "line-tables-only"
 opt-level = 3
 lto = "fat"
 codegen-units = 1
+
+# The Python extension, which a user builds from source on their own machine (`piperine py init`): under `release`'s one
+# unit and fat LTO that build took 19 minutes and more than 5 GB. The command line's own binary keeps `release`.
+[profile.wheel]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
 
 
 [workspace.dependencies]

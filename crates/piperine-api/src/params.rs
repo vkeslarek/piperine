@@ -237,11 +237,12 @@ impl SlotShape {
         let guarded = declared.iter().filter(|param| param.check.is_some()).map(|param| param.name.clone()).collect();
         let checks = declared
             .iter()
-            .filter_map(|param| {
+            .enumerate()
+            .filter_map(|(at, param)| {
                 let condition = param.check?;
                 let read = DeriveParamReads::of(ir, condition);
                 let reads = declared.iter().enumerate().filter(|(index, _)| read.contains(&(*index as u32))).map(|(_, read)| read.name.clone()).collect();
-                Some(ParamCheck { pin: param.check_name(), label: param.check_label.clone().unwrap_or_else(|| param.name.clone()), reads })
+                Some(ParamCheck { pin: param.check_name(), label: param.check_label.clone().unwrap_or_else(|| param.name.clone()), reads, text: instance.body().param_check_text(at).map(|text| ParamCheck::unwrapped(&text).to_string()).unwrap_or_default() })
             })
             .collect();
         SlotShape { params, composites, exacts, guarded, checks }
@@ -268,6 +269,28 @@ struct ParamCheck {
     label: String,
     /// The params of the instance it reads.
     reads: Vec<String>,
+    /// The condition, as the module writes it.
+    text: String,
+}
+
+impl ParamCheck {
+    /// `text`, a printed expression, without the parentheses that hold the whole of it, as a module writes a condition.
+    fn unwrapped(text: &str) -> &str {
+        let Some(inner) = text.strip_prefix('(').and_then(|rest| rest.strip_suffix(')')) else { return text };
+        let mut open = 0_i32;
+        for character in inner.chars() {
+            open += match character {
+                '(' => 1,
+                ')' => -1,
+                _ => 0,
+            };
+            // the first parenthesis closed before the end: the two at the ends hold two parts, not the whole
+            if open < 0 {
+                return text;
+            }
+        }
+        inner
+    }
 }
 
 /// A composite param of a body: its layout and its shape.
@@ -513,11 +536,11 @@ impl Params {
 
     /// The `where` whose check pin is `check`: its name as a refusal gives it, the instance that judges it and the
     /// params of the instance it reads; `None` for a pin no param of the table has.
-    pub(crate) fn condition(&self, check: &str) -> Option<(String, &str, &[String])> {
+    pub(crate) fn condition(&self, check: &str) -> Option<(String, &str, &[String], &str)> {
         self.instances.iter().find_map(|slot| {
             let found = slot.shape.checks.iter().find(|held| check.strip_prefix(&slot.path).and_then(|rest| rest.strip_prefix('.')) == Some(held.pin.as_str()))?;
             let name = if found.label.starts_with("module ") { format!("{} of `{}`", found.label, slot.path) } else { format!("{}.{}", slot.path, found.label) };
-            Some((name, slot.path.as_str(), found.reads.as_slice()))
+            Some((name, slot.path.as_str(), found.reads.as_slice(), found.text.as_str()))
         })
     }
 

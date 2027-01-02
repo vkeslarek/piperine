@@ -20,9 +20,17 @@ static GATE: RwLock<()> = RwLock::new(());
 pub struct SpawnGate;
 
 impl SpawnGate {
+    /// Windows' `CREATE_NO_WINDOW`.
+    #[cfg(windows)]
+    const NO_WINDOW: u32 = 0x0800_0000;
+
     /// Starts `command`, returning once the child runs its program: no copy of a descriptor of this process outlives the
     /// call in it.
     pub fn spawn(command: &mut Command) -> std::io::Result<Child> {
+        // A compiler started by a program with no console would open one in front of the person, and so would its
+        // linker: it gets one that is not shown, which its own children share.
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(command, SpawnGate::NO_WINDOW);
         let _starting = GATE.read().unwrap_or_else(PoisonError::into_inner);
         command.spawn()
     }

@@ -9,7 +9,7 @@ use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::initial_value::InitialValue;
-use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, SlotMotion, StepBudget, TangentSolve, VariableReading};
+use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, RejectionCause, SlotMotion, StepBudget, TangentSolve, VariableReading};
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
 
@@ -17,7 +17,7 @@ use super::pulses::{AcceptedPoint, PulseWatch};
 use super::{Keep, StopTick, TransientAnalysisOptions, TransientSolver};
 use piperine_digital_solver::tick::TickResolution;
 use super::host_crossing::HostCrossings;
-use super::step_control::{StepControlRejection, StepKind, StepPrediction, TimeLoop};
+use super::step_control::{StepKind, StepPrediction, TimeLoop};
 
 /// What the protocol's analog side of a circuit of devices carries between
 /// its calls (design "The two adapters"): the time loop, the recorded steps,
@@ -34,8 +34,10 @@ pub(crate) struct DeviceRun {
     pub(super) attempted: f64,
     /// The size of the last accepted step.
     pub(super) last_time_step: f64,
-    /// Attempts made (the `max_steps` budget).
+    /// Attempts made in this stretch (the `max_steps` budget).
     pub(super) attempts: usize,
+    /// The test that refused the last refused attempt.
+    pub(super) refused_by: RejectionCause,
     /// The last operating-point solution.
     pub(super) op: Option<ndarray::Array1<f64>>,
     /// A Newton failure at the step floor: reported by the next attempt, after
@@ -52,6 +54,9 @@ pub(crate) struct DeviceRun {
     pub(super) net_names: std::sync::Arc<[String]>,
     /// Whether each digital net is a record stream's, by net id.
     pub(super) net_records: std::sync::Arc<[bool]>,
+    /// Whether the analog side computes with a device of the design (`DigitalPlan::analog`): kept here because the engine
+    /// is out of the circuit while the run is on.
+    pub(super) analog_devices: bool,
     /// The param nets among the run's nets.
     pub(super) net_params: std::sync::Arc<piperine_digital_solver::param_block::ParamBlocks>,
     /// A crossing is located, of a `CROSS` watch of the circuit or one the host waits for: every step ends on its tick.
@@ -78,6 +83,17 @@ pub(crate) struct DeviceRun {
 }
 
 impl DeviceRun {
+    /// A new stretch of the step budget begins: its attempts are counted from none.
+    pub(crate) fn begin_stretch(&mut self) {
+        self.attempts = 0;
+        self.time_loop.begin_stretch();
+    }
+
+    /// The test that refused the last refused attempt.
+    pub(crate) fn rejection_cause(&self) -> RejectionCause {
+        self.refused_by
+    }
+
     /// The crossings the attempts from now on do not locate.
     pub(crate) fn close_crossings(&mut self, closed: &[crate::protocol::EventNetId]) {
         self.closed.clear();
@@ -96,6 +112,7 @@ impl DeviceRun {
             attempted: options.start_time,
             last_time_step: 0.0,
             attempts: 0,
+            refused_by: RejectionCause::default(),
             op: None,
             failed: None,
             delivered: Vec::new(),
@@ -103,6 +120,7 @@ impl DeviceRun {
             cap: f64::INFINITY,
             net_names,
             net_records: std::sync::Arc::from([]),
+            analog_devices: true,
             net_params: std::sync::Arc::default(),
             locates,
             design_locates: locates,
@@ -540,7 +558,7 @@ impl TransientSolver<'_> {
             // The floor rule, ngspice's (`dctran.c`, "Timestep too small"): nothing smaller than
             // `dt_min` is tried, so an attempt already at it that only fails the truncation test
             // is accepted and counted; a Newton failure there ends the run (below).
-            let over_error_at_floor = !assessment.accept && self.is_at_floor(run, prediction.time_step_actual);
+            let over_error_at_floor = !assessment.accept && self.is_at_floor(run, &prediction);
             if assessment.accept || over_error_at_floor {
                 let (origin, start, length) = (run.time_loop.origin, run.time_loop.current_time, prediction.time_step_actual);
                 self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, origin + (start + TrBdf2::GAMMA * length)), (TrBdf2Phase::Bdf2, origin + (start + length))]);
@@ -554,12 +572,12 @@ impl TransientSolver<'_> {
                 return Ok(AttemptOutcome::Converged);
             }
             self.trace_rejection(run, &prediction, assessment.milne);
-            self.cut_after_failure(run, &prediction, StepControlRejection::Truncation);
+            self.cut_after_failure(run, &prediction, RejectionCause::Truncation);
             return Ok(AttemptOutcome::Rejected);
         }
         // A Newton failure: ngspice cuts the step to an eighth; one that would fall to the floor is
         // retaken there once, and the attempt at the floor that fails again is "Timestep too small".
-        let spent = self.cut_after_failure(run, &prediction, StepControlRejection::Newton);
+        let spent = self.cut_after_failure(run, &prediction, RejectionCause::Newton);
         if spent && let Err(e) = outcome {
             run.failed = Some(run.floor_error(e, t_next, prediction.kind.reads_jump()));
         }
@@ -596,23 +614,26 @@ impl TransientSolver<'_> {
         Ok(prediction)
     }
 
-    /// The numbers of the run once its attempts have used `max_steps` up; none before, or while a failure waits to be reported.
+    /// The numbers of the stretch once its attempts have used `max_steps` up; none before, or while a failure waits to be
+    /// reported.
     pub(crate) fn device_exhausted_budget(&self, run: &DeviceRun) -> Option<StepBudget> {
         if run.failed.is_some() || run.attempts < self.options.max_steps {
             return None;
         }
         let st = &run.time_loop;
+        let stretch = st.stretch;
         Some(StepBudget {
             attempts: self.options.max_steps,
             time: st.since_start(st.current_time),
-            start: self.options.start_time,
+            start: stretch.from,
             stop: self.options.stop_time,
+            continued: stretch.from > self.options.start_time,
             time_step: st.time_step,
-            smallest_time_step: if st.min_time_step_seen.is_finite() { st.min_time_step_seen } else { 0.0 },
-            accepted: st.steps_accepted,
-            rejected: st.steps_rejected(),
-            floor_hits: st.min_time_step_floor_hits,
-            floor_accepts: st.floor_accepts,
+            smallest_time_step: if stretch.smallest_time_step.is_finite() { stretch.smallest_time_step } else { 0.0 },
+            accepted: st.steps_accepted - stretch.accepted,
+            rejected: st.steps_rejected() - stretch.rejected,
+            floor_hits: st.min_time_step_floor_hits - stretch.floor_hits,
+            floor_accepts: st.floor_accepts - stretch.floor_accepts,
         })
     }
 
@@ -620,7 +641,7 @@ impl TransientSolver<'_> {
     /// instant due on that tick reads the solution at the stop itself); `to` itself on any other landing; else the
     /// controller's own proposal when it lies within a tick of `to`.
     fn target_time(run: &DeviceRun, to: f64, landing: bool) -> f64 {
-        let last = StopTick::new(run.time_loop.stop_instant, TickResolution { seconds_per_tick: run.sample_point });
+        let last = StopTick::new(run.time_loop.stop_instant, TickResolution { seconds_per_tick: run.sample_point, discrete_alone: !run.analog_devices });
         if last.reaches(to, last.seconds()) {
             run.time_loop.stop
         } else if landing {
@@ -661,8 +682,7 @@ impl TransientSolver<'_> {
         st.steps_at_max_step += usize::from(dt_actual + run.sample_point >= self.options.max_time_step);
         st.floor_accepts += usize::from(over_error_at_floor);
         st.last_step_accepted = true;
-        st.min_time_step_seen = st.min_time_step_seen.min(dt_actual);
-        st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
+        st.see_step(dt_actual);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         self.count_fast(run, dt_actual, t_next, &x, untested);
         let amb = SolveEnvironment { time: run.time_loop.since_start(t_next), ..self.system.ambient() };
@@ -706,10 +726,14 @@ impl TransientSolver<'_> {
         if floor > 0.0 {
             let tick = run.sample_point;
             let time_loop = &mut run.time_loop;
-            time_loop.fast.count(length, floor, tick, run.cap, untested);
+            // decided in ticks: far from t = 0 a length in seconds is off by a good part of one
+            let resolution = TickResolution { seconds_per_tick: tick, discrete_alone: false };
+            let ticks = |seconds: f64| resolution.count(seconds).round();
+            let short = ticks(t_next) - ticks(time_loop.current_time) + 1.0 < ticks(floor);
+            time_loop.fast.count(length, short, floor, run.cap, untested);
             let time = time_loop.since_start(t_next);
             if let Some(pulse_watch) = &mut time_loop.pulse_watch {
-                let point = AcceptedPoint { time, solution: x, short: length + tick < floor, tick };
+                let point = AcceptedPoint { time, solution: x, short, tick };
                 pulse_watch.take(point, &self.system.context.tolerances, &mut time_loop.fast);
             }
         }

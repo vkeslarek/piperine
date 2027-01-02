@@ -33,9 +33,10 @@ impl CompileCache {
     /// The file cargo writes at the root of a target directory.
     const TARGET_TAG: &'static str = "CACHEDIR.TAG";
 
-    /// What a cache directory holds: the cache entries (`piperine_transpile::Cache`) and the stand-ins of the compiler's
-    /// own linker (`piperine_transpile::StandIns`), which another test process may be linking with.
-    const ENTRIES: [&'static str; 2] = ["rust", "linker"];
+    /// What a cache directory holds: the cache entries (`piperine_transpile::Cache`), the stand-ins of the compiler's
+    /// own linker (`piperine_transpile::StandIns`), which another test process may be linking with, and the compiler a
+    /// process with none downloads (`piperine_transpile::Toolchain`), which may be downloading now.
+    const ENTRIES: [&'static str; 3] = ["rust", "linker", "toolchain"];
 
     /// The cache of the tests of this target directory, opened on first use.
     pub fn shared() -> &'static CompileCache {
@@ -70,15 +71,25 @@ impl CompileCache {
         Settings { limit: self.limit, ..Settings::new(None, self.path.clone()) }
     }
 
-    /// The target directory the running test binary was built into: the nearest directory above it that holds
-    /// cargo's `CACHEDIR.TAG`, wherever cargo's layout puts the binary.
+    /// The variable that names the target directory to cargo.
+    const TARGET_SETTING: &'static str = "CARGO_TARGET_DIR";
+
+    /// The target directory of the running test binary ([`CompileCache::target_of`]).
     pub fn target_directory() -> PathBuf {
         let executable = std::env::current_exe().expect("the path of the running test binary");
-        executable
-            .ancestors()
-            .find(|directory| directory.join(Self::TARGET_TAG).is_file())
-            .unwrap_or_else(|| panic!("{} is not inside a target directory", executable.display()))
-            .to_path_buf()
+        Self::target_of(&executable, &|name| std::env::var(name).ok())
+    }
+
+    /// The target directory the test binary `executable` was built into: the nearest directory above it that holds
+    /// cargo's `CACHEDIR.TAG`, wherever cargo's layout puts the binary. Cargo writes the tag only in a directory it
+    /// creates, so without one it is the directory that holds the nearest `debug` or `release` above the binary, else
+    /// what `lookup` gives for `CARGO_TARGET_DIR`; none of the three is a panic.
+    pub fn target_of(executable: &Path, lookup: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+        let tagged = executable.ancestors().find(|directory| directory.join(Self::TARGET_TAG).is_file());
+        let profiled = || executable.ancestors().find(|directory| directory.ends_with("debug") || directory.ends_with("release")).and_then(Path::parent);
+        tagged.or_else(profiled).map(Path::to_path_buf).or_else(|| lookup(Self::TARGET_SETTING).filter(|text| !text.is_empty()).map(PathBuf::from)).unwrap_or_else(|| {
+            panic!("{} is not inside a target directory: no {} and no `debug` or `release` above it, and {} is unset", executable.display(), Self::TARGET_TAG, Self::TARGET_SETTING)
+        })
     }
 
     /// Removes every entry of `path` but the cache's own; a failure leaves the entry for the next run.
@@ -159,5 +170,22 @@ impl Drop for FreshCache {
     /// Gives the shared cache the ABI libraries this one built and the shared one lacks.
     fn drop(&mut self) {
         Self::copy_libraries(&self.path().join("rust"), &CompileCache::shared().path().join("rust"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::CompileCache;
+
+    #[test]
+    fn a_test_program_finds_its_target_directory() {
+        let root = tempfile::tempdir().expect("a directory");
+        std::fs::write(root.path().join("CACHEDIR.TAG"), "").expect("a tag");
+        let set = |_: &str| Some("/set".to_string());
+        assert_eq!(CompileCache::target_of(&root.path().join("x/release/deps/t"), &set), root.path());
+        assert_eq!(CompileCache::target_of(Path::new("/nowhere/out/debug/deps/t"), &set), PathBuf::from("/nowhere/out"));
+        assert_eq!(CompileCache::target_of(Path::new("/nowhere/t"), &set), PathBuf::from("/set"));
     }
 }

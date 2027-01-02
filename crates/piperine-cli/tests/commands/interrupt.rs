@@ -235,8 +235,10 @@ fn an_interrupted_sweep_says_its_last_point_and_a_second_interrupt_ends_the_proc
     run.interrupt();
     let (left, _directory) = run.end(read);
     assert_eq!(left.code, Some(130), "{}", left.errors);
-    let last = left.out.lines().last().and_then(|row| row.split(',').next()).expect("a row");
-    assert!(left.errors.lines().any(|line| line == format!("stopped at Top.v1.dc = {last}")), "{}", left.errors);
+    // the CSV holds the point whole and the sentence writes it short: one number
+    let last = left.out.lines().last().and_then(|row| row.split(',').next()).and_then(|cell| cell.parse::<f64>().ok()).expect("a row");
+    let stopped = left.errors.lines().find_map(|line| line.strip_prefix("stopped at Top.v1.dc = ")).and_then(|at| at.parse::<f64>().ok());
+    assert_eq!(stopped, Some(last), "{}", left.errors);
     assert!(left.out.lines().count() < 100_000);
 
     // blocked writing, the run cannot stop: only the second interrupt ends it
@@ -313,6 +315,23 @@ fn an_interrupt_at_the_idle_prompt_leaves_the_shell_and_its_run() {
     let (left, _directory) = shell.end(read);
     assert_eq!(left.code, Some(0), "{}", left.errors);
     assert_eq!(left.out.lines().filter(|line| line.contains("edge")).count(), 10_000, "the suspended run went on whole");
+}
+
+#[test]
+fn an_interrupted_test_keeps_the_verdicts_so_far_and_runs_no_more() {
+    // the second run of each form cannot end by itself: a single run, then a batch of one run
+    for form in ["", "sweeps = [{ param = \"r1.r\", values = [1e3, 2e3] }]\n"] {
+        let manifest = format!(
+            "[package]\nname = \"stopped\"\nversion = \"0.1.0\"\n\n[run.a]\nanalysis = \"op\"\n\n[run.b]\nanalysis = \"transient\"\nstop = 1e3\n{form}\n[run.c]\nanalysis = \"op\"\n"
+        );
+        let mut run = Running::package(&manifest, &["test"]);
+        let mut read = String::new();
+        run.read_until("PASS a", &mut read);
+        run.interrupt();
+        let (left, _directory) = run.end(read);
+        assert_eq!(left.code, Some(130), "{form}: {}", left.errors);
+        assert!(left.out.ends_with("interrupted: run `b` has no verdict\n3 runs, 1 passed, 0 failed, 1 interrupted, 1 not run\n"), "{form}: {}", left.out);
+    }
 }
 
 /// A clock whose edges are far more records than a pipe holds, and a target no search ever stops raising.

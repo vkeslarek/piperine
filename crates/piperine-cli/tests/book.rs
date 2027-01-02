@@ -400,6 +400,11 @@ impl SessionRun {
         SessionRun::git(&directory, count, &["commit", "-q", "-m", &format!("{name}, commit {count}")]).map(|_| ())
     }
 
+    /// Where rustup keeps its toolchains for the person running the tests.
+    fn installed_compilers() -> PathBuf {
+        std::env::var_os("RUSTUP_HOME").map_or_else(|| Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".rustup"), PathBuf::from)
+    }
+
     /// `<command>` of the Book, run in `directory` with the session's cache and git configuration.
     fn run(command: &str, directory: &Path, home: &Path) -> Result<Output, String> {
         let words: Vec<&str> = command.split_whitespace().collect();
@@ -411,6 +416,8 @@ impl SessionRun {
             .current_dir(directory)
             .env("PIPERINE_CACHE_DIR", CompileCache::shared().path())
             .env("HOME", home)
+            // `rustc` on `PATH` may be rustup's, which finds its toolchains under the home directory
+            .env("RUSTUP_HOME", SessionRun::installed_compilers())
             .env("XDG_CONFIG_HOME", home.join("config"))
             .output()
             .map_err(|error| format!("cannot run `{command}`: {error}"))
