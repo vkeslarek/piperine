@@ -145,6 +145,8 @@ print_step = 1e-6</pre>
 <tr><td><code>trtol</code></td><td><code>--trtol</code></td><td><code>transient</code></td><td>The factor on the truncation error a step may have and be accepted.</td><td>7</td></tr>
 <tr><td><code>ttol</code></td><td><code>--ttol</code></td><td><code>transient</code>, <code>pss</code></td><td>How close in time a crossing is located when its <code>cross</code> does not say, in seconds.</td><td>1e-12</td></tr>
 <tr><td><code>dt_min</code></td><td><code>--dt-min</code></td><td><code>transient</code>, <code>pss</code></td><td>The shortest step the solver may take, in seconds.</td><td>1e-15</td></tr>
+<tr><td><code>fast</code></td><td><code>--fast</code></td><td><code>transient</code></td><td>A fast transient at a fast step of a thousandth of <code>stop</code>: what is shorter than one fast step is not in the result (<a class="ch" href="#simulation">chapter 10</a>).</td><td>off</td></tr>
+<tr><td><code>fast_step</code></td><td><code>--fast-step</code></td><td><code>transient</code></td><td>A fast transient with this fast step, in seconds, from <code>dt_min</code> to the longest step of the run.</td><td>none</td></tr>
 <tr><td><code>resolution</code></td><td><code>--resolution</code></td><td>all</td><td>The tick of the digital engine, in seconds.</td><td>1e-15</td></tr>
 <tr><td><code>maxrounds</code></td><td><code>--maxrounds</code></td><td>all</td><td>The most rounds an operating point may take before it fails.</td><td>20</td></tr>
 <tr><td><code>maxmicro</code></td><td><code>--maxmicro</code></td><td>all</td><td>The most microsteps one instant of the digital engine may take before it fails.</td><td>1000</td></tr>

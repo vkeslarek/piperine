@@ -97,3 +97,39 @@ first 40 µs with `--stop 400e-6`); `E0505` of `stuck.msl`. All unchanged.
 - Host box `steps` (after the step-count table): `/var/tmp/book-part3-runs/sim-host/steps.py` and `steps.rs` with the
   chapter's `buck.msl` and `buckpwm.msl`, run with the kit; both print the four lines of `steps.py.out` (the command tab carries `--stream sim`, so only the line of the file is printed; rows 869, 851,
   870, as the table; rejected 1, 1, 4; instants 868, 201, 204).
+
+## Fast and live runs (task D3 of release 0.5.1, 2027-01-02)
+
+Two new subsections of "What this means for you", between "What the knobs actually do" and "Reading a failure":
+"A fast look first" and "A live run: watch it, stop it, go on". Written on `book-excellence/fast-live`, after
+`release-051/join` (bb6786ca5, version 0.5.1) was merged into the Book's branch. Every output is what that program
+printed: the command (`target/debug/piperine` of the merged tree), a debug build of the Python host
+(`maturin develop --profile dev`) and the two Rust programs built against the tree.
+
+| Block (new order) | What | Held by |
+| --- | --- | --- |
+| 30 to 35, 39, 40 | `chopper.msl`, its normal run, its fast run, the fast report, the `--csv -` run: **the blocks of the old chapter 11 (`content.html`), byte for byte**, so that their rows (`simulation#38` to `#45` of the inventory) and their tests follow them through `moves` | as before: the command-line test, `simulation::a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check`, `simulation::a_fast_run_steps_over_the_corners_of_a_source_that_schedules_none` |
+| 36, 37, 38 | host box `fast` (Python, Rust, output) | rows in `.specs/features/book-excellence/rows-fast-live.tsv`; `host.rs` once its `SCENARIOS` holds the new Book's list |
+| 41, 42, 43 | host box `live` (Python, Rust, output): a sink that prints each row, `continue_to` until the output moved by less than 1 mV | the same |
+
+The five claim sentences of the old section are kept whole (`simulation~c33a13f7`, `~f68668c1`, `~88c56eaa`,
+`~a6389e28`, `~3d868ae6`); two long paragraphs were split at a sentence end for the rubric's 130 words.
+
+New sentences that state a value, each run by hand on the merged tree:
+
+| Sentence | Run |
+| --- | --- |
+| the chopper with `--fast-step 5e-6` takes 500 steps and warns of 300 pulses | `piperine run chopper.msl --analysis transient --stop 1e-3 --print load --fast-step 5e-6`: "500 of 500 steps untested", the warning |
+| `buck.msl` of chapter 9, 1 ms: 868 steps normal, 681 fast | `--csv` rows 869 and 682 (the file of `/var/tmp/bk1b/ch9/buck.msl`) |
+| a fast key on a run that is no transient is P0010 | `piperine run chopper.msl --analysis ac --fast`: "P0010: run `chopper`: `fast` is not read by a `ac` run" |
+| the rows of the continued run are those of the one fast run | 1.7672, 1.9309, 1.9461, 1.9475 against 1.767170, 1.930948, 1.946126, 1.947532 |
+| Ctrl-C keeps what was made and exits with 130 | a 50 ms run with `--csv`, `kill -INT` after 2.5 s: status 130, "wrote int.csv (60 rows)", "stopped at t = ..." |
+| `fast` in the shell is chosen before `run` | `fast on` after `run`: "P0012: the run has begun: `fast` is chosen before `run`" |
+
+Not run by the writer: Ctrl-C inside `piperine repl` (it needs a terminal; the rule is LF-L6 of `live-and-fast`), a
+`CancelToken` cancelled from another thread, and the edge one row later of a continued digital run (GAPS V50, told
+from its entry).
+
+Elsewhere: two rows `fast` and `fast_step` in the tolerance table of chapter 41 and in "Time and steps" of chapter
+43, whose `transient` row names the two keys and whose `max_steps` row says the budget is of each stretch; one row
+in the key table of chapter 42 and one in its table of the outcome's sections.

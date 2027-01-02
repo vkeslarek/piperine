@@ -11,6 +11,7 @@ One line for each chapter whose text or listings changed. A chapter that is not 
 - **8, Digital.** `--stream checks --all-checks` prints the check line alone.
 - **9, Mixed.** The counted PWM fails 36 checks of 200 (39 before) and its table rests between 3.29 V and 3.32 V; the error of the modulator's operating point names `node Modulator.adc.x`; `on at(v(vin))` is E0188 (it was E0442).
 - **10, Simulation.** A check on `settle()` at each clock edge costs 28 651 and 282 168 steps (55 287 and 555 163 before), so "320 times" where it said 640; the step-budget message is the new one and its numbers are read again; `piperine check` reports a certain singular circuit before a run; `instants_run` in the Python listing.
+- **10, Simulation (0.5.1).** Two new subsections in "What this means for you", before "Reading a failure": "A fast look first" (the chopper, 18 708 steps against 1 200, what a fast run gives up, its report and warning, a table of when to use it, the host box `fast`) and "A live run: watch it, stop it, go on" (`--csv -`, Ctrl-C, the shell, the host box `live` with a sink and `continue_to`, what a continued run may show differently).
 - **11, Analyses.** Last digits of two listings.
 - **12, Errors.** The E0503 message names the node by its ports and then by its name, `Probe.c1.n, Probe.c2.p (node Probe.scope)`; the phases of the repaired probe are printed again.
 - **13, Packages.** A path of `include_str` may be a param; one that reads the solve is E0188 (it was E0611). A load whose names do not resolve ends with `resolve failed`.
@@ -39,6 +40,7 @@ One line for each chapter whose text or listings changed. A chapter that is not 
 - **40, The core and the library.** `delay` takes a constant delay and `delay_within` one that varies; `gnd` is a keyword (E0903); a kernel that reads the solve is E0188; `slew` limits a digital step too; the watchdog's two records print in written order.
 - **41, The command line.** Records of one instant in written order; `test` judges the checks that carry a `pass`, and prints one `targets:` line; a `noise` run takes `--plot`; `piperine check` reads the circuit of each run (a loop of sources is E0503, no path to `gnd` a warning).
 - **42, Hosts.** One field `params` takes numbers and texts (no `param_texts`); `checks()` counts the checks, not the records.
+- **41, 42, 43 (0.5.1).** The keys `fast` and `fast_step` in the option tables of the three chapters; the section `fast` of the outcome in chapter 42; in chapter 43 the budget `max_steps` is of each stretch of a continued transient.
 - **43, The solver.** The step-budget message; `plot` among the keys of `noise`.
 - **44, From source to solver.** Derivatives are written by the compiler into the generated Rust, and only those a result reads; the resistor's listing shows them; the reverse-biased diode differs from ngspice by 2.4 × 10⁻¹⁵ A, with a paragraph on why.
 - **Appendix A, every param.** Three rows of `SingleLossyTransmissionLine` say which lossy lines are refused.

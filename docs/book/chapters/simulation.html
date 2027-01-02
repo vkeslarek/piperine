@@ -1456,6 +1456,226 @@ buckpwm.msl     1000   870       869         4       204</pre>
 
 <p>Both cost between three and four times the steps. Capping the step spread that effort evenly over the whole run and barely moved the answer. Tightening <code>reltol</code> spent it where the curve bends and gained almost two digits. When you want more accuracy, ask for accuracy; use <code>max_step</code> when the problem is that something narrow is being stepped over.</p>
 
+<h4>A fast look first</h4>
+
+<p>Not every run is asked for digits. Often the first question is whether the circuit moves the way you expect, and an answer in a moment is worth more than an exact one. A <strong>fast</strong> transient serves that question: it gives up fine detail to take fewer steps.</p>
+
+<p>Save a chopper as <code>chopper.msl</code>: a 100&nbsp;kHz square wave from the library's pulse source of <a class="ch" href="#analog">chapter 7</a>, a small capacitor that rounds each edge within a few nanoseconds, and a filter that takes some hundreds of microseconds to settle.</p>
+
+<!-- cli-file: chopper.msl -->
+<pre data-lang="msl">use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::{VoltageSource, pulse};
+
+module Chopper() {
+    signal vin: Electrical;
+    signal sw: Electrical;
+    signal load: Electrical;
+    let src = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 0.0, tr: 10n, tf: 10n, pw: 4u, per: 10u } };
+    let r0 = Resistor(vin, sw) { r: 50.0 };
+    let c0 = Capacitor(sw, gnd) { c: 100p };
+    let r1 = Resistor(sw, load) { r: 1k };
+    let c1 = Capacitor(load, gnd) { c: 100n };
+}</pre>
+
+<pre data-lang="sh">piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6</pre>
+
+<pre data-lang="text" data-cli-output="piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6">run chopper: transient, top Chopper
+
+time         Chopper.load
+0.000000e0   0.000000e0
+2.500000e-4  1.768044e0
+5.000000e-4  1.931521e0
+7.500000e-4  1.946635e0
+1.000000e-3  1.948033e0</pre>
+
+<p>That run took 18&nbsp;708 steps. Nearly all of them stand next to the 200 edges of the square wave: after each edge the 100&nbsp;pF capacitor settles in about 5&nbsp;ns, and the solver follows it. If all you want is the output of the filter, that is detail you pay for and never look at. Add <code>--fast</code>:</p>
+
+<pre data-lang="sh">piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --fast</pre>
+
+<pre data-lang="text" data-cli-output="piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --fast">run chopper: transient, top Chopper, fast (step 1 us)
+
+time         Chopper.load
+0.000000e0   0.000000e0
+2.500000e-4  1.767170e0
+5.000000e-4  1.930948e0
+7.500000e-4  1.946126e0
+1.000000e-3  1.947532e0</pre>
+
+<p>The first line says that the result is fast, and at which step; a plot or a raw file made from it says so too. This run took 1&nbsp;200 steps, and its rows agree with the rows above to three digits.</p>
+
+<p>A fast run has one number, the <strong>fast step</strong>: the shortest time whose detail you want to keep. <code>--fast</code> takes a thousandth of <code>stop</code>, here 1&nbsp;µs, and <code>--fast-step</code> gives it in seconds; in a run table the keys are <code>fast = true</code> and <code>fast_step</code>. Under the fast step the solver no longer checks the error of a step and no longer shortens a step for it. So what happens inside one fast step is not in the result: the 5&nbsp;ns of settling here, or a ringing with only a few fast steps to a period, which comes out smaller than it is.</p>
+
+<p>Two things do not change. The solver still lands on every scheduled time, event and crossing, as a normal run does: the corners of the pulse source are scheduled times, which is why the edges stay where they are. And every point is still solved to the normal tolerances.</p>
+
+<p>On the terminal a fast run ends by saying what it did not check:</p>
+
+<pre data-lang="text">fast: 1098 of 1200 steps untested (84.8 % of the time);
+      0 step bounds raised; 302 time points closer than the step, the closest 10 ns</pre>
+
+<p>Most steps were accepted without the error test. The time points closer together than the fast step are the landings on the corners of the square wave. When a node goes away from a value and comes back within one fast step, the run adds a warning: with <code>--fast-step 5e-6</code>, longer than the 4&nbsp;µs pulse, it ends with <code>warning: 300 pulses shorter than the fast step, first at 4.01 us on Chopper.vin</code>.</p>
+
+<p>The warning works one way only. It tells you that something was shorter than the step; a run with no warning is not thereby right. A source whose corners are only a formula of <code>now()</code> has no scheduled time, so a fast run steps over its edges and says nothing: this chopper with such a source reads 2.24&nbsp;V on average at its output where the normal run reads 2.00&nbsp;V.</p>
+
+<p>A program asks for the same run with one more key, and reads what the terminal printed from the session's outcome:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="fast">import piperine
+
+for name, fast in [("normal", False), ("fast", True)]:
+    with piperine.Session("chopper.msl", analysis="transient", stop=1e-3, print=["load"], fast=fast) as session:
+        table = session.run()
+        report = session.outcome.fast
+    print(f"{name:6}: {len(table) - 1:5} steps, load ends at {table['Chopper.load'][-1]:.4f} V")
+    if report is not None:
+        print(f"fast step {report.step * 1e6:.0f} us: {report.untested_steps} steps not tested, {report.pulses} pulses shorter than it")</pre>
+<pre data-lang="rust" data-host-run="fast" data-host-lines="6-18">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Unobserved};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::file(Path::new("chopper.msl"))?;
+    let settings = Settings::from_environment()?;
+    for (name, fast) in [("normal", false), ("fast", true)] {
+        let run = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-3), print: vec!["load".into()], fast: Some(fast), ..RequestOverrides::default() };
+        let mut session = Session::open(&amp;project, &amp;project.request(None, &amp;run)?, &amp;settings)?;
+        let table = session.run(&amp;mut Unobserved)?;
+        if let Some([_, TableCell::Real(load)]) = table.rows.last().map(Vec::as_slice) {
+            println!("{name:6}: {:5} steps, load ends at {load:.4} V", table.rows.len() - 1);
+        }
+        if let Some(report) = &amp;session.outcome().fast {
+            println!("fast step {:.0} us: {} steps not tested, {} pulses shorter than it", report.step * 1e6, report.untested_steps, report.pulses);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="fast">normal: 18708 steps, load ends at 1.9480 V
+fast  :  1200 steps, load ends at 1.9475 V
+fast step 1 us: 1098 steps not tested, 0 pulses shorter than it</pre>
+
+<p>In Python the keyword <code>fast</code> takes <code>True</code> or the fast step in seconds. In Rust they are the two fields <code>fast</code> and <code>fast_step</code>. The report is <code>outcome.fast</code>, and it is there only after a fast run.</p>
+
+<p>When is a fast run the right one?</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The circuit and the question</th><th>Normal</th><th>Fast</th><th>What the fast run tells</th></tr></thead>
+<tbody>
+<tr><td>The chopper: where does the filter settle?</td><td>18&nbsp;708 steps</td><td>1&nbsp;200 steps</td><td>The same output to three digits. Use it.</td></tr>
+<tr><td>The chopper with <code>--fast-step 5e-6</code>, longer than its pulse</td><td>18&nbsp;708 steps</td><td>500 steps</td><td>A warning of 300 pulses. The step is too long for this circuit.</td></tr>
+<tr><td>The chopper with a source that schedules no corner</td><td>2.00&nbsp;V</td><td>2.24&nbsp;V</td><td>A wrong mean and no warning. Give the source its corners, or run it normally.</td></tr>
+<tr><td><code>buck.msl</code> of <a class="ch" href="#mixed">chapter 9</a>, 1&nbsp;ms</td><td>868 steps</td><td>681 steps</td><td>Little to gain: its switches are ideal, so it has no detail shorter than the fast step.</td></tr>
+</tbody></table></div>
+
+<p>The gain is the detail you skip. A circuit whose steps already follow what you look at, as the converter's do, runs at nearly the same cost either way. A fast run is also only for a transient, and not for one that asks for <code>gradients</code> (<a class="ch" href="#slopes">chapter 15</a>): any other run refuses the key with P0010. Use a fast run to look, and a normal run for every number you keep.</p>
+
+<h4>A live run: watch it, stop it, go on</h4>
+
+<p>A run does not keep its rows to itself until it ends. It hands each row over when no later step can change it, and a run that gives its rows away as it makes them is what this Book calls a <strong>live</strong> run. From the command line, name <code>-</code> as the CSV file. The rows then go to standard output one at a time, in place of the table at the end, so another program can draw them while the run goes:</p>
+
+<pre data-lang="sh">piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -</pre>
+
+<pre data-lang="text" data-cli-output="piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -">time,Chopper.load
+0.0,0.0
+0.00025,1.7680444973167078
+0.0005,1.9315213588813571
+0.00075,1.9466353970407384
+0.001,1.9480327551439371</pre>
+
+<p><code>--records -</code> does the same for the records. Every analysis that has points hands its rows this way, not only a transient. Ctrl-C stops a run at its next step or point and keeps what it made: the files the run names are written whole, the table made so far is printed with a line that says where the run stopped, and the command exits with status 130.</p>
+
+<p>From the command line a stopped run is over. In the shell of <a class="ch" href="#analyses">chapter 11</a>, <code>piperine repl</code>, it is only suspended: Ctrl-C brings the prompt back, and <code>continue</code> goes on from the same instant. <code>fast on</code>, <code>fast off</code> or <code>fast 2e-6</code> before <code>run</code> choose how the run goes.</p>
+
+<p>A program has the most room. It is handed the rows by its <strong>sink</strong>, the object it lends to <code>run</code>, and it can go on with a transient that reached its stop: <code>continue_to</code> moves the stop to a later time, and the next <code>run</code> goes on from the last instant. That answers a question no stop time answers beforehand: run until the output has settled. This program looks at the chopper every 250&nbsp;µs, in fast mode, and goes on while the last stretch still moved the output by more than a millivolt:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="live">import piperine
+
+
+class Watch:
+    """Prints each row as the run hands it over, and keeps the values."""
+
+    def __init__(self):
+        self.seen = []
+
+    def row(self, row):
+        time, load = row
+        print(f"{time * 1e6:5.0f} us: load = {load:.4f} V")
+        self.seen.append(load)
+
+
+with piperine.Session("chopper.msl", analysis="transient", stop=250e-6, print_step=250e-6, print=["load"], fast=1e-6) as session:
+    watch = Watch()
+    stop = 250e-6
+
+    session.run(watch)
+    while abs(watch.seen[-1] - watch.seen[-2]) &gt; 1e-3:
+        stop += 250e-6
+        session.continue_to(stop)
+        session.run(watch)
+print("settled: the last stretch moved the output by less than 1 mV")</pre>
+<pre data-lang="rust" data-host-run="live" data-host-lines="5-32">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, RunSink, Session, Settings, TableCell};
+
+/// Prints each row as the run hands it over, and keeps the values.
+struct Watch {
+    seen: Vec&lt;f64&gt;,
+}
+
+impl RunSink for Watch {
+    fn row(&amp;mut self, row: &amp;[TableCell]) {
+        if let [TableCell::Real(time), TableCell::Real(load)] = row {
+            println!("{:5.0} us: load = {load:.4} V", time * 1e6);
+            self.seen.push(*load);
+        }
+    }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::file(Path::new("chopper.msl"))?;
+    let run = RequestOverrides { analysis: Some("transient".into()), stop: Some(250e-6), print_step: Some(250e-6), print: vec!["load".into()], fast_step: Some(1e-6), ..RequestOverrides::default() };
+    let mut session = Session::open(&amp;project, &amp;project.request(None, &amp;run)?, &amp;Settings::from_environment()?)?;
+    let mut watch = Watch { seen: Vec::new() };
+    let mut stop = 250e-6;
+
+    session.run(&amp;mut watch)?;
+    while (watch.seen[watch.seen.len() - 1] - watch.seen[watch.seen.len() - 2]).abs() &gt; 1e-3 {
+        stop += 250e-6;
+        session.continue_to(stop)?;
+        session.run(&amp;mut watch)?;
+    }
+    println!("settled: the last stretch moved the output by less than 1 mV");
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="live">    0 us: load = 0.0000 V
+  250 us: load = 1.7672 V
+  500 us: load = 1.9309 V
+  750 us: load = 1.9461 V
+ 1000 us: load = 1.9475 V
+ 1250 us: load = 1.9477 V
+settled: the last stretch moved the output by less than 1 mV</pre>
+
+<p>Each line was printed when its row was made, not at the end. The program never said 1250&nbsp;µs: it went on four times and stopped when the circuit gave it a reason. The rows are those of the fast run above, which ran to 1&nbsp;ms in one go. The table of the session is one table, from 0&nbsp;s to where the run is now.</p>
+
+<p>Three ways to stand still are now on the table, and they differ in who decides:</p>
+
+<ul>
+<li><strong>The program decides beforehand.</strong> <code>run_until</code> of "A transient in pieces" stops at a time or at an event it named.</li>
+<li><strong>The program decides afterwards.</strong> <code>continue_to</code> gives a finished transient a later stop.</li>
+<li><strong>A person decides.</strong> Ctrl-C, or a <code>CancelToken</code> cancelled from another thread, suspends a transient after the step it is accepting; the next call goes on. <a class="ch" href="#host">Chapter 42</a> has the token.</li>
+</ul>
+
+<p>What may a continued run show that one go does not? Three things, all small:</p>
+
+<ul>
+<li><strong>The last digits of a voltage.</strong> Each stop is a landing, as in "A transient in pieces": it adds a time point, and the steps after it fall in slightly different places.</li>
+<li><strong>An edge one row later.</strong> In a design with no analog part, a clock edge that falls on a stop, to the last digit of the time, may be counted after that stop. The row printed there then keeps the old value, where one go shows the new one. The next row has it, and no edge is lost.</li>
+<li><strong>The step budget.</strong> <code>max_steps</code> counts anew for each stretch that <code>continue_to</code> opens, so a run that goes on for long does not use it up.</li>
+</ul>
+
 <h4>Reading a failure</h4>
 
 <div class="table-wrap"><table class="codes">
