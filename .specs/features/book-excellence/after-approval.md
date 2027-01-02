@@ -58,4 +58,4 @@ The firmware toolkit is joined, and the five chapters ran again on it. It ships 
 
 ## Not changed, and waiting
 
-- **Host boxes (Python and Rust) of every chapter.** Not run again: no host library of this program was built. Where the command prints the same quantity, the box was checked against it. The step counts of chapter 10's box (`rejected`, `instants`) could not be checked. The Rust boxes of chapters 29 to 32 ran again with the toolkit and print what the chapters hold; their Python twins did not run.
+- **Host boxes (Python and Rust) of every chapter.** Not run again: no host library of this program was built. Where the command prints the same quantity, the box was checked against it. The step counts of chapter 10's box (`rejected`, `instants`) could not be checked. The boxes of chapters 29 to 32, Python and Rust, ran again with the toolkit and print what the chapters hold.

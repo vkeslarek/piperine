@@ -31,8 +31,10 @@ What changed on the page, and only this: the `limits` lines left the three outpu
 memory, so a run on it writes no such record) and the paragraph that explained them is gone; the three sentences that
 named an ESP32 module (the path of the part, the chip description, the package) now name a second chip that chapter 33
 describes, and say that the library ships no part; the Rust host program passes `HostValue::Real(ohms)`.
-Everything else printed what the page held. **Not run again:** `host/load.py` (no Python host of this tree was
-built; the text is unchanged) and the two runs of the Try it.
+Everything else printed what the page held. The two runs of the Try it ran again (the blink's bench with
+`use std::spice::passive::Capacitor;` and `Capacitor(chip.gpio0, gnd) { c: 10n }`) and print what the answer quotes.
+`host/load.py` ran too, with the Python host of this tree (`maturin develop --profile dev` into a venv of its own), and
+printed the Rust program's text.
 
 ## Run again on the final tree
 Every block below ran on b63ed4b70, a day older than the tree of the other parts. All of them must run again when

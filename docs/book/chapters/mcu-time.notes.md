@@ -45,7 +45,8 @@ What changed on the page:
 - `piperine-mcu size` is named in one sentence and was not run: it reads a program built for a chip.
 - The Rust host program passes `HostValue::Real(volts)`; two sentences say "a second chip" for "a real module".
 - The host bytes of the table (38400 flash, 896 stack here) are of this machine's compiler; a test must mask them.
-**Not run again:** `host/sag.py`; the watchdog with `isolated` printed the watchdog's output line for line (checked).
+`host/sag.py` ran too, with the Python host of this tree (`maturin develop --profile dev` into a venv of its own), and
+printed the Rust program's text. The watchdog with `isolated` printed the watchdog's output line for line (checked).
 
 ## Blocks (32 `pre`), in order
 1. **New**: the regulator's loop of chapter 30 with `chip.spend_us(1)` (three lines changed in the final firmware of

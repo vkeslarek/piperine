@@ -44,7 +44,8 @@ output block below is the standard output of its command, byte for byte.
 What changed on the page: the `limits` lines left `adc` and `break`, with the sentence in brackets about the stack's
 line; `ideal` moved in its last digits with the solver of 0.5.1 (`high.settled` 7.229353e-1, `low.overshoot`
 3.021561e-2, `low.settled` 9.573620e-1, the last row 3.297428e0 and 3.300102e0), and so one row of the host table
-(`high.settled 0.723 0.937 +0.214`). Every other block printed the page's text. **Not run again:** `host/compare.py`.
+(`high.settled 0.723 0.937 +0.214`). Every other block printed the page's text. `host/compare.py` ran too, with the Python host of this tree (`maturin develop --profile dev` into a venv of its own), and
+printed the Rust program's text.
 
 ## Blocks, in order, and what a test must hold
 

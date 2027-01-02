@@ -29,8 +29,8 @@ output block below is the standard output of its command, byte for byte.
 What changed on the page: the `limits` lines left the three output blocks; with the timeout and 4.7 kΩ the run now
 equals the first one byte for byte, so the clause "but for the size of the firmware in its limits lines" is gone; the
 goal box says "a second chip" for "a real module"; the Rust host program passes `HostValue::Real(ohms)`. The two runs
-of the Try it printed the times the notes below give. **Not run again:** `host/bus.py`; the SPI fragment is built
-(`spi-firmware`), not run, as before.
+of the Try it printed the times the notes below give. `host/bus.py` ran too, with the Python host of this tree (`maturin develop --profile dev` into a venv of its own), and
+printed the Rust program's text. The SPI fragment is built (`spi-firmware`), not run, as before.
 
 ## What changed for the tests
 - The three lone files (`i2c_4_7k.msl`, `i2c_100k.msl`, `i2c_timeout_10us_100k.msl`) are one project `sensor` with one
