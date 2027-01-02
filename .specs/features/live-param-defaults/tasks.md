@@ -515,7 +515,7 @@ Proof: run host | test live_defaults::a_set_gives_the_operating_point_of_a_cold_
 Proof: run host | test live_defaults::a_default_of_an_enum_follows_and_feeds_the_next ... ok
 
 **C10** - Two instances of one body with one default share one derive function. (LPD-05, AC 10)
-Proof: run plan | test derive::tests::bindings_of_one_expression_share_one_function ... ok
+Proof: run plan | test derive::tests::the_instances_of_a_body_share_one_function_per_expression ... ok
 
 **C11** - The export is `piperine_derive_3(k, params, out) -> u32`. (LPD-05, AC 11)
 Proof: run print | test derive::the_export_keeps_its_symbol_and_signature ... ok
@@ -530,7 +530,7 @@ Proof: run host | test live_defaults::a_param_the_author_bound_is_not_recomputed
 Proof: run host | test live_defaults::a_param_the_host_set_is_not_recomputed ... ok
 
 **C15** - `r = 4` and `g = 1` given in one write leave `g = 1`, in either order. (LPD-07, AC 3)
-Proof: run api | test params::tests::params_given_together_keep_the_given_default_in_either_order ... ok
+Proof: run api | test params::tests::a_default_given_with_what_it_reads_stays_as_given ... ok
 
 **C16** - `g` given as a request param stays the host's after a `set` of `r`. (LPD-07, AC 4)
 Proof: run host | test live_defaults::a_request_param_is_host_given_for_the_session ... ok
@@ -560,7 +560,7 @@ Proof: run host | test live_defaults::sens_takes_the_defaults_that_read_a_param_
 Proof: run api | test params::tests::a_default_of_a_design_that_was_not_compiled_is_e0802 ... ok
 
 **C25** - A live default that reads a later param is a finding of `Ir::check`. (LPD-14, AC 7)
-Proof: run ir | test check::a_live_default_that_reads_a_later_param_is_reported ... ok
+Proof: run ir | test check::a_live_default_that_reads_a_param_not_before_it_is_named ... ok
 
 **C26** - Example 3: the body of `Top` lists `u.g` and `u.r` frozen. (LPD-11, AC 4)
 Proof: run elab | test params::a_frozen_default_freezes_the_params_it_reads ... ok

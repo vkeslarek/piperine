@@ -789,7 +789,7 @@ impl Params {
     /// Whether the param holds a default that follows the params it reads (§8.1.16): nothing bound it at elaboration, and the
     /// host has not given it since.
     pub fn holds_default(&self, instance: &str, param: &str) -> bool {
-        self.plan.defaulting(instance, param).is_some() && !self.is_host_set(instance, param)
+        self.plan.holding_default(instance, param).is_some() && !self.is_host_set(instance, param)
     }
 
     /// The exact integer a host gave the param, when no `f64` holds it.

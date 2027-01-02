@@ -678,9 +678,9 @@ fn an_expression_with_two_parents_is_refused() {
 }
 
 /// Edits of `LiveDefaults`: the body `R` whose defaults `g = 1.0 / r` and `g2 = 2.0 * g` its one instance holds.
-struct LiveEdits;
+struct LiveBreaks;
 
-impl LiveEdits {
+impl LiveBreaks {
     /// The findings of the fixture after `edit`.
     fn broken(edit: impl FnOnce(&mut Value)) -> Vec<Broken> {
         let mut v = serde_json::to_value(LiveDefaults::ir()).expect("serialize");
@@ -690,7 +690,7 @@ impl LiveEdits {
 
     /// The findings once the read of `r` in the default of `g` is `kind`.
     fn reading(kind: Value) -> Vec<Broken> {
-        LiveEdits::broken(|v| {
+        LiveBreaks::broken(|v| {
             let read = Json::expressions(v, "Param")[0];
             Json::set_kind(v, read, kind);
         })
@@ -704,46 +704,46 @@ impl LiveEdits {
 
 #[test]
 fn a_live_default_of_no_param_is_named() {
-    let broken = LiveEdits::broken(|v| v["bodies"][0]["live_defaults"][1]["param"] = json!(7));
-    LiveEdits::named(&broken, "body R", "live default of param 7, out of range (3 params)");
-    LiveEdits::named(&broken, "instance R", "holds the default of param g2, of which body R has no live default");
+    let broken = LiveBreaks::broken(|v| v["bodies"][0]["live_defaults"][1]["param"] = json!(7));
+    LiveBreaks::named(&broken, "body R", "live default of param 7, out of range (3 params)");
+    LiveBreaks::named(&broken, "instance R", "holds the default of param g2, of which body R has no live default");
 }
 
 #[test]
 fn a_param_with_two_live_defaults_is_named() {
-    let broken = LiveEdits::broken(|v| v["bodies"][0]["live_defaults"][0]["param"] = json!(2));
-    LiveEdits::named(&broken, "body R", "param g2 has two live defaults");
+    let broken = LiveBreaks::broken(|v| v["bodies"][0]["live_defaults"][0]["param"] = json!(2));
+    LiveBreaks::named(&broken, "body R", "param g2 has two live defaults");
 }
 
 #[test]
 fn a_structural_param_with_a_live_default_is_named() {
-    let broken = LiveEdits::broken(|v| v["bodies"][0]["params"][1]["structure"] = json!("Whole"));
+    let broken = LiveBreaks::broken(|v| v["bodies"][0]["params"][1]["structure"] = json!("Whole"));
     assert_eq!(broken.len(), 1, "{broken:#?}");
-    LiveEdits::named(&broken, "body R", "param g is structural and has a live default");
+    LiveBreaks::named(&broken, "body R", "param g is structural and has a live default");
 }
 
 #[test]
 fn a_live_default_out_of_the_arena_is_named() {
-    let broken = LiveEdits::broken(|v| v["bodies"][0]["live_defaults"][1]["expression"] = json!(99));
-    LiveEdits::named(&broken, "body R", "expr id 99 out of range (6 exprs)");
+    let broken = LiveBreaks::broken(|v| v["bodies"][0]["live_defaults"][1]["expression"] = json!(99));
+    LiveBreaks::named(&broken, "body R", "expr id 99 out of range (6 exprs)");
 }
 
 #[test]
 fn a_live_default_of_another_type_is_named() {
-    let broken = LiveEdits::broken(|v| {
+    let broken = LiveBreaks::broken(|v| {
         let default = v["bodies"][0]["live_defaults"][1]["expression"].as_u64().expect("an id") as usize;
         Json::set_kind(v, default, json!({"Bool": true}));
         Json::value_type(v, default, "Bool");
     });
-    LiveEdits::named(&broken, "body R default of param g2", "expression must be f64, found bool");
+    LiveBreaks::named(&broken, "body R default of param g2", "expression must be f64, found bool");
 }
 
 #[test]
 fn a_live_default_that_reads_a_param_not_before_it_is_named() {
     for (read, name) in [(1, "g"), (2, "g2")] {
-        let broken = LiveEdits::reading(json!({"Param": read}));
+        let broken = LiveBreaks::reading(json!({"Param": read}));
         assert_eq!(broken.len(), 1, "{broken:#?}");
-        LiveEdits::named(&broken, "body R default of param g", &format!("a live default reads param {name}, which is not declared before it: only the params before its own may be read"));
+        LiveBreaks::named(&broken, "body R default of param g", &format!("a live default reads param {name}, which is not declared before it: only the params before its own may be read"));
     }
 }
 
@@ -760,32 +760,32 @@ fn a_live_default_that_reads_more_than_params_is_named() {
         (json!({"History": {"operator": "Derivative", "index": 0}}), "a site of the `analog` block"),
         (json!({"ParamPrevious": 0}), "the previous value of a param"),
     ] {
-        let broken = LiveEdits::reading(kind);
-        LiveEdits::named(&broken, "body R default of param g", &format!("a live default reads {what}: only the params before its own may be read"));
+        let broken = LiveBreaks::reading(kind);
+        LiveBreaks::named(&broken, "body R default of param g", &format!("a live default reads {what}: only the params before its own may be read"));
     }
 }
 
 #[test]
 fn a_live_default_is_one_place_of_its_expression() {
     // an expression has one parent: the default of `g2` is not that of `g` over again
-    let broken = LiveEdits::broken(|v| v["bodies"][0]["live_defaults"][1]["expression"] = v["bodies"][0]["live_defaults"][0]["expression"].clone());
+    let broken = LiveBreaks::broken(|v| v["bodies"][0]["live_defaults"][1]["expression"] = v["bodies"][0]["live_defaults"][0]["expression"].clone());
     assert_eq!(Entries::with(&broken, "has two parents").len(), 1, "{broken:#?}");
 }
 
 #[test]
 fn an_instance_that_holds_a_default_its_body_does_not_recompute_is_named() {
-    let broken = LiveEdits::broken(|v| v["instances"][0]["live_defaults"] = json!([0, 1]));
+    let broken = LiveBreaks::broken(|v| v["instances"][0]["live_defaults"] = json!([0, 1]));
     assert_eq!(broken.len(), 1, "{broken:#?}");
-    LiveEdits::named(&broken, "instance R", "holds the default of param r, of which body R has no live default");
-    let broken = LiveEdits::broken(|v| v["instances"][0]["live_defaults"] = json!([1, 9]));
-    LiveEdits::named(&broken, "instance R", "holds the default of param 9, of which body R has no live default");
+    LiveBreaks::named(&broken, "instance R", "holds the default of param r, of which body R has no live default");
+    let broken = LiveBreaks::broken(|v| v["instances"][0]["live_defaults"] = json!([1, 9]));
+    LiveBreaks::named(&broken, "instance R", "holds the default of param 9, of which body R has no live default");
 }
 
 #[test]
 fn an_instance_that_lists_its_defaults_out_of_order_or_twice_is_named() {
     for (listed, what) in [([2, 1], "lists the default of param g after that of param g2"), ([1, 1], "lists the default of param g after that of param g")] {
-        let broken = LiveEdits::broken(|v| v["instances"][0]["live_defaults"] = json!(listed));
+        let broken = LiveBreaks::broken(|v| v["instances"][0]["live_defaults"] = json!(listed));
         assert_eq!(broken.len(), 1, "{broken:#?}");
-        LiveEdits::named(&broken, "instance R", &format!("{what}: they are held in ascending order, each once"));
+        LiveBreaks::named(&broken, "instance R", &format!("{what}: they are held in ascending order, each once"));
     }
 }

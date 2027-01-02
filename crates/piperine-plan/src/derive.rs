@@ -237,7 +237,7 @@ impl DerivePlan {
     }
 
     /// The binding of the default `param` of `instance` holds, if nothing bound it and its default reads a live param.
-    pub fn defaulting(&self, instance: &str, param: &str) -> Option<&DeriveBinding> {
+    pub fn holding_default(&self, instance: &str, param: &str) -> Option<&DeriveBinding> {
         self.deriving(instance, param).filter(|binding| binding.source == DeriveSource::Default)
     }
 
@@ -489,8 +489,8 @@ mod tests {
         // LPD-07: a host may set a param that holds its default, so `giving`, which refuses one, does not name it
         let plan = DerivePlan::of(&LiveDefaults::placed());
         let position = |binding: Option<&DeriveBinding>| binding.and_then(|b| plan.bindings().iter().position(|held| held == b));
-        assert_eq!((position(plan.giving("Top.m", "g")), position(plan.defaulting("Top.m", "g")), position(plan.deriving("Top.m", "g"))), (None, Some(1), Some(1)));
-        assert_eq!((position(plan.giving("Top.m", "r")), position(plan.defaulting("Top.m", "r")), position(plan.deriving("Top.m", "r"))), (Some(0), None, Some(0)));
+        assert_eq!((position(plan.giving("Top.m", "g")), position(plan.holding_default("Top.m", "g")), position(plan.deriving("Top.m", "g"))), (None, Some(1), Some(1)));
+        assert_eq!((position(plan.giving("Top.m", "r")), position(plan.holding_default("Top.m", "r")), position(plan.deriving("Top.m", "r"))), (Some(0), None, Some(0)));
         assert!(plan.deriving("Top.n", "r").is_none(), "`Top.n.r` holds a default that reads no param");
     }
 
