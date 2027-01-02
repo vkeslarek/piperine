@@ -368,7 +368,7 @@ the value they give, a `code` a program that raises it, and a `definition` cites
 | `execution` | 173 | 2 code, 7 definition, 39 refusable, 125 value | 6 |
 | `library_1` | 172 | 25 definition, 31 refusable, 116 value | 1 |
 | `library_2` | 238 | 6 definition, 55 refusable, 177 value | 1 |
-| `structure` | 162 | 41 definition, 82 refusable, 39 value | 2 |
+| `structure` | 162 | 41 definition, 82 refusable, 39 value | 1 |
 | `values_1` | 149 | 7 definition, 80 refusable, 62 value | 0 |
 | `values_2` | 141 | 15 definition, 89 refusable, 37 value | 4 |
 
