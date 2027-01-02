@@ -23,6 +23,7 @@ mod baseline;
 mod capped;
 mod gate;
 mod measure;
+mod quiet_waits;
 mod report;
 mod results;
 mod verilator;

@@ -1,46 +1,21 @@
-# What a step of a 64-pad chip costs, and what would take it down
+# What a quiet wait costs
 
-The bench supply of the Book (`tests/book/mcu_targets.rs`, `GenericPackage`: 64 pads, 16 ADC inputs, 4 DACs, of which the
-circuit wires 8 pins): 1 ms of circuit time takes 16.4 s in release, about 0.7 ms a step. Profile of 280 stack samples
-over 5 ms (gdb sampling: `perf` is closed on this machine).
+The bench is `quiet_waits` of the `digital_bench` target (`crates/piperine-api/tests/digital_bench/quiet_waits.rs`):
+a firmware that waits in `delay_ns(100)` polls for 21.5 ms on the 24-pad chip, its serial port of 115 200 baud on a
+line held high, and the same firmware with no port. Nothing is asserted.
 
-| Part of a step | Share |
-| --- | --- |
-| Assembly: gathering the reads, the stamp, the finite checks | 42 % |
-| Device code (most of it `McuPadCell`) | 14 % |
-| State of the step, history, truncation error | 11 % |
-| Factorization and solve | 10 % |
-| Newton's bookkeeping | 8 % |
-| The firmware and the lockstep | 5 % |
-| Digital events | 5 % |
-| Protocol, output, the rest | 5 % |
+```sh
+cargo test -p piperine-api --test digital_bench quiet_waits -- --nocapture
+```
 
-## (1) The MSL of a pad
+Test profile (solver and host at `opt-level = 2`), `CPUQuota=300%`, load average about 12 from other work.
 
-Measured on a user's copy of `Mcu` and its pad, 1 ms, one core. No change that keeps the behaviour saved anything.
+## T1: before any change (884a7f6d1)
 
-| Variant | Time | Output |
-| --- | --- | --- |
-| As shipped | 10.2 s | 4.993 V |
-| Without the node `excess` (the overcurrent watch gone) | 7.6 s | the same |
-| The two thresholds of the input on one node | not faster | changed (5.003 V): refused |
-| Leak and driver as one term | the same | the same |
-| The ADC without its node `q` | not possible | `ddt` needs a carrier (`E0187`) |
+| receiver | points | accepted steps | landings of `run` (`Irreversible`) | other ends | scheduled instants | wall |
+|---|---|---|---|---|---|---|
+| on | 97 734 | 97 733 | 39 082 | 58 645 proposal, 6 other | 39 085 | 25.87 s |
+| off | 773 | 772 | 23 | 623 proposal, 126 other | 67 | 0.65 s |
 
-A threshold costs a node and a branch because `cross` and `above` read a carrier or a node (§13 rule 12).
-
-## (2) Pads the circuit does not wire
-
-The language has no question "is this port connected", and `E0312` refuses an unconnected one, so elaboration cannot leave
-a pad out. What is clean today: a user places `std::mcu::Mcu<F, N, A, D>` with the counts of the chip it has, instead of
-`GenericPackage`. 24 pads in the place of 64 about halves the time.
-
-## (3) The general rules of the solver: a proposal, not made
-
-1. A node with one potential contribution whose value only a crossing reads (every `Tracked` signal, in any design) is
-   solved after the step from its own expression and is not an unknown of the system. Each one takes two unknowns (the
-   node and its branch) out of the matrix and out of assembly, factorization, history and truncation error. The rule is
-   about the shape of the equations, not about the toolkit. It changes neither the step control nor a tolerance, if the
-   crossing is still located on the same value; that must be shown by the twins and the parity targets.
-2. Not a solver rule, and a choice of behaviour: a param of the pad that leaves out the overcurrent watch (25 % above),
-   off by default.
+Each poll of the listening firmware is a landing (a firing of `run`), and each landing costs the step controller a
+further step and a half. The receiver alone is 126 times the points and 40 times the wall time.

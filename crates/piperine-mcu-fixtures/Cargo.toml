@@ -176,5 +176,9 @@ crate-type = ["cdylib"]
 name = "mcu_supply"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "mcu_quiet"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true

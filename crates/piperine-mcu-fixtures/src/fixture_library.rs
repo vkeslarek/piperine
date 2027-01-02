@@ -95,13 +95,15 @@ impl McuFixtureLibrary {
     pub const CONVERTERS: &'static str = "mcu_converters";
     /// The firmware library `mcu_supply`: the firmware of the example `bench_supply`.
     pub const SUPPLY: &'static str = "mcu_supply";
+    /// The firmware library `mcu_quiet`: a firmware that waits in short polls while the chip listens.
+    pub const QUIET: &'static str = "mcu_quiet";
     /// Every firmware library.
-    pub const FIRMWARES: [&'static str; 30] = [
+    pub const FIRMWARES: [&'static str; 31] = [
         Self::BLINK, Self::READER, Self::PWM, Self::SERIAL, Self::FLEX, Self::DAC,
         Self::PANIC, Self::SPIN, Self::ABORT, Self::HEARTBEAT, Self::LIVE, Self::BUCK,
         Self::SHARED_BUS, Self::SENSOR, Self::SHT4X, Self::INA219, Self::W25Q32, Self::DS18B20,
         Self::PMSX003, Self::LEGACY, Self::ECHO_INTERRUPT, Self::ECHO_POLLED, Self::ECHO_ASYNC, Self::CONFORMANCE,
-        Self::ALL, Self::PINS, Self::CONVERTERS, Self::STARTS, Self::IDLE, Self::SUPPLY,
+        Self::ALL, Self::PINS, Self::CONVERTERS, Self::STARTS, Self::IDLE, Self::SUPPLY, Self::QUIET,
     ];
 
     /// The built file of the library `name` (an example of this package), built once per process. A build that fails
