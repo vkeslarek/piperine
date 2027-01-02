@@ -1,5 +1,5 @@
 //! The fixture library `mcu_quiet`: a firmware that waits in polls of 100 ns while the chip listens. Two straps, read
-//! once, choose what listens:
+//! once, choose what listens, and a third, pad 7, makes pad 5 change at every 50th poll instead of every 10 000th:
 //!
 //! | pad 0 | pad 1 | |
 //! |---|---|---|
@@ -7,8 +7,7 @@
 //! | high | high | the same, and an edge interrupt on pad 2, which nothing drives: a watch with no latency |
 //! | low | low | nothing |
 //!
-//! Pad 5 changes at every 10 000th poll, so outputs are pending while the firmware is ahead. Each byte received changes pad 6
-//! and is printed with the instant the firmware took it.
+//! Each byte received changes pad 6 and is printed with the instant the firmware took it.
 
 use std::fmt::Write;
 
@@ -40,7 +39,9 @@ impl SimulatedFirmware for QuietWait {
     fn run(mut chip: Simulated) -> ! {
         let mut listen = chip.input(CHIP.input_pin(0), Pull::None).expect("pad 0 is an input");
         let mut watch = chip.input(CHIP.input_pin(1), Pull::None).expect("pad 1 is an input");
+        let mut often = chip.input(CHIP.input_pin(7), Pull::None).expect("pad 7 is an input");
         chip.delay().delay_us(1);
+        let beat_polls = if often.is_high().unwrap_or(false) { 50 } else { 10_000 };
         let mut port = listen.is_high().unwrap_or(false).then(|| {
             let pins = UartPins { port: CHIP.uart_port(0), tx: CHIP.output_pin(3), rx: CHIP.input_pin(4) };
             chip.uart(pins, &UartConfig::default().with_baud(115_200)).expect("the serial port")
@@ -58,7 +59,7 @@ impl SimulatedFirmware for QuietWait {
         loop {
             delay.delay_ns(100);
             polls += 1;
-            if polls % 10_000 == 0 {
+            if polls % beat_polls == 0 {
                 beat.toggle().expect("a write");
             }
             if let Some(port) = &mut port

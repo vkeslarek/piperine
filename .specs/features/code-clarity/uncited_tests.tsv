@@ -3357,3 +3357,4 @@ piperine-api	session	isolation_changes_no_bit_of_any_peripheral	kept: a child pr
 piperine-api	session	the_current_monitor_and_the_flash_drivers_read_their_models	kept: the ina219 and w25q32jv drivers read their models; its neighbour reads the sensors
 piperine-api	session	the_one_wire_and_the_serial_drivers_read_their_models	kept: the ds18b20 and pmsx003 drivers read their models; its neighbour runs the 0.2 trait views
 piperine-api	session	a_firmware_whose_library_is_gone_keeps_its_static_values_and_runs_once	kept: a firmware whose library file is gone says `kept` at its reset and a second chip of it is refused
+piperine-api	digital_bench	quiet_waits	kept: a measurement with no assertion: prints the time points and the wall time of a firmware that waits in polls while its serial port listens, and with no port

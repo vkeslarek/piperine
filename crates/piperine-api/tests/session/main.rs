@@ -52,6 +52,7 @@ mod mcu_drivers;
 mod mcu_kernel;
 mod mcu_modulators;
 mod mcu_pins;
+mod mcu_quiet;
 mod mcu_styles;
 mod mcu_wires;
 mod metadata;
