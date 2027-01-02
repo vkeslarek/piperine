@@ -168,7 +168,7 @@ fn the_draws_that_reached_no_check_are_told_with_the_yield() {
     let candidates: Vec<&str> = said.lines().filter(|line| line.starts_with("candidate ")).collect();
     assert!(!candidates.is_empty() && candidates.iter().all(|line| line.ends_with("| feasible; no check was reached in 4 of them")), "{said}");
     let best = said.lines().find(|line| line.starts_with("best: "));
-    assert!(best.is_some_and(|line| line.ends_with("; no check was reached in 4 of them")), "{said}");
+    assert!(best.is_some_and(|line| line.ends_with("; no check was reached in 4 of its draws")), "{said}");
     let warned = PiperineProcess::text(&out.stderr);
     assert!(warned.contains(&format!("no check was reached in {} draws", 4 * candidates.len())), "{warned}");
 }

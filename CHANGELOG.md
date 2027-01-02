@@ -30,9 +30,10 @@ Four requests that were accepted are now refused by name; each says what to writ
   component of the orbit that the fundamental asked for does not count.
 - `method = "gradient"` that starts where the objective has no slope, as on a least of the margin it maximizes, says
   `flat` instead of `converged`.
-- A power MOSFET (`Vdmos`) with a large `lambda` can settle where its channel law has no meaning (far in reverse, with a
-  current that circulates), as the same law in ngspice can: the run now warns, naming the instance, `lambda` and the
-  voltage.
+- A power MOSFET (`Vdmos`) could be told a solution no transistor has, in an ordinary circuit and in silence: a high-side
+  P-channel switch, 12 V supply, 0.3 ohm load, gate 6 V under the supply, `lambda` 0.05, gave 21.47 V where 11.50 V is
+  right. The run now warns where the channel conducts with `1 + lambda * vds` not above 0, naming the instance, `lambda`
+  and the voltage.
 - A cancelled `op` left its session failed: after a reset it now runs, as a cancelled transient resumes.
 - A gradient was lost (`E0808`) after an ordinary crossing when the run located it very near its level, as with some
   switching edges of a BSIM4 output: the derivative is given.

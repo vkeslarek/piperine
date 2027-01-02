@@ -355,7 +355,7 @@ impl BatchCommand<'_> {
             text = self.judged("PASS", &BatchLines::searched(report));
         }
         // an interrupted search may have found no candidate that meets every constraint
-        let best = (!report.best.is_empty()).then(|| BatchLines::best(&report.best, &report.margins) + &BatchLines::unreached(report.draws_with_no_check));
+        let best = (!report.best.is_empty()).then(|| BatchLines::best(&report.best, &report.margins) + &BatchLines::unreached_of_best(report.draws_with_no_check));
         let end = [best, BatchLines::at_bounds(&report.at_bounds), Some(BatchLines::stopped(report))];
         for line in end.into_iter().flatten() {
             text.push_str(&line);

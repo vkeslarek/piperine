@@ -90,6 +90,15 @@ impl BatchLines {
         }
     }
 
+    /// What the `best:` line of a yield search says of the draws of its candidate that reached no check; nothing when every
+    /// draw reached one.
+    pub fn unreached_of_best(count: usize) -> String {
+        match count {
+            0 => String::new(),
+            count => format!("; no check was reached in {count} of its draws"),
+        }
+    }
+
     /// `candidate <index>: <values> | <margins> | <state>`; a candidate that did not run has no margins.
     pub fn candidate(
         index: u32,
