@@ -514,6 +514,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
   `E0803` naming the reader, as is one of a param of an instance between the two that the placement of the child
   passes on; a run param of either, or of one leaf of it, reaches every reader, at any depth.
 
+> **Amendment.** (PARA REVISÃO, live-param-defaults L126, rule approved 2027-01-02, not built) §8.2.8, §8.1.2: a read of a `pub` param of an instance the module places by name, written in a bound param value (Appendix B.2.1 row 8) or in a default (row 7) of a param that is not fixed at elaboration, fixes nothing. The value is *derived* from that param (§8.1.23): a host `set` of it recomputes the value, each param after those it reads, whatever the order of the source; params that need one another are `E0332`. Where the value is given to a param fixed at elaboration, and in every other position of rows 1 and 8, the read is a constant as before, and so is a read of an element of an array of instances, of a child of a child, and of a named expression.
+
 > **Amendment.** (question 52, decided 2026-12-24 by delegation) §8.2.8: a bound param value that reads a value of the run is `E0321`, the code of row 8 of Appendix B.2.1; a const argument is `E0188`, the code of row 1.
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
