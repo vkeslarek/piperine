@@ -11,6 +11,8 @@ What each version of Piperine means for the people who use it, newest first. Ope
   its `require`, no longer says a yield of 100 % and passes: it is refused, with the likely cause. A draw that judged nothing beside others that did is no
   pass, and the yield line counts it. If a design checks only when something is wrong (as `std::monitor::Stable`
   does), add a `require` or a `target` that every run reaches.
+- A Monte Carlo spread given as `rel` around a param whose value is 0 drew 0 every time and said a yield of 100 %: it
+  is refused, and `sigma` says a spread there.
 
 ## 0.5.1 — 2027-01-02
 

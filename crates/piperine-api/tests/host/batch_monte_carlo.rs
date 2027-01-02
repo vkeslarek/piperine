@@ -436,3 +436,17 @@ fn a_draw_that_judged_nothing_is_no_pass() {
     let reached = report.draws.iter().filter(|draw| !draw.judged_nothing()).count();
     assert!(reached > 0 && reached < 8 && report.yield_share == reached as f64 / 8.0 && !report.passed(), "{report:?}");
 }
+
+#[test]
+fn a_share_of_a_value_of_zero_is_refused_by_name() {
+    let gated = Drawing::fixture("batch_gated.msl", &[("x", 0.0)]);
+    let share = Spread::Relative(0.1);
+    for distribution in [Distribution::Normal { spread: share }, Distribution::UniformAround { spread: share }] {
+        let (report, seen) = gated.run(&Ask::run(2, vec![Ask::entry("x", distribution)]), 1);
+        match report {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`Gated.x`, which is 0") && message.contains("`sigma`"), "{message}"),
+            other => panic!("P0010, found {other:?}"),
+        }
+        assert!(seen.0.is_empty(), "{:?}", seen.0);
+    }
+}

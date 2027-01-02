@@ -54,7 +54,7 @@ pub(crate) struct VaryTargets {
 impl VaryTargets {
     /// Each entry of `vary` resolved on `ir`, whose top is `top`, with the mean of each param read from `params`. `E0801` for no
     /// param or no instance; `P0010` for a param two entries reach, a `global` scope on a path, a negative spread, `lo` over
-    /// `hi`, a param that is neither an `f64` nor an `Option` of one, and one that is `none`.
+    /// `hi`, a param that is neither an `f64` nor an `Option` of one, one that is `none`, and `rel` around a value of 0.
     pub(crate) fn of(vary: &[Vary], ir: &Ir, top: &str, params: &Params) -> Result<VaryTargets, Failure> {
         let mut targets: Vec<DrawTarget> = Vec::new();
         for entry in vary {
@@ -65,6 +65,7 @@ impl VaryTargets {
                     return Err(VaryTargets::refused(format!("`vary` names `{label}` twice, the second time through `{}`", entry.param)));
                 }
                 let mean = VaryTargets::mean(&path, ir, params)?;
+                VaryTargets::refuse_share_of_nothing(entry, &label, mean)?;
                 let key = match entry.per {
                     DrawScope::Global => entry.param.clone(),
                     DrawScope::Instance => label.clone(),
@@ -124,6 +125,19 @@ impl VaryTargets {
             return Err(VaryTargets::refused(format!("`{}` is `none` and has no value to draw around", path.label())));
         }
         path.real_in(ir, params).ok_or_else(|| VaryTargets::refused(format!("`{}` holds no value to draw around", path.label())))
+    }
+
+    /// `P0010` for a `rel` around a value of 0: every draw would give 0, and a yield of draws that never varied says nothing
+    /// of the spread asked for.
+    fn refuse_share_of_nothing(entry: &Vary, label: &str, mean: f64) -> Result<(), Failure> {
+        let (Distribution::Normal { spread: Spread::Relative(share) } | Distribution::UniformAround { spread: Spread::Relative(share) }) = entry.distribution else {
+            return Ok(());
+        };
+        if mean != 0.0 || share == 0.0 {
+            return Ok(());
+        }
+        let instead = "give `sigma`, the spread in the unit of the param, or `lo` and `hi` of a uniform";
+        Err(VaryTargets::refused(format!("`vary` entry `{}` gives `rel` around the value of `{label}`, which is 0, so every draw would be 0: {instead}", entry.param)))
     }
 
     /// `P0010` for the numbers of `entry`'s distribution that draw nothing.

@@ -123,6 +123,14 @@ def test_a_monte_carlo_that_judged_nothing_has_no_yield(repository: Path) -> Non
     assert 0 < len(reached) < 8 and report.yield_share == len(reached) / 8 and not report.passed
 
 
+def test_a_share_of_a_value_of_zero_is_refused(repository: Path) -> None:
+    vary = {"x": piperine.normal(rel=0.1)}
+    with pytest.raises(piperine.HostError, match="which is 0, so every draw would be 0"):
+        Bench.open(repository, "gated").monte_carlo(
+            draws=2, vary=vary, params={"x": 0.0}, top="Gated", analysis="transient", stop=2e-6
+        )
+
+
 def test_the_axes_are_linear_listed_and_logarithmic(repository: Path) -> None:
     points: list[tuple[int, dict[str, object], object]] = []
     table = Bench.open(repository, "family").sweep(

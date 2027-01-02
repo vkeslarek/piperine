@@ -139,7 +139,8 @@ param path. A **host drive** writes one of the drives the host holds (rule 1).
    `v(gnd, gnd)` read 0 in every analysis (0 + 0j in `ac`), and `gnd` may stand on either side of a difference.
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before the run: a structural value before
-   elaboration, and any other as a `set` of rule 4. A point of a sweep of the host, a draw
+   elaboration, and any other as a `set` of rule 4. A spread given as a share of the value
+   (`rel`) around a value of 0 draws nothing and is refused (`P0010`). A point of a sweep of the host, a draw
    or a candidate whose values a `where` refuses is **skipped**: it is not simulated, it is
    reported with `E0802`, a structural value as any other though its `where` is judged at
    elaboration, and the others go on. A sweep point of a `Dc` analysis (§16.1)

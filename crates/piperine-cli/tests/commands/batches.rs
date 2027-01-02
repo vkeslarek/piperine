@@ -127,6 +127,12 @@ fn a_monte_carlo_that_judged_nothing_does_not_pass() {
 }
 
 #[test]
+fn a_share_of_a_value_of_zero_is_refused() {
+    let out = BatchProject::piperine(&["run", "gated", "--param", "x=0", "--vary", "x=normal,rel=0.1"]);
+    assert!(!out.status.success() && PiperineProcess::text(&out.stderr).contains("which is 0, so every draw would be 0"), "{out:?}");
+}
+
+#[test]
 fn a_candidate_whose_margin_is_nan_fails_by_name() {
     // Book claim held here: sizing~692ffb30 (the line of a candidate whose margin is no number)
     // `room` is the root of a negative number past `x = 0.5`
