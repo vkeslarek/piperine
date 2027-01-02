@@ -6,7 +6,8 @@
 # Run it by hand with a version (`0.3.0`): the run builds, tests and keeps the five archives as
 # artifacts of the run, and publishes nothing. With `publish` checked it also publishes them: the
 # release is tagged `v0.3.0` at the commit the run was started on. Pushing a `v*` tag publishes
-# too. The version must equal the workspace version in Cargo.toml.
+# too. The version must equal the workspace version in Cargo.toml, and CHANGELOG.md must have a
+# section for it: that section is the text of the release.
 name: Release
 
 on:
@@ -34,6 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - uses: actions/checkout@v5
       - name: Check the version against Cargo.toml
@@ -48,6 +50,18 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Take the section of the version out of CHANGELOG.md
+        id: notes
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          NOTES=$(awk -v version="$VERSION" '$1 == "##" && $2 == version { found = 1; next } found && /^## / { exit } found' CHANGELOG.md)
+          if [ -z "$(printf '%s' "$NOTES" | tr -d '[:space:]')" ]; then
+            echo "::error::CHANGELOG.md has no section for version $VERSION, or the section is empty"
+            exit 1
+          fi
+          { echo 'notes<<END_OF_NOTES'; printf '%s\n' "$NOTES"; echo 'END_OF_NOTES'; } >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.target }}
@@ -178,6 +192,8 @@ jobs:
           name: Piperine v${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
           body: |
+            ${{ needs.version.outputs.notes }}
+
             Prebuilt `piperine` for Linux (x86_64, aarch64), macOS (Apple silicon, Intel) and Windows (x86_64).
             No Rust installation is needed: the first compiled run downloads a pinned Rust compiler once into the
             user cache. Linux and Windows need nothing more: that compiler links by itself. macOS

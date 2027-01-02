@@ -1,7 +1,7 @@
 # Release 0.5.1 Tasks (a proposal)
 
-**Status**: PROPOSAL. No task starts until the owner has read `design.md` and answered its seven choices (owner,
-2026-12-30). **Spec**: `spec.md`. **Design**: `design.md`. **Base**: `origin/main` at `bd8cfd77f`.
+**Status**: CLOSED with release 0.5.1 (2027-01-02). The owner approved the design and its choices on 2026-12-30. Not done: D3
+(the Book's section on fast and Live runs) and M5 (cases that did not reproduce, `open-cases.md`). **Spec**: `spec.md`. **Design**: `design.md`. **Base**: `origin/main` at `bd8cfd77f`.
 
 Executors, as the house rule has it: **Sonnet** writes every task; an independent **Opus** verifies each lane (an
 author never verifies). Each lane is a worktree and a branch `fix/051-<lane>`, with its own `CARGO_TARGET_DIR` and
