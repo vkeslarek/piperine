@@ -3356,3 +3356,4 @@ piperine-api	session	a_large_pull_up_is_a_bus_fault	kept: with 100 kOhm the cloc
 piperine-api	session	isolation_changes_no_bit_of_any_peripheral	kept: a child process changes no bit of a run that uses every peripheral; its neighbour holds one transfer
 piperine-api	session	the_current_monitor_and_the_flash_drivers_read_their_models	kept: the ina219 and w25q32jv drivers read their models; its neighbour reads the sensors
 piperine-api	session	the_one_wire_and_the_serial_drivers_read_their_models	kept: the ds18b20 and pmsx003 drivers read their models; its neighbour runs the 0.2 trait views
+piperine-api	session	a_firmware_whose_library_is_gone_keeps_its_static_values_and_runs_once	kept: a firmware whose library file is gone says `kept` at its reset and a second chip of it is refused

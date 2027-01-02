@@ -513,7 +513,7 @@ fn a_firmware_over_a_limit_runs_unless_the_limits_are_enforced() {
     let bench = KernelRun::of::<Oversized>(1_000);
     assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(0, "ran")]), "a warning stops nothing");
     let records = bench.commits_through("top.mcu", McuShape::get().pins.sites.limits.position());
-    assert!(records.len() >= 4, "flash, static RAM, heap and a first stack: {records:?}");
+    assert_eq!(records.len(), 1, "the flash alone, the one memory this chip limits: {records:?}");
     assert!(records.iter().all(|(made, due)| made == due), "each is written at the meeting it is told at: {records:?}");
     let mut bench = Bench::with(vec![Core::of::<Oversized>("top.mcu", &[("enforce_limits", 1.0)]).expect("the core creates")]);
     match bench.start(true) {

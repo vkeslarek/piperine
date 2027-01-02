@@ -516,7 +516,7 @@ mod tests {
         let serial = RawTables::discrete("serial");
         assert_ne!(serial.flags & discrete_pin_flag::RECORD_STREAM, 0, "serial is a record stream");
         assert_eq!(serial.layout.fields.iter().next().map(|field| (field.leaf, field.count)), Some((leaf::TEXT, 256)), "{{ text: TEXT × 256 }}");
-        for (stream, size) in [("limits", 72), ("reset", 24)] {
+        for (stream, size) in [("limits", 64), ("reset", 24)] {
             let pin = RawTables::discrete(stream);
             assert_ne!(pin.flags & discrete_pin_flag::RECORD_STREAM, 0, "{stream} is a record stream");
             assert_eq!(pin.layout.size, size, "{stream}'s record");

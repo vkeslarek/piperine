@@ -159,9 +159,9 @@ fn two_sets_of_pads_run_the_same_blink() {
 /// The part of the bench supply's board that its telemetry needs: the sensor on its bus with a monitor, the terminal, and
 /// a fixed voltage where the divider of the output is. The power stage is left out, and the chip has the 8 pads of the
 /// wiring of the fixture `mcu_supply`: the cost of a step grows with the pads.
-struct TelemetryBoard;
+struct SensorBoard;
 
-impl TelemetryBoard {
+impl SensorBoard {
     /// The model of the sensor, as the example writes it.
     const SENSOR: &'static str = include_str!("../../../../examples/bench_supply/board/src/sensors.msl");
 
@@ -188,7 +188,7 @@ impl TelemetryBoard {
              let heatsink = Sht4xModel(pad[4], pad[5], v3, gnd) {{ celsius: 41.5, humidity: 38.0 }};\n    \
              let analyzer = I2cMonitor(pad[4], pad[5], v3, gnd);\n    let pull_rx = Resistor(v3, pad[7]) {{ r: 10k }};\n    \
              let terminal = UartEnd(pad[6], pad[7], v3, gnd, host_tx, host_count, received, count) {{ baud: 115200.0 }};\n}}\n",
-            sensor = TelemetryBoard::SENSOR,
+            sensor = SensorBoard::SENSOR,
             library = McuFixtureLibrary::path(McuFixtureLibrary::SUPPLY).display(),
         );
         let directory = tempfile::tempdir().expect("a directory for the design");
@@ -203,7 +203,7 @@ impl TelemetryBoard {
 fn the_bench_supply_reads_its_sensor_and_reports() {
     // The first report follows 10 ms of the loop: the command to the sensor, 8.3 ms of its measurement and 1 ms of margin
     // in the driver, the read, then the line at 115200 baud.
-    let run = TelemetryBoard::run(21e-3);
+    let run = SensorBoard::run(21e-3);
     let transactions: Vec<f64> = run.records.iter().filter(|record| record.stream == "i2c.transaction").filter_map(|record| record.time).collect();
     let [asked, read] = transactions[..] else { panic!("the command and the read: {transactions:?}") };
     assert!((asked - 10.08e-3).abs() < 0.05e-3 && (read - 19.28e-3).abs() < 0.05e-3, "asked at {asked} s, read at {read} s");

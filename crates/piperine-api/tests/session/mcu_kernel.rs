@@ -335,10 +335,10 @@ fn a_transaction_in_flight_at_the_stop_leaves_no_record_after_it() {
 
 /// Boards whose firmware library is removed after it is loaded, so no start can copy it (Part III §8.5.18).
 #[cfg(target_os = "linux")]
-struct UncopiedBench;
+struct GoneLibraryBench;
 
 #[cfg(target_os = "linux")]
-impl UncopiedBench {
+impl GoneLibraryBench {
     /// `chips` chips of the generic part over one library, each with its pad 40 high (the case that counts its starts in
     /// a `static` value), on a supply that leaves 3.3 V from 1.5 ms to 2.5 ms.
     fn source(chips: usize) -> String {
@@ -361,16 +361,16 @@ impl UncopiedBench {
 
 #[test]
 #[cfg(target_os = "linux")]
-fn a_firmware_that_cannot_be_copied_keeps_its_statics_and_runs_once() {
+fn a_firmware_whose_library_is_gone_keeps_its_static_values_and_runs_once() {
     // One chip: it runs where it is, so the start after the brown-out finds the count of the first, and says so.
-    let run = KernelBench::run_without_its_file(&UncopiedBench::source(1), McuFixtureLibrary::ALL, "one chip", 4e-3)
+    let run = KernelBench::run_without_its_file(&GoneLibraryBench::source(1), McuFixtureLibrary::ALL, "one chip", 4e-3)
         .unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
     let resets: Vec<Vec<String>> = run.records.iter().filter(|record| record.stream == "reset").map(|record| record.fields.iter().map(|(_, field)| format!("{field:?}")).collect()).collect();
     assert_eq!(resets, [["Text(\"brown-out\")", "Text(\"kept\")"]]);
     let lines: Vec<&Record> = run.records.iter().filter(|record| record.stream == "serial").collect();
     assert!(format!("{:?}", lines[2].fields).contains("boot 2 at 0 us"), "the `static` count went on: {lines:?}");
     // Two chips would share those values: the second is refused by name.
-    let refused = KernelBench::run_without_its_file(&UncopiedBench::source(2), McuFixtureLibrary::ALL, "two chips", 1e-3).expect_err("a second chip").report();
+    let refused = KernelBench::run_without_its_file(&GoneLibraryBench::source(2), McuFixtureLibrary::ALL, "two chips", 1e-3).expect_err("a second chip").report();
     assert!(refused.contains("would share its `static` values") && refused.contains("the firmware's library is no longer there: "), "{refused}");
 }
 
