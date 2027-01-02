@@ -139,7 +139,7 @@ fn a_set_where_the_run_is_suspended_shows_after_the_instant_it_makes() {
 
 #[test]
 fn a_read_of_a_let_that_panicked_is_e0105_and_nothing_else_of_the_run_fails() {
-    // §21 rule 6: the index is 5 from 0.5 us to 1.5 us. 1.25 us is the product of its tick to the last bit, the time a wait is told at
+    // §21 rule 6: the index is 5 from 0.5 us to 1.5 us. 1.25 us is the number nearest its tick, the time a wait is told at
     let source = "module Cell() { signal n: Bit<u8> = 1; let bad = [1.0, 2.0][n]; let good = n as f64 + 1.0; }\n\
 digital for Cell { on at(0.5u) { n <- 5; } on at(1.5u) { n <- 0; } }\nmodule Top() { let cell = Cell(); }\n";
     let mut session = ReadBench::open_printing(source, &["cell.bad", "cell.good"]);

@@ -594,7 +594,7 @@ impl TransientSolver<'_> {
         let time = if self.device_has_unknowns() {
             run.time_loop.since_start(run.time_loop.current_time)
         } else if self.stop().reaches(time, run.time_loop.stop_instant) {
-            // §15: a run ends at the stop itself, not at the product of its tick
+            // §15: a run ends at the stop itself, not at the time of its tick
             self.stop().seconds()
         } else {
             time

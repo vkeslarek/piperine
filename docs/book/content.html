@@ -8683,7 +8683,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }</pre>
 </div>
 
-<p>The shell tab shows the file the command wrote. Python's <code>table.to_csv(path)</code> writes the same header and the same rows; in Rust the library has no CSV writer, and the nine lines of the listing are one. The command and Python write each number whole, as the shortest text that reads back as the same number, and the Rust listing does the same with <code>{:?}</code>. The two programs print:</p>
+<p>The shell tab shows the file the command wrote. Python's <code>table.to_csv(path)</code> writes the same header and the same rows; in Rust the library has no CSV writer, and the nine lines of the listing are one. The command and Python write each number whole, as the shortest text that reads back as the same number, and the listing in Rust does the same with <code>{:?}</code>. The two programs print:</p>
 
 <pre data-lang="text" data-host-output="csv">time,Step.vin,Step.vout
 6 rows</pre>

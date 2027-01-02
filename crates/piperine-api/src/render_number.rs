@@ -27,7 +27,7 @@ impl RenderNumber {
 
     /// `cell` as a table file holds it: a real as the shortest text that reads back as the same number, inside a composite
     /// value too; every other value as [`RenderNumber::text`] writes it, which is whole already.
-    pub fn exact(cell: &TableCell) -> String {
+    pub(crate) fn exact(cell: &TableCell) -> String {
         match cell {
             TableCell::Real(v) => format!("{v:?}"),
             TableCell::Composite(value) => value.literal(&RenderNumber::exact),

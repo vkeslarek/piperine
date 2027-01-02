@@ -212,12 +212,16 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 1e-07 on the card and 2e-08 on the instance) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient; compared from 50 ps, after the jump of v(d) at its second point, where phi takes the temperature: the drain voltage"
 analysis = "tran"
-reason = "known limit of the solver (the case self_heating_transient, kept as written), V42 of GAPS.md: the transient ends at the foot of the gate pulse, t = 2.299997 ns, the step does not converge; soi::the_searches_the_library_does_not_finish_are_refused_by_name holds the refusal"
+case = "self_heating_transient"
+quantities = ["v(d)"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 2e-08 on the card) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient; compared from 50 ps, after the jump of v(d) at its second point, where phi takes the temperature: the drain voltage"
 analysis = "tran"
-reason = "known limit of the solver (the case self_heating_transient_card, kept as written), V42 of GAPS.md: as self_heating_transient; soi::the_searches_the_library_does_not_finish_are_refused_by_name holds the refusal"
+case = "self_heating_transient_card"
+quantities = ["v(d)"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "the body junctions of an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod) forward biased from the contact, drain, source and gate at 0 V: the contact, drain and source currents"
