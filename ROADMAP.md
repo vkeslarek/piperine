@@ -45,7 +45,7 @@ library again is GAPS V45.
 | 4 | `gradients` | `main` | the same |
 | 5 | `conformance` | `main` | the same; its questions A to D |
 | 6 | `spice-models`, the rest | `main` | the count of what is proven against `tasks.md`, the verdicts of the phases after 8 |
-| 7 | `live-param-defaults` | `live-defaults-join` | the join with `main` (it stopped on 2026-12-25), the approval of its rules, the verdict; it closes GAPS L126 |
+| 7 | `live-param-defaults` | `v060/live-param-defaults` | the approval of its rules, the verdict. GAPS L126 stays open: it needs an amendment of §8.2.8, proposed in the feature's `join.md` |
 | 8 | `mcu-toolkit` | `mcu/join` | the join with `main` (it stopped on 2026-12-25; 33 000 lines), the verdict; the user's review of the **PARA REVISÃO** marks of `mcu-cosim` and the republishing of the Spec, ABI and Book artifacts |
 | 9 | `book-excellence` | `book-excellence/join` | read and approved; brought up to v0.5.0, then shown where it changed |
 | 9a | `digital-performance` | `main` | its recorded verdict is FAIL; the findings of `verification.md` are read again and closed |

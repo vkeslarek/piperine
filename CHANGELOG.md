@@ -2,6 +2,12 @@
 
 What each version of Piperine means for the people who use it, newest first. Open problems are listed in `GAPS.md`.
 
+## 0.6.0 — unreleased
+
+### New
+- A param whose default reads another param follows it: setting `r` moves `g = 1.0 / r` in the command line, Rust and Python
+  hosts, in sweeps and in Monte Carlo, with no new build. A value you give yourself is kept.
+
 ## 0.5.1 — 2027-01-02
 
 A repair release: long and continued runs no longer stop or misreport by themselves, output files keep every digit, and

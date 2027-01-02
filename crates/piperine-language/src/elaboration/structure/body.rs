@@ -1,10 +1,10 @@
-//! One IR body per module the top reaches: its params (type, folded default, `where` lowered
-//! over the body's own params), its nodes (ports first, then signals, with nature and initial
+//! One IR body per module the top reaches: its params (type, folded default, `where` and a default that reads a param the
+//! host may set lowered over the body's own params), its nodes (ports first, then signals, with nature and initial
 //! potential). A body is a function of its module alone: one variant per module in M1.
 
 use super::StructureLowering;
 use std::collections::BTreeMap;
-use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NodeRole, Merge, BodyParam, ParamStructure, Terminal, ValueType, ExpressionId as LoweredExpr};
+use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, LiveDefault, TypeConstant, NodeRole, Merge, BodyParam, ParamStructure, Terminal, ValueType, ExpressionId as LoweredExpr};
 
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
@@ -25,7 +25,8 @@ pub(super) struct ParamPlan {
     pub(in crate::elaboration) name: String,
     pub(in crate::elaboration) default: Option<TypeConstant>,
     /// A default that reads earlier params (`g: f64 = 1.0 / r`, §8.1.16): folded at each placement over the values the
-    /// params before it take there, so `default` is `None`. Every param it reads is structural (`structural.rs`).
+    /// params before it take there, so `default` is `None`. The params it reads are keys only when this one is
+    /// (`structural.rs`); one that reads a param the body does not fix is held by the body as an expression as well.
     pub(super) default_over_params: Option<BodyExpressionId>,
     /// The `where` condition as written, evaluated at each placement over the bound values.
     pub(super) where_: Option<BodyExpressionId>,
@@ -82,6 +83,8 @@ pub(in crate::elaboration) struct ModulePlan {
     pub(in crate::elaboration) reached: Vec<super::reach::slots::ReachedSlot>,
     /// What the ports of the body's operators are, by name (`reach/slots.rs`).
     pub(in crate::elaboration) operator_ports: Vec<(String, super::reach::slots::OwnItem)>,
+    /// The params whose default the body holds as an expression (`LiveDefault`), by index and ascending.
+    pub(super) live_defaults: Vec<u32>,
     /// Whether the body holds as a constant the value of a param of an instance below it (`reach/frozen_params.rs`).
     pub(in crate::elaboration) freezes_params: bool,
 }
@@ -216,6 +219,7 @@ impl StructureLowering<'_, '_, '_> {
         for (index, param) in params.iter().enumerate() {
             scope.values.params.insert(*param, index as u32);
         }
+        self.state.structure.body_defaults = None;
         let mut param_specs = Vec::new();
         for param in &params {
             if let Some(mut spec) = self.lower_param(&mut scope, module, *param) {
@@ -315,6 +319,7 @@ impl StructureLowering<'_, '_, '_> {
         self.analog().list_unlisted(body, unlisted);
         let built = self.state.builder.observation(body, observation);
         self.built(built);
+        let live_defaults = self.state.digital.structure.live_defaults.iter().map(|default| default.param).collect();
         let freezes_params = !self.state.digital.structure.frozen_params.is_empty();
         self.digital().finish_structure(body);
         self.mark_external(module, body);
@@ -322,7 +327,7 @@ impl StructureLowering<'_, '_, '_> {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes, merges: merged, carriers, port_carriers, initial_conditions, placed_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, freezes_params });
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes, merges: merged, carriers, port_carriers, initial_conditions, placed_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, live_defaults, freezes_params });
     }
 
     /// The `where` of `module` lowered over the body's params, once for each param it reads, which holds the check, so that a `set`
@@ -418,15 +423,57 @@ impl StructureLowering<'_, '_, '_> {
         if is_initial {
             self.state.digital.structure.initial_params.push(plan.name.clone());
         }
-        // a default that reads earlier params reads key params only, which the body fixes (§8.1.16)
         let default = match self.default_at(&plan, &self.state.structure.body_keys.clone()) {
+            // a constant, or a default over params the body fixes
             Ok(default) => default,
+            // a default over a param the host may set is recomputed when it does (§8.1.16)
+            Err(ConstFault::UnboundParam { .. }) if structure != ParamStructure::Whole && let Some(expression) = plan.default_over_params => {
+                self.lower_live_default(scope, param, &ty, expression)?;
+                self.defaults_of_the_body(module).and_then(|bindings| bindings.get(param))
+            }
             Err(fault) => {
                 self.const_fault(&fault, "a param default");
                 return None;
             }
         };
         Some(BodyParam { name: plan.name, value_type: ty, default, check, check_label: None, structure, source: piperine_ir::ParamProvenance::Declared, origin: self.state.locator.declaration(param) })
+    }
+
+    /// Keeps the default `expression` of the param `param`, of the type `ty`, as an expression over the body's params, which the
+    /// host recomputes. `None` after a diagnostic.
+    fn lower_live_default(&mut self, scope: &ElaboratorScope, param: DeclarationId, ty: &ValueType, expression: BodyExpressionId) -> Option<()> {
+        let index = scope.values.params.get(&param).copied()?;
+        let lowered = self.lower_over_params(scope, expression)?;
+        // the default of a param of a type parameter is of the default type of the parameter (§8.4.3): under an argument of another
+        // type it is the default of no instance
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return None };
+        let of_a_type_parameter = matches!(self.state.types.written(declared.value_type), Some(CheckedType::Param(_)));
+        if !of_a_type_parameter || self.type_of(lowered) == *ty {
+            self.state.digital.structure.live_defaults.push(LiveDefault { param: index, expression: lowered });
+        }
+        Some(())
+    }
+
+    /// The params of `module`, each at the value the body fixes it at or at its default over the ones before it; one with no
+    /// default is not bound. `None` for a module whose params have no plan. The table is kept for the body, so a chain of params
+    /// folds each default once.
+    fn defaults_of_the_body(&mut self, module: DeclarationId) -> Option<&Bindings> {
+        if self.state.structure.body_defaults.is_none() {
+            let instance = self.state.structure.lowering.as_ref().and_then(|key| key.instance.clone());
+            let plans = self.plans_of(module, instance.as_ref())?.ordered().to_vec();
+            let mut bound = self.state.structure.body_keys.clone();
+            for plan in &plans {
+                // a key holds the value of this body, whatever its default is
+                if bound.get(plan.declaration).is_some() {
+                    continue;
+                }
+                if let Some(value) = self.default_at(plan, &bound).ok().flatten() {
+                    self.bind_param(&mut bound, plan.declaration, value);
+                }
+            }
+            self.state.structure.body_defaults = Some(bound);
+        }
+        self.state.structure.body_defaults.as_ref()
     }
 
     /// The type a param of the declared type `ty` holds: one value, an `Option` being the arena enum like any other.

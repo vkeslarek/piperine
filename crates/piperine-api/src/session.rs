@@ -419,7 +419,8 @@ impl ParamPath {
             true => "the descriptor of its extern module reads it when the instance is created",
             false => "its value selects the body at elaboration",
         };
-        Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: {read}, so a write after the session opened would run the old value: give it as a request param (before `open`) or re-elaborate", self.label()) })
+        let reader = self.reader(ir).map(|reader| format!(" and it is read by `{reader}`, which took its value then")).unwrap_or_default();
+        Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: {read}{reader}, so a write after the session opened would run the old value: give it as a request param (before `open`) or re-elaborate", self.label()) })
     }
 
     /// What the param was built holding, `held` the position of the variant in its enum, as a refusal says it.

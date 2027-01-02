@@ -241,16 +241,7 @@ impl<'d> Checker<'d> {
         roots.extend(sites.roots());
         let optional_inputs = sites.optional_inputs();
         let reader = StructuralParams::new(self.state.design, &self.state.result, &stages, self.state.analog.bindings());
-        // the default of a param makes structural only the params declared before it (§8.1.2)
-        let (defaults, roots): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.into_iter().partition(|root| self.state.positions.default_owner(*root).is_some());
-        let mut read = reader.of_positions(&roots, self.state.positions.template_heads());
-        let mut order = crate::pom::DeclarationOrder::default();
-        for (default, owner) in defaults.into_iter().filter_map(|default| self.state.positions.default_owner(default).map(|owner| (default, owner))) {
-            let mut reads = reader.of_folded(vec![default]);
-            reads.whole.retain(|param| order.declared_before(self.state.design, *param, owner));
-            reads.variants.retain(|param| order.declared_before(self.state.design, *param, owner));
-            read.extend(reads);
-        }
+        let read = reader.of_positions(&roots, self.state.positions.template_heads());
         let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
         let instance_reads = reader.instance_reads(&needed);
         let template_params = reader.of_template_heads(self.state.positions.template_heads());
@@ -272,6 +263,14 @@ impl<'d> Checker<'d> {
         // whether an optional is given may be decided by the value of a param, which is then read whole
         result.variant_structural_params.retain(|param| !deciding.contains(param));
         result.structural_params.extend(deciding);
+        // every other rule has marked its params: what the default of one fixed at elaboration reads is fixed too (§8.1.2)
+        let by_defaults = StructuralParams::new(self.state.design, &result, &result.stages, self.state.analog.bindings()).of_fixed_defaults(self.state.positions.default_owners());
+        for param in &by_defaults.whole {
+            result.variant_structural_params.remove(param);
+        }
+        let by_variant = by_defaults.variant_alone().into_iter().filter(|param| !result.structural_params.contains(param)).collect::<Vec<_>>();
+        result.variant_structural_params.extend(by_variant);
+        result.structural_params.extend(by_defaults.all());
         result
     }
 

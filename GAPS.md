@@ -110,7 +110,7 @@ before and after the first change, `E0150`, `E0210`, `E0220`, `E0221`, `E0222`, 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
 | L33 | `extern "osdi"` modules, owner `foreign-models` | §8.5.7–§8.5.16 | `extern "osdi" module` | L |
-| L126 | a write, or a `dc` sweep, of a param that the value of another placement's param reads: `let second = Leaf(a) { r: first.r * 2.0 };` makes `first.r` structural, though it selects no structure; owner `live-param-defaults`. A value given when the session opens is taken | §8.1.2, §9 rule 4 | `E0803`: "`Top.first.r` is read by `Top`: another placement's param is worked out from it" | S |
+| L126 | a write, or a `dc` sweep, of a param that the value of another placement's param reads: `let second = Leaf(a) { r: first.r * 2.0 };` makes `first.r` structural, though it selects no structure; owner: an amendment of §8.2.8 the user has to approve (`.specs/features/live-param-defaults/join.md`; `live-param-defaults` does not close it). A value given when the session opens is taken | §8.1.2, §9 rule 4 | `E0803`: "`Top.first.r` is read by `Top`: another placement's param is worked out from it" | S |
 
 Works, by probe: `where` at elaboration and on a set (`E0317`, `E0802`), `E0312`, `E0314`,
 `E0316`, `E0320`, `E0330`, `E0335` to `E0339`, `E0343`, `E0457`, definitions with and without

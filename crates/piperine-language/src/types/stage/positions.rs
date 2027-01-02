@@ -218,8 +218,8 @@ pub const POSITIONS: [PositionRow; 19] = [
     PositionRow {
         number: 7,
         position: "default of a param",
-        structural: true,
-        admits: Admits::Stage(Stage::Const),
+        structural: false,
+        admits: Admits::Stage(Stage::Param),
         emits: Emits::No,
         places: InstancePlacement::Refused("E0352", ""),
         codes: &["E0321", "E0323"],

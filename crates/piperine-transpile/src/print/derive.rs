@@ -1,5 +1,6 @@
 //! `DerivePrinter`: the generated functions that recompute a derived param (features `host-ii`, X9,
-//! and `params-and-io`, §8.1.19 and §8.1.23). One `derive_<k>_` per function of the design's
+//! `params-and-io`, §8.1.19 and §8.1.23, and `live-param-defaults`, §8.1.16: a default reads the params
+//! of its own instance, which stand where a placement's parent stands). One `derive_<k>_` per function of the design's
 //! `DerivePlan` (which the bindings that compute the same share), over the parent's params as the bytes of their pins, one after another in the
 //! parent's declaration order, each as wide as its pin (`PinLayout::size`), and giving the pin
 //! bytes of the child's param: every param crosses as the typed value it is (an integer exactly, a

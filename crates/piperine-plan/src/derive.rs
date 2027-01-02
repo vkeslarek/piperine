@@ -1,9 +1,10 @@
 //! `DerivePlan`: the param values a design derives from other params (feature `host-ii`, X9).
 //! A placement `Child(..) { r: r_top }` gives its child a param that is an expression over the
-//! parent's params (`ChildValue::Expression`, kept beside the child by the IR); the instance table holds
-//! only the constant that expression folds to. A host `set` of a parent's param must recompute
-//! what derives from it, so the plan lists every such binding, a parent before its children (a
-//! chain derives top-down), with the parent's params each one reads.
+//! parent's params (`ChildValue::Expression`, kept beside the child by the IR), and a param nothing bound holds its default,
+//! an expression over the earlier params of its own instance (`LiveDefault`, §8.1.16); the instance table holds
+//! only the constant each folds to. A host `set` of a param such an expression reads must recompute
+//! what derives from it, so the plan lists every such binding, with the params each one reads: a parent before its
+//! children and, inside an instance, what its placement gives before the defaults it holds. A chain derives in one pass.
 //!
 //! The generated function is not the binding's own: the bindings of one parent body whose expressions have one shape
 //! and whose params have one type share it, so that the source grows with what the design says, not with the
@@ -23,14 +24,25 @@ thread_local! {
     static COMPUTED: Cell<u64> = const { Cell::new(0) };
 }
 
+/// What gives a derived param its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeriveSource {
+    /// The placement's block: an expression over the parent's params (§8.1.19).
+    Placement,
+    /// The param's own default: an expression over the earlier params of the same instance (§8.1.16).
+    Default,
+}
+
 /// One derived param: `child`'s `param` is `expr` over the params of `parent`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeriveBinding {
+    /// What gives the param: its placement or its own default.
+    pub source: DeriveSource,
     /// The index of the generated function that computes it, which the bindings that compute the same share.
     pub function_index: u32,
     /// The body of the instance whose params the expression reads.
     pub parent_body: BodyId,
-    /// The path of the instance whose params the expression reads.
+    /// The path of the instance whose params the expression reads: `child` itself for a default.
     pub parent: String,
     /// The path of the instance whose param it gives.
     pub child: String,
@@ -56,10 +68,13 @@ impl DeriveBinding {
     }
 }
 
-/// One param a placement gives as an expression over the params of its placer.
+/// One param that is an expression over other params: one a placement gives over the params of its placer, or one that holds
+/// its default over the params before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Derivation {
-    /// The instance whose params the expression reads.
+    /// What gives the param.
+    pub(crate) source: DeriveSource,
+    /// The instance whose params the expression reads: `child` itself for a default.
     pub(crate) parent: InstanceId,
     /// The instance whose param it gives.
     pub(crate) child: InstanceId,
@@ -75,13 +90,20 @@ impl Derivation {
         let children = ChildIndex::of(ir);
         let mut derivations = Vec::new();
         for child in ir.instances() {
-            let Some(parent) = child.parent() else { continue };
-            let Some(placed) = children.position(parent.body().id(), child.name()) else { continue };
-            for (param, value) in parent.body().child_params(placed) {
-                let ChildValue::Expression(expression) = value else { continue };
-                if child.body().params().len() > *param as usize {
-                    derivations.push(Derivation { parent: parent.id(), child: child.id(), param: *param, expression: *expression });
+            let count = child.body().params().len();
+            if let Some(parent) = child.parent()
+                && let Some(placed) = children.position(parent.body().id(), child.name())
+            {
+                for (param, value) in parent.body().child_params(placed) {
+                    let ChildValue::Expression(expression) = value else { continue };
+                    if count > *param as usize {
+                        derivations.push(Derivation { source: DeriveSource::Placement, parent: parent.id(), child: child.id(), param: *param, expression: *expression });
+                    }
                 }
+            }
+            for param in child.live_defaults().iter().filter(|param| count > **param as usize) {
+                let Some(default) = child.body().live_default(*param) else { continue };
+                derivations.push(Derivation { source: DeriveSource::Default, parent: child.id(), child: child.id(), param: *param, expression: default.expression });
             }
         }
         derivations
@@ -93,6 +115,7 @@ impl Derivation {
         let param = &child.body().params()[self.param as usize];
         let read = DeriveParamReads::of(ir, self.expression);
         DeriveBinding {
+            source: self.source,
             function_index,
             parent_body: parent.body().id(),
             parent: parent.path().to_string(),
@@ -112,7 +135,15 @@ pub struct DerivePlan {
     bindings: Vec<DeriveBinding>,
     /// The position in `bindings` of the first binding of each function, by function index.
     functions: Vec<usize>,
+    /// The position of the binding that gives a param, by instance path and then param name.
+    giving: Positions<usize>,
+    /// The positions of the bindings that read a param, by instance path and then param name.
+    reading: Positions<Vec<usize>>,
 }
+
+/// What a plan knows of a param, by the path of its instance and then its name: looked up without building a key, so that a
+/// design of many derived params costs no more for each.
+type Positions<T> = HashMap<String, HashMap<String, T>>;
 
 /// The functions of a plan as its bindings are numbered.
 struct FunctionNumbering<'a> {
@@ -155,7 +186,7 @@ impl DerivePlan {
     pub fn of(ir: &Ir) -> DerivePlan {
         COMPUTED.with(|computed| computed.set(computed.get() + 1));
         let mut numbering = FunctionNumbering { ir, shapes: ExpressionShapes::of(ir), by_placement: HashMap::new(), by_shape: HashMap::new(), functions: Vec::new() };
-        let bindings = Derivation::of(ir)
+        let bindings: Vec<DeriveBinding> = Derivation::of(ir)
             .iter()
             .enumerate()
             .map(|(position, derivation)| {
@@ -164,7 +195,14 @@ impl DerivePlan {
                 binding
             })
             .collect();
-        DerivePlan { bindings, functions: numbering.functions }
+        let (mut giving, mut reading) = (Positions::<usize>::new(), Positions::<Vec<usize>>::new());
+        for (position, binding) in bindings.iter().enumerate() {
+            giving.entry(binding.child.clone()).or_default().insert(binding.param.clone(), position);
+            for read in &binding.reads {
+                reading.entry(binding.parent.clone()).or_default().entry(read.clone()).or_default().push(position);
+            }
+        }
+        DerivePlan { bindings, functions: numbering.functions, giving, reading }
     }
 
     /// How many derive plans `DerivePlan::of` has computed on the calling thread since it started: an open computes
@@ -188,14 +226,25 @@ impl DerivePlan {
         self.bindings.is_empty()
     }
 
-    /// The bindings (by their place in [`DerivePlan::bindings`]) that read `param` of `instance`, in plan order.
-    pub fn readers(&self, instance: &str, param: &str) -> Vec<usize> {
-        self.bindings.iter().enumerate().filter(|(_, b)| b.parent == instance && b.reads.iter().any(|r| r == param)).map(|(position, _)| position).collect()
+    /// The positions in `bindings` of those that read `param` of `instance`, placements and defaults alike, in plan order.
+    pub fn readers(&self, instance: &str, param: &str) -> &[usize] {
+        self.reading.get(instance).and_then(|params| params.get(param)).map_or(&[], Vec::as_slice)
     }
 
-    /// The binding that gives `param` of `instance`, if the design derives it.
+    /// The binding of the placement that gives `param` of `instance`, if one does: a host cannot set such a param.
     pub fn giving(&self, instance: &str, param: &str) -> Option<&DeriveBinding> {
-        self.bindings.iter().find(|b| b.child == instance && b.param == param)
+        self.deriving(instance, param).filter(|binding| binding.source == DeriveSource::Placement)
+    }
+
+    /// The binding of the default `param` of `instance` holds, if nothing bound it and its default reads a live param.
+    pub fn defaulting(&self, instance: &str, param: &str) -> Option<&DeriveBinding> {
+        self.deriving(instance, param).filter(|binding| binding.source == DeriveSource::Default)
+    }
+
+    /// The binding that gives `param` of `instance`, a placement's or a default's: a param has one at most, a default being
+    /// what stands when nothing bound it.
+    pub fn deriving(&self, instance: &str, param: &str) -> Option<&DeriveBinding> {
+        self.giving.get(instance).and_then(|params| params.get(param)).map(|position| &self.bindings[*position])
     }
 }
 
@@ -250,6 +299,7 @@ impl DeriveParamReads {
 
 #[cfg(test)]
 mod tests {
+    use piperine_ir_fixtures::live_defaults::LiveDefaults;
     use piperine_ir::{BodySpec, Child, TypeConstant, InstanceSpec, IrBuilder, IrOrigin, BodyParam, IrReal};
 
     use super::*;
@@ -384,6 +434,73 @@ mod tests {
         let plan = DerivePlan::of(&DerivedBodies::chain());
         assert!(plan.giving("Top.m", "other").is_none());
         assert_eq!(plan.bindings().len(), 2);
+    }
+
+    /// The bindings of `LiveDefaults::placed()`, each as the param it gives, the instance it reads and its source.
+    const PLACED: [(&str, &str, DeriveSource); 7] = [
+        ("Top.m.r", "Top", DeriveSource::Placement),
+        ("Top.m.g", "Top.m", DeriveSource::Default),
+        ("Top.m.g2", "Top.m", DeriveSource::Default),
+        ("Top.m.l.x", "Top.m", DeriveSource::Placement),
+        ("Top.n.g", "Top.n", DeriveSource::Default),
+        ("Top.n.g2", "Top.n", DeriveSource::Default),
+        ("Top.n.l.x", "Top.n", DeriveSource::Placement),
+    ];
+
+    #[test]
+    fn a_held_default_is_a_binding_of_its_own_instance() {
+        // LPD-03: `R` alone holds `g = 1.0 / r` and `g2 = 2.0 * g`, a chain in the order of the params
+        let ir = LiveDefaults::ir();
+        let plan = DerivePlan::of(&ir);
+        let held: Vec<(&str, &[String])> = plan.bindings().iter().map(|b| (b.param.as_str(), b.reads.as_slice())).collect();
+        assert_eq!(held, [("g", ["r".to_string()].as_slice()), ("g2", ["g".to_string()].as_slice())]);
+        for binding in plan.bindings() {
+            assert_eq!((binding.parent.as_str(), binding.child.as_str(), binding.source), ("R", "R", DeriveSource::Default));
+            assert_eq!(binding.parent_body, ir.top().body().id());
+        }
+        assert_eq!(plan.bindings().iter().map(|b| b.param_index).collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
+    fn a_placement_comes_before_the_defaults_and_both_before_the_children() {
+        // LPD-03: the default of `Top.m.g` reads the `r` its placement gives, and the placement of the leaf reads `g`
+        let plan = DerivePlan::of(&LiveDefaults::placed());
+        let order: Vec<(String, &str, DeriveSource)> = plan.bindings().iter().map(|b| (format!("{}.{}", b.child, b.param), b.parent.as_str(), b.source)).collect();
+        assert_eq!(order, PLACED.map(|(param, parent, source)| (param.to_string(), parent, source)));
+    }
+
+    #[test]
+    fn the_instances_of_a_body_share_one_function_per_expression() {
+        // LPD-05: `Top.m` and `Top.n` hold the same two defaults and place the same leaf
+        let ir = LiveDefaults::placed();
+        let plan = DerivePlan::of(&ir);
+        assert_eq!(plan.bindings().iter().map(|b| b.function_index).collect::<Vec<_>>(), [0, 1, 2, 3, 1, 2, 3]);
+        let functions: Vec<&DeriveBinding> = plan.functions().collect();
+        for binding in plan.bindings() {
+            let function = functions[binding.function_index as usize];
+            assert_eq!((function.parent_body, &function.value_type), (binding.parent_body, &binding.value_type));
+        }
+        let names: Vec<&str> = functions.iter().map(|f| ir.body(f.parent_body).name()).collect();
+        assert_eq!(names, ["Top", "Mid", "Mid", "Mid"]);
+    }
+
+    #[test]
+    fn a_default_is_not_given_by_a_placement() {
+        // LPD-07: a host may set a param that holds its default, so `giving`, which refuses one, does not name it
+        let plan = DerivePlan::of(&LiveDefaults::placed());
+        let position = |binding: Option<&DeriveBinding>| binding.and_then(|b| plan.bindings().iter().position(|held| held == b));
+        assert_eq!((position(plan.giving("Top.m", "g")), position(plan.defaulting("Top.m", "g")), position(plan.deriving("Top.m", "g"))), (None, Some(1), Some(1)));
+        assert_eq!((position(plan.giving("Top.m", "r")), position(plan.defaulting("Top.m", "r")), position(plan.deriving("Top.m", "r"))), (Some(0), None, Some(0)));
+        assert!(plan.deriving("Top.n", "r").is_none(), "`Top.n.r` holds a default that reads no param");
+    }
+
+    #[test]
+    fn the_readers_of_a_param_are_placements_and_defaults() {
+        // LPD-05: `g` of `Top.n` is read by the default of `g2` and by the placement of the leaf
+        let plan = DerivePlan::of(&LiveDefaults::placed());
+        assert_eq!(plan.readers("Top.n", "g"), [5, 6]);
+        assert_eq!(plan.readers("Top.n", "r"), [4]);
+        assert!(plan.readers("Top.n", "g2").is_empty());
     }
 
     #[test]

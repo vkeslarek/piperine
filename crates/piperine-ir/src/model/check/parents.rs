@@ -58,6 +58,7 @@ impl ParentCheck<'_, '_> {
     /// The expressions the tables of `body` hold.
     fn root_expressions(body: &BodyData) -> Vec<ExpressionId> {
         let mut roots: Vec<ExpressionId> = body.params.iter().filter_map(|param| param.check).collect();
+        roots.extend(body.live_defaults.iter().map(|default| default.expression));
         roots.extend(body.child_params.iter().flatten().filter_map(|(_, value)| match value {
             ChildValue::Expression(expression) => Some(*expression),
             ChildValue::Const(_) => None,

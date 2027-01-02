@@ -117,7 +117,7 @@ two cannot differ.
 A construct used outside the positions this table admits is an elaboration error, reported with the code of its row. "Admits"
 is the latest stage of the order of §3 (`const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized`);
 "Emits" is whether `emit` may stand there; "Places" is whether an instance may be placed there. A † in a row means a
-param read there is structural (§8.1.2). What stands at a position is judged by its content stage (P2.6): its stage, and for a
+param read there is structural (§8.1.2). A param read by the default of a param that is fixed at elaboration is structural as well (§8.1.2). (PARA REVISÃO, live-param-defaults, 2026-12-24) What stands at a position is judged by its content stage (P2.6): its stage, and for a
 value that holds a function value (a closure, a function named as a value, one chosen by a selector or held in an aggregate)
 what a call of that value reads, the closure's parameters taken as `const`; so a closure over params is a param value and one
 that probes is not (`E0321`, §8.1.19).
@@ -129,7 +129,7 @@ that probes is not (`E0321`, §8.1.19).
 | 3 | range or condition of a `for`/`if` at the statement level of a module body or of a `digital` block (generation) † | `const` | no | no | `E0340` |
 | 4 | the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head † | `const` | no | no | `E0362` (template), `E0188` (an index that does not fold), `E0133` (a condition or a call) |
 | 5 | argument of a parameter declared `#[stage(S)]` (a param read there is structural where `S` is `const`, in a stream name not) | `S` | no | no (`E0352`, where `S` is `const`, else yes) | `E0188`, the message naming the parameter; `E0607` for a stream name of `emit` that is not identifiers joined by `.`; a `ttol` or `etol` of `cross` that is not finite and positive is `E0510`, at elaboration where it is known there and in the run otherwise |
-| 7 | default of a param † | `const` | no | no (`E0352`) | `E0321`; `E0323` when the excess is an `analysis`-stage read |
+| 7 | default of a param | `param` | no | no (`E0352`) | `E0321`; `E0323` when the excess is an `analysis`-stage read |
 | 8 | bound param value (a placement's block, an alias's block, a template) | `param` | no | no (`E0352`) | `E0321`; `E0323` likewise |
 | 9 | `where` of a param (this param and earlier ones); `where` of a module (const generics and params) | `param` | no | no | `E0318`; module: `E0304`, and `E0802` when a host `set` makes it false |
 | 10 | initial value `= expr` of a signal, a port, a bundle field, a node | `param` | no | no | `E0210`; `E0323` for an `analysis`-stage read |
