@@ -7,8 +7,8 @@
 //! of type `()` that does something is a statement. The original locals take their last values back at the end of the block.
 //!
 //! A loop, a closure and the operands that may not run keep one place for each local they write, from its value before them: a turn reads
-//! what the turns before it wrote. A block one of whose statements may leave the loop around it is left as it is, for the originals take
-//! their values back at its end. A local the input of a site reads keeps its place everywhere, for the site stands outside the block.
+//! what the turns before it wrote. The body of a loop is no block to put in order, so no statement of one leaves a loop around it. A
+//! local the input of a site reads keeps its place everywhere, for the site stands outside the block.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,7 +16,6 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Statement, 
 
 use super::AnalogLowering;
 use super::local_versions::{BlockWrites, LocalPlaces};
-use super::record_order::PartNeeds;
 use super::site_uses::SiteUses;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::stack::Stack;
@@ -44,11 +43,8 @@ impl ValuePlaces {
 
 impl AnalogLowering<'_, '_, '_> {
     /// `statements`, one block over the flow sums `flows`, with every value of a local, those written inside a statement too, in a place
-    /// of its own; `None` when one of them may leave the loop around the block.
-    pub(super) fn version_nested(&mut self, scope: &mut ElaboratorScope, flows: &[u32], statements: &[LoweredStmt]) -> Option<Vec<LoweredStmt>> {
-        if statements.iter().any(|id| PartNeeds::exits(&self.state.builder, *id)) {
-            return None;
-        }
+    /// of its own.
+    pub(super) fn version_nested(&mut self, scope: &mut ElaboratorScope, flows: &[u32], statements: &[LoweredStmt]) -> Vec<LoweredStmt> {
         let mut fixed = BlockWrites::of(&self.state.builder, &self.state.digital.structure, statements).site_locals();
         fixed.extend(flows);
         let mut values = ValuePlaces { fixed, current: BTreeMap::new() };
@@ -61,7 +57,7 @@ impl AnalogLowering<'_, '_, '_> {
                 out.push(self.written(local, false, held));
             }
         }
-        Some(out)
+        out
     }
 
     /// Adds to `out` the statement `id` over `values`, which takes the values it writes.

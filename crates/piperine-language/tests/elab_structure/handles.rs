@@ -406,7 +406,7 @@ fn a_param_read_through_a_body_let_by_a_probed_choice_stays_settable() {
     let src = "module Top() { signal x: Electrical; signal p: Electrical; q: f64 = 1.0; let high = q > 0.0; }\nanalog for Top { i(p, gnd) +> v(if high { x } else { p }); }";
     let ir = SourceElaboration::ir(src, "Top");
     let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
-    assert!(top.params().iter().any(|param| param.name == "q" && !param.structural), "{}", ir.print_structural());
+    assert!(top.params().iter().any(|param| param.name == "q" && !param.is_structural()), "{}", ir.print_structural());
 }
 
 #[test]
@@ -514,7 +514,7 @@ fn the_index_of_a_node_is_the_argument_the_function_is_given() {
         assert!(ir.to_string().contains("probe(\"nodes[2]\", gnd)"), "{body} {analog}: {ir}");
         let top = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
         let read = analog.contains(", n)") || body.contains(", n)");
-        assert_eq!(top.params().iter().any(|param| param.name == "n" && param.structural), read, "{body} {analog}");
+        assert_eq!(top.params().iter().any(|param| param.name == "n" && param.is_structural()), read, "{body} {analog}");
     }
     // an argument the run gives still names no node
     let found = SourceElaboration::run(&format!("{items}{}", NamedNodes::source("", "i(a) +> pick(nodes, sig);")), "Top").expect_err("a node the run chooses");

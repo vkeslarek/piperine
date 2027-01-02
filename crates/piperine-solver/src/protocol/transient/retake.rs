@@ -15,7 +15,7 @@
 //! ran are not run again, and a crossing only the new solution makes fires at the next microstep of
 //! the instant (its numbering goes on) and may read again, up to the round bound (`E0504`).
 
-use piperine_analog_solver::error::{AnalogError, Result, RunCode, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, Result, RunCode, Seconds, SolverDomain};
 
 use super::super::gradient::TangentSolve;
 use super::super::sides::{EventNetId, AcceptedSolution, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, HostStop, SideHorizon, InstantMode, InstantOutcome, Restart, Tick};
@@ -38,10 +38,10 @@ impl JumpRetake {
     }
 
     /// Records what the instant just run delivered: the next step reads a jump when the instant
-    /// changed something `analog` reads (`boundary`), or its settle phase holds a commit the next
-    /// solve reads (`settle_boundary`, §15 S2 and S3: a change due before that solve).
-    pub(super) fn delivered(&mut self, boundary: &[DeliveredChange], settle_boundary: &[DeliveredChange]) {
-        self.reads_jump = !boundary.is_empty() || !settle_boundary.is_empty();
+    /// changed something `analog` reads, or its settle phase holds a commit the next solve reads
+    /// that continues no motion (§15 S2 and S3: a change due before that solve).
+    pub(super) fn delivered(&mut self, outcome: &InstantOutcome) {
+        self.reads_jump = !outcome.boundary.is_empty() || outcome.settle_jumps();
     }
 
     /// Whether the step just accepted read a jump.
@@ -268,7 +268,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             RunCode::E0504,
             SolverDomain::Transient,
             format!(
-                "the instant at t = {time:e} s retakes its step more than {} times; the nets changed: {}",
+                "the instant at t = {} retakes its step more than {} times; the nets changed: {}",
+                Seconds(time),
                 self.options.max_rounds,
                 self.changed_nets(delivered)
             ),
@@ -281,7 +282,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         AnalogError::run(
             RunCode::E0504,
             SolverDomain::Transient,
-            format!("the zero-width solve at t = {time:e} s, reading {}, does not converge", self.changed_nets(read)),
+            format!("the zero-width solve at t = {}, reading {}, does not converge", Seconds(time), self.changed_nets(read)),
         )
         .with_time(time)
     }
@@ -292,7 +293,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             RunCode::E0504,
             SolverDomain::Transient,
             format!(
-                "the step retaken at t = {time:e} s, after its instant changed {}, does not converge",
+                "the step retaken at t = {}, after its instant changed {}, does not converge",
+                Seconds(time),
                 self.changed_nets(delivered)
             ),
         )

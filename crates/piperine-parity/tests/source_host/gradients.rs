@@ -42,7 +42,7 @@ impl GradientRun {
 
     /// The run with `param` at `value`.
     pub fn with(self, param: &str, value: f64) -> GradientRun {
-        self.keys(|keys| keys.params.push((param.to_string(), value)))
+        self.keys(|keys| keys.params.push((param.to_string(), piperine_api::HostValue::Real(value))))
     }
 
     /// The run with `step` as its largest step.

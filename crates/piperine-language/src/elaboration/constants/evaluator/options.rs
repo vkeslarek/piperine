@@ -1,26 +1,13 @@
-//! `Option`s in a const expression (part I §3.2.10): `Some` and `None` as constants, the rows of Appendix H that read them,
-//! and the rows that make one from a value that is no `Option` (`checked_add`, `bool::then`).
+//! `Option`s in a const expression (part I §3.2.10): the rows of Appendix H that read them
+//! and the rows that make one from a value that is no `Option` (`checked_add`).
 
 use piperine_ir::{TypeConstant};
 use piperine_numbers::dynamic::DynamicInteger;
 use super::{Bindings, ConstEval, ConstFault};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
+use crate::pom::BodyExpressionId;
 use crate::types::CalleeMethod;
 
 impl ConstEval<'_, '_> {
-    /// `Some(x)` or `None` named as a value; `None` for any other call or name.
-    pub(super) fn option_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        match &self.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.optional(None))),
-            BodyExpressionKind::Call { callee, arguments: args, .. } if self.callee_names_item(*callee, LanguageItem::OptionSome) && args.len() == 1 => {
-                // the payload: a probe does not need it (`presence.rs`)
-                let inner = self.payload_of(|this| this.carried(args[0].value, bindings));
-                Some(inner.map(|inner| self.optional(Some(inner))))
-            }
-            _ => None,
-        }
-    }
-
     /// `unwrap` of an `Option` (H.4 rule 2), the intrinsic method of `Option`: the payload of `Some`, a panic on `None`;
     /// `None` for any other method.
     pub(super) fn option_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
@@ -41,11 +28,10 @@ impl ConstEval<'_, '_> {
     }
 
     /// A row of Appendix H that makes an `Option` from a value that is no `Option`: `checked_add`, `checked_sub` and
-    /// `checked_mul` of an integer (H.1), `then` and `then_some` of a `bool` (H.3). `None` for any other method.
+    /// `checked_mul` of an integer (H.1). `None` for any other method.
     pub(super) fn option_making_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
         match method {
             CalleeMethod::CheckedAdd | CalleeMethod::CheckedSub | CalleeMethod::CheckedMul => Some(self.checked_integer(expr, method, recv, args, bindings)),
-            CalleeMethod::Then | CalleeMethod::ThenSome => Some(self.bool_option(expr, method, recv, args, bindings)),
             _ => None,
         }
     }
@@ -72,24 +58,5 @@ impl ConstEval<'_, '_> {
         }
         let value = self.integer_constant(&result);
         Ok(self.optional(Some(value)))
-    }
-
-    /// `c.then(f)` and `c.then_some(v)` of a `bool` (H.3): `Some` of what `f` gives, or of `v`, when `c` is true, `None`
-    /// otherwise. `f` is called only when `c` is true; `v` is an argument, evaluated either way.
-    fn bool_option(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let [argument] = args else { return Err(ConstFault::without_row(expr, "this `Option` row in a const expression")) };
-        let TypeConstant::Bool(condition) = self.fold(recv, bindings)? else { return Err(ConstFault::mistyped(recv, "a composite value where a `bool` is required")) };
-        let held = match method {
-            CalleeMethod::ThenSome => {
-                let value = self.fold(*argument, bindings)?;
-                condition.then_some(value)
-            }
-            _ if condition => {
-                let function = self.closure_argument(expr, *argument, bindings)?;
-                Some(self.call_with(expr, &function, Vec::new(), bindings)?)
-            }
-            _ => None,
-        };
-        Ok(self.optional(held))
     }
 }

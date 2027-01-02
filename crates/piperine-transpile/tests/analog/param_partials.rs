@@ -76,6 +76,7 @@ impl DifferentiatedDevice {
         match read.aspect {
             aspect::CONTINUOUS_PIN_VALUE => shape.continuous_pins.get(read.index as usize).expect("a pin").name.as_str().to_string(),
             aspect::DISCRETE_PIN_VALUE => shape.discrete_pins.get(read.index as usize).expect("a pin").name.as_str().to_string(),
+            aspect::TERM_OUTPUT => shape.terms.get(read.index as usize).expect("a term").name.as_str().to_string(),
             aspect::TIME => "time".to_string(),
             aspect::LIMIT_VALUE => "limited".to_string(),
             aspect::LIMIT_PREVIOUS => "last".to_string(),
@@ -441,4 +442,103 @@ fn a_request_adds_the_tangents_and_leaves_the_values_as_they_are() {
 ";
     assert!(asked.contains(tangent), "{asked}");
     assert_eq!(PinnedBodies::without_tangents(&asked), today);
+}
+
+/// The borrow check of `rustc` costs the square of the branches of one body: a `terms` of many reads, a loop over groups of
+/// them, keeps the partials of each group in a body of its own.
+#[test]
+fn a_grouped_terms_function_checks_the_partials_of_each_group_apart() {
+    let ports = ["a", "b", "c", "d", "e", "f", "g", "h", "j"];
+    let declared: Vec<String> = ports.iter().map(|port| format!("{port}: Electrical")).collect();
+    let contributions: Vec<String> = ports.windows(2).map(|pair| format!("i({}) +> v({}) * v({}) * gain;", pair[0], pair[0], pair[1])).collect();
+    let signals: String = ports.iter().map(|port| format!("signal n{port}: Electrical; ")).collect();
+    let bound: Vec<String> = ports.iter().map(|port| format!("n{port}")).collect();
+    let source = format!(
+        "pub module M({}) {{ gain: f64 = 0.5; }}\nanalog for M {{ {} }}\nmodule Top() {{ {signals}let m = M({}); }}",
+        declared.join(", "),
+        contributions.join(" "),
+        bound.join(", ")
+    );
+    // the groups are of the dual numbers, which a block too large for scalar tangents keeps
+    let transpiler = Request::transpiler(&source, &["Top.m.gain"]).with_dual_partials();
+    let generated = transpiler.source().expect("the source");
+    let lines: Vec<&str> = generated.lines().map(str::trim).collect();
+    // the first `group_ == 0` holds the values, every other one the partials of its group
+    let partials: Vec<usize> = (0..lines.len() - 1).filter(|at| lines[*at].starts_with("if group_ == ") && !lines[at + 1].starts_with("cx_.write(") && !lines[at + 1].starts_with("// term")).collect();
+    assert!(partials.len() > 1, "the reads are grouped:\n{generated}");
+    for at in partials {
+        assert_eq!(lines[at + 1], "(|| -> Result<(), Fault> {", "the partials of `{}` stand in the body of `terms`", lines[at]);
+    }
+}
+
+/// A body of `ports` terminals: between each two neighbours an affine contribution and one that is not, so that its terms
+/// take both evaluations, and a delay when `delayed`, whose time `terms` judges between two of its writes.
+struct Chain;
+
+impl Chain {
+    /// The source of the chain.
+    fn source(ports: usize, delayed: bool) -> String {
+        let names: Vec<String> = (0..ports).map(|port| format!("p{port}")).collect();
+        let declared: Vec<String> = names.iter().map(|port| format!("{port}: Electrical")).collect();
+        let contributions: Vec<String> = names
+            .windows(2)
+            .map(|pair| format!("i({a}) +> v({a}, {b}) * gain; i({b}) +> v({a}) * v({b}) * gain;", a = pair[0], b = pair[1]))
+            .collect();
+        let delay = if delayed { "i(p0) +> delay(p1, 1e-9);" } else { "" };
+        let signals: String = names.iter().map(|port| format!("signal n{port}: Electrical; ")).collect();
+        let bound: Vec<String> = names.iter().map(|port| format!("n{port}")).collect();
+        format!(
+            "pub module M({}) {{ gain: f64 = 0.375; }}\nanalog for M {{ {} {delay} }}\nmodule Top() {{ {signals}let m = M({}); }}",
+            declared.join(", "),
+            contributions.join(" "),
+            bound.join(", ")
+        )
+    }
+
+    /// Every declared partial, the written terms and the partials' values of the `terms` function of the chain printed at
+    /// `bound`, at one point, and its source.
+    fn run(ports: usize, delayed: bool, bound: usize, dual: bool) -> (Vec<(u32, u32, u32, u32)>, Vec<u64>, String) {
+        let transpiler = Request::transpiler(&Self::source(ports, delayed), &["Top.m.gain"]).with_block_bound(bound);
+        let transpiler = if dual { transpiler.with_dual_partials() } else { transpiler };
+        let source = transpiler.source().expect("the source").to_string();
+        let device = DifferentiatedDevice::compiled(transpiler);
+        let terms = device.function("terms");
+        let shape = device.handle.shape();
+        let function = shape.functions.get(terms as usize).expect("the function");
+        let declared = function.partials.iter().map(|partial| (partial.write, partial.write_offset, partial.read, partial.read_offset)).collect();
+        let reads: Vec<Vec<u8>> = function
+            .reads
+            .iter()
+            .enumerate()
+            .map(|(i, read)| match DifferentiatedDevice::read_name(shape, read).as_str() {
+                "time" => Bytes::real(0.0),
+                "static" => vec![1],
+                _ => Bytes::real(0.125 + 0.25 * i as f64),
+            })
+            .collect();
+        let prepared = PreparedReads::position(&device.handle, terms);
+        let given: Vec<Vec<u8>> = reads.into_iter().enumerate().filter(|(i, _)| Some(*i) != prepared).map(|(_, bytes)| bytes).collect();
+        let written = Written::eval(&device.handle, terms, &given, Some(&vec![1; function.partials.len()])).unwrap_or_else(|e| panic!("{e}"));
+        let bits = written.reals().iter().chain(&written.jacobian).map(|value| value.to_bits()).collect();
+        (declared, bits, source)
+    }
+}
+
+/// A list over the bound is a table and a loop (`RowTable`): the shape declares the same partials in the same order and
+/// `terms` writes the same bits, for a body whose block is evaluated once and for one evaluated by groups.
+#[test]
+fn lists_printed_as_tables_give_the_bits_of_their_statements() {
+    for (ports, delayed) in [(3, false), (9, false), (9, true)] {
+        for dual in [false, true] {
+            let (tabled, statements) = (Chain::run(ports, delayed, 1, dual), Chain::run(ports, delayed, usize::MAX, dual));
+            assert!(tabled.2.contains("static ROWS") && !statements.2.contains("static ROWS"), "{ports} ports: one is tabled");
+            // the first terminal has an affine term alone, whose partials are of the evaluation at 0
+            assert!(!dual || tabled.2.contains("at_zero_[w_ as usize]"), "{ports} ports: a table of the evaluation at 0");
+            assert_eq!(tabled.0, statements.0, "{ports} ports: the declared partials");
+            assert_eq!(tabled.1, statements.1, "{ports} ports: the bits");
+            assert!(tabled.1.iter().any(|bits| *bits != 0), "{ports} ports: something is written");
+        }
+        let (written, dual) = (Chain::run(ports, delayed, usize::MAX, false), Chain::run(ports, delayed, usize::MAX, true));
+        assert_eq!((written.0, written.1), (dual.0, dual.1), "{ports} ports: the written partials and the dual numbers");
+    }
 }

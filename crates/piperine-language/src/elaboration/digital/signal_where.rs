@@ -65,7 +65,7 @@ impl DigitalLowering<'_, '_, '_> {
         let mut statements = Vec::new();
         let value = self.where_guard(scope, &mut statements, (signal, condition), (carrier, value), ("the commit of the reaction", origin))?;
         statements.push(self.statement(Statement::Commit { carrier, value, after, target }));
-        let block = self.emit(Expression::Block { statements, value: None }, ValueType::Unit, origin.clone());
+        let block = self.block_of(statements, origin);
         Some(self.statement(Statement::Expression(block)))
     }
 

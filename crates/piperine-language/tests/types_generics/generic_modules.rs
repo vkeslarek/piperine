@@ -210,6 +210,18 @@ fn behavior_names_that_differ_are_e0403_naming_both_lists() {
 
 
 #[test]
+fn a_block_header_that_declares_its_names_is_told_it_repeats_them() {
+    // §10 rule 6: `const N: usize` in a header is the module's declaration written again, not a reserved word out of place
+    for header in ["digital<C, const N: usize> for M<C, N> { }", "analog<C: Nature, N> for M<C, N> { }"] {
+        let src = format!("module M<C: Nature, const N: usize>(a: C) {{ }}\n{header}\n");
+        let design = Design::builder().source("top.msl", format!("{}{src}", GenericSources::HEAD)).build();
+        let messages: Vec<_> = design.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
+        assert_eq!(messages.len(), 1, "{header}: {messages:?}");
+        assert!(messages[0].0 == "E0403" && messages[0].1.contains("a block header repeats the generic names of its module only"), "{header}: {messages:?}");
+    }
+}
+
+#[test]
 fn const_expressions_in_written_types_are_accepted_everywhere() {
     // GN-14 AC 1 (§1.2.5, §3.8.5): a const expression in a written type is accepted outside a generic function too: an
     // integer width in a generic function's signature, an array length in a generic module's items; none is `P0001`
@@ -259,6 +271,20 @@ fn a_placement_on_a_nature_without_the_resolve_impl_is_e0187_naming_nature_and_b
     assert!(found.iter().any(|(code, message)| code == "E0187" && message.contains("Plain") && message.contains("Resolve<Driven>")), "{found:?}");
 }
 
+/// `Resolve<X>` is `Resolve<X, X>` (§4 rule 8, §3.8.7): a net that resolves its drives to another type does not meet it, and meets the
+/// bound that writes that type; more than two arguments, or none, are `E0187`.
+#[test]
+fn a_resolve_bound_that_writes_no_value_wants_the_drive_type() {
+    let nets = "nature Any; impl Discrete<bool> for Any {}\n\
+                impl Resolve<Driven, bool> for Any { fn resolve<const N: usize>(drives: [Driven; N]) -> bool { true } }\n";
+    let placed = |bound: &str| GenericModuleCheck::pairs(&format!("{nets}module Drive<W: Nature + {bound}>(w: W) {{ w = Driven::pull(true); }}\nmodule Top() {{ signal n: Any; let d = Drive(n); }}\n"));
+    assert_eq!(placed("Resolve<Driven, bool>"), vec![]);
+    for bound in ["Resolve<Driven>", "Resolve<Driven, bool, bool>", "Resolve"] {
+        let found = placed(bound);
+        assert!(!found.is_empty() && found.iter().all(|(code, _)| code == "E0187"), "{bound}: {found:?}");
+    }
+}
+
 #[test]
 fn a_resolve_bound_takes_one_or_two_arguments_and_a_nature() {
     // §4 rule 8: `Resolve` with no argument or with three is `E0187`
@@ -275,7 +301,7 @@ fn a_resolve_bound_takes_one_or_two_arguments_and_a_nature() {
 }
 
 /// The templates and the device the `Fn` bound over a const generic tests place. The device's second port is `reference`, not
-/// `gnd`: no port takes the name of the reference node (§6 rule 1, `E0457`), and the placements connect `gnd` to it.
+/// `gnd`: no port takes the name of the reference node (§6 rule 1, `E0903`), and the placements connect `gnd` to it.
 const FN_BOUND_ITEMS: &str = "module Bv<const V: usize, F: Fn([Electrical; V]) -> f64>(y: Electrical, reference: Electrical, controls: [Electrical; V]) { }\n\
                               module twice(nets: [Electrical; 2]) -> f64 { 2.0 }\n\
                               module triple(nets: [Electrical; 3]) -> f64 { 3.0 }\n";

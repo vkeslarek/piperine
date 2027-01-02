@@ -2,17 +2,16 @@
 //! a run pauses and back into one when it goes on. The two methods here are the only places that list the fields, so one
 //! added later does not compile until it is placed.
 
-use piperine_analog_solver::convergence::ConvergencePlan;
+use piperine_analog_solver::convergence::PiController;
 use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::error::AnalogError;
 use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::netlist::AnalogReference;
-use piperine_analog_solver::tolerances::Policy;
+use piperine_analog_solver::tolerances::UnknownTolerances;
 
-use super::scheduled_sets::{ScheduledSet, ScheduledWrite};
-use super::{TransientAnalysisOptions, TransientSolver, TransientSystem};
+use super::{DeviceMark, TransientAnalysisOptions, TransientSolver, TransientSystem};
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::ForwardSensitivity;
 use crate::circuit::instance::CircuitInstance;
@@ -22,19 +21,17 @@ use crate::circuit::result::TransientStep;
 pub(crate) struct SolverParts {
     /// The Newton solver, with the last solutions.
     pub(crate) solver: NewtonRaphsonSolver<AnalogReference, f64>,
+    /// The tolerances of the run by unknown.
+    unknown_tolerances: UnknownTolerances,
     /// What the run was asked for.
     pub(crate) options: TransientAnalysisOptions,
     /// The run configuration, its tolerances tightened by the circuit's natures.
     pub(crate) context: AnalysisContext,
-    /// The convergence plan.
-    pub(crate) plan: ConvergencePlan,
-    /// The convergence tunables.
-    pub(crate) policy: Policy,
+    /// The timestep controller.
+    pub(crate) stepper: PiController,
     /// Whether the terms hold the last accepted solution.
     pub(crate) terms_evaluated: bool,
     initial_conditions: Vec<InitialValue<AnalogReference, f64>>,
-    sets: Vec<ScheduledSet>,
-    net_writes: Vec<ScheduledWrite>,
     reentry_state: Option<TransientStep>,
     time: f64,
     phase: TrBdf2Phase,
@@ -45,6 +42,8 @@ pub(crate) struct SolverParts {
     /// The stop of the run.
     pub(super) tfinal: f64,
     callback_error: Option<AnalogError>,
+    /// The last checkpoint released, whose buffers the next one is written to.
+    released_mark: Option<DeviceMark>,
     /// The derivatives the run carries.
     pub(super) gradients: Option<ForwardSensitivity>,
 }
@@ -54,14 +53,12 @@ impl<'a> TransientSolver<'a> {
     pub(super) fn from_parts(circuit: &'a mut CircuitInstance, parts: SolverParts) -> TransientSolver<'a> {
         let SolverParts {
             solver,
+            unknown_tolerances,
             options,
             context,
-            plan,
-            policy,
+            stepper,
             terms_evaluated,
             initial_conditions,
-            sets,
-            net_writes,
             reentry_state,
             time,
             phase,
@@ -71,6 +68,7 @@ impl<'a> TransientSolver<'a> {
             last_read_jump,
             tfinal,
             callback_error,
+            released_mark,
             gradients,
         } = parts;
         let system = TransientSystem {
@@ -88,14 +86,15 @@ impl<'a> TransientSolver<'a> {
         TransientSolver {
             system,
             solver,
+            unknown_tolerances,
             options,
             initial_conditions,
-            plan,
-            policy,
-            sets,
-            net_writes,
+            stepper,
             reentry_state,
             terms_evaluated,
+            released_mark,
+            // made again at the first step recorded, from the circuit lent now
+            snapshot_values: Default::default(),
             gradients,
             host: Default::default(),
         }
@@ -106,14 +105,14 @@ impl<'a> TransientSolver<'a> {
         let TransientSolver {
             system,
             solver,
+            unknown_tolerances,
             options,
             initial_conditions,
-            plan,
-            policy,
-            sets,
-            net_writes,
+            stepper,
             reentry_state,
             terms_evaluated,
+            released_mark,
+            snapshot_values: _,
             gradients,
             host: _,
         } = self;
@@ -131,14 +130,12 @@ impl<'a> TransientSolver<'a> {
         } = system;
         SolverParts {
             solver,
+            unknown_tolerances,
             options,
             context,
-            plan,
-            policy,
+            stepper,
             terms_evaluated,
             initial_conditions,
-            sets,
-            net_writes,
             reentry_state,
             time,
             phase,
@@ -148,6 +145,7 @@ impl<'a> TransientSolver<'a> {
             last_read_jump,
             tfinal,
             callback_error,
+            released_mark,
             gradients,
         }
     }

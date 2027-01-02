@@ -2,14 +2,16 @@
 //! and binds the device instances (ABI §8.2, §8.3) into a [`CircuitInstance`].
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
+use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, AnalogVariable, NodeIdentifier};
 use crate::circuit::bind::{ArrayDeclaration, Bind, BindInput, DeviceSpec, ParamValue, BindPort, KeptElements};
 use crate::circuit::fused::FusedDevice;
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::ground::GroundName;
 use crate::circuit::result::Result;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
+use piperine_digital_solver::change_measure::ChangeMeasure;
 use piperine_digital_solver::landing::TimePointRule;
 
 // ── CircuitBuilder ────────────────────────────────────────────────────────────
@@ -41,7 +43,8 @@ pub struct CircuitBuilder {
     /// The device instances, bound in [`build`](Self::build).
     devices: Vec<DeviceSpec>,
     arrays: Vec<ArrayDeclaration>,
-    shared_params: Vec<(String, ParamValue)>,
+    /// The measures declared, by net name.
+    measures: HashMap<String, Arc<ChangeMeasure>>,
     session_params: Vec<(String, ParamValue)>,
     resolution: f64,
     /// The bound on the microsteps of one instant of the digital engine.
@@ -64,7 +67,7 @@ impl CircuitBuilder {
             nodes: HashMap::new(),
             devices: Vec::new(),
             arrays: Vec::new(),
-            shared_params: Vec::new(),
+            measures: HashMap::new(),
             session_params: Vec::new(),
             resolution: piperine_digital_solver::tick::TickResolution::default().seconds_per_tick,
             microsteps: piperine_digital_solver::limits::DigitalLimits::default().max_delta_cycles,
@@ -159,11 +162,10 @@ impl CircuitBuilder {
         self
     }
 
-    /// A shared param net (a model card, ABI §5.2): every instance whose
-    /// `PARAM` is given `ParamValue::Shared(name)` is bound to it.
-    /// Kept for a host that names the net of a param (`tests/bind.rs`).
-    pub fn param_net(&mut self, name: &str, seed: ParamValue) -> &mut Self {
-        self.shared_params.push((name.to_string(), seed));
+    /// How the changes of the net `name` are measured (part V §15 S3): declared for a net whose layout does not tell its type, such
+    /// as an `f16`, laid out as a `U16`. A net with none is measured by its layout.
+    pub fn change_measure(&mut self, name: &str, measure: Arc<ChangeMeasure>) -> &mut Self {
+        self.measures.insert(name.to_string(), measure);
         self
     }
 
@@ -199,13 +201,13 @@ impl CircuitBuilder {
             return Err(AnalogError::simple(SolverDomain::Device, refusal.clone()));
         }
         for spec in &mut self.devices {
-            spec.limit_passes(self.microsteps, piperine_digital_solver::tick::TickResolution { seconds_per_tick: self.resolution });
+            spec.limit_passes(self.microsteps, piperine_digital_solver::tick::TickResolution { seconds_per_tick: self.resolution, discrete_alone: false });
         }
         let temperature = piperine_analog_solver::tolerances::Tolerances::default().temperature;
         let recipe = crate::circuit::bind::Recipe {
             specs: std::mem::take(&mut self.devices),
             arrays: std::mem::take(&mut self.arrays),
-            shared: std::mem::take(&mut self.shared_params),
+            measures: Arc::new(std::mem::take(&mut self.measures)),
             session: std::mem::take(&mut self.session_params),
             resolution: self.resolution,
             microsteps: self.microsteps,
@@ -214,23 +216,20 @@ impl CircuitBuilder {
             forceable: Vec::new(),
             run_temperature: None,
         };
-        let bound = Bind::run(BindInput {
-            specs: recipe.specs.clone(),
-            arrays: recipe.arrays.clone(),
-            shared: recipe.shared.clone(),
-            session: recipe.session.clone(),
-            netlist: &mut self.netlist,
-            resolution: recipe.resolution,
-            microsteps: recipe.microsteps,
-            time_point_rule: recipe.time_point_rule,
-            temperature: recipe.temperature,
-            forceable: recipe.forceable.clone(),
-        })?;
+        let bound = Bind::run(BindInput { recipe: recipe.clone(), netlist: &mut self.netlist })?;
         let ground = self.nodes.get("gnd").cloned();
         let mut node_names: Vec<(String, AnalogReference)> =
             self.nodes.drain().filter(|(_, r)| Some(r) != ground.as_ref()).collect();
         node_names.sort_by(|a, b| a.0.cmp(&b.0));
         let mut instance = CircuitInstance::from_netlist(self.title, self.netlist, bound, recipe);
+        instance.abi.names.nodes = node_names
+            .iter()
+            .filter_map(|(name, reference)| match reference.variable().as_ref() {
+                AnalogVariable::Node(id) => Some((id.clone(), name.clone())),
+                _ => None,
+            })
+            .collect();
+        instance.abi.names.node_unknowns = node_names.iter().filter_map(|(name, reference)| Some((reference.index()?, name.clone()))).collect();
         instance.node_names = node_names;
         Ok(instance)
     }

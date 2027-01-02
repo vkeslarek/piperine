@@ -470,7 +470,7 @@ T13 → T15
 ## Checks
 
 **C1** - The package `tests/e2e/buck/` depends on `examples/buck` by path and declares exactly `brownout`, `faults`, `load_line`, `setpoint`, `steady_state`. (BS-01, AC 1; T6)
-Proof: run scenarios | test the_package_declares_the_five_scenario_runs ... ok
+Proof: run scenarios | test the_package_declares_every_scenario_run ... ok
 
 **C2** - Every run has top `Bench`, `max_step` and `print_step` 1e-8, `streams = ["checks"]`, `max_steps` 15000000 and the thirteen print entries. (BS-01, AC 2; T6)
 Proof: run scenarios | test every_run_samples_the_thirteen_signals_on_a_10_nanoseconds_grid ... ok

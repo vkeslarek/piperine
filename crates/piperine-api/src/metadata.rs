@@ -122,8 +122,9 @@ pub struct ParamInfo {
     pub value: TableCell,
     /// The `where` clause, as spelled; `None` for a param with none.
     pub check: Option<String>,
-    /// Whether a write of the param re-creates the instance (a structural param).
-    pub structural: bool,
+    /// What of the param's value selects its body: nothing, which variant it holds (a `set` that keeps the variant is
+    /// taken), or the whole value (a write of it re-creates the instance).
+    pub structure: piperine_ir::ParamStructure,
     /// Whether a host may `set` the param: not one of an elaboration-value type (§23.1 rule 7), nor one of an instance of a
     /// module with a result, fixed in the code of the body that holds it.
     pub settable: bool,
@@ -137,14 +138,14 @@ pub struct ParamInfo {
     pub docs: Vec<String>,
 }
 
-/// A port of the top: a discrete `in` or `out` of a type, or an analog port of a nature.
+/// A port of the top: a discrete `in` or `out` of a type, or a port of a nature, analog or resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortInfo {
     /// Port name on the top instance.
     pub name: String,
-    /// `in` or `out` for a discrete port, `inout` for an analog one.
+    /// `in` or `out` for a discrete port, `inout` for a port of an analog or a resolved nature.
     pub direction: &'static str,
-    /// The type of a discrete port, the nature of an analog one.
+    /// The type of a discrete port, the nature of an `inout` one.
     pub value_type: String,
     /// The doc comments of the port, as written.
     pub docs: Vec<String>,
@@ -155,7 +156,8 @@ pub struct PortInfo {
 pub struct StreamInfo {
     /// Full path of the stream: the instance whose code writes it, and its name.
     pub path: String,
-    /// Value field names and their types.
+    /// The fields of its records and their types: those of every `emit` site of the instance, a text a site writes among
+    /// them (§19 rule 12).
     pub fields: Vec<(String, String)>,
 }
 
@@ -216,14 +218,15 @@ impl Metadata {
     pub(crate) fn of(ir: &Ir, held: &Params, declared: &DeclaredItems, excluded: &[ParamPath]) -> Metadata {
         let docs = declared.docs();
         let netlist = netlist::Netlist::of(ir, docs);
+        let sites = SiteInfo::of(ir);
         Metadata {
             params: Self::params_of(ir, held, docs, excluded),
             ports: Self::ports_of(ir, docs),
-            streams: Self::streams_of(ir),
+            streams: Self::streams_of(ir, &sites),
             aliases: Self::aliases(ir, &declared.aliases, docs),
             operating_point_variables: Self::operating_point_variables(ir, docs),
             items: declared.items(ir),
-            sites: SiteInfo::of(ir),
+            sites,
             instances: netlist.instances,
             nodes: netlist.nodes,
             carriers: netlist.carriers,
@@ -271,7 +274,7 @@ impl Metadata {
             value_type: ir.written(&param.value_type),
             value: value.unwrap_or(TableCell::Absent),
             check: None,
-            structural: true,
+            structure: piperine_ir::ParamStructure::Whole,
             settable: false,
             origin: ParamSource::recorded(&param.origin),
             gradient: GradientAvailability::None(NoGradientReason::Structural),
@@ -331,7 +334,7 @@ impl Metadata {
             (false, Some(recorded)) => ParamSource::recorded(recorded),
             (false, None) => ParamSource::Default,
         };
-        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structural: param.structural, settable: param.value_type != ValueType::Text, origin, default: None, docs: Vec::new(), gradient: GradientAvailability::None(NoGradientReason::DiscreteOnly) }
+        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structure: param.structure, settable: param.value_type != ValueType::Text, origin, default: None, docs: Vec::new(), gradient: GradientAvailability::None(NoGradientReason::DiscreteOnly) }
     }
 
     /// The top's ports in source order.
@@ -341,23 +344,39 @@ impl Metadata {
         for node in body.nodes().iter().filter(|n| n.role == NodeRole::Port) {
             declared.push((&node.origin, PortInfo { name: node.name.clone(), direction: "inout", value_type: ir.nature(node.nature).name().to_string(), docs: docs.at(&node.origin, &["Port"]) }));
         }
-        for carrier in body.carriers().iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out | CarrierRole::Reached)) {
-            let direction = if carrier.role == CarrierRole::In { "in" } else { "out" };
-            // a port of an array of carriers shows its length: `[bool; 4]`
-            let ty = carrier.count.map_or_else(|| carrier.value_type.to_string(), |count| format!("[{}; {count}]", carrier.value_type));
+        for carrier in body.carriers() {
+            // a port of a resolved nature is written with no direction and both reads and drives its net
+            let direction = match carrier.role {
+                CarrierRole::In => "in",
+                CarrierRole::Out => "out",
+                CarrierRole::Resolved { port: true, .. } => "inout",
+                _ => continue,
+            };
+            // the type as the source writes it (`Bit`, `Bit<u8>`); a port of an array of carriers shows its length: `[Bit; 4]`
+            let element = docs.carrier_type(&carrier.origin, &carrier.name, ir.written(&carrier.value_type));
+            let ty = carrier.count.map_or_else(|| element.clone(), |count| format!("[{element}; {count}]"));
             declared.push((&carrier.origin, PortInfo { name: carrier.name.clone(), direction, value_type: ty, docs: docs.at(&carrier.origin, &["Port"]) }));
         }
         declared.sort_by_key(|(origin, _)| (origin.file.clone(), origin.line, origin.column));
         declared.into_iter().map(|(_, port)| port).collect()
     }
 
-    /// Every record stream of every instance.
-    fn streams_of(ir: &Ir) -> Vec<StreamInfo> {
+    /// Every record stream of every instance, `sites` being those of the design.
+    fn streams_of(ir: &Ir, sites: &[SiteInfo]) -> Vec<StreamInfo> {
         let mut streams = Vec::new();
         for instance in ir.instances() {
             for stream in instance.body().streams() {
-                let fields = stream.fields.iter().map(|f| (f.name.clone(), ir.written(&f.value_type))).collect();
-                streams.push(StreamInfo { path: stream.path(instance.path()), fields });
+                let path = stream.path(instance.path());
+                // a stream with no site, as one of an extern device, has the fields it is declared with
+                let written = sites.iter().filter(|site| site.stream == path).flat_map(|site| site.fields.iter().cloned());
+                let declared = stream.fields.iter().map(|f| (f.name.clone(), ir.written(&f.value_type)));
+                let mut fields: Vec<(String, String)> = Vec::new();
+                for field in written.chain(declared) {
+                    if fields.iter().all(|(name, _)| *name != field.0) {
+                        fields.push(field);
+                    }
+                }
+                streams.push(StreamInfo { path, fields });
             }
         }
         streams
@@ -420,7 +439,7 @@ mod tests {
         // standing in for a value; a param that has one shows it
         let origin = IrOrigin { file: "top.msl".into(), line: 1, column: 1 };
         let mut b = IrBuilder::new();
-        let param = |name: &str| BodyParam { name: name.into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
+        let param = |name: &str| BodyParam { name: name.into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param("given"), param("missing")], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))], origin });
         let ir = b.finish(top);

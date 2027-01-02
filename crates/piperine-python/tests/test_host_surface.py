@@ -42,6 +42,7 @@ FACADE_CLASSES = (
     "NodeSource",
     "NoiseReport",
     "Outcome",
+    "FastReport",
     "Fourier",
     "FourierTable",
     "Gradient",
@@ -197,6 +198,8 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
         for variant in ("Package", "Diagnostics", "Request", "NoRun", "Host", "Backend", "Solver", "Io", "Cancelled", "Structure", "Infeasible")
     },
     "Failure::MarginNotFinite": ("InfeasibleError", "a candidate whose margin is not finite is infeasible, and the message names the target"),
+    "Failure::Circuit": ("SolverError", "the faults of a circuit raise `SolverError` with `E0503`, each in its message"),
+    "Checked.faults": ("Checked.warnings", "each fault is a warning line, `warning: E0503: ...`"),
     **{
         f"SessionBuilt::{variant}": ("Built.kind", "the build outcome is the `kind` name; `Built.source` carries the source")
         for variant in ("Compiled", "Cached")
@@ -214,6 +217,7 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
     "RunOutcome.timing": ("Session.run", "the timing of a run's phases is the Rust bench's measurement; a Python host times its own `run`"),
     "RunOutcome.fusion": ("Session.outcome", "the fusion report is the Rust host's diagnostic; a Python member waits for question D2's run key"),
     "Table.rows": ("Table.row_count", "the rows are read through `row_count` and the typed columns"),
+    "Gradients.signal_params": ("Gradients.signal_columns", "each name `d(<signal>)/d(<param>)` carries its param; the field serves `Gradients::lost`"),
 }
 
 

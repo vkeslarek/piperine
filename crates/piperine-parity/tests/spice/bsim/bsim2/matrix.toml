@@ -228,16 +228,12 @@ contract = "AC_PHASE"
 [[cell]]
 condition = "the circuit of gate_ac with the gate at 0.7 V: an n-channel BSIM2 transistor below its threshold in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 4.4e-4 (b2eval.c, the subthreshold derivatives): the magnitude"
 analysis = "ac"
-case = "gate_ac_subthreshold"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case gate_ac_subthreshold, kept as written; accepted 2026-12-25): BSIM2-1: `b2eval.c` 386 reads a negative `gds` as 1e-20 while the current still falls: `arg v(d)` at 2.51188643e8 Hz is 2.750734e-1 where the library gives 2.749608e-1; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the circuit of gate_ac with the gate at 0.7 V: an n-channel BSIM2 transistor below its threshold in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 4.4e-4 (b2eval.c, the subthreshold derivatives): the phase"
 analysis = "ac"
-case = "gate_ac_subthreshold"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case gate_ac_subthreshold, kept as written; accepted 2026-12-25): BSIM2-1: `b2eval.c` 386 reads a negative `gds` as 1e-20 while the current still falls: `arg v(d)` at 2.51188643e8 Hz is 2.750734e-1 where the library gives 2.749608e-1; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the circuit of gate_ac with the gate at -2 V: an n-channel BSIM2 transistor in accumulation (vgs - vbs below vfb), the gate charge alone in AC: the magnitude"

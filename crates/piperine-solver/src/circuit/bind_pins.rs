@@ -26,6 +26,8 @@ pub(crate) enum BindPinTable {
 pub(crate) struct BindPin<'s> {
     /// The pin's name.
     pub name: &'s str,
+    /// The unit of the pin; empty when none is given.
+    pub unit: &'s str,
     /// The table the pin is in.
     pub table: BindPinTable,
     /// The net the pin is on.
@@ -85,6 +87,7 @@ impl<'s> BindShapePins<'s> {
         BindPin {
             name: pin.name,
             table: BindPinTable::Continuous,
+            unit: pin.unit,
             linkage: pin.linkage,
             layout: &F64,
             element_count: 0,
@@ -101,6 +104,7 @@ impl<'s> BindShapePins<'s> {
         BindPin {
             name: pin.name,
             table: BindPinTable::Discrete,
+            unit: pin.unit,
             linkage: pin.linkage,
             layout: pin.layout,
             element_count: pin.element_count.unwrap_or(0),
@@ -117,6 +121,7 @@ impl<'s> BindShapePins<'s> {
         BindPin {
             name: pin.name,
             table: BindPinTable::Event,
+            unit: "",
             linkage: pin.linkage,
             layout: &NONE,
             element_count: 0,

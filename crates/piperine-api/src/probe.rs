@@ -1,12 +1,13 @@
 //! `Probe`: a thing a table column shows. A node's potential, a discrete
-//! net's value, or `i(<instance>)`, the flow of the instance's first potential branch. An entry
-//! is written in full or relative to the top; one that names nothing is `E0801`, before any
-//! analysis runs.
+//! net's value, or `i(<instance>)`, the current of an instance (Part III §8.3): for one of two terminals what enters the first,
+//! else the flow of its one branch. An entry is written in full or relative to the top; one that names nothing is `E0801`,
+//! before any analysis runs.
 
+use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
+use piperine_ir::{BranchKind, BranchShare, InstancePathComponent, Ir, TerminalCurrent, ValueType};
 use piperine_plan::BodyPlan;
-use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
+use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowPart, FlowOrigin, FlowTerm, GroundName, HostReads, NodeIdentifier};
 
 use crate::composite::{ArrayPart, CellShape};
 use crate::failure::Failure;
@@ -19,13 +20,15 @@ use crate::session::paths::PrunedPlacement;
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Probe {
-    /// The potential of the node at `path`. A node the design merges with ground is probed as any other (§21): its
-    /// potential is 0, and no solution holds it (`Probe::is_ground`).
+    /// The potential of a node against another: `v(a,b)`, and `v(a)`, the potential against ground. A node the design merges
+    /// with ground is probed as any other (§21): its potential is 0, and no solution holds it (`Probe::is_ground`).
     Node {
-        /// Full node path.
+        /// Full node path; `v(<a>,<b>)` with the full paths for a difference.
         path: String,
         /// Node identifier used by the solver, ground for a node that is ground.
         id: NodeIdentifier,
+        /// The node a difference reads the potential against; `None` for `v(a)`, the potential against ground.
+        minus: Option<NodeIdentifier>,
     },
     /// The value of the discrete net at `path`, of type `ty`.
     Net {
@@ -73,15 +76,12 @@ pub enum Probe {
         /// The value.
         cell: TableCell,
     },
-    /// The one flow contribution `term` of the instance `instance`, which has no potential
-    /// branch: its value at each solution.
-    Term {
-        /// Full path of the instance the flow is read of, as the column names it: `instance`, or an operator whose code it holds (§8.3).
+    /// A current that is no single branch unknown of the solution: the signed sum of the currents of branches (Part III §8.3).
+    Current {
+        /// Full path of what the current is read of, as the column names it: an instance, an operator, or `x.p,x.n`.
         path: String,
-        /// Full path of the instance whose body holds the contribution.
-        instance: String,
-        /// Name of its flow contribution.
-        term: String,
+        /// The parts that add up to it, a term named whether or not its device has it (`Probe::current_parts`).
+        parts: Vec<FlowPart>,
     },
     /// The operating-point variable `name` of the instance `instance` (§21 rule 6): the value of its observable `let`
     /// at each accepted solution.
@@ -112,10 +112,12 @@ pub enum Probe {
 /// Where a probe's value sits in a run, found before the run starts.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Column {
-    /// The index of a node or a flow in the analog solution.
+    /// The index of a node or a flow in the analog solution, less the index it is read against.
     Unknown {
-        /// Index in the analog solution.
-        index: usize,
+        /// Index into the solution, `None` for ground.
+        index: Option<usize>,
+        /// Index of the node the potential is read against, `None` for ground and for a flow.
+        minus: Option<usize>,
     },
     /// A discrete net, by its id in the digital plan and its path, with its type.
     Net {
@@ -171,12 +173,13 @@ pub enum Column {
         /// The value.
         cell: TableCell,
     },
-    /// The current of a branch that is no potential branch: the flows of its terms at each accepted step, added up.
-    Term {
-        /// Full path of the instance.
-        instance: String,
-        /// The terms of the branch the device has (`Probe::flow_terms`); never empty.
-        terms: Vec<String>,
+    /// A current that is a sum (`Probe::Current`): the branch unknowns and the flows of the terms at each accepted step,
+    /// added up, each taken off when its flag says so.
+    Current {
+        /// The places in the solution of its branch unknowns.
+        unknowns: Vec<(bool, usize)>,
+        /// The terms its devices have.
+        terms: Vec<(bool, FlowTerm)>,
     },
     /// An operating-point variable, read from the analog side at each accepted step.
     Variable {
@@ -189,6 +192,25 @@ pub enum Column {
         /// The shape of a composite value; `None` for a scalar.
         shape: Option<CellShape>,
     },
+}
+
+/// A potential as a probe writes it: `v(<node>)`, against ground, or `v(<node>, <node>)`.
+pub(crate) struct Potential<'a> {
+    /// The node whose potential is read.
+    pub(crate) plus: &'a str,
+    /// The node it is read against, when the entry writes one.
+    pub(crate) minus: Option<&'a str>,
+}
+
+impl<'a> Potential<'a> {
+    /// The nodes of `entry` when it is written `v(...)`; `None` for any other entry.
+    pub(crate) fn read(entry: &'a str) -> Option<Potential<'a>> {
+        let inner = entry.trim().strip_prefix("v(").and_then(|rest| rest.strip_suffix(')'))?;
+        Some(match inner.split_once(',') {
+            Some((plus, minus)) => Potential { plus: plus.trim(), minus: Some(minus.trim()) },
+            None => Potential { plus: inner.trim(), minus: None },
+        })
+    }
 }
 
 /// The branch an instance's source current is read from (`Probe::source_flow`).
@@ -210,34 +232,167 @@ pub(crate) struct NamedFlow<'a> {
 }
 
 impl<'a> NamedFlow<'a> {
-    /// The current of the instance `name` names, in full or relative to `top`, which `entry` asks for. `None` when no instance has
-    /// that path; `E0801` for one with no current of its own (`Probe::source_flow`).
+    /// The current `name` names, which `entry` asks for: that of an instance, or of one branch of it written by its two ends
+    /// (`x.p, x.n`), each in full or relative to `top`. `None` when no instance has that path; `E0801` for an instance with no
+    /// current of its own or with more than one branch (`Probe::source_flow`), and for two ends that bound no branch.
     pub(crate) fn of(ir: &'a Ir, top: &str, entry: &str, name: &str) -> Option<Result<NamedFlow<'a>, Failure>> {
+        let name = name.strip_prefix("i(").and_then(|rest| rest.strip_suffix(')')).unwrap_or(name);
+        if let Some((plus, minus)) = name.split_once(',') {
+            return BranchEnds::read(ir, top, plus.trim(), minus.trim()).map(|ends| ends.flow(entry));
+        }
         [name.to_string(), format!("{top}.{name}")].into_iter().find_map(|path| {
-            let (holder, branches): (_, Vec<(usize, &piperine_ir::Branch)>) = match ir.instance_at(&path) {
-                Some(instance) => (instance, instance.body().source_branches()),
-                None => ir.operator_at(&path).map(|operator| (operator.placer(), operator.source_branches()))?,
-            };
-            Some(Probe::source_flow(entry, &path, &branches).map(|source| NamedFlow { path, holder, source }))
+            let holder = SourceHolder::at(ir, &path)?;
+            Some(Probe::source_flow(entry, name, &holder).map(|source| NamedFlow { path, holder: holder.instance, source }))
         })
     }
 }
 
+/// An instance whose current a host may read: one of the tree, or an operator with its placer, whose body holds its code.
+struct SourceHolder<'a> {
+    /// Full path of the instance.
+    path: String,
+    /// The instance whose body holds the branches: itself, or the placer of the operator.
+    instance: piperine_ir::InstanceHandle<'a>,
+    /// The operator; `None` for an instance of the tree.
+    operator: Option<piperine_ir::OperatorHandle<'a>>,
+}
+
+impl<'a> SourceHolder<'a> {
+    /// The instance at the full path `path`.
+    fn at(ir: &'a Ir, path: &str) -> Option<SourceHolder<'a>> {
+        match ir.instance_at(path) {
+            Some(instance) => Some(SourceHolder { path: path.to_string(), instance, operator: None }),
+            None => ir.operator_at(path).map(|operator| SourceHolder { path: path.to_string(), instance: operator.placer(), operator: Some(operator) }),
+        }
+    }
+
+    /// What enters the first terminal, for an instance of two terminals.
+    fn terminal_current(&self) -> Option<TerminalCurrent<'a>> {
+        match &self.operator {
+            Some(operator) => operator.first_terminal_current(),
+            None => self.instance.first_terminal_current(),
+        }
+    }
+
+    /// `E0801` for the current of the instance, which `entry` names `name` and no branches say, for `why`: with the branches it
+    /// writes, each read alone.
+    fn no_current(&self, entry: &str, name: &str, why: &str) -> Failure {
+        let forms: Vec<String> = self.written().iter().filter_map(|(_, branch)| self.written_form(name, branch)).collect();
+        let read = if forms.is_empty() { String::new() } else { format!("; a branch it writes is read by its two ends, {}", forms.join(" or ")) };
+        Probe::nothing(entry, &format!("the current of `{}` is what enters its first terminal, and {why}{read}", self.path))
+    }
+
+    /// The branches the current of the instance is sought among (Part III 8.3).
+    fn branches_to_read(&self) -> Vec<(usize, &'a piperine_ir::Branch)> {
+        match &self.operator {
+            Some(operator) => operator.source_branches(),
+            None => self.instance.body().source_branches(),
+        }
+    }
+
+    /// Every branch the module of the instance writes.
+    fn written(&self) -> Vec<(usize, &'a piperine_ir::Branch)> {
+        let body = self.instance.body();
+        match &self.operator {
+            Some(operator) => operator.written_branches(),
+            None => body.own_branches(),
+        }
+    }
+
+    /// The name the end `terminal` of a branch is written with after the instance's path, and `gnd` alone; `None` for an end on a
+    /// terminal of a child, which no host names.
+    fn end_name(&self, terminal: piperine_ir::Terminal) -> Option<String> {
+        match terminal {
+            piperine_ir::Terminal::Ground => Some("gnd".to_string()),
+            piperine_ir::Terminal::Node(index) => {
+                let name = self.instance.body().nodes().get(index as usize)?.name.as_str();
+                // a node of the operator's own is named below the operator's path
+                let own = self.operator.as_ref().and_then(|operator| format!("{}.{name}", self.instance.path()).strip_prefix(&format!("{}.", operator.path())).map(str::to_string));
+                Some(own.unwrap_or_else(|| name.to_string()))
+            }
+            piperine_ir::Terminal::Own(_) => None,
+        }
+    }
+
+    /// How a host writes the branch: `i(x.p, x.n)`, `x` as `name` writes the instance.
+    fn written_form(&self, name: &str, branch: &piperine_ir::Branch) -> Option<String> {
+        let end = |terminal| self.end_name(terminal).map(|end| if end == "gnd" { end } else { format!("{name}.{end}") });
+        Some(format!("`i({}, {})`", end(branch.plus)?, end(branch.minus)?))
+    }
+}
+
+/// A branch written by its two ends, `x.p, x.n`, one of which may be `gnd`.
+struct BranchEnds<'a> {
+    /// The instance both ends are of.
+    holder: SourceHolder<'a>,
+    /// The name of the end the current leaves, after the instance's path.
+    plus: String,
+    /// The name of the end it enters.
+    minus: String,
+}
+
+impl<'a> BranchEnds<'a> {
+    /// The ends `plus` and `minus`, each in full or relative to `top`: the instance is the longest path before a `.` of an end
+    /// that is not `gnd`. `None` when neither end has one, or the two are of different instances.
+    fn read(ir: &'a Ir, top: &str, plus: &str, minus: &str) -> Option<BranchEnds<'a>> {
+        let split = |written: &str| {
+            [written.to_string(), format!("{top}.{written}")].into_iter().find_map(|path| {
+                path.rmatch_indices('.').find_map(|(dot, _)| {
+                    let holder = SourceHolder::at(ir, &path[..dot])?;
+                    let end = &path[dot + 1..];
+                    let named = holder.written().iter().any(|(_, branch)| [branch.plus, branch.minus].into_iter().any(|terminal| holder.end_name(terminal).as_deref() == Some(end)));
+                    named.then(|| (holder, end.to_string()))
+                })
+            })
+        };
+        let ground = |written: &str| written == "gnd";
+        match (ground(plus), ground(minus)) {
+            (false, false) => {
+                let (holder, plus) = split(plus)?;
+                let (other, minus) = split(minus)?;
+                (holder.path == other.path).then_some(BranchEnds { holder, plus, minus })
+            }
+            (false, true) => split(plus).map(|(holder, plus)| BranchEnds { holder, plus, minus: "gnd".to_string() }),
+            (true, false) => split(minus).map(|(holder, minus)| BranchEnds { holder, plus: "gnd".to_string(), minus }),
+            (true, true) => None,
+        }
+    }
+
+    /// The current of the branch between the two ends, from the first to the second.
+    fn flow(self, entry: &str) -> Result<NamedFlow<'a>, Failure> {
+        let ends = |branch: &piperine_ir::Branch| (self.holder.end_name(branch.plus), self.holder.end_name(branch.minus));
+        let written = self.holder.written();
+        let wanted = (Some(self.plus.clone()), Some(self.minus.clone()));
+        if let Some((index, branch)) = written.iter().find(|(_, branch)| ends(branch) == wanted) {
+            let source = SourceFlow { branch: *index, private: branch.kind != BranchKind::Flow };
+            let full = |end: &str| if end == "gnd" { end.to_string() } else { format!("{}.{end}", self.holder.path) };
+            return Ok(NamedFlow { path: format!("{},{}", full(&self.plus), full(&self.minus)), holder: self.holder.instance, source });
+        }
+        let forms: Vec<String> = written.iter().filter_map(|(_, branch)| self.holder.written_form(&self.holder.path, branch)).collect();
+        Err(Probe::nothing(entry, &format!("`{}` writes no branch from `{}` to `{}`; its branches, each in the direction it is written, are {}", self.holder.path, self.plus, self.minus, forms.join(", "))))
+    }
+}
+
 impl Probe {
-    /// The probe `entry` names: `i(<instance>)` or a node or net path, each in full or relative
+    /// The probe `entry` names: `i(<instance>)`, `v(<node>)` or a node or net path, each in full or relative
     /// to `top`; `E0801` when it names nothing of `ir`.
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<Probe, Failure> {
         let full = |path: &str| [path.to_string(), format!("{top}.{path}")];
+        if let Some(Potential { plus, minus }) = Potential::read(entry) {
+            if let Some(minus) = minus {
+                let (path, id) = Probe::side(ir, top, entry, plus)?;
+                let (against, minus) = Probe::side(ir, top, entry, minus)?;
+                return Ok(Probe::Node { path: format!("v({path},{against})"), id, minus: Some(minus) });
+            }
+            let found = Probe::resolve(ir, top, plus)?;
+            return if matches!(found, Probe::Node { .. }) || found.is_explicit_node() { Ok(found) } else { Err(Probe::nothing(entry, &format!("`{plus}` is not a node"))) };
+        }
         if let Some(inner) = entry.strip_prefix("i(").and_then(|rest| rest.strip_suffix(')')) {
-            let Some(named) = NamedFlow::of(ir, top, entry, inner.trim()) else { return Err(Probe::missing(ir, top, entry, "no instance of that path")) };
-            let NamedFlow { path, holder, source } = named?;
-            let term = format!("b{}.flow", source.branch);
-            let instance = holder.path().to_string();
-            return Ok(if source.private { Probe::Flow { branch: BranchIdentifier::new(instance, term), instance: path } } else { Probe::Term { path, instance, term } });
+            return Probe::current(ir, top, entry, inner.trim());
         }
         for path in full(entry) {
             if let Some(node) = ir.node_at(&path) {
-                return Ok(Probe::Node { id: NodeIdentifier::Anonymous(node.id().index()), path });
+                return Ok(Probe::Node { id: NodeIdentifier::Anonymous(node.id().index()), minus: None, path });
             }
             // the net of a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
             if let Some(net) = ir.net_at(&path).filter(|net| !Probe::is_internal(net)) {
@@ -257,8 +412,9 @@ impl Probe {
                 }
                 return Ok(Probe::of_net(ir, &ty, net.path().to_string(), Some(leaf)));
             }
-            if ir.is_ground_alias(&path) {
-                return Ok(Probe::Node { id: NodeIdentifier::Gnd, path });
+            // the ground itself, and a node a merge joined to it: the one place a host asks which a name is
+            if GroundName::names(&path) || ir.is_ground_alias(&path) {
+                return Ok(Probe::Node { id: NodeIdentifier::Gnd, minus: None, path });
             }
         }
         // a field of an element of an array of bundles is the element of the field's array (struct of arrays): `Top.lanes[1].a`
@@ -308,10 +464,68 @@ impl Probe {
         Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
     }
 
-    /// Whether this is a node that is ground, by a merge or by the connection of its port: its potential is 0 at every solution,
-    /// and it is no unknown of one.
+    /// The current `i(<name>)` of `entry` (Part III §8.3): of an instance of two terminals what enters the first, else of the
+    /// one branch `NamedFlow` finds.
+    fn current(ir: &Ir, top: &str, entry: &str, name: &str) -> Result<Probe, Failure> {
+        let of_instance = [name.to_string(), format!("{top}.{name}")].into_iter().find_map(|path| SourceHolder::at(ir, &path));
+        if let Some(holder) = of_instance
+            && let Some(current) = holder.terminal_current()
+        {
+            return match current {
+                TerminalCurrent::Sum(shares) => Ok(Probe::of_branches(holder.path.clone(), &shares)),
+                TerminalCurrent::Unknown(why) => Err(holder.no_current(entry, name, why)),
+            };
+        }
+        let Some(named) = NamedFlow::of(ir, top, entry, name) else { return Err(Probe::missing(ir, top, entry, "no instance of that path")) };
+        let NamedFlow { path, holder, source } = named?;
+        Ok(Probe::of_branches(path, &[BranchShare { holder, branch: source.branch, negated: false }]))
+    }
+
+    /// The probe `i(<path>)` that is the sum of the currents of `shares`: the unknown itself for one branch that has one and is
+    /// taken as it is written.
+    fn of_branches(path: String, shares: &[BranchShare<'_>]) -> Probe {
+        let private = |share: &BranchShare<'_>| share.holder.body().branches()[share.branch].kind != BranchKind::Flow;
+        let unknown = |share: &BranchShare<'_>| BranchIdentifier::new(share.holder.path().to_string(), format!("b{}.flow", share.branch));
+        if let [only] = shares
+            && !only.negated
+            && private(only)
+        {
+            return Probe::Flow { branch: unknown(only), instance: path };
+        }
+        let part = |share: &BranchShare<'_>| {
+            let source = if private(share) {
+                FlowOrigin::Unknown(unknown(share))
+            } else {
+                FlowOrigin::Terms { instance: share.holder.path().to_string(), terms: Probe::flow_term_names(share.branch) }
+            };
+            FlowPart { negated: share.negated, source }
+        };
+        Probe::Current { path, parts: shares.iter().map(part).collect() }
+    }
+
+    /// The path and the node of the side `written` of the difference `entry`: a node, `gnd` among them, that the solver
+    /// holds an unknown for or that is ground, `E0801` else.
+    fn side(ir: &Ir, top: &str, entry: &str, written: &str) -> Result<(String, NodeIdentifier), Failure> {
+        match Probe::resolve(ir, top, written)? {
+            Probe::Node { path, id, .. } => Ok((path, id)),
+            found if found.is_explicit_node() => Err(Probe::nothing(entry, &format!("the solver holds no unknown for `{written}`, whose value follows from others: it is read against `gnd` alone"))),
+            _ => Err(Probe::nothing(entry, &format!("`{written}` is not a node"))),
+        }
+    }
+
+    /// Whether this is a potential between nodes that are ground, by a merge or by the connection of a port: it is 0 at every
+    /// solution, and it is no unknown of one.
     pub(crate) fn is_ground(&self) -> bool {
-        matches!(self, Probe::Node { id, .. } if id.is_ground())
+        matches!(self, Probe::Node { id, minus, .. } if id.is_ground() && minus.as_ref().is_none_or(NodeIdentifier::is_ground))
+    }
+
+    /// The potential of the node `id` against `minus`, each as `held` reads it: the one difference every analysis forms.
+    pub(crate) fn potential<T: Default + std::ops::Sub<Output = T>>(id: &NodeIdentifier, minus: Option<&NodeIdentifier>, held: impl Fn(&NodeIdentifier) -> Option<T>) -> Option<T> {
+        let against = match minus {
+            Some(minus) => Probe::potential_at(minus, held(minus))?,
+            None => T::default(),
+        };
+        Some(Probe::potential_at(id, held(id))? - against)
     }
 
     /// What a solution holds for the node `id`: the zero of `T` for ground, which no solution holds, else `held`.
@@ -322,8 +536,8 @@ impl Probe {
     /// The probe of the port at `path` that `entry` names, which stands for `target`: its column is named by the port.
     fn of_port(ir: &Ir, top: &str, (entry, path): (&str, String), target: PortTarget) -> Result<Probe, Failure> {
         match target {
-            PortTarget::Node(id) => Ok(Probe::Node { id: NodeIdentifier::Anonymous(id), path }),
-            PortTarget::Ground => Ok(Probe::Node { id: NodeIdentifier::Gnd, path }),
+            PortTarget::Node(id) => Ok(Probe::Node { id: NodeIdentifier::Anonymous(id), minus: None, path }),
+            PortTarget::Ground => Ok(Probe::Node { id: NodeIdentifier::Gnd, minus: None, path }),
             PortTarget::Net(net) => match Probe::resolve(ir, top, &net) {
                 Ok(Probe::Net { path: net, value_type, .. }) => Ok(Probe::Net { path: net, value_type, written: Some(path) }),
                 Ok(found) => Ok(found.written_as(path)),
@@ -446,14 +660,14 @@ impl Probe {
     /// The instance that declares the net `net` and the carrier it is there.
     pub(crate) fn declaration<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<(piperine_ir::InstanceHandle<'ir>, &'ir piperine_ir::Carrier)> {
         let declared = net.declared_by();
-        let at = (0..declared.body().carriers().len()).find(|c| declared.net(*c).is_some_and(|n| n.path() == net.path()))?;
-        Some((declared, &declared.body().carriers()[at]))
+        let carrier = declared.body().carriers().get(net.carrier_position()?)?;
+        Some((declared, carrier))
     }
 
     /// This probe with its column named `written`: a node's path, a net leaf's written name; any other probe as it is.
     fn written_as(self, written: String) -> Probe {
         match self {
-            Probe::Node { id, .. } => Probe::Node { path: written, id },
+            Probe::Node { id, minus, .. } => Probe::Node { path: written, id, minus },
             Probe::Shaped { path, shape, leaf, .. } => Probe::Shaped { path, shape, leaf, written: Some(written) },
             other => other,
         }
@@ -592,8 +806,7 @@ impl Probe {
     /// Whether `net` is the net of a carrier the elaborator made for its own use (`CarrierRole::Internal`): a host never
     /// names it.
     pub(crate) fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
-        let declared = net.declared_by();
-        declared.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.role == piperine_ir::CarrierRole::Internal && declared.net(c).is_some_and(|n| n.path() == net.path()))
+        Probe::declaration(net).is_some_and(|(_, carrier)| carrier.role == piperine_ir::CarrierRole::Internal)
     }
 
     /// The type a net holds as a host reads it: its carrier's type, and for the net of an array of carriers the array of
@@ -679,7 +892,9 @@ impl Probe {
     pub fn defaults(ir: &Ir, top: &str) -> Vec<Probe> {
         let Some(instance) = ir.instance_at(top) else { return Vec::new() };
         let body = instance.body();
-        let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
+        // a node reached into a child is the child's: what a `let` of the child holds, read by the top, has a name the elaborator made
+        let own = body.nodes().iter().filter(|node| node.role != piperine_ir::NodeRole::Reached);
+        let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = own.map(|n| (&n.origin, n.name.as_str())).collect();
         // a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
         declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal && !Probe::is_too_long_for_defaults(c)).map(|c| (&c.origin, c.name.as_str())));
         // an explicit node is a signal of the source, though the body holds no node for it (Part II §6 rule 19)
@@ -745,7 +960,7 @@ impl Probe {
     /// Whether this is an analog signal, which has a value at every step of the continuous side and a Fourier table: a node,
     /// a flow, or an `f64` operating-point variable. A discrete net and a param are not.
     pub(crate) fn is_analog_signal(&self) -> bool {
-        matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. } | Probe::OperatingPointVariable { value_type: ValueType::F64, shape: None, .. })
+        matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Current { .. } | Probe::OperatingPointVariable { value_type: ValueType::F64, shape: None, .. })
     }
 
     /// Whether this is an operating-point variable whose value a small-signal analysis holds as it is: any but an explicit node.
@@ -779,7 +994,7 @@ impl Probe {
     /// Why a `sens` run prints no column of this probe: it differentiates a node, an explicit one included, or a flow (`P0010`);
     /// `None` for one of them.
     pub(crate) fn without_derivative(&self) -> Option<Failure> {
-        if matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. }) || self.is_explicit_node() {
+        if matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Current { .. }) || self.is_explicit_node() {
             return None;
         }
         let path = self.label();
@@ -807,7 +1022,7 @@ impl Probe {
     /// Those of `defaults`, the signals of the top, that a run of `analysis` with no `print` gives: every one it can print, and
     /// none where the table is no list of signals.
     pub(crate) fn printed_by_default(analysis: &RequestAnalysis, defaults: Vec<Probe>) -> Vec<Probe> {
-        if matches!(analysis, RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sp { .. }) {
+        if !analysis.prints_signals() {
             return Vec::new();
         }
         defaults.into_iter().filter(|probe| probe.outside(analysis, &probe.label()).is_none()).collect()
@@ -820,7 +1035,7 @@ impl Probe {
             Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } | Probe::OperatingPointVariable { path, .. } => path.clone(),
             Probe::Shaped { path, leaf: None, .. } => path.clone(),
             Probe::Shaped { path, leaf: Some(leaf), .. } => if leaf.starts_with('[') { format!("{path}{leaf}") } else { format!("{path}.{leaf}") },
-            Probe::Term { path, .. } => format!("i({path})"),
+            Probe::Current { path, .. } => format!("i({path})"),
             Probe::Flow { instance, .. } => format!("i({instance})"),
         }
     }
@@ -837,16 +1052,34 @@ impl Probe {
     pub(crate) fn column_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan) -> Result<Column, Failure> {
         let none = |why: &str| Failure::Backend(format!("`{}` has no value in the circuit: {why}", self.label()));
         match self {
-            Probe::Node { id, .. } if id.is_ground() => Ok(Column::Constant { cell: TableCell::Real(0.0) }),
-            Probe::Node { id, .. } => Probe::unknown(circuit, AnalogVariable::Node(id.clone())).ok_or_else(|| none("no unknown of the solution is that node")),
-            Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).ok_or_else(|| none("no unknown of the solution is that branch current")),
-            Probe::Term { instance, .. } => Ok(Column::Term { instance: instance.clone(), terms: self.flow_terms(circuit)? }),
+            Probe::Node { .. } if self.is_ground() => Ok(Column::Constant { cell: TableCell::Real(0.0) }),
+            Probe::Node { id, minus, .. } => {
+                let place = |node: &NodeIdentifier| {
+                    if node.is_ground() {
+                        return Ok(None);
+                    }
+                    let found = Probe::unknown(circuit, AnalogVariable::Node(node.clone())).ok_or_else(|| none("no unknown of the solution is that node"))?;
+                    Ok(Some(found))
+                };
+                Ok(Column::Unknown { index: place(id)?, minus: minus.as_ref().map(place).transpose()?.flatten() })
+            }
+            Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).map(|index| Column::Unknown { index: Some(index), minus: None }).ok_or_else(|| none("no unknown of the solution is that branch current")),
+            Probe::Current { .. } => {
+                let (mut unknowns, mut terms) = (Vec::new(), Vec::new());
+                for part in self.current_parts(circuit)? {
+                    match part.source {
+                        FlowOrigin::Unknown(branch) => unknowns.push((part.negated, Probe::unknown(circuit, AnalogVariable::Branch(branch)).ok_or_else(|| none("no unknown of the solution is that branch current"))?)),
+                        FlowOrigin::Terms { instance, terms: names } => terms.extend(names.into_iter().map(|term| (part.negated, FlowTerm { instance: instance.clone(), term }))),
+                    }
+                }
+                Ok(Column::Current { unknowns, terms })
+            }
             Probe::Empty { .. } => Ok(Column::Empty),
             Probe::Constant { cell, .. } => Ok(Column::Constant { cell: cell.clone() }),
             Probe::OperatingPointVariable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
             Probe::Shaped { path, shape, leaf, .. } => {
                 let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
-                if plan.nets[at as usize].count > 0 {
+                if plan.element_count(DigitalNetId(at)) > 0 {
                     return Ok(Column::Array { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() });
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
@@ -876,25 +1109,64 @@ impl Probe {
         }
     }
 
-    /// The terms of the branch a `Probe::Term` names whose flows add up to its current: `b<k>.flow`, `b<k>.charge` or both, those the
-    /// device of `circuit` has (a resistor has no charge, a capacitor no flow, a diode both). Asking the solver for a term
-    /// the device does not have is an error, so a run asks for these and adds them. Empty for a probe of any other kind;
-    /// `E0801` for a branch with neither.
-    pub fn flow_terms(&self, circuit: &CircuitInstance) -> Result<Vec<String>, Failure> {
-        let Probe::Term { instance, term, .. } = self else { return Ok(Vec::new()) };
-        let branch = term.split_once('.').map_or(term.as_str(), |(branch, _)| branch);
-        let (declared, _) = circuit.bound().analog.observable_names(instance).ok_or_else(|| Failure::Backend(format!("the circuit has no instance `{instance}`")))?;
-        let found: Vec<String> = [format!("{branch}.flow"), format!("{branch}.charge")].into_iter().filter(|name| declared.contains(&name.as_str())).collect();
-        if found.is_empty() {
-            return Err(Probe::nothing(&self.label(), &format!("the branch `{branch}` of `{instance}` has no flow and no charge")));
+    /// The parts of a `Probe::Current` as `circuit` has them: each branch unknown, and of each term part the flow, the charge or
+    /// both, those its device has (a resistor has no charge, a capacitor no flow, a diode both), a branch with neither carrying
+    /// none. Asking the solver for a term the device does not have is an error, so a run asks for these. Empty for a probe of any
+    /// other kind; `E0801` when no part is left.
+    pub(crate) fn current_parts(&self, circuit: &CircuitInstance) -> Result<Vec<FlowPart>, Failure> {
+        let Probe::Current { parts, .. } = self else { return Ok(Vec::new()) };
+        let mut held = Vec::with_capacity(parts.len());
+        for part in parts {
+            let source = match &part.source {
+                FlowOrigin::Unknown(branch) => FlowOrigin::Unknown(branch.clone()),
+                FlowOrigin::Terms { instance, terms } => {
+                    let (declared, _) = circuit.bound().analog.observable_names(instance).ok_or_else(|| Failure::Backend(format!("the circuit has no instance `{instance}`")))?;
+                    let found: Vec<String> = terms.iter().filter(|name| declared.contains(&name.as_str())).cloned().collect();
+                    if found.is_empty() {
+                        continue;
+                    }
+                    FlowOrigin::Terms { instance: instance.clone(), terms: found }
+                }
+            };
+            held.push(FlowPart { negated: part.negated, source });
         }
-        Ok(found)
+        if held.is_empty() {
+            return Err(Probe::nothing(&self.label(), "no branch of it has a flow or a charge"));
+        }
+        Ok(held)
     }
 
-    /// [`Probe::flow_terms`] as the solver is asked for them: empty for a probe of any other kind than a flow term.
+    /// The names the terms of the current of the branch `branch` of a body can have: its flow and its charge.
+    fn flow_term_names(branch: usize) -> Vec<String> {
+        vec![format!("b{branch}.flow"), format!("b{branch}.charge")]
+    }
+
+    /// The terms of [`Probe::current_parts`], which the solver is asked for: empty for a probe of any other kind.
     pub(crate) fn flow_outputs(&self, circuit: &CircuitInstance) -> Result<Vec<FlowTerm>, Failure> {
-        let Probe::Term { instance, .. } = self else { return Ok(Vec::new()) };
-        Ok(self.flow_terms(circuit)?.into_iter().map(|term| FlowTerm { instance: instance.clone(), term }).collect())
+        let asked = |part: FlowPart| match part.source {
+            FlowOrigin::Terms { instance, terms } => terms.into_iter().map(|term| FlowTerm { instance: instance.clone(), term }).collect(),
+            FlowOrigin::Unknown(_) => Vec::new(),
+        };
+        Ok(self.current_parts(circuit)?.into_iter().flat_map(asked).collect())
+    }
+
+    /// Whether this is a current with a part read from terms, which a run is asked for.
+    pub(crate) fn has_flow_terms(&self) -> bool {
+        matches!(self, Probe::Current { parts, .. } if parts.iter().any(|part| matches!(part.source, FlowOrigin::Terms { .. })))
+    }
+
+    /// The value of this `Probe::Current`: the flows `term` gives of `terms`, which [`Probe::flow_outputs`] gave, and the branch
+    /// unknowns `unknown` reads, added up with their signs. `None` when one is missing, never a partial sum.
+    pub(crate) fn sum_of_flows<T: std::ops::Neg<Output = T> + std::iter::Sum>(&self, terms: &[FlowTerm], term: impl Fn(&FlowTerm) -> Option<T>, unknown: impl Fn(&BranchIdentifier) -> Option<T>) -> Option<T> {
+        let Probe::Current { parts, .. } = self else { return None };
+        let signed = |negated: bool, value: T| if negated { -value } else { value };
+        let takes_off = |asked: &FlowTerm| parts.iter().any(|part| part.negated && matches!(&part.source, FlowOrigin::Terms { instance, terms } if *instance == asked.instance && terms.contains(&asked.term)));
+        let read = terms.iter().map(|asked| term(asked).map(|value| signed(takes_off(asked), value)));
+        let solved = parts.iter().filter_map(|part| match &part.source {
+            FlowOrigin::Unknown(branch) => Some(unknown(branch).map(|value| signed(part.negated, value))),
+            FlowOrigin::Terms { .. } => None,
+        });
+        read.chain(solved).sum()
     }
 
     /// The terms a small-signal analysis is asked for to give the phasor of this probe, which add up to it: [`Probe::flow_outputs`],
@@ -906,35 +1178,37 @@ impl Probe {
         }
     }
 
-    /// Resolves an analog variable to its circuit unknown column, if present.
-    fn unknown(circuit: &CircuitInstance, variable: AnalogVariable) -> Option<Column> {
-        circuit.netlist().reference_for(&variable)?.index().map(|index| Column::Unknown { index })
-    }
-
-    /// The branch whose private flow unknown is the current of a source among `branches`: its potential branch, else a branch whose
-    /// potential contribution is under a condition (`if is_static() { v(p, n) +> .. } else { v(p, n) +> .. }`, a `Switch`, §11
-    /// rule 2), whose private flow is shaped like a potential branch's: the rule of Part III 8.3, the first in the body's order of
-    /// either kind. `None` when the body has neither, and `Probe::resolve` then reads the one flow contribution or refuses by name.
-    pub(crate) fn source_branch(branches: &[(usize, &piperine_ir::Branch)]) -> Option<usize> {
-        let first = |kind: BranchKind| branches.iter().find(|(_, branch)| branch.kind == kind).map(|(index, _)| *index);
-        first(BranchKind::Potential).or_else(|| first(BranchKind::Switch))
-    }
-
-    /// The branch whose flow is the current of the instance `instance`, which `entry` names and `branches` are the branches of, as `i(source)` and the input of a
-    /// transfer analysis read it (Part III 8.3): its potential branch, else its switch branch, else its one flow contribution; `E0801`
-    /// for none and for several flow contributions with no potential branch.
-    pub(crate) fn source_flow(entry: &str, instance: &str, branches: &[(usize, &piperine_ir::Branch)]) -> Result<SourceFlow, Failure> {
-        if let Some(branch) = Probe::source_branch(branches) {
-            return Ok(SourceFlow { branch, private: true });
+    /// What `probes` read of the analog solve of `circuit`: the flows of the branches and the flow terms they name.
+    pub(crate) fn host_reads<'p>(probes: impl IntoIterator<Item = &'p Probe>, circuit: &CircuitInstance) -> Result<HostReads, Failure> {
+        let mut reads = HostReads::default();
+        for probe in probes {
+            if let Probe::Flow { branch, .. } = probe {
+                reads.flows.push(branch.clone());
+            }
+            reads.flows.extend(probe.current_parts(circuit)?.into_iter().filter_map(|part| match part.source {
+                FlowOrigin::Unknown(branch) => Some(branch),
+                FlowOrigin::Terms { .. } => None,
+            }));
+            reads.terms.extend(probe.flow_outputs(circuit)?.into_iter().map(|flow| (flow.instance, flow.term)));
         }
-        // no potential contribution: the instance's single flow contribution is the flow
-        let flows: Vec<usize> = branches.iter().filter(|(_, b)| b.kind == BranchKind::Flow).map(|(i, _)| *i).collect();
-        match flows.as_slice() {
-            [only] => Ok(SourceFlow { branch: *only, private: false }),
+        Ok(reads)
+    }
+
+    /// Resolves an analog variable to its circuit unknown column, if present.
+    fn unknown(circuit: &CircuitInstance, variable: AnalogVariable) -> Option<usize> {
+        circuit.netlist().reference_for(&variable)?.index()
+    }
+
+    /// The branch whose flow is the current of the instance `holder`, which `entry` names `name`, as `i(source)` and the input of a
+    /// transfer analysis read it (Part III 8.3): the one branch it is sought among, a potential, switch or flow one. `E0801` for
+    /// none, and for several, naming each by its ends.
+    fn source_flow(entry: &str, name: &str, holder: &SourceHolder<'_>) -> Result<SourceFlow, Failure> {
+        match holder.branches_to_read().as_slice() {
+            [(index, only)] => Ok(SourceFlow { branch: *index, private: only.kind != BranchKind::Flow }),
             [] => Err(Probe::nothing(entry, "the instance has no potential branch and no flow contribution, so no flow to read")),
             several => {
-                let named: Vec<String> = several.iter().map(|i| format!("b{i}.flow")).collect();
-                Err(Probe::nothing(entry, &format!("the instance `{instance}` has several flow contributions and no potential one ({}): name one by its own node", named.join(", "))))
+                let forms: Vec<String> = several.iter().filter_map(|(_, branch)| holder.written_form(name, branch)).collect();
+                Err(Probe::nothing(entry, &format!("the instance `{}` has more than one branch: name one by its two ends, {}", holder.path, forms.join(" or "))))
             }
         }
     }

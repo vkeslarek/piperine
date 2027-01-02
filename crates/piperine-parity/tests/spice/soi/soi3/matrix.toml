@@ -232,72 +232,52 @@ contract = "AC_MAGNITUDE"
 [[cell]]
 condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in depletion, the drain fed from 0.05 V through 10 kOhm and the gate from 0.3 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
-case = "ac_depletion"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_depletion, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges; BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; arg v(d) at frequency 1e3 Hz is 3.140352e0 in ngspice and 3.144842e0 in the library; with csf 0 and gmin 1e-18 on both sides every point meets the contract; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in the linear region, the drain fed from 0.1 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (js)"
 analysis = "ac"
-case = "ac_linear"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_linear, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges; BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; arg v(g) at frequency 2.51188643e9 Hz is -1.443313e0 in ngspice and -1.443418e0 in the library; with csf 0 and gmin 1e-18 on both sides every point meets the contract; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in strong inversion, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
-case = "ac_saturation"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_saturation, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges; BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; arg v(g) at frequency 2.51188643e9 Hz is -1.427894e0 in ngspice and -1.428014e0 in the library; with csf 0 and gmin 1e-18 on both sides every point meets the contract; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in saturation, the drain fed from 5 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
-case = "ac_pinched_off"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_pinched_off, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges; BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; arg v(g) at frequency 7.94328235e6 Hz is -1.445019e-1 in ngspice and -1.443993e-1 in the library; with csf 0 and gmin 1e-18 on both sides every point meets the contract; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in reverse mode, the drain fed from -0.5 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (js)"
 analysis = "ac"
-case = "ac_reverse"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_reverse, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges; BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; arg v(g) at frequency 3.16227766e9 Hz is -1.423629e0 in ngspice and -1.423528e0 in the library; with csf 0 and gmin 1e-18 on both sides every point meets the contract; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; held as well (cgfbo, cgfdo, cgfso, level); at rest here (nplus)"
 analysis = "ac"
-case = "ac_overlaps"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_overlaps, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges: arg v(g) at 1.995 GHz is -1.447686 in ngspice's small-signal load, where ngspice's own transient of a 1 mV sine there gives -1.447787 and the library -1.447787; the points of v(d) that differ below 100 MHz are BSIM3V1-2; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with ld 50 nm and fmin 0.5, the overlaps derived), the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
-case = "ac_overlaps_derived"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_overlaps_derived, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges; BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; arg v(g) at frequency 2.51188643e9 Hz is -1.436980e0 in ngspice and -1.437089e0 in the library; with csf 0 and gmin 1e-18 on both sides every point meets the contract; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the charges of an nsoi with its body held at -1 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cj 5e-4, mj 0.4, pb 0.7, fc 0.4), the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (fc, js)"
 analysis = "ac"
-case = "ac_junction_grading"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_junction_grading, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges; BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; arg v(g) at frequency 2.51188643e9 Hz is -1.343321e0 in ngspice and -1.343434e0 in the library; with csf 0 and gmin 1e-18 on both sides every point meets the contract; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the charges of an nsoi with its body held at -1 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cbd and cbs given), the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (cbs, js)"
 analysis = "ac"
-case = "ac_junction_given"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_junction_given, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges: arg v(g) at 2.512 GHz is -1.339603 in ngspice's small-signal load, where ngspice's own transient of a 1 mV sine there gives -1.339718 and the library -1.339718; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the charges of a psoi with its body floating (the psoi card of the same oxides and doping, u0 200, vto -0.6), the drain fed from -2 V through 10 kOhm and the gate from -1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
-case = "psoi_ac_saturation"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case psoi_ac_saturation, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges: arg v(g) at 1.259 GHz is -1.392329 in ngspice's small-signal load, where ngspice's own transient of a 1 mV sine there gives -1.392440 and the library -1.392441; the points of v(d) that differ below 100 MHz are BSIM3V1-2; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the charges of an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cgbso, cgbdo and cgbbo 1e-2 on areas as, ad and ab of 2e-11, 2e-11 and 1e-11 m^2), its back gate driven through 1 MOhm and its drain fed from 2 V through 10 kOhm, the gate at 1.5 V: the back gate and drain voltages, magnitude and phase; at rest here (js)"
@@ -335,14 +315,24 @@ contract = "NOISE"
 [[cell]]
 condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 1) in saturation, the drain fed through 2 kOhm: the output noise density and its total; at rest here (rd)"
 analysis = "noise"
-case = "noise_nlev1"
+reason = "recorded deviation of ngspice-47, not of the library (NOISE of the case noise_nlev1, kept as written): BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; the case with the suffix _small_gmin compares the rest; `recorded_deviations` of `source_behavior` holds the library to the slope of ngspice's own dc solution"
+
+[[cell]]
+condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 1) in saturation, the drain fed through 2 kOhm: the output noise density and its total; at rest here (rd); gmin 1e-18 on both sides (deviation BSIM3V1-2)"
+analysis = "noise"
+case = "noise_nlev1_small_gmin"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
 condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm: the output noise density and its total; at rest here (rd)"
 analysis = "noise"
-case = "noise_nlev2"
+reason = "recorded deviation of ngspice-47, not of the library (NOISE of the case noise_nlev2, kept as written): BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; the case with the suffix _small_gmin compares the rest; `recorded_deviations` of `source_behavior` holds the library to the slope of ngspice's own dc solution"
+
+[[cell]]
+condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm: the output noise density and its total; at rest here (rd); gmin 1e-18 on both sides (deviation BSIM3V1-2)"
+analysis = "noise"
+case = "noise_nlev2_small_gmin"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
@@ -587,14 +577,17 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the gate and drain voltages, magnitude and phase; at rest here (nplus)"
 analysis = "ac"
-case = "turned_ac_overlaps"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case turned_ac_overlaps, kept as written): SOI3-2: the small-signal load drops a factor gamma from the slope of the saturated region's body charge and is not the slope of the charges: arg v(g) at 2.512 GHz is -1.439345 in ngspice's small-signal load, where ngspice's own transient of a 1 mV sine there gives -1.439465 and the library -1.439465; the points of v(d) that differ below 100 MHz are BSIM3V1-2; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the output noise density and its total; at rest here (rs)"
 analysis = "noise"
-case = "turned_noise_nlev2"
+reason = "recorded deviation of ngspice-47, not of the library (NOISE of the case turned_noise_nlev2, kept as written): BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; the case with the suffix _small_gmin compares the rest; `recorded_deviations` of `source_behavior` holds the library to the slope of ngspice's own dc solution"
+
+[[cell]]
+condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the output noise density and its total; at rest here (rs); gmin 1e-18 on both sides (deviation BSIM3V1-2)"
+analysis = "noise"
+case = "turned_noise_nlev2_small_gmin"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 

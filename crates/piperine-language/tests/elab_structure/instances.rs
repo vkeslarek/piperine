@@ -4,6 +4,7 @@
 
 
 
+use piperine_ir::HistoryOperator;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 #[test]
 fn an_empty_module_is_an_empty_body() {
@@ -27,7 +28,7 @@ fn a_node_initial_value_that_reads_a_param_is_folded_per_variant() {
     let ir = SourceElaboration::ir("module Top() { p: f64 = 1.0; signal n: Electrical = p; }", "Top");
     let top = ir.bodies().find(|b| b.name() == "Top~p=1.0").expect("the variant of p = 1.0");
     assert_eq!(top.nodes().iter().map(|n| n.initial_value).collect::<Vec<_>>(), [Some(piperine_ir::IrReal::new(1.0))], "n starts at the value of p");
-    assert!(!top.params()[0].structural, "an initial value makes no param structural");
+    assert!(!top.params()[0].is_structural(), "an initial value makes no param structural");
     assert_eq!(top.initial_params(), ["p"], "the initial value took the value of p");
 }
 
@@ -484,7 +485,7 @@ fn call07_ac3_operator_body_places_ddt_idt_operand_history() {
     assert_eq!(OperandSource::operators(&ir), ["p", "p.s", "q", "q.s"]);
     assert_eq!(OperandSource::owned_nodes(&ir), ["p.s.y", "q.s.y"]);
     let ir = SourceElaboration::ir(&OperandSource::design("let p = Rate(v(a)); let q = Rate(v(a));", "i(o, gnd) +> p * p + q;"), "Top");
-    assert_eq!(ir.top().body().derivatives().len(), 2, "one rate for each instance: {ir}");
+    assert_eq!(ir.top().body().history_sites().of(HistoryOperator::Derivative).len(), 2, "one rate for each instance: {ir}");
 }
 
 #[test]

@@ -54,7 +54,7 @@ How it was probed: own MSL examples through the `piperine` binary built at HEAD 
 | C41 | `request::tests::the_eight_analysis_names` | yes |
 | C42 | `metadata.rs` `a_param_prints_its_value_in_every_row` | yes - a param no pin holds is C110 (F4) |
 | C43 | `metadata.rs` `the_flow_of_a_single_flow_contribution_prints` | yes |
-| C44 | `metadata.rs` `a_flow_of_several_contributions_is_e0801` | yes |
+| C44 | `metadata.rs` `a_flow_of_several_contributions_of_two_terminals_is_what_enters_the_first` | yes |
 | C45 | `metadata.rs` `metadata_lists_every_param_with_type_value_where_and_structural` | yes - and a derived param shows its recomputed value (C109, F3) |
 | C46 | `metadata.rs` `metadata_lists_ports_and_streams` | yes |
 | C47 | `metadata.rs` `metadata_runs_no_analysis` | yes |

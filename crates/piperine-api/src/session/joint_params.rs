@@ -9,7 +9,6 @@ use piperine_transpile::Compiled;
 use super::{HostWrite, ParamTarget, ResolvedRequest, Session};
 use crate::failure::Failure;
 use crate::host_value::HostValue;
-use crate::leaf_input::LeafInput;
 use crate::params::Params;
 use crate::pins::PinPins;
 
@@ -34,13 +33,10 @@ impl<'a> JointParams<'a> {
         JointParams { ir, write: HostWrite::over(&table), table }
     }
 
-    /// Reads the params of `request`: the numbers, then the texts, each in the order given.
+    /// Reads the params of `request`, each in the order given.
     pub(crate) fn request(&mut self, request: &ResolvedRequest<'_>) -> Result<(), Failure> {
         for (target, value) in &request.params {
-            self.number(target, *value)?;
-        }
-        for (target, text) in &request.texts {
-            Session::give_target_text(&mut self.write, self.ir, target, text)?;
+            Session::give_request(&mut self.write, self.ir, target, value)?;
         }
         Ok(())
     }
@@ -48,31 +44,9 @@ impl<'a> JointParams<'a> {
     /// Reads one value a host gives the param at `path`. `E0801` for a path of no param, `E0802` for a value the type of the
     /// param does not hold or a param that is not written.
     pub(crate) fn value(&mut self, path: &str, value: &HostValue) -> Result<(), Failure> {
-        let top = self.ir.top().path();
-        let target = match value {
-            HostValue::Real(_) => ParamTarget::resolve(self.ir, top, path)?,
-            _ => ParamTarget::resolve_text(self.ir, top, path)?,
-        };
+        let target = ParamTarget::resolve(self.ir, self.ir.top().path(), path, Some(value))?;
         Session::refuse_kind(self.ir, self.write.table(), &target, value)?;
-        match value {
-            HostValue::Real(real) => self.number(&target, *real),
-            other => Session::give_target_text(&mut self.write, self.ir, &target, &other.shown()),
-        }
-    }
-
-    /// Reads the number `value` for `target`.
-    fn number(&mut self, target: &ParamTarget, value: f64) -> Result<(), Failure> {
-        match &target.leaf {
-            Some(leaf) => Session::give_request_leaf(&mut self.write, self.ir, &target.param, leaf, &LeafInput::Number(value)),
-            None => {
-                target.param.refuse_unfit_number(self.ir, self.write.table(), value)?;
-                // a param that selects the body was read at elaboration: the design already holds this value
-                if target.param.selects_body(self.ir) {
-                    return Ok(());
-                }
-                Session::give_number(&mut self.write, self.ir, &target.param, value)
-            }
-        }
+        Session::give_request(&mut self.write, self.ir, &target, value)
     }
 
     /// Writes every param to `pins` at once, with what `compiled` derives from them, and gives the table of what they are now.

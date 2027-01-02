@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{At, HostValue, Progress, Project, Record, RequestOverrides, RunSink, Session, SessionState, StopReason, Table, TableCell, Wait};
+use piperine_api::{At, Failure, HostValue, Progress, Project, Record, RequestOverrides, RunSink, Session, SessionState, StopReason, Table, TableCell, Wait};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Kept;
@@ -161,6 +161,24 @@ fn a_continued_rc_is_the_run_in_one_go() {
 }
 
 #[test]
+fn the_step_budget_is_of_each_stretch_of_a_continued_run() {
+    // §16.4 rule 1: a stretch of 2 us is 25 steps of at most 80 ns, so a hundred of them pass a budget of 1000 steps
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), max_step: Some(8e-8), max_steps: Some(1000), ..RequestOverrides::default() };
+    let mut session = Continued::session(&Continued::rc_file(), overrides);
+    let mut records = Kept::default();
+    Continued::run(&mut session, &mut records);
+    for stretch in 2..=100 {
+        session.continue_to(f64::from(stretch) * 2e-6).unwrap_or_else(|failure| panic!("{failure}"));
+        Continued::run(&mut session, &mut records);
+    }
+    // one stretch of 100 us needs more than the budget, and the failure is of that stretch
+    session.continue_to(300e-6).unwrap_or_else(|failure| panic!("{failure}"));
+    let failure = session.run(&mut records).expect_err("the stretch is past its budget").to_string();
+    assert!(failure.contains("exceeded the 1000 step budget") && failure.contains("% of this stretch, from t = 200 us to 300 us"), "{failure}");
+    assert!(failure.contains("accepted 1000, rejected 0"), "{failure}");
+}
+
+#[test]
 fn the_default_step_follows_the_new_stop() {
     // HIII-11 AC 46: no `max_step` is given, so the largest step is 1.6 us / 100 up to 16 us and 1.6 ms / 100 after it. The
     // circuit has settled by 16 us (ten time constants), so the steps of the continuation grow to the new bound
@@ -180,4 +198,62 @@ fn the_default_step_follows_the_new_stop() {
     assert!(largest(0, old_end) <= Continued::ticks(first_stop / 100.0), "before the first stop: {} ticks", largest(0, old_end));
     assert!(largest(old_end, new_end) > Continued::ticks(first_stop / 100.0), "the old bound still holds after it: {} ticks", largest(old_end, new_end));
     assert!(largest(old_end, new_end) <= Continued::ticks(stop / 100.0), "over the new bound: {} ticks", largest(old_end, new_end));
+}
+
+/// An RC under a pulse train whose corners fall on half seconds: 1 us of rise and fall, a period of 2 s, seven pulses.
+const PULSED: &str = "use std::spice::source::VoltageSource;\nuse std::spice::source::waveform::pulse;\nuse std::spice::passive::{Capacitor, Resistor};\nmodule Top() {\n    signal a: Electrical;\n    signal r#out: Electrical;\n    let v1 = VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 0.5, tr: 1u, tf: 1u, pw: Some(1.0), per: Some(2.0), np: Some(7) } };\n    let r1 = Resistor(a, r#out) { r: 1k };\n    let c1 = Capacitor(r#out, gnd) { c: 1u };\n}\n";
+
+impl Continued {
+    /// The pulsed RC to `stop`, printed every `print_step` when one is given.
+    fn pulsed(stop: f64, print_step: Option<f64>) -> Session {
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), print_step, print: vec!["out".into()], ..RequestOverrides::default() };
+        Continued::of(PULSED, overrides)
+    }
+
+    /// Runs `session` to its stop, then moves the stop to each of `stops` and runs there: each call ends at its stop, and
+    /// without a print grid (`exact`) its last row is at that stop, bit for bit.
+    fn chain(session: &mut Session, stops: impl IntoIterator<Item = f64>, exact: bool) {
+        for stop in stops {
+            session.continue_to(stop).unwrap_or_else(|failure| panic!("{failure}"));
+            let ended = session.run_until(&[], None, &mut Steps::default()).unwrap_or_else(|failure| panic!("to {stop:?}: {failure}"));
+            assert_eq!(ended.reason, StopReason::StopTime, "to {stop:?}");
+            if exact {
+                let last = session.table().rows.iter().last().map(|row| Continued::real(&row[0]));
+                assert_eq!(last, Some(stop));
+            }
+        }
+    }
+
+    /// `count` stops `stretch` apart after `from`, each the sum of the one before and the stretch, as a live host adds them.
+    fn stops_apart(from: f64, stretch: f64, count: usize) -> impl Iterator<Item = f64> {
+        (0..count).scan(from, move |until, _| {
+            *until += stretch;
+            Some(*until)
+        })
+    }
+}
+
+#[test]
+fn a_long_chain_of_stops_reaches_each_one() {
+    // HIII-10: a live host runs a stretch and moves the stop on, for ever. Past 2^52 ticks (about 4.5 s) a time is no longer
+    // the seconds of its tick, and the last step of a stretch is still at its stop: with sums off any round number, on the
+    // edges and the corners of the source, on a print grid, and hours on
+    for print_step in [None, Some(3.1e-3)] {
+        let exact = print_step.is_none();
+        let mut session = Continued::pulsed(9.0, print_step);
+        session.run_until(&[], None, &mut Steps::default()).unwrap_or_else(|failure| panic!("{failure}"));
+        Continued::chain(&mut session, Continued::stops_apart(9.0, 7.0000000000013e-3, 150), exact);
+        // the source rises at 0.5 s of each period of 2 s and falls at 1.5 s: stops on the corners and between them
+        Continued::chain(&mut session, [10.5, 10.500001, 11.5, 11.500000999999999, 12.5], exact);
+        // a stop that adds less than a tick is no later stop; the next number of seconds, two ticks on, is one
+        let last = 12.5_f64;
+        let refused = session.continue_to(last + 1e-16);
+        assert!(matches!(refused, Err(Failure::Host { code: "E0806", .. })), "{refused:?}");
+        Continued::chain(&mut session, [last.next_up()], exact);
+        if exact {
+            Continued::chain(&mut session, Continued::stops_apart(3600.1, 1.3e-4, 50), exact);
+        }
+        let times = Continued::times(session.table());
+        assert!(times.is_sorted_by(|one, next| one < next), "each row is after the one before it");
+    }
 }

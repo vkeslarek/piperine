@@ -74,28 +74,6 @@ impl PlanDigital {
             .collect()
     }
 
-    /// Adds the private `F64` pin `d<k>.abstol` of each derivative site that gives an `abstol`,
-    /// written by a function of the parameter cone and named by the site's `DDT` term.
-    pub(crate) fn derivative_abstol_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Option<u32>> {
-        body.derivatives()
-            .iter()
-            .enumerate()
-            .map(|(k, site)| {
-                site.abstol.map(|_| s.discrete_pin(DiscretePinSpecification::new(&format!("d{k}.abstol"), &F64, Linkage::private()).origin(&Self::at(&site.origin))))
-            })
-            .collect()
-    }
-
-    /// Adds the private `F64` pin `delay<k>.max` of each delay site, written by a function of the
-    /// parameter cone and named by the site's `DELAY` term.
-    pub(crate) fn delay_maximum_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<u32> {
-        body.delays()
-            .iter()
-            .enumerate()
-            .map(|(k, site)| s.discrete_pin(DiscretePinSpecification::new(&format!("delay{k}.max"), &F64, Linkage::private()).origin(&Self::at(&site.origin))))
-            .collect()
-    }
-
     /// Counts one step-bound watch per `bound_step` site of the `analog` block, after the crossings: the lowering adds
     /// it for the step-bound write of `cap:<site>`, named `step_bound:cap:<site>:0`; returns `(site, watch)`.
     pub(crate) fn step_bound_watches(s: &mut PlanShape, body: Body<'_>) -> Vec<(u32, u32)> {

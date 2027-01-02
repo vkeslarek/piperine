@@ -1,6 +1,7 @@
 //! Scope: crates in the POM (feature `msl-packages`): the crate graph as plain data,
 //! and, as later tasks land, the embedded `std` and its prelude, crates in the design, name resolution across crates and reflection over crates.
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::pom::{CrateGraph, CrateId, Design, DeclarationId, FileId, GraphError, PathId, Reflect, PomResolution};
 
 /// Builds designs over graphs of crates.
@@ -317,6 +318,17 @@ fn std_files_are_numbered_last() {
     assert_eq!(flags[0], ("top.msl".to_string(), false));
     assert_eq!(flags[1], ("b.msl".to_string(), false));
     assert!(flags[2..].iter().all(|(_, std)| *std) && flags.len() > 2, "{flags:?}");
+}
+
+#[test]
+fn a_module_file_that_is_not_loaded_is_named_from_the_file_that_declares_it() {
+    // a diagnostic names the two candidates by the way from the declaring file, so it reads the same wherever the
+    // project stands
+    let messages = |design: Design| design.diagnostics().iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>();
+    let missing = Design::builder().source("/somewhere/deep/top.msl", "mod filters;\n").build();
+    assert_eq!(messages(missing), ["cannot find module `filters`: neither `filters.msl` nor `filters/mod.msl` exists"]);
+    let doubled = Design::builder().source("/somewhere/deep/top.msl", "mod filters;\n").source("/somewhere/deep/filters.msl", "").source("/somewhere/deep/filters/mod.msl", "").build();
+    assert_eq!(messages(doubled), ["module `filters` is ambiguous: both `filters.msl` and `filters/mod.msl` exist"]);
 }
 
 #[test]
@@ -805,7 +817,7 @@ fn a_crate_lists_its_declared_dependencies() {
     assert!(design.std_crate().dependencies().is_empty());
 }
 
-const KINDS: &str = "pub module {M}() {}\npub fn {F}() -> u32 { 1 }\npub struct {S} { x: u32 }\npub enum {E} { A }\npub trait {T} {}\npub const {K}: u32 = 1;\nimpl {S} { pub const Z: u32 = 2; }\npub mod {N} {}\npub nature {Nat} { value: f64 }\n";
+const KINDS: &str = "pub module {M}() {}\npub fn {F}() -> u32 { 1 }\npub struct {S} { x: u32 }\npub enum {E} { A }\npub trait {T} {}\npub const {K}: u32 = 1;\nimpl {S} { pub const Z: u32 = 2; }\npub mod {N} {}\npub nature {Nat};\n";
 
 #[test]
 fn collections_list_the_root_crate_and_a_crate_lists_its_own() {

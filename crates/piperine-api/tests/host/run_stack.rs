@@ -33,11 +33,16 @@ impl Transistor {
 
     /// A session of a transient of 4 ns.
     fn session() -> Session {
+        Transistor::printing("d")
+    }
+
+    /// A session of a transient of 4 ns that prints `print`.
+    fn printing(print: &str) -> Session {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("transistor.msl");
         std::fs::write(&file, TRANSISTOR).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(4e-9), max_step: Some(1e-9), print: vec!["d".into()], ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(4e-9), max_step: Some(1e-9), print: vec![print.into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{}", f.report()))
     }
@@ -80,6 +85,14 @@ impl RunSink for PanicAtStep {
     fn progress(&mut self, _: &Progress) {
         panic!("the sink's own");
     }
+}
+
+#[test]
+fn the_current_that_holds_the_body_charge_of_the_default_card_is_refused_when_printed() {
+    // with source and body on ground the current of the body charge enters no equation and the card runs; printed, it is the
+    // derivative of the derivative of the channel noise (§17.2 Resolution "a derivative of a derivative")
+    let failure = Transistor::printing("i(m1.source, m1.body)").run(&mut Ignore).err().expect("the chain is refused");
+    assert_eq!(failure.code().map(piperine_api::Code::as_str), Some("E0512"), "{failure}");
 }
 
 #[test]

@@ -90,9 +90,9 @@ impl LiveTransient {
     /// The commit of each of `writes` inside the run; a structural param is refused, for its instances would have to be
     /// created again.
     fn inside_works(&self, writes: &[ParamWrite]) -> Result<Vec<HostWork>, WriteRefusal> {
-        let nets = &self.digital_plan().nets;
+        let plan = self.digital_plan();
         let targets = self.write_targets(writes)?;
-        if let Some(index) = targets.iter().position(|(net, _)| nets[net.0 as usize].structural) {
+        if let Some(index) = targets.iter().position(|(net, _)| plan.is_structural(*net)) {
             let error = LiveTransient::refused(format!("`{}.{}` is structural: it does not change inside a transient", writes[index].path, writes[index].param));
             return Err(WriteRefusal::Value { index, error });
         }
@@ -103,7 +103,7 @@ impl LiveTransient {
     /// place of the write.
     fn write_targets(&self, writes: &[ParamWrite]) -> Result<WriteTargets, WriteRefusal> {
         let target = |write: &ParamWrite| {
-            let net = *self.circuit.abi.names.params.get(&(write.path.clone(), write.param.clone())).ok_or_else(|| "no device pin holds that param".to_string())?;
+            let net = self.circuit.abi.names.param(&write.path, &write.param).ok_or_else(|| "no device pin holds that param".to_string())?;
             let layout = self.digital_plan().net_layout(net).ok_or_else(|| "it has no layout".to_string())?;
             write.value.encode(layout).map(|bytes| (net, bytes))
         };

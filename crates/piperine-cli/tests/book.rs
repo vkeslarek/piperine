@@ -402,6 +402,11 @@ impl SessionRun {
         SessionRun::git(&directory, count, &["commit", "-q", "-m", &format!("{name}, commit {count}")]).map(|_| ())
     }
 
+    /// Where rustup keeps its toolchains for the person running the tests.
+    fn installed_compilers() -> PathBuf {
+        std::env::var_os("RUSTUP_HOME").map_or_else(|| Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".rustup"), PathBuf::from)
+    }
+
     /// `<command>` of the Book, run in `directory` with the session's cache and git configuration.
     fn run(command: &str, directory: &Path, home: &Path) -> Result<Output, String> {
         let words: Vec<&str> = command.split_whitespace().collect();
@@ -413,6 +418,8 @@ impl SessionRun {
             .current_dir(directory)
             .env("PIPERINE_CACHE_DIR", CompileCache::shared().path())
             .env("HOME", home)
+            // `rustc` on `PATH` may be rustup's, which finds its toolchains under the home directory
+            .env("RUSTUP_HOME", SessionRun::installed_compilers())
             .env("XDG_CONFIG_HOME", home.join("config"))
             .output()
             .map_err(|error| format!("cannot run `{command}`: {error}"))
@@ -646,14 +653,15 @@ fn every_listing_selects_lines_inside_its_block() {
 
 #[test]
 fn every_cli_listing_of_the_book_is_what_the_binary_prints() {
-    // Book claims held here: welcome~72129ad3, welcome~a4895da4, welcome~df325c6f, welcome~6e662db9, language~b8b3f31f, types~a1ff299b, values~4938c15f, solver~1cdf59b8, values~4f830aa0, values~9a0ece05, cli~2745b4e8, natures~1197ebef, errors~272e5a91, sizing~150ae464, sizing~0b9ce9ef, sizing~986e5e8c, sizing~869ca6be, tolerances~0b3bf756, tolerances~1a344cf5, sizing~79d607a7
+    // Book claims held here: welcome~72129ad3, welcome~a4895da4, welcome~df325c6f, welcome~6e662db9, language~b8b3f31f, types~a1ff299b, values~4938c15f, solver~1cdf59b8, values~4f830aa0, values~9a0ece05, cli~2745b4e8, natures~1197ebef, errors~272e5a91, sizing~150ae464, sizing~0b9ce9ef, sizing~986e5e8c, sizing~90c28c33, tolerances~0b3bf756, tolerances~1a344cf5, sizing~79d607a7
     // verification F6: every listing of the whole Book that claims to be the binary's output, in
     // every chapter and of any project, is the binary's whole output; `data-cli-lines` only
     // selects the lines the page shows, so a line it leaves out is held all the same
     let all: Vec<&Checked> = HeldListings::checked().iter().collect();
     let commands = HeldListings::hold(&all);
-    // the Book shows 119 listings of the binary (four are the text plot, the raw file, the shell and the command of the reader's own of chapter 15; twelve are the steps of the session `tuner` of chapter 12, the dependencies kept from the command line; thirty-five are the looks, the sweeps, the slopes, the searches and the Monte Carlo runs of Part 4, chapters 35 to 39, fifteen of them new with the part's five chapters; three are the sweep, the Monte Carlo run and the sizing of chapter 11; four are the current of a part, the Fourier table, the `sp` run and the operating-point variables of chapter 15; four of them stand beside the Python and Rust run examples of PYH-15.2, in the chapters that teach each thing); the buck's moved to `book_buck` (MD-77), so exactly 118 are held here
-    assert_eq!(commands.len(), 118, "the Book shows {} listings: {commands:?}", commands.len());
+    // the Book shows 121 listings of the binary (two are `abi-check` of the device library of the chapter on device authoring; four are the text plot, the raw file, the shell and the command of the reader's own of chapter 15; twelve are the steps of the session `tuner` of chapter 12, the dependencies kept from the command line; thirty-five are the looks, the sweeps, the slopes, the searches and the Monte Carlo runs of Part 4, chapters 35 to 39, fifteen of them new with the part's five chapters; three are the sweep, the Monte Carlo run and the sizing of chapter 11; four are the current of a part, the Fourier table, the `sp` run and the operating-point variables of chapter 15; four of them stand beside the Python and Rust run examples of PYH-15.2, in the chapters that teach each thing); the buck's moved to `book_buck` (MD-77), so exactly 120 are held here
+    // 123 with the three runs of the chopper of chapter 11: normal, fast, and its rows as CSV on standard output
+    assert_eq!(commands.len(), 123, "the Book shows {} listings: {commands:?}", commands.len());
     let html = BookHtml::content();
     let (from, to) = BookHtml::span_of(&html, "cli");
     assert!(all.iter().any(|c| c.at >= from && c.at < to) && all.iter().any(|c| c.at < from), "listings of chapter `cli` and of the other chapters are held");

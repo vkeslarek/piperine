@@ -1,6 +1,7 @@
 //! A run a host pauses: what it waits for, and the call that runs to it. A pause comes only after a step's attempt was
 //! accepted, so no step the host saw is rejected; the run goes on from the microstep after the one it paused at.
 
+use piperine_analog_solver::error::Seconds;
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use super::super::sides::{AnalogSide, DigitalSide, DigitalWaits, DigitalWatch, DigitalWatchCondition, HostCrossing, HostPlace, HostWork, Tick};
@@ -203,7 +204,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
 
     /// The refusal of `what`, the time `time`, which the run has passed.
     fn time_passed(&self, what: &str, time: f64) -> AnalogError {
-        AnalogError::simple(SolverDomain::Transient, format!("{what}, {time:e} s, lies before what is left of the run, which is past t = {:e} s", self.now))
+        let [time, now] = Seconds::apart(time, self.now);
+        AnalogError::simple(SolverDomain::Transient, format!("{what}, {time}, lies before what is left of the run, which is past t = {now}"))
     }
 
     /// Runs the transient to `stop`, the stop of the run, from where it is: a paused step goes on first, and no

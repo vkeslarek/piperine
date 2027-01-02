@@ -378,7 +378,7 @@ fn a_stream_named_like_a_signal_of_the_same_record_size_keeps_the_signals_change
     let column = table.columns.iter().position(|name| name == "Top.q").expect("the signal is a column");
     let last = table.rows.last().expect("rows")[column].clone();
     let held = Some(42u8);
-    assert_eq!(format!("{last:?}"), format!("Composite(Option(Some(Scalar(Integer({})))))", held.expect("a value")), "the signal ends at what it was committed");
+    assert_eq!(format!("{last:?}"), format!("Composite(Variant {{ enum_name: \"Option<u8>\", variant: \"Some\", form: Tuple, optional: true, fields: [(\"0\", Scalar(Integer({})))] }})", held.expect("a value")), "the signal ends at what it was committed");
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, text).expect("write");
@@ -642,13 +642,25 @@ fn an_anonymous_instance_records_under_its_own_path() {
 #[test]
 fn core02_ac1_cover_never_hit_test_not_fail_verdict() {
     // CORE-02 AC 1 (§22.6.3): a `cover` is a hit count. `rare` is never hit, `seen` is hit once of two
-    // records: neither fails the run, the three records count as checks and the hits are kept by name
+    // records: neither fails the run, none counts as a check (a `cover` counts hits alone) and the hits are kept by name
     let m = "module M() {}\ndigital for M { on at(1u) { cover(\"rare\", false); cover(\"seen\", true); } on at(2u) { cover(\"seen\", false); } }\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
     let verdict = Verdict::judge(&all);
     assert!(verdict.passed(), "{all:?}");
-    assert_eq!((verdict.checks(), verdict.failed().len()), (3, 0), "{all:?}");
+    assert_eq!((verdict.checks(), verdict.failed().len()), (0, 0), "{all:?}");
     assert_eq!(verdict.covers(), [("rare".to_string(), 0), ("seen".to_string(), 1)]);
+}
+
+#[test]
+fn a_check_of_a_kind_of_its_own_is_judged_and_counted_when_it_carries_a_pass() {
+    // the rule of a verdict holds no list of kinds: a record of `checks` that carries a `pass` is judged and counted, a
+    // `cover` counts hits alone, and one with no `pass`, as a `target`, is neither
+    let m = "module M() {}\ndigital for M { on at(1u) { check(\"mine\", \"x\", pass: false); cover(\"seen\", false); target(\"gain\", -1.0); } }\n";
+    let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
+    let verdict = Verdict::judge(&all);
+    assert!(!verdict.passed(), "{all:?}");
+    assert_eq!((verdict.checks(), verdict.failed().len()), (1, 1), "{all:?}");
+    assert_eq!(verdict.requires(), [("x".to_string(), false)]);
 }
 
 #[test]
@@ -781,4 +793,30 @@ fn an_emitted_struct_and_enum_with_derive_repr_are_the_record() {
     assert_eq!((p.as_str(), m.as_str()), ("p", "m"));
     assert_eq!(pair.leaves(), [("a".to_string(), TableCell::Integer(3)), ("b".to_string(), TableCell::Bool(true))]);
     assert_eq!(mode, &RecordField::Variant("On".to_string()));
+}
+
+#[test]
+fn the_time_of_an_event_is_the_number_it_was_asked_at_in_one_go_and_continued() {
+    // 500 ns is one of the ticks whose product by 1e-15 is one off the number 5e-7
+    let at = 5e-7;
+    // the discrete side holds this design alone: a design with an analog device keeps that side's count of a tick
+    let design = "module E() { t0: f64 = 500n; }\ndigital for E { on at(t0) { emit(\"tick\", t: now(), d: now() - t0); } }\nmodule Top() {\n    let e = E();\n}\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, design).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    for stops in [&[1e-6][..], &[3e-7, 1e-6]] {
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(stops[0]), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let mut kept = Kept::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        for stop in &stops[1..] {
+            session.continue_to(*stop).unwrap_or_else(|f| panic!("{f}"));
+            session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        }
+        let record = &kept.0[0];
+        assert_eq!(record.time, Some(at), "{stops:?}");
+        assert_eq!(record.fields, [("t".to_string(), RecordField::Real(at)), ("d".to_string(), RecordField::Real(0.0))], "{stops:?}");
+    }
 }

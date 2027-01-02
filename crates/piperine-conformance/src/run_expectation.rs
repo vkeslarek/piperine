@@ -135,7 +135,7 @@ mod tests {
                 analysis: None,
             };
             let records: Vec<Record> = checks.iter().map(record).collect();
-            RunObservation { table: Table { columns: Vec::new(), rows: TableRows::default() }, verdict: Verdict::judge(&records), records }
+            RunObservation { table: Table::new(Vec::new(), TableRows::default()), verdict: Verdict::judge(&records), records }
         }
 
         /// What a case of the item `1.1`, which lists `setup` of `std` beside its own check, says of the run that wrote `checks`.

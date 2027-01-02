@@ -23,6 +23,7 @@ Project::runs	Project.runs	test_a_package_opens_and_lists_its_runs_in_manifest_o
 CompiledDesign	CompiledDesign	test_a_compiled_design_opens_two_sessions	the build is a CompiledDesign
 CompiledDesign::build	Project.compile	test_a_compiled_design_opens_two_sessions	the named run is compiled
 CompiledDesign::built	CompiledDesign.built	test_a_compiled_design_opens_two_sessions	the build kind is compiled or cached
+CompiledDesign::own_linker	Built.own_linker	test_built_reports_the_compiled_source	none where the system linker links
 CompiledDesign::session	CompiledDesign.session	test_a_compiled_design_opens_two_sessions	two sessions give equal tables
 CompiledDesign::top	CompiledDesign.top	test_a_compiled_design_opens_two_sessions	the top is Step
 CancelToken	CancelToken	test_a_cancelled_run_raises_cancelled_error	the token is given to the run
@@ -83,7 +84,7 @@ ParamInfo	ParamInfo.check	test_metadata_keeps_parameter_order_where_text_and_str
 ParamInfo	ParamInfo.name	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the param name
 ParamInfo	ParamInfo.origin	test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances	default, alias, placement or host
 ParamInfo	ParamInfo.path	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the full path
-ParamInfo	ParamInfo.structural	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the structural flag
+ParamInfo	ParamInfo.structure	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the structure of the param
 ParamInfo	ParamInfo.value	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the set value
 ParamInfo	ParamInfo.value_type	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the written type
 Plot::of	Table.plot	test_the_rc_transient_plot_has_the_expected_labels_and_values	the RC plot
@@ -107,6 +108,7 @@ Session	Session.__exit__	test_a_session_is_a_context_manager	the context manager
 Session	Session.close	test_records_remain_after_close	close is idempotent
 Session	Session.closed	test_records_remain_after_close	closed is true after close
 Session::built	Session.built	test_built_reports_the_compiled_source	the build provenance
+Session::own_linker	Built.own_linker	test_built_reports_the_compiled_source	none where the system linker links
 Session::drive	Session.drive	test_a_text_drives_a_four_state_port	a str is a four-state pattern
 Session::metadata	Session.metadata	test_metadata_keeps_parameter_order_where_text_and_structural_flags	metadata before a run
 Session::open	Session.__init__	test_session_path_is_the_project_session_alias	Session(path, ...) opens
@@ -303,3 +305,16 @@ NoGradient::code	NoGradient.code	test_the_outcome_holds_numbers_and_no_gradient	
 ParamInfo	ParamInfo.gradient	test_metadata_says_which_params_have_a_gradient	yes, or excluded
 RunOutcome	Outcome.gradients	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
 GradientEntry	Gradient.point	test_a_dc_gradient_carries_its_point	the point of a sweep, and no time
+FastReport	FastReport	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	the report of a fast run
+FastReport	FastReport.step	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	500 ns at the stop time over 1000
+FastReport	FastReport.untested_steps	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	above 0 and no more than the steps
+FastReport	FastReport.steps	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	no fewer than the untested ones
+FastReport	FastReport.untested_time	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	a share from 0 to 1
+FastReport	FastReport.raised_bounds	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	0 where no device bounds the step
+FastReport	FastReport.close_points	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	above 0 at the ramps
+FastReport	FastReport.closest	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	the 1 ns of a ramp
+FastReport	FastReport.pulses	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	one a period, and 0 at a fast step of 1 ns
+FastReport	FastReport.first_pulse	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	its node is `Top.o`
+FastReport::warning	FastReport.warning	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	given to `warnings`, and `None` with no pulse
+RunOutcome	Outcome.fast	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	the report of a fast run, `None` for a normal one
+Table	Table.fast_step	test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it	the fast step of the run

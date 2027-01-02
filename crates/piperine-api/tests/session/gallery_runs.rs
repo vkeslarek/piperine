@@ -112,7 +112,7 @@ impl GalleryRun {
     pub(super) fn assert_drives(&self, signal: &str, samples: &[(f64, &str, &str)]) {
         for &(time, level, strength) in samples {
             let CompositeCell::Struct { fields, .. } = self.composite(signal, time) else { panic!("`{signal}` is no `Driven`") };
-            let [(_, CompositeCell::Scalar(TableCell::Text(found))), (_, CompositeCell::Variant { variant, .. })] = fields.as_slice() else {
+            let [(_, CompositeCell::Scalar(TableCell::Logic(found))), (_, CompositeCell::Variant { variant, .. })] = fields.as_slice() else {
                 panic!("`{signal}` at {time:e} s: {fields:?}")
             };
             assert_eq!((found.as_str(), variant.as_str()), (level, strength), "`{signal}` at {time:e} s");

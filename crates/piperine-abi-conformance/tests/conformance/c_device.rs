@@ -1,5 +1,5 @@
 //! The C device library, built with `cc` and opened as a file. `fixtures/device.c` is written from `docs/abi/` alone: built with no switch it conforms, and
-//! each of its seventeen switches breaks one section, which the loader or one check reports and no other check does.
+//! each of its eighteen switches breaks one section, which the loader or one check reports and no other check does.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -152,6 +152,13 @@ fn a_newer_minor_is_refused_at_open() {
     // ABI §11.3
     let cause = CDeviceLibrary::broken_by("BREAK_MINOR").open().expect_err("a newer library");
     assert_eq!(cause, format!("Library.minor {} is newer than the host's {}", u32::MAX, piperine_abi::raw::MINOR));
+}
+
+#[test]
+fn a_library_built_against_an_older_commit_site_is_refused_by_its_revision() {
+    // ABI §11.5: its list of commit sites has a stride V1 accepts, and the word the least delay is read from would name pin 0
+    let cause = CDeviceLibrary::broken_by("BREAK_REVISION").open().expect_err("a library of an older header");
+    assert_eq!(cause, format!("its build string `a C compiler` names no revision of piperine-abi, and this host reads piperine-abi r{}", piperine_abi::raw::REVISION));
 }
 
 #[test]

@@ -92,7 +92,7 @@ impl DeclaredItems {
         let reached = |index: usize| body.reaches().iter().any(|reach| matches!(reach.item, ReachedItem::Carrier { carrier, .. } if carrier as usize == index));
         let signals = body.carriers().iter().enumerate().filter(|(_, carrier)| matches!(carrier.role, CarrierRole::Signal | CarrierRole::Resolved { port: false, .. }) && self.is_public(&carrier.origin));
         for (_, carrier) in signals.filter(|(index, _)| !reached(*index)) {
-            let element = ir.written(&carrier.value_type);
+            let element = self.docs.carrier_type(&carrier.origin, &carrier.name, ir.written(&carrier.value_type));
             items.push(item(&carrier.name, "carrier", Some(carrier.count.map_or_else(|| element.clone(), |count| format!("[{element}; {count}]"))), &carrier.origin));
         }
         for observable in body.observables().iter().filter(|observable| observable.signal_nature().is_none() && self.is_public(&observable.origin)) {

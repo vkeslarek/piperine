@@ -1,5 +1,6 @@
 //! An ideal step into the stdlib `slew` (analog-operators AO-13, Part VII §22.2.10): a source whose
-//! value is a `Bit<f64>` carrier, set from 0 to 1 at 1 us, so the step has no edge at all.
+//! value is a `Bit<f64>` carrier, set from 0 to 1 at 1 us and back to 0 at 4 us, so neither step has an edge
+//! at all.
 
 /// Ideal resistor.
 module Resistor(p: Electrical, n: Electrical) {
@@ -11,9 +12,12 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 module Follower(p: Electrical, in level: Bit<f64>) {}
 analog for Follower { v(p, gnd) +> level; }
 
-/// Sets the carrier to 1 at 1 us: 0 before, 1 after, nothing between.
+/// Sets the carrier to 1 at 1 us and to 0 at 4 us: nothing between the two values.
 module Stepper(out level: Bit<f64> = 0.0) {}
-digital for Stepper { on at(1u) { level <- 1.0; } }
+digital for Stepper {
+    on at(1u) { level <- 1.0; }
+    on at(4u) { level <- 0.0; }
+}
 
 module SlewStepBench() {
     signal level: Bit<f64>;

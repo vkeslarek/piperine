@@ -9,30 +9,34 @@ pub(crate) mod source;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
-use piperine_abi::raw::leaf;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_ir::{BodyId, ChildValue, Ir, ParamProvenance};
+use piperine_digital_solver::tick::TickResolution;
+use piperine_ir::{BinaryOp, BodyId, ChildValue, Expression, Ir, ModelTypeKind, ParamProvenance, ParamStructure, ValueType};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
-use piperine_plan::{CompositeLayout, FusionChoice, PlanNetlist, DeriveParamReads};
+use piperine_plan::{FusionChoice, PlanNetlist, DeriveParamReads};
+use piperine_solver::Workers;
 use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier,
     TransferInput, TransientAnalysisOptions,
 };
-use piperine_transpile::{Compiled, ExternalStructure, Settings, Transpiler};
+use piperine_transpile::{BuildStep, Compiled, ExternalStructure, Settings, Transpiler};
 
 mod force;
 mod fourier_window;
 mod frequency;
 mod gradients;
 mod carrier_write;
+mod circuit_ties;
 mod host_carrier;
 mod host_write;
 mod joint_params;
@@ -46,6 +50,7 @@ pub(crate) mod paths;
 mod periodic;
 mod read;
 mod resolved_request;
+mod row_feed;
 mod run;
 mod scattering;
 mod sensitivity;
@@ -65,16 +70,19 @@ use operating_point::OperatingPointRunner;
 pub(crate) use param_trial::ParamTrial;
 use periodic::PeriodicRunner;
 pub(crate) use resolved_request::ResolvedRequest;
+use row_feed::RowFeed;
 use run::AnalysisRun;
 use scattering::ScatteringRunner;
 use sensitivity::SensitivityRunner;
 use small_signal::SmallSignalRunner;
 use sweep::DcSweepRunner;
 
+use piperine_transpile::OwnLinkerReason;
 use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
 use crate::composite::OptionType;
 use crate::failure::Failure;
+use crate::failure::SourceTexts;
 use crate::gradients::{FloatLeaf, GradientParams, SignalNames};
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::NoiseProbe;
@@ -82,22 +90,21 @@ use crate::held::Held;
 use crate::host_value::HostValue;
 use crate::host::{ScheduledAction, TimedChange, TimedSet};
 use crate::metadata::{DeclaredItems, Metadata};
-use crate::leaf_input::LeafInput;
 use crate::param_text::{ParamText, ParamTextScalar as ParamScalar};
 use crate::pins::{PinPins, Unbound};
-use crate::params::{Changed, Derive, Params, Underived};
+use crate::params::{Changed, Derive, Params, Underived, Stated};
 use crate::plot::Plot;
 use crate::probe::{NamedFlow, Probe};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::record::{Record, RecordDelivery, Streams};
 use crate::record_file::RecordFile;
-use crate::run_sink::RunSink;
+use crate::run_sink::{LentSink, RunSink};
 use crate::run_stack::RunStack;
-use crate::table::Table;
+use crate::table::{TableColumn, Table};
 use crate::table_file::TableFile;
 use crate::project::Project;
 use crate::run_control::{SessionCall, SessionState, StopReason};
-use crate::request::{PointLimit, RequestAnalysis, RequestOptions, RunSpec};
+use crate::request::{FastChoice, PointLimit, RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
 use crate::outcome::RunOutcome;
@@ -181,6 +188,8 @@ pub(crate) struct FrontEnd {
     pub(crate) warnings: Vec<String>,
     /// The time of the load, check and elaboration stages.
     pub(crate) timing: FrontEndTiming,
+    /// What each file read as.
+    pub(crate) sources: SourceTexts,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -239,7 +248,12 @@ impl ParamPath {
     /// is created (`external`, recorded when the descriptor was held to its module; [`ExternalStructure::NONE`] before
     /// the design is compiled).
     pub fn is_structural(&self, ir: &Ir, external: &ExternalStructure) -> bool {
-        self.selects_body(ir) || ir.instance_at(&self.instance).is_some_and(|instance| external.marks(instance.body().id(), &self.param))
+        self.selects_body(ir) || self.is_read_by_its_descriptor(ir, external)
+    }
+
+    /// Whether the descriptor of this param's extern body reads it when the instance is created.
+    fn is_read_by_its_descriptor(&self, ir: &Ir, external: &ExternalStructure) -> bool {
+        ir.instance_at(&self.instance).is_some_and(|instance| external.marks(instance.body().id(), &self.param))
     }
 
     /// The type this param is declared with.
@@ -259,7 +273,7 @@ impl ParamPath {
     /// Whether this param is an `Option<T>` of a `T` of one value, through every `Option` it nests: a number given to it is
     /// `Some(number)`, under the rule a param of type `T` takes it by. An `Option` of a composite is no such param.
     fn is_option_of_one_value(&self, ir: &Ir) -> bool {
-        self.declared_type(ir).is_some_and(|ty| OptionType::some_leaves(ir, ty, "", LeafInput::Number(0.0)).is_some())
+        self.declared_type(ir).is_some_and(|ty| OptionType::some_leaves(ir, ty, "", HostValue::Real(0.0)).is_some())
     }
 
     /// `E0802` for the number `value` when the type this param holds cannot take it.
@@ -287,7 +301,7 @@ impl ParamPath {
         while let Some(option) = OptionType::variants(ir, &ty) {
             let tag = if leaf.is_empty() { "tag".to_string() } else { format!("{leaf}.tag") };
             // the tag is `Some`'s when writing it changes nothing
-            let some = params.leaf_change(&self.instance, &self.param, &tag, &LeafInput::Number(option.some as f64)).ok()?;
+            let some = params.leaf_change(&self.instance, &self.param, &tag, &HostValue::Real(option.some as f64)).ok()?;
             if some.bytes != some.old {
                 return None;
             }
@@ -310,7 +324,7 @@ impl ParamPath {
     /// sensitivity) would reach the child and not that read.
     pub fn refuse_read_at_elaboration(&self, ir: &Ir) -> Result<(), Failure> {
         match self.reader(ir) {
-            Some(reader) => Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`, which took its value when the design was elaborated, so a write after the session opened would not reach that read: give it as a run param (before `open`), which elaborates anew", self.label()) }),
+            Some(reader) => Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`: another placement's param is worked out from it when the design is elaborated, so set it before the session opens (a run param, which elaborates anew)", self.label()) }),
             None => Ok(()),
         }
     }
@@ -341,22 +355,83 @@ impl ParamPath {
     /// descriptor marks `STRUCTURAL` is not one: its request value reaches the device as a write before the run, as every
     /// other param's does.
     pub fn selects_body(&self, ir: &Ir) -> bool {
-        ir.instance_at(&self.instance).is_some_and(|instance| instance.body().params().iter().any(|p| p.name == self.param && p.structural))
+        ir.instance_at(&self.instance).is_some_and(|instance| instance.body().params().iter().any(|p| p.name == self.param && p.structure != ParamStructure::Free))
     }
 
-    /// `E0803` when this param is structural ([`ParamPath::is_structural`]): its value is read once, when the body is
-    /// elaborated or the extern instance created, so a write of it after the session opened (a `set` at any time, a sweep
-    /// of it) would run with its old value; it is refused (§23.1 rule 7). Its value before the run is a request param, an
-    /// elaboration input. A param a read took at elaboration is refused as well ([`ParamPath::refuse_read_at_elaboration`]).
-    pub fn refuse_structural(&self, ir: &Ir, external: &ExternalStructure) -> Result<(), Failure> {
+    /// The variant the body of this param's instance was built for, when which variant it holds selects that body: the
+    /// one the param's check holds it to (ABI §9.3).
+    fn pinned_variant(&self, ir: &Ir) -> Option<u32> {
+        let instance = ir.instance_at(&self.instance)?;
+        let params = instance.body().params();
+        let index = params.iter().position(|p| p.name == self.param && p.structure == ParamStructure::Variant)?;
+        let mut pending = vec![params[index].check?];
+        while let Some(at) = pending.pop() {
+            match ir.expression(at) {
+                Expression::Binary { operator: BinaryOp::And, left, right } => pending.extend([*left, *right]),
+                Expression::IsVariant { expression, variant } if matches!(ir.expression(*expression), Expression::Param(read) if *read as usize == index) => return Some(*variant),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// Whether writing `value` to this param, or to its leaf `leaf`, keeps the variant its body was built for. An
+    /// optional is given or not by the value itself; of any other enum the leaf `tag` alone says which variant.
+    fn keeps_variant(&self, ir: &Ir, held: u32, leaf: Option<&str>, value: &HostValue) -> bool {
+        let Some(ValueType::Enum(id)) = self.declared_type(ir) else { return true };
+        let ModelTypeKind::Enum { variants, .. } = &ir.type_data(*id).kind else { return true };
+        let Some(variant) = variants.get(held as usize) else { return true };
+        match leaf {
+            None if OptionType::payload(ir, &ValueType::Enum(*id)).is_some() => variant.fields.is_empty() == matches!(value, HostValue::Text(text) if text.trim() == "None"),
+            Some("tag") => match value {
+                HostValue::Real(real) => *real == variant.discriminant as f64,
+                HostValue::Integer(integer) => *integer == variant.discriminant,
+                _ => true,
+            },
+            _ => true,
+        }
+    }
+
+    /// `E0803` when writing `value` to this param, or to its leaf `leaf`, after the session opened would change what was
+    /// built: a param structural whole ([`ParamPath::is_structural`]) has its value read once, when the body is elaborated
+    /// or the extern instance created, so a write of it (a `set` at any time, a sweep of it) would run with its old value;
+    /// it is refused (§23.1 rule 7). Of one structural by its variant the write that changes the variant is. Its value
+    /// before the run is a request param, an elaboration input. A param a read took at elaboration is refused as well
+    /// ([`ParamPath::refuse_read_at_elaboration`]).
+    pub fn refuse_structural(&self, ir: &Ir, external: &ExternalStructure, leaf: Option<&str>, value: &HostValue) -> Result<(), Failure> {
+        if let Some(held) = self.pinned_variant(ir)
+            && !self.is_read_by_its_descriptor(ir, external)
+        {
+            if self.keeps_variant(ir, held, leaf, value) {
+                return self.refuse_read_at_elaboration(ir);
+            }
+            let holds = self.variant_said(ir, held);
+            return Err(Failure::Host { code: "E0803", message: format!("`{}` {holds}, and which it holds selects the body at elaboration, so a write after the session opened would run the other body's code: give it as a request param (before `open`) or re-elaborate", self.label()) });
+        }
         if !self.is_structural(ir, external) {
             return self.refuse_read_at_elaboration(ir);
         }
-        let read = match ir.instance_at(&self.instance).is_some_and(|instance| instance.body().external().is_some()) {
+        let extern_body = ir.instance_at(&self.instance).is_some_and(|instance| instance.body().external().is_some());
+        if !extern_body && self.reader(ir).is_some() {
+            return self.refuse_read_at_elaboration(ir);
+        }
+        let read = match extern_body {
             true => "the descriptor of its extern module reads it when the instance is created",
             false => "its value selects the body at elaboration",
         };
         Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: {read}, so a write after the session opened would run the old value: give it as a request param (before `open`) or re-elaborate", self.label()) })
+    }
+
+    /// What the param was built holding, `held` the position of the variant in its enum, as a refusal says it.
+    fn variant_said(&self, ir: &Ir, held: u32) -> String {
+        let Some(ValueType::Enum(id)) = self.declared_type(ir) else { return "holds one variant".to_string() };
+        let ModelTypeKind::Enum { variants, .. } = &ir.type_data(*id).kind else { return "holds one variant".to_string() };
+        let Some(variant) = variants.get(held as usize) else { return "holds one variant".to_string() };
+        match OptionType::payload(ir, &ValueType::Enum(*id)) {
+            Some(_) if variant.fields.is_empty() => "is not given".to_string(),
+            Some(_) => "is given".to_string(),
+            None => format!("holds `{}`", variant.name),
+        }
     }
 
     /// The params of the children of this param's instance whose placement derives them from it
@@ -395,29 +470,33 @@ pub struct ParamTarget {
 }
 
 impl ParamTarget {
-    /// `entry` as a param of `ir`, or as a leaf of a composite param (`<instance>.<param>.<leaf>`,
-    /// the instance in full or relative to `top`, and left out for a param of `top` itself). `E0801` when it names neither; a composite
-    /// param named without a leaf is `E0802` listing its leaves, except an `Option` of a value, which takes a number as `Some`.
-    pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<ParamTarget, Failure> {
-        match ParamPath::resolve(ir, top, entry) {
-            Ok(param) => {
-                let composite = ir.instance_at(&param.instance).and_then(|i| i.body().params().iter().find(|p| p.name == param.param).map(|p| ir.is_composite_value(&p.value_type)));
-                if composite == Some(true) && !param.is_option_of_one_value(ir) {
-                    return Err(Failure::Host { code: "E0802", message: format!("`{entry}` is a composite param: name one of its leaves, `{entry}.<leaf>`") });
-                }
-                Ok(ParamTarget { param, leaf: None })
-            }
-            Err(named) => ParamTarget::leaf(ir, top, entry).ok_or(named),
-        }
+    /// Whether the variant of this param alone selects its body and writing `value` here keeps it, so that the write is
+    /// one of a value: the design serves it as it is.
+    pub(crate) fn keeps_the_variant(&self, ir: &Ir, value: &HostValue) -> bool {
+        self.param.pinned_variant(ir).is_some_and(|held| self.param.keeps_variant(ir, held, self.leaf.as_deref(), value)) && !self.param.gives_an_initial_value(ir) && self.param.reader(ir).is_none()
     }
 
-    /// `entry` as a `--param` text names it: a whole param (of any type, a composite included: its type reads the text) or,
-    /// failing that, a leaf of a composite param. `E0801` when it names neither.
-    pub fn resolve_text(ir: &Ir, top: &str, entry: &str) -> Result<ParamTarget, Failure> {
-        match ParamPath::resolve(ir, top, entry) {
-            Ok(param) => Ok(ParamTarget { param, leaf: None }),
-            Err(named) => ParamTarget::leaf(ir, top, entry).ok_or(named),
+    /// [`ParamPath::refuse_structural`] of a write of `value` to this target.
+    pub(crate) fn refuse_structural(&self, ir: &Ir, external: &ExternalStructure, value: &HostValue) -> Result<(), Failure> {
+        self.param.refuse_structural(ir, external, self.leaf.as_deref(), value)
+    }
+
+    /// `entry` as a param of `ir`, or as a leaf of a composite param (`<instance>.<param>.<leaf>`,
+    /// the instance in full or relative to `top`, and left out for a param of `top` itself); `E0801` when it names neither.
+    /// `value`, where one is known, is what the host gives it: a real given to a composite param named without a leaf is
+    /// `E0802` listing how to name one, except an `Option` of a value, which takes it as `Some`; any other value of a whole
+    /// composite param is read by its type.
+    pub fn resolve(ir: &Ir, top: &str, entry: &str, value: Option<&HostValue>) -> Result<ParamTarget, Failure> {
+        let target = match ParamPath::resolve(ir, top, entry) {
+            Ok(param) => ParamTarget { param, leaf: None },
+            Err(named) => ParamTarget::leaf(ir, top, entry).ok_or(named)?,
+        };
+        let param = &target.param;
+        let composite = target.leaf.is_none() && param.declared_type(ir).is_some_and(|ty| ir.is_composite_value(ty));
+        if matches!(value, Some(HostValue::Real(_))) && composite && !param.is_option_of_one_value(ir) {
+            return Err(Failure::Host { code: "E0802", message: format!("`{entry}` is a composite param: name one of its leaves, `{entry}.<leaf>`") });
         }
+        Ok(target)
     }
 
     /// `entry` as `<instance>.<param><leaf>`: the longest instance path, then a composite param of
@@ -486,25 +565,10 @@ impl ParamTarget {
     }
 
     /// Whether what this target names is a whole number: the param, the value of its `Some`, or the leaf.
-    fn holds_an_integer(&self, ir: &Ir) -> bool {
+    pub(crate) fn holds_an_integer(&self, ir: &Ir) -> bool {
         match &self.leaf {
             Some(leaf) => self.param.declared_type(ir).is_some_and(|ty| FloatLeaf::named(ir, ty, leaf).is_none()),
             None => self.param.held_type(ir).is_some_and(|ty| ty.is_integer()),
-        }
-    }
-
-    /// `value` as a text this leaf reads: the name of a flag, every digit of a whole number, else the shortest decimal.
-    pub(crate) fn leaf_text(&self, ir: &Ir, value: f64) -> String {
-        let layout = ir.instance_at(&self.param.instance).and_then(|instance| {
-            let param = instance.body().params().iter().find(|param| param.name == self.param.param)?;
-            CompositeLayout::of(ir, &param.value_type)
-        });
-        let is_flag = layout.is_some_and(|layout| layout.leaves().iter().any(|held| Some(&held.name) == self.leaf.as_ref() && held.leaf == leaf::BOOL));
-        match value {
-            _ if is_flag && value == 0.0 => "false".to_string(),
-            _ if is_flag && value == 1.0 => "true".to_string(),
-            _ if value.is_finite() && value.fract() == 0.0 => format!("{value:.0}"),
-            _ => HostValue::Real(value).shown(),
         }
     }
 
@@ -518,52 +582,33 @@ impl ParamTarget {
 }
 
 impl Session {
-    /// Gives `input` to `leaf` of the composite param `path` names, exactly at any width.
-    pub(crate) fn give_leaf(write: &mut HostWrite, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
-        let change = write.table().leaf_change(&path.instance, &path.param, leaf, input)?;
-        Session::give_composite(write, path, change.label(), change.bytes, input.shown())
+    /// The tick of the runs of this session: the request's `resolution`, else 1 fs.
+    pub(crate) fn tick_resolution(&self) -> TickResolution {
+        self.spec.options.resolution.map_or_else(TickResolution::default, |seconds_per_tick| TickResolution { seconds_per_tick, discrete_alone: false })
     }
 
-    /// Gives `input`, a value of a request, to `leaf` of the composite param `path` names. A key param ([`ParamPath::selects_body`])
-    /// is an elaboration input already used, so the design holds the value and it is only checked against the leaf's type.
-    pub(crate) fn give_request_leaf(write: &mut HostWrite, ir: &Ir, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
-        if path.selects_body(ir) {
-            return write.table().leaf_change(&path.instance, &path.param, leaf, input).map(drop);
-        }
-        Session::give_leaf(write, path, leaf, input)
+    /// Gives `input` to `leaf` of the composite param `path` names, exactly at any width.
+    pub(crate) fn give_leaf(write: &mut HostWrite, path: &ParamPath, leaf: &str, input: &HostValue) -> Result<(), Failure> {
+        let change = write.table().leaf_change(&path.instance, &path.param, leaf, input)?;
+        Session::give_composite(write, path, change.label(), change.bytes, input.refused_as())
     }
 
     /// Gives `text` to the param `path` names as its type reads it (D24): an integer
     /// literal, a variant name, `None` or a value of `T`. A refusal changes nothing (`E0802`). An integer an
     /// `f64` cannot hold is written as its exact pin bytes.
     pub(crate) fn give_text(write: &mut HostWrite, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
-        Session::read_text(write, ir, path, text).map_err(|failure| Session::name_text(failure, &path.label(), text))
-    }
-
-    /// `failure`, when it is the refusal of a write (`E0802`: "`<label>` refuses the value ..."), as the user's own text states it:
-    /// the param and the text they gave (`Open`, `Some(0.5)`), never the tag or the leaf the text became.
-    fn name_text(failure: Failure, label: &str, text: &str) -> Failure {
-        match failure {
-            Failure::Host { code: "E0802", message } => match message.split_once("refuses the value ").and_then(|(_, rest)| rest.split_once(": ")) {
-                Some((_, reason)) => Failure::Host { code: "E0802", message: format!("`{label}` refuses the value `{text}`: {reason}") },
-                None => Failure::Host { code: "E0802", message },
-            },
-            other => other,
-        }
-    }
-
-    /// [`Session::give_text`] before its refusals are renamed. What a refusal names is the user's own text.
-    fn read_text(write: &mut HostWrite, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
         let shown = format!("`{text}`");
+        // a refusal names the param and the text the user gave (`Open`, `Some(0.5)`), never the tag or the leaf it became
+        let stated = Stated { label: path.label(), shown: shown.clone() };
         let change = match ParamText::read(ir, path, text)? {
             ParamText::Exact { bytes } => write.table().given_exact(&path.instance, &path.param, bytes, text)?,
             ParamText::Pattern { bytes } => return Session::give_composite(write, path, path.label(), bytes, shown),
             ParamText::Whole(scalar) => match (scalar.exact_real(), scalar) {
-                (Some(value), _) => write.table().given_number(&path.instance, &path.param, value)?,
+                (Some(value), _) => write.table().given_number_stated(&path.instance, &path.param, value, Some(&stated))?,
                 (None, ParamScalar::Integer(value)) => write.table().given_integer(&path.instance, &path.param, value)?,
                 (None, _) => return Ok(()),
             },
-            ParamText::Leaves { leaves } => return Session::give_leaves(write, path, &leaves, shown),
+            ParamText::Leaves { leaves } => return Session::give_leaves(write, path, &leaves, shown, Some(&stated)),
         };
         write.give(path.label(), shown, change);
         Ok(())
@@ -571,11 +616,11 @@ impl Session {
 
     /// Gives the leaves of the param `path` names, an `Option`'s each tag down to the payload (`shown` is what the host gave): all
     /// on a copy of the table, so the param changes once, whole.
-    fn give_leaves(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, LeafInput)], shown: String) -> Result<(), Failure> {
+    fn give_leaves(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, HostValue)], shown: String, stated: Option<&Stated>) -> Result<(), Failure> {
         let mut working = write.table().clone();
         let mut bytes = Vec::new();
         for (leaf, input) in leaves {
-            let change = working.leaf_change(&path.instance, &path.param, leaf, input)?;
+            let change = working.leaf_change_stated(&path.instance, &path.param, leaf, input, stated)?;
             working.apply_leaf(&change);
             bytes = change.bytes;
         }
@@ -587,9 +632,9 @@ impl Session {
     /// `E0802`, alike for both, for a number the type does not take.
     pub(crate) fn give_number(write: &mut HostWrite, ir: &Ir, path: &ParamPath, value: f64) -> Result<(), Failure> {
         path.refuse_unfit_number(ir, write.table(), value)?;
-        let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", LeafInput::Number(value)));
+        let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", HostValue::Real(value)));
         if let Some(leaves) = leaves {
-            return Session::give_leaves(write, path, &leaves, format!("Some({value})"));
+            return Session::give_leaves(write, path, &leaves, format!("Some({value})"), None);
         }
         let change = write.table().given_number(&path.instance, &path.param, value)?;
         write.give(path.label(), change.shown(), change);
@@ -609,23 +654,29 @@ impl Session {
         Ok(())
     }
 
-    /// Writes the `--param` entry `text` of `target`: a leaf of a composite takes a number or a flag, a whole param is read
-    /// by its type. A key param ([`ParamPath::selects_body`]) is an elaboration input already used, so its text is only
-    /// checked against its type; every other param, one an extern descriptor marks `STRUCTURAL` included, is written, as
-    /// the numeric request path writes it.
-    pub(crate) fn give_target_text(write: &mut HostWrite, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
-        match &target.leaf {
-            Some(leaf) => Session::give_request_leaf(write, ir, &target.param, leaf, &LeafInput::Text(text.to_string())),
-            None if target.param.selects_body(ir) => ParamText::read(ir, &target.param, text).map(|_| ()),
-            None => Session::give_text(write, ir, &target.param, text),
+    /// Gives `value`, a value of a request, to `target`. A key param ([`ParamPath::selects_body`]) is an elaboration input
+    /// already used, so the design holds the value and it is only checked against its type; every other param, one an extern
+    /// descriptor marks `STRUCTURAL` included, is written.
+    pub(crate) fn give_request(write: &mut HostWrite, ir: &Ir, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
+        if target.param.selects_body(ir) {
+            return Session::refuse_value(ir, write.table(), target, value);
+        }
+        Session::give_value(write, ir, target, value)
+    }
+
+    /// `E0802` for a value the param or the leaf `target` names does not hold, with nothing written.
+    pub(crate) fn refuse_value(ir: &Ir, params: &Params, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
+        match (&target.leaf, value) {
+            (Some(leaf), value) => params.leaf_change(&target.param.instance, &target.param.param, leaf, value).map(drop),
+            (None, HostValue::Real(real)) => target.param.refuse_unfit_number(ir, params, *real),
+            (None, other) => ParamText::read(ir, &target.param, &other.shown()).map(drop),
         }
     }
 
     /// Gives `value`, a value of the host, to `target`: a real is the number itself, any other value is read by the type.
     pub(crate) fn give_value(write: &mut HostWrite, ir: &Ir, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
         match (&target.leaf, value) {
-            (Some(leaf), HostValue::Real(real)) => Session::give_leaf(write, &target.param, leaf, &LeafInput::Number(*real)),
-            (Some(leaf), other) => Session::give_leaf(write, &target.param, leaf, &LeafInput::Text(other.shown())),
+            (Some(leaf), value) => Session::give_leaf(write, &target.param, leaf, value),
             (None, HostValue::Real(real)) => Session::give_number(write, ir, &target.param, *real),
             (None, other) => Session::give_text(write, ir, &target.param, &other.shown()),
         }
@@ -635,13 +686,12 @@ impl Session {
 impl Session {
     /// `spec` of `project`, from source to a bound circuit of the compiled design; `settings` locate `rustc` and the cache.
     pub fn open(project: &Project, spec: &RunSpec, settings: &Settings) -> Result<Session, Failure> {
-        Session::open_announced(project, spec, settings, &mut |_| {})
+        Session::open_announced(project, spec, settings, &mut |_, _| {})
     }
 
-    /// [`Session::open`], calling `compiling` with the top's name once, before `rustc` runs, when
-    /// the transpiler builds a design the cache does not hold: a host says so
-    /// while the build runs, not after.
-    pub fn open_announced(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
+    /// [`Session::open`], calling `compiling` with the top's name and each [`BuildStep`] when the transpiler builds a design
+    /// the cache does not hold (`BuildStep::Started` once, before `rustc` runs): a host says so while the build runs, not after.
+    pub fn open_announced(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str, BuildStep)) -> Result<Session, Failure> {
         CompiledDesign::open(project, spec, settings, compiling)
     }
 
@@ -659,15 +709,15 @@ impl Session {
         let mut context = Session::context_of(&spec.options);
         let (decision, fusion) = Session::fusion_of(design, spec);
         let mut circuit = Session::circuit_of(design, &spec.options, decision.choice(&spec.options))?;
-        if let Some(swept) = &request.swept {
-            swept.param.refuse_structural(ir, compiled.external_structure())?;
+        if let (Some(swept), RequestAnalysis::Dc { from, .. }) = (&request.swept, &spec.analysis) {
+            swept.refuse_structural(ir, compiled.external_structure(), &HostValue::Real(*from))?;
         }
         let mut joint = JointParams::of(ir, compiled);
         joint.request(&request)?;
         for (path, value) in point {
             joint.value(path, value)?;
         }
-        let ResolvedRequest { probes, mut streams, swept, params: _, texts: _, nodeset, transfer, noise, gradients } = request;
+        let ResolvedRequest { probes, mut streams, swept, params: _, nodeset, transfer, noise, gradients } = request;
         if streams.awaits_external() {
             streams.add_external(ExternalRecords::of(ir, compiled)?);
             streams.keep(&spec.streams)?;
@@ -676,14 +726,19 @@ impl Session {
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         context.reads_variables = probes.iter().any(|probe| matches!(probe, Probe::OperatingPointVariable { .. }));
+        context.host_reads = Probe::host_reads(&probes, &circuit)?;
         let table = joint.commit(compiled, &mut circuit)?;
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
         // the columns of a transient are its probes; every other table names its own
         let columns = match &spec.analysis {
-            RequestAnalysis::Transient { .. } => std::iter::once("time".to_string()).chain(probes.iter().map(Probe::label)).chain(SignalNames::of(ir, &probes, &gradients).columns()).collect(),
+            RequestAnalysis::Transient { .. } => {
+                let shown = probes.iter().enumerate().map(|(at, probe)| TableColumn::probe(probe.label(), at));
+                let derived = SignalNames::of(ir, &probes, &gradients).columns().into_iter().map(TableColumn::from);
+                std::iter::once(TableColumn::from("time")).chain(shown).chain(derived).collect()
+            }
             _ => Vec::new(),
         };
-        let rows = Table { columns, rows: Default::default() };
+        let rows = Table::of(columns, Default::default());
         Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, gradients, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None, verdict: RunVerdict::default() })
     }
 
@@ -696,7 +751,9 @@ impl Session {
             Some(netlist) => netlist.circuit(compiled),
             None => compiled.circuit(),
         };
-        circuit.map_err(|error| Failure::Backend(format!("the compiled design cannot bind: {error}")))
+        let mut circuit = circuit.map_err(|error| Failure::Backend(format!("the compiled design cannot bind: {error}")))?;
+        circuit.set_workers(Workers::of_count(options.threads.and_then(|count| NonZeroUsize::new(count as usize))));
+        Ok(circuit)
     }
 
     /// Makes the run about to start one the host may stop at any microstep and force the carriers of (§23.1): every instance is its
@@ -745,10 +802,10 @@ impl Session {
     fn swept_of(ir: &Ir, spec: &RunSpec) -> Result<Option<ParamTarget>, Failure> {
         Ok(match &spec.analysis {
             RequestAnalysis::Dc { sweep, from, to, step } => {
-                let target = ParamTarget::resolve(ir, ir.top().path(), sweep)?;
+                let target = ParamTarget::resolve(ir, ir.top().path(), sweep, Some(&HostValue::Real(*from)))?;
                 // a sweep of a key param needs one elaboration per value, which a batch gives (`sweeps`): refused before
                 // anything compiles, and a param an extern descriptor marks once the descriptor is read
-                target.param.refuse_structural(ir, &ExternalStructure::NONE)?;
+                target.refuse_structural(ir, &ExternalStructure::NONE, &HostValue::Real(*from))?;
                 target.refuse_rounded_steps(ir, *from, *to, *step)?;
                 Some(target)
             }
@@ -819,7 +876,7 @@ impl Session {
     }
 
     /// What the `tf`, `pz` and `sens` requests name, resolved against `ir` before anything compiles:
-    /// the voltage source `input` (`E0801` for an instance with no source flow, or several, as `i(source)`), the node `output` (`E0801`), the `wrt` params (`E0801`; `P0010` for one a child
+    /// the instance `input` (`E0801` for an instance with no branch, or more than one, as `i(source)`), the node `output` (`E0801`), the `wrt` params (`E0801`; `P0010` for one a child
     /// derives a param from), and for `sens` that no printed signal is a discrete net (`P0010`).
     fn small_signal_of(ir: &Ir, spec: &RunSpec, probes: &[Probe]) -> Result<Option<Transfer>, Failure> {
         let top = ir.top().path();
@@ -921,41 +978,56 @@ impl Session {
         let mut clock = StageClock::start();
         let design = project.design(spec)?;
         let load = clock.since_last();
-        let (design, top, warnings) = Session::checked_design(design, spec, project.denies_warnings())?;
-        let check = clock.since_last();
-        let (ir, top, declared) = Session::elaborated(design, top, spec)?;
-        Ok(FrontEnd { ir, top, declared, warnings, timing: FrontEndTiming { load, check, elaborate: clock.since_last() } })
+        match Session::staged(&design, spec, project.denies_warnings(), &mut clock) {
+            Ok((checked, check)) => match Session::elaborated(&checked, spec) {
+                Ok((ir, declared)) => {
+                    let timing = FrontEndTiming { load, check, elaborate: clock.since_last() };
+                    Ok(FrontEnd { ir, top: checked.top, declared, warnings: checked.warnings, timing, sources: SourceTexts::of(&design) })
+                }
+                Err(found) => {
+                    drop(checked);
+                    Err(Session::diagnosed("elaborate", design, found))
+                }
+            },
+            Err(refused) => Err(refused.of(design)),
+        }
     }
 
     /// A loaded design checked: its diagnostics empty, every item typed (reached from the top or not: a run fails as a
     /// check does), its top chosen and checked. The design, its top and its rendered warnings, which are the errors of the
     /// failure when `deny_warnings`.
-    fn checked_design(design: Design, spec: &RunSpec, deny_warnings: bool) -> Result<(Design, String, Vec<String>), Failure> {
+    fn checked_design<'d>(design: &'d Design, spec: &RunSpec, deny_warnings: bool) -> Result<CheckedTop<'d>, Refused> {
         if !design.diagnostics().is_empty() {
-            let found = design.diagnostics().to_vec();
-            return Err(Failure::Diagnostics { stage: "parse", design: Box::new(design), found });
+            return Err(Refused::Load);
         }
-        let warnings = match Types::review_model(&design) {
-            Ok(warnings) => warnings,
-            Err(found) => return Err(Session::diagnosed("typeck", design, found)),
-        };
-        let top = Session::top_of(&design, spec)?;
-        if let Err(found) = Types::check(&design, &top) {
-            return Err(Session::diagnosed("typeck", design, found));
-        }
-        let (design, warnings) = Session::warned(design, warnings, deny_warnings)?;
-        Ok((design, top, warnings))
+        let warnings = Types::review_model(design).map_err(Refused::Checked)?;
+        let top = Session::top_of(design, spec).map_err(|failure| Refused::Other(Box::new(failure)))?;
+        let types = Types::check(design, &top).map_err(Refused::Checked)?;
+        let warnings = Session::rendered_warnings(design, warnings, deny_warnings).map_err(Refused::Checked)?;
+        Ok(CheckedTop { design, types, top, warnings })
+    }
+
+    /// [`Self::checked_design`], and the time it took on `clock`.
+    fn staged<'d>(design: &'d Design, spec: &RunSpec, deny_warnings: bool, clock: &mut StageClock) -> Result<(CheckedTop<'d>, Duration), Refused> {
+        let checked = Session::checked_design(design, spec, deny_warnings)?;
+        Ok((checked, clock.since_last()))
     }
 
     /// The warnings of a checked design, each rendered against its file; a failure of the `typeck` stage that holds them as
     /// errors when `deny` and there is one (§0.2).
     pub(crate) fn warned(design: Design, found: Vec<DesignDiagnostic>, deny: bool) -> Result<(Design, Vec<String>), Failure> {
-        if deny && !found.is_empty() {
-            let denied = found.into_iter().map(|d| DesignDiagnostic { file: d.file, diagnostic: d.diagnostic.denied() }).collect();
-            return Err(Session::diagnosed("typeck", design, denied));
+        match Session::rendered_warnings(&design, found, deny) {
+            Ok(rendered) => Ok((design, rendered)),
+            Err(denied) => Err(Session::diagnosed("typeck", design, denied)),
         }
-        let rendered = found.iter().map(|d| Failure::rendered(&design, d)).collect();
-        Ok((design, rendered))
+    }
+
+    /// The warnings `found` rendered, or, when `deny` and there is one, the errors they are.
+    fn rendered_warnings(design: &Design, found: Vec<DesignDiagnostic>, deny: bool) -> Result<Vec<String>, Vec<DesignDiagnostic>> {
+        if deny && !found.is_empty() {
+            return Err(found.into_iter().map(|d| DesignDiagnostic { file: d.file, diagnostic: d.diagnostic.denied() }).collect());
+        }
+        Ok(found.iter().map(|d| Failure::rendered(design, d)).collect())
     }
 
     /// The warnings of the check of this session's design, each rendered against its file.
@@ -965,27 +1037,27 @@ impl Session {
 
     /// A checked design elaborated at `top`. The before-run bindings of key params are elaboration inputs: the
     /// elaborator lowers the variant of their values; every other binding is written after.
-    fn elaborated(design: Design, top: String, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems), Failure> {
-        let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts).with_observed(&spec.print);
+    fn elaborated(checked: &CheckedTop<'_>, spec: &RunSpec) -> Result<(Arc<Ir>, DeclaredItems), Vec<DesignDiagnostic>> {
+        let given: Vec<(String, String)> = spec.params.iter().map(|(entry, value)| (entry.clone(), value.written())).collect();
+        let bound = piperine_language::elaboration::StructuralOverrides::new(&given);
+        let bound = bound.with_observed(&spec.print);
         let bound = bound.with_read_nodes(spec.named_nodes().map(|(_, entry)| entry));
         let bound = match &spec.analysis {
             RequestAnalysis::Dc { sweep, from, .. } => bound.with_first_point(sweep, *from),
             _ => bound,
         };
-        match Session::elaborated_ir(&design, &top, bound) {
-            Ok(ir) => Ok((Arc::new(ir), top, DeclaredItems::of_design(&design))),
-            Err(found) => Err(Session::diagnosed("elaborate", design, found)),
-        }
+        let ir = Session::elaborated_ir(checked, bound)?;
+        Ok((Arc::new(ir), DeclaredItems::of_design(checked.design)))
     }
 
     /// The IR of `design` at `top` for the bindings `bound`. A design only the first point of its `dc` sweep breaks is refused by the
     /// code of a point (§23.1 rule 5): a `where` it makes false is `E0802`.
-    fn elaborated_ir(design: &Design, top: &str, bound: piperine_language::elaboration::StructuralOverrides) -> Result<Ir, Vec<DesignDiagnostic>> {
-        let refused = match Elaborator::new(design).run_with(top, &bound) {
+    fn elaborated_ir(checked: &CheckedTop<'_>, bound: piperine_language::elaboration::StructuralOverrides) -> Result<Ir, Vec<DesignDiagnostic>> {
+        let refused = match Elaborator::new(checked.design).run_checked(&checked.types, &bound) {
             Ok(ir) => return Ok(ir),
             Err(refused) => refused,
         };
-        Elaborator::new(design).run_with(top, &bound.without_first_point())?;
+        Elaborator::new(checked.design).run_checked(&checked.types, &bound.without_first_point())?;
         Err(refused
             .into_iter()
             .map(|mut found| {
@@ -1011,12 +1083,24 @@ impl Session {
         if last == CompileStage::Load {
             return Ok(timing);
         }
-        let (design, top, _) = Session::checked_design(design, spec, project.denies_warnings())?;
-        timing.set(CompileStage::Check, clock.since_last());
+        let checked = match Session::staged(&design, spec, project.denies_warnings(), &mut clock) {
+            Ok((checked, check)) => {
+                timing.set(CompileStage::Check, check);
+                checked
+            }
+            Err(refused) => return Err(refused.of(design)),
+        };
         if last == CompileStage::Check {
             return Ok(timing);
         }
-        let (ir, _, _) = Session::elaborated(design, top, spec)?;
+        let ir = match Session::elaborated(&checked, spec) {
+            Ok((ir, _)) => ir,
+            Err(found) => {
+                drop(checked);
+                return Err(Session::diagnosed("elaborate", design, found));
+            }
+        };
+        drop(checked);
         timing.set(CompileStage::Elaborate, clock.since_last());
         if last == CompileStage::Elaborate {
             return Ok(timing);
@@ -1059,6 +1143,16 @@ impl Session {
         &self.spec
     }
 
+    /// Makes the transient of the session fast or normal, before it runs: `P0012` once it has begun, `P0010` where no
+    /// fast run is (§17.2).
+    pub fn set_fast(&mut self, choice: FastChoice) -> Result<(), Failure> {
+        if !matches!(self.state(), SessionState::Ready) {
+            return Err(Failure::Host { code: "P0012", message: "the run has begun: `fast` is chosen before `run`".to_string() });
+        }
+        self.spec = self.spec.with_fast(choice)?;
+        Ok(())
+    }
+
     /// The columns the result shows: the run's `print` entries resolved, in order, or the top's
     /// own signals and ports when it has none.
     pub fn probes(&self) -> &[Probe] {
@@ -1068,6 +1162,11 @@ impl Session {
     /// How the design was built: compiled now, or found in the cache.
     pub fn built(&self) -> SessionBuilt {
         self.design.built()
+    }
+
+    /// Why the design was linked by the compiler's own linker when it was built now ([`CompiledDesign::own_linker`]).
+    pub fn own_linker(&self) -> Option<OwnLinkerReason> {
+        self.design.own_linker()
     }
 
     /// The bound circuit, for a host that runs an analysis of its own; `None` once the
@@ -1085,7 +1184,12 @@ impl Session {
     /// The run works on a stack of its own, on the thread of the call, so any thread may ask for it; `sink` is called on that thread
     /// too, on the thread's own stack.
     pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
-        RunStack::lent()?.observed(sink, |sink| self.run_whole(sink))
+        RunStack::lent()?.observed(sink, |sink| self.run_whole(sink)).map_err(|failure| self.located(failure))
+    }
+
+    /// `failure` of a run at the placements it names, the design read again for their lines.
+    pub(crate) fn located(&self, failure: Failure) -> Failure {
+        failure.located(self.ir(), self.design.sources(), || self.design.source(&self.spec))
     }
 
     /// [`Session::run`], on the stack of the run.
@@ -1093,7 +1197,9 @@ impl Session {
         self.refuse_batch()?;
         self.admit(SessionCall::Run)?;
         if !self.runs_a_transient() {
-            self.run_analysis(sink)?;
+            if self.run_analysis(sink)? {
+                return Err(Failure::Cancelled);
+            }
         } else if self.run_on(&[], None, sink)?.reason == StopReason::Cancelled {
             return Err(Failure::Cancelled);
         }
@@ -1116,52 +1222,66 @@ impl Session {
             return Err(Failure::Backend("a table file and a plot cannot both be asked: the plot draws rows the file keeps out of memory".into()));
         }
         self.sources.require_all(self.design.ir())?;
+        self.require_solvable_circuit()?;
         self.require_inputs(self.circuit.as_ref().ok_or_else(Session::ran)?)
     }
 
-    /// The run of an analysis that is no transient, in one call: its table is kept, and the session is over.
-    pub(crate) fn run_analysis(&mut self, sink: &mut dyn RunSink) -> Result<(), Failure> {
+    /// The run of an analysis that is no transient, in one call: its table is kept, and the session is over. `true` when
+    /// the run's `CancelToken` ended an analysis with points at the point it was at: its rows are kept too, and it is over.
+    /// A failed run keeps the rows it made (`Session::table`).
+    pub(crate) fn run_analysis(&mut self, sink: &mut dyn RunSink) -> Result<bool, Failure> {
         self.refuse_not_ready()?;
         let circuit = self.circuit.take().ok_or_else(Session::ran)?;
         match self.analysis_table(circuit, sink) {
-            Ok(table) => {
-                self.rows = table;
+            Ok(()) => {
                 self.stage = RunStage::Over;
-                Ok(())
+                Ok(false)
+            }
+            Err(Failure::Cancelled) if self.spec.analysis.has_points() => {
+                self.stage = RunStage::Over;
+                Ok(true)
             }
             Err(failure) => Err(self.failed(failure)),
         }
     }
 
-    /// The table of the analysis on `circuit`, with its files written.
-    fn analysis_table(&mut self, circuit: CircuitInstance, sink: &mut dyn RunSink) -> Result<Table, Failure> {
+    /// Runs the analysis on `circuit`, its rows into `self.rows` and to `sink` as they are made, with its files written:
+    /// those of a run its `CancelToken` stopped hold what was made.
+    fn analysis_table(&mut self, circuit: CircuitInstance, sink: &mut dyn RunSink) -> Result<(), Failure> {
         let failure = Rc::new(RefCell::new(None));
         let seconds_per_tick = circuit.bound().digital.plan().resolution.seconds_per_tick;
         let gradients = self.gradient_entries();
-        let table = match self.spec.options.record_file.clone() {
-            Some(path) => {
-                let mut file = RecordFile::create(&path, sink)?;
-                let mut delivery = self.delivery(seconds_per_tick, &mut file, &failure);
-                delivery.gradients = gradients.clone();
-                let table = self.analysis(circuit, delivery);
-                let written = file.finish();
-                // a run that failed keeps its own failure
-                table.and_then(|table| written.map(|()| table))
-            }
-            None => {
-                let mut delivery = self.delivery(seconds_per_tick, sink, &failure);
-                delivery.gradients = gradients.clone();
-                self.analysis(circuit, delivery)
-            }
+        let mut file = None;
+        let ran = {
+            let lent = match self.spec.options.record_file.clone() {
+                Some(path) => LentSink::new(file.insert(RecordFile::create(&path, sink)?)),
+                None => LentSink::new(sink),
+            };
+            let mut records = lent.clone();
+            let mut made = Table::default();
+            let mut delivery = self.delivery(seconds_per_tick, &mut records, &failure);
+            delivery.gradients = gradients.clone();
+            let ran = self.analysis(circuit, delivery, RowFeed::new(&mut made, Box::new(lent)));
+            self.rows = made;
+            ran
         };
+        let written = file.map_or(Ok(()), |mut file| file.finish());
         self.keep_gradients(gradients.as_ref());
-        if let (Ok(table), Some(path)) = (&table, &self.spec.options.table_file) {
-            self.table_rows = Some(TableFile::write_table(path, table)?);
+        let stopped = matches!(ran, Err(Failure::Cancelled)) && self.spec.analysis.has_points();
+        // a file that cannot be written is said, a stop being no reason to lose it; a run that failed keeps its own failure
+        let ran = match ran {
+            Ok(()) => written,
+            Err(_) if stopped => written.and(Err(Failure::Cancelled)),
+            failed => failed,
+        };
+        let complete = ran.is_ok() || (stopped && matches!(ran, Err(Failure::Cancelled)));
+        if let (true, Some(path)) = (complete, &self.spec.options.table_file) {
+            self.table_rows = Some(TableFile::write_table(path, &self.rows)?);
         }
         // a record that could not be decoded is a defect the run reports first: the records
         // before it were delivered, none after it was guessed
         let broken = failure.borrow_mut().take();
-        broken.map_or(table, Err)
+        broken.map_or(ran, Err)
     }
 
     /// The solver's sink of this run: the records of the session's streams go to `sink`, and the first that cannot be decoded is
@@ -1179,7 +1299,7 @@ impl Session {
 
     /// The request's analysis on `circuit`, which is no transient, every observation of the solver to `delivery`: the runner of
     /// the analysis's family runs.
-    fn analysis<'k>(&'k mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery<'k>>) -> Result<Table, Failure> {
+    fn analysis<'k>(&'k mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery<'k>>, rows: RowFeed<'k>) -> Result<(), Failure> {
         let design = self.design.ir().clone();
         // a time is refused when an action is given, and a force: nothing waits for a run that has no time to land on
         if let Some(waiting) = self.actions.first() {
@@ -1187,7 +1307,7 @@ impl Session {
         }
         let held = self.held_params(circuit.bound().digital.plan(), &[])?;
         let analysis = self.spec.analysis.clone();
-        let run = AnalysisRun { session: self, circuit, delivery, design, held };
+        let run = AnalysisRun { session: self, circuit, delivery, design, held, rows };
         match analysis {
             RequestAnalysis::Op => OperatingPointRunner::new(run).solve(),
             RequestAnalysis::Transient { .. } => Err(Failure::Backend("a transient runs call by call (`Session::run_on`)".into())),
@@ -1210,11 +1330,10 @@ impl Session {
 
     /// [`Session::held_params`] of the entries `probes`, with the values of `table` and the nets of `plan`.
     pub(crate) fn held_in(&self, probes: &[Probe], table: &Params, plan: &DigitalPlan, timed: &[TimedChange]) -> Result<Vec<Held>, Failure> {
-        let nets = plan.nets.iter().map(|n| n.name.as_str()).collect::<Vec<_>>();
         probes
             .iter()
             .filter_map(|probe| match probe {
-                Probe::Param { path, value_type: ty } if !nets.contains(&path.as_str()) => {
+                Probe::Param { path, value_type: ty } if plan.net_by_name(path).is_none() => {
                     let (instance, param) = path.rsplit_once('.')?;
                     let changes = timed.iter().filter(|t| t.change.instance == instance && t.change.param == param).map(|t| (t.at, t.change.value)).collect();
                     Some(Ok(Held::new(path.clone(), ty.clone(), table.get(instance, param)?, changes)))
@@ -1258,7 +1377,7 @@ impl Session {
             Probe::Node { id, .. } => AnalogVariable::Node(id.clone()),
             Probe::Flow { branch, .. } => AnalogVariable::Branch(branch.clone()),
             Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } => return Err(Failure::Backend(format!("`{path}` is a discrete net or a param: it has no solved analog net"))),
-            Probe::Term { path, .. } => return Err(Failure::Backend(format!("`i({path})` is a flow term: it has no solved analog net"))),
+            Probe::Current { path, .. } => return Err(Failure::Backend(format!("`i({path})` is a sum of branch currents: it has no solved analog net"))),
             Probe::OperatingPointVariable { path, .. } => return Err(Failure::Backend(format!("`{path}` is an operating-point variable: it has no solved analog net"))),
         };
         let found = nets.iter().find(|net| net.analog_variable().is_some_and(|v| **v == variable));
@@ -1296,11 +1415,11 @@ impl Session {
     fn discrete(circuit: &CircuitInstance, path: &str, range: Option<Range<u64>>) -> Option<Vec<u8>> {
         let b = circuit.bound();
         let id = b.digital.plan().net_by_name(path)?;
-        let spec = &b.digital.plan().nets[id.0 as usize];
+        let count = b.digital.plan().element_count(id);
         let range = match range {
             Some(range) => range,
-            None if spec.count == 0 => return Some(b.digital.read(id).to_vec()),
-            None => 0..spec.count.checked_mul(u64::from(spec.size))?,
+            None if count == 0 => return Some(b.digital.read(id).to_vec()),
+            None => 0..count.checked_mul(u64::from(b.digital.plan().place_of(id).2))?,
         };
         let length = usize::try_from(range.end.checked_sub(range.start)?).ok()?;
         b.digital.read_window(id, range.start, length).map(Cow::into_owned)
@@ -1323,7 +1442,7 @@ impl Session {
         let FrontEnd { ir, top, declared, .. } = Session::elaborate(project, spec)?;
         let excluded = GradientParams::excluded(&ir, spec)?;
         let mut table = Params::of(&ir);
-        let sets_a_param = !spec.params.is_empty() || !spec.param_texts.is_empty();
+        let sets_a_param = !spec.params.is_empty();
         let compiled = if sets_a_param && !table.plan().bindings().is_empty() {
             // the derive functions alone are read, which a gradient does not change
             let transpiler = Transpiler::new(ir.clone()).map_err(|e| Failure::Backend(e.to_string()))?;
@@ -1334,15 +1453,8 @@ impl Session {
         let derive = Session::derive_of(compiled.as_ref());
         let mut write = HostWrite::over(&table);
         for (entry, value) in &spec.params {
-            let target = ParamTarget::resolve(&ir, ir.top().path(), entry)?;
-            match &target.leaf {
-                Some(leaf) => Session::give_request_leaf(&mut write, &ir, &target.param, leaf, &LeafInput::Number(*value))?,
-                None => Session::give_number(&mut write, &ir, &target.param, *value)?,
-            }
-        }
-        for (entry, text) in &spec.param_texts {
-            let target = ParamTarget::resolve_text(&ir, ir.top().path(), entry)?;
-            Session::give_target_text(&mut write, &ir, &target, text)?;
+            let target = ParamTarget::resolve(&ir, ir.top().path(), entry, Some(value))?;
+            Session::give_request(&mut write, &ir, &target, value)?;
         }
         write.commit(&mut table, derive, &mut Unbound)?;
         Ok((top, Metadata::of(&ir, &table, &declared, &excluded)))
@@ -1423,6 +1535,39 @@ impl Session {
     /// Packages stage diagnostics with the design that owns their sources.
     fn diagnosed(stage: &'static str, design: Design, found: Vec<DesignDiagnostic>) -> Failure {
         Failure::Diagnostics { stage, design: Box::new(design), found }
+    }
+}
+
+/// A design whose top is chosen and checked: what its elaboration takes.
+struct CheckedTop<'d> {
+    /// The design read.
+    design: &'d Design,
+    /// The check of `top`.
+    types: Types<'d>,
+    /// The module the run elaborates.
+    top: String,
+    /// The warnings of the check, rendered.
+    warnings: Vec<String>,
+}
+
+/// Why a design did not pass its check, before the failure that holds the design is made.
+enum Refused {
+    /// The design did not load.
+    Load,
+    /// The check found errors (denied warnings among them).
+    Checked(Vec<DesignDiagnostic>),
+    /// A failure with no diagnostic of the design.
+    Other(Box<Failure>),
+}
+
+impl Refused {
+    /// The failure of the run whose design was refused.
+    fn of(self, design: Design) -> Failure {
+        match self {
+            Refused::Load => Failure::from_load(design),
+            Refused::Checked(found) => Session::diagnosed("typeck", design, found),
+            Refused::Other(failure) => *failure,
+        }
     }
 }
 

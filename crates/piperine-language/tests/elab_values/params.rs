@@ -352,7 +352,7 @@ fn a_default_that_reads_earlier_params_is_folded_per_instance() {
     assert_eq!(values("Top.defaulted"), ["2.0".to_string(), (1.0_f64 / 2.0).to_string()], "`g` reads the default of `r`");
     assert_eq!(values("Top.given"), ["2.0", "3.0"], "a given `g` is the value given");
     let body = ir.instance_at("Top.bound").expect("the instance").body();
-    assert!(body.params()[0].structural, "`r` is structural");
+    assert!(body.params()[0].is_structural(), "`r` is structural");
     assert_eq!(body.params()[1].default, Some(TypeConstant::Real(IrReal::new(1.0 / 4.0))), "the body's default of `g` reads its own `r`");
     // the top's own params are bound the same way
     let ir = SourceElaboration::ir("module R(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; }\nanalog for R { i(a, gnd) +> v(a, gnd) * g; }", "R");
@@ -378,7 +378,7 @@ impl WidthOverParam {
     fn declared(declared: &str) -> (ValueType, Option<TypeConstant>) {
         let ir = SourceElaboration::ir(&format!("module Top() {{ n: usize = 3; w: {declared}; }}"), "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
-        assert!(body.params().iter().any(|param| param.name == "n" && param.structural), "a width is row 2 †: {declared}");
+        assert!(body.params().iter().any(|param| param.name == "n" && param.is_structural()), "a width is row 2 †: {declared}");
         let held = body.params().iter().find(|param| param.name == "w").expect("the param w");
         (held.value_type.clone(), held.default)
     }
@@ -408,14 +408,20 @@ fn a_param_has_a_width_over_an_earlier_param() {
     for option in ["Option<UInt<{ n }>> = Some(5)", "Option<[f64; n]> = Some([0.0; n])"] {
         assert!(matches!(WidthOverParam::declared(option), (ValueType::Enum(_), Some(TypeConstant::Aggregate(_)))), "{option}");
     }
-    // a value given to a param is lifted into the `Option` (§3.2.3), a default is not, whatever the width
+    // a value given to a param is lifted into the `Option` (§3.2.3), and a default as well, whatever the width
     let lifted = |held: &str, given: &str| format!("module Kid(a: Electrical) {{ n: usize = 3; w: Option<{held}> = None; }}\nmodule Top() {{ signal a: Electrical; let kid = Kid {{ {given} }}(a); }}");
     for (held, given) in [("UInt<{ n }>", ""), ("UInt<{ n }>", "w: 5"), ("UInt<{ n }>", "n: 4, w: Some(9)"), ("(UInt<{ n }>, f64)", "w: (5, 1.0)"), ("[f64; n]", "w: [0.0; 3]")] {
         SourceElaboration::ir(&lifted(held, given), "Top");
     }
     assert_eq!(WidthOverParam::refused(&lifted("UInt<{ n }>", "w: 9")), ["E0909"], "a lifted literal is judged in the width of its instance");
     for option in ["Option<u3>", "Option<UInt<{ n }>>"] {
-        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ n: usize = 3; w: {option} = 5; }}")), ["E0180"], "{option}");
+        let default = |written: &str| SourceElaboration::ir(&format!("module Top() {{ n: usize = 3; w: {option} = {written}; }}"), "Top");
+        for written in ["5", "Some(5)"] {
+            let text = default(written).to_string();
+            assert!(text.contains("= \"Option<u3>\"::Some(5)\nbody"), "{option} = {written}: {text}");
+        }
+        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ n: usize = 3; w: {option} = 9; }}")), ["E0909"], "{option}");
+        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ n: usize = 3; w: {option} = true; }}")), ["E0180"], "{option}");
     }
 }
 
@@ -553,7 +559,7 @@ impl PassedOn {
     /// Whether the param `param` of the instance at `path` is structural.
     fn is_structural(ir: &piperine_ir::Ir, path: &str, param: &str) -> bool {
         let instance = ir.instance_at(path).unwrap_or_else(|| panic!("no `{path}`: {ir}"));
-        instance.body().params().iter().find(|found| found.name == param).unwrap_or_else(|| panic!("no param `{param}` in `{path}`: {ir}")).structural
+        instance.body().params().iter().find(|found| found.name == param).unwrap_or_else(|| panic!("no param `{param}` in `{path}`: {ir}")).is_structural()
     }
 }
 

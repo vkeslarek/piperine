@@ -137,7 +137,7 @@ fn a_second_build_runs_no_compiler() {
 
     let first = Compilation::compile(&t, &settings);
     let after_first = wrapper.builds();
-    assert_eq!(after_first.len(), 2, "the ABI rlib and the design's cdylib: {after_first:?}");
+    assert_eq!(after_first.len(), 3, "the ABI rlib, the runtime rlib and the design's cdylib: {after_first:?}");
     let calls_before = wrapper.calls().len();
 
     let second = Compilation::compile(&t, &settings);
@@ -152,7 +152,7 @@ fn a_second_build_runs_no_compiler() {
 }
 
 // RS-04 AC 2: a change to the IR that changes the source builds and loads another entry; the
-// ABI rlib is not built again.
+// ABI and runtime rlibs are not built again.
 #[test]
 fn a_changed_ir_is_another_entry() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -168,7 +168,7 @@ fn a_changed_ir_is_another_entry() {
     assert_eq!(resistor.loaded().names(), vec!["Resistor"]);
     assert_eq!(capacitor.loaded().names(), vec!["Capacitor"]);
     let builds = wrapper.builds();
-    assert_eq!(builds.iter().filter(|l| l.contains("--crate-type rlib")).count(), 1, "the ABI is built once: {builds:?}");
+    assert_eq!(builds.iter().filter(|l| l.contains("--crate-type rlib")).count(), 2, "the ABI and the runtime are built once: {builds:?}");
     assert_eq!(builds.iter().filter(|l| l.contains("--crate-type cdylib")).count(), 2, "{builds:?}");
 }
 
@@ -186,10 +186,10 @@ fn another_compiler_version_is_another_entry() {
     let with_b = Compilation::compile(&t, &b.settings(&cache));
     assert_ne!(with_a.entry().directory(), with_b.entry().directory());
     assert!(!with_b.report().cache_hit, "the other compiler text is a miss");
-    assert_eq!(b.builds().len(), 2, "the other compiler built the ABI and the design again: {:?}", b.builds());
+    assert_eq!(b.builds().len(), 3, "the other compiler built the ABI, the runtime and the design again: {:?}", b.builds());
     // and each compiler text is a hit on its own entry afterwards
     assert!(Compilation::compile(&t, &a.settings(&cache)).report().cache_hit);
-    assert_eq!(a.builds().len(), 2);
+    assert_eq!(a.builds().len(), 3);
 }
 
 // RS-03 AC 3: a compiler error is an error holding the compiler's standard error and the path
@@ -211,8 +211,8 @@ fn a_compile_error_keeps_the_source_and_shows_stderr() {
     assert!(text.contains("boom from the wrapper") && text.contains(&*source.to_string_lossy()), "{text}");
 }
 
-// RS-04 AC 5: a cached library whose bytes changed is not loaded; the entry is rebuilt (the ABI
-// rlib is kept: one more cdylib build and no more).
+// RS-04 AC 5: a cached library whose bytes changed is not loaded; the entry is rebuilt (the ABI and
+// runtime rlibs are kept: one more cdylib build and no more).
 #[test]
 fn a_corrupted_library_is_rebuilt() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -230,12 +230,12 @@ fn a_corrupted_library_is_rebuilt() {
     let scratch = library.with_extension("corrupted");
     std::fs::write(&scratch, &bad).unwrap();
     std::fs::rename(&scratch, &library).unwrap();
-    assert_eq!(wrapper.builds().len(), 2);
+    assert_eq!(wrapper.builds().len(), 3);
 
     let again = Compilation::compile(&t, &settings);
     assert!(!again.report().cache_hit, "a corrupted entry is not a hit");
-    assert_eq!(wrapper.builds().len(), 3, "one rebuild: {:?}", wrapper.builds());
-    assert!(wrapper.builds()[2].contains("--crate-type cdylib"));
+    assert_eq!(wrapper.builds().len(), 4, "one rebuild: {:?}", wrapper.builds());
+    assert!(wrapper.builds()[3].contains("--crate-type cdylib"));
     // the rebuilt library is a whole one again: it hashes to what its manifest records (the
     // bytes are not the first build's, which carry the staging path in their debug info)
     let rebuilt = std::fs::read(again.entry().library()).unwrap();
@@ -270,7 +270,7 @@ fn a_build_reports_its_cost() {
     let built = Compilation::compile(&t, &settings);
     let r = built.report();
     assert!(!r.cache_hit);
-    assert_eq!(r.rustc_invocations, 2, "the ABI rlib and the cdylib");
+    assert_eq!(r.rustc_invocations, 3, "the ABI rlib, the runtime rlib and the cdylib");
     assert!(r.transpile > Duration::ZERO && r.compile > Duration::ZERO && r.load > Duration::ZERO, "{r:?}");
 
     let hit = Compilation::compile(&t, &settings);
@@ -278,7 +278,8 @@ fn a_build_reports_its_cost() {
     assert!(r.cache_hit);
     assert_eq!(r.rustc_invocations, 0);
     assert_eq!(r.compile, Duration::ZERO);
-    assert!(r.load > Duration::ZERO && r.transpile > Duration::ZERO, "{r:?}");
+    // the key is known without the text: a hit prints nothing
+    assert!(r.load > Duration::ZERO && r.transpile == Duration::ZERO, "{r:?}");
 }
 
 // test-suite-speed TSS-02 AC 7: the warnings of a build are kept with its entry, so a hit reports what the

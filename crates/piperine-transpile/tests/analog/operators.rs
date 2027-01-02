@@ -23,11 +23,11 @@ use piperine_parity::compile_cache::CompileCache;
 struct Bodies;
 
 impl Bodies {
-    /// `i(a, gnd) +> 0.5 * delay(a, td, <maximum>)` as the body `Op`.
+    /// `i(a, gnd) +> 0.5 * delay_within(a, td, <maximum>)` as the body `Op`.
     fn delayed(maximum: Option<f64>) -> Ir {
         Operators::ir(|b| {
             let site = Operators::delay_site(b, maximum);
-            OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+            OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![site], ..OperatorWrites::default() }
         })
     }
 
@@ -74,15 +74,15 @@ impl Bodies {
 
 #[test]
 fn the_delay_terms_clamp_delay_to_max() {
-    // §14.6.4: `td` above `max` reads as `max`. `terms` reads `a`, the output pin `u` and the
-    // param `td`, and writes the flow `0.5·u`, the term `u`, the history term `-x = -a`, and the
+    // §14.6.4: `td` above `max` reads as `max`. `terms` reads `a`, the output `u` of the delay's term and the
+    // param `td`, and writes the flow `0.5·u`, the delayed value `x = a` of the term, which names no pin (ABI §6.1.3), and the
     // `TIME` of that term, `min(td, max)`; with `max = 2e-9`:
     //   td = 1e-9 -> TIME 1e-9, td = 5e-9 -> TIME 2e-9 (held to `max`), td = 0 -> TIME 0.
     let device = CompiledDevice::of_body(Bodies::delayed(Some(2e-9)), "Op");
     let (a, u) = (FedBytes::real(0.5), FedBytes::real(0.25));
     for (td, time) in [(1e-9, 1e-9), (5e-9, 2e-9), (0.0, 0.0)] {
         let written = device.run("terms", &[&a, &u, &FedBytes::real(td)]).expect("terms");
-        assert_eq!(written, [0.125, 0.25, -0.5, time], "td = {td}");
+        assert_eq!(written, [0.125, 0.5, time], "td = {td}");
     }
 }
 
@@ -146,10 +146,10 @@ fn a_density_reads_a_limited_local_as_its_input() {
 #[test]
 fn a_state_reads_what_the_block_computed() {
     // §14 rule 9: with `x0 = v(a)` and `x1 = x0 * x0 + x0`, the state of `ddt(x1 * td)` at `v(a) = 0.5`, `td = 2` is
-    // `(0.25 + 0.5) * 2 = 1.5`; `terms` writes the flow `D0`, the rate `D0` and `-1.5`.
+    // `(0.25 + 0.5) * 2 = 1.5`; `terms` writes the flow `D0` and `1.5`, the value of the derivative's term.
     let device = CompiledDevice::of_body(Operators::states_over_a_chain(2, 1), "Op");
     let written = device.run("terms", &[&FedBytes::real(0.5), &FedBytes::real(0.25), &FedBytes::real(2.0)]).expect("terms");
-    assert_eq!(written, [0.25, 0.25, -1.5]);
+    assert_eq!(written, [0.25, 1.5]);
 }
 
 #[test]

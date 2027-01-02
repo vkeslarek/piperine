@@ -124,11 +124,6 @@ impl ModuleTables {
         std::mem::replace(&mut self.naming_bundle, naming)
     }
 
-    /// The streams of every function that writes one.
-    pub(in crate::types) fn emitting(&self) -> BTreeMap<DeclarationId, BTreeSet<super::record::WrittenStream>> {
-        self.records.emitting()
-    }
-
     /// Take the `let`s, placements and counts of the declaration being checked.
     pub(in crate::types) fn save(&mut self) -> SavedModules {
         SavedModules { lets_open: std::mem::take(&mut self.lets_open), placing: std::mem::take(&mut self.placing), counts: std::mem::take(&mut self.counts) }

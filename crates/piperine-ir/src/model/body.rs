@@ -1,5 +1,6 @@
 //! The structure of one body: its params, nodes, branches, children and the records that tie them together.
 
+use crate::differentiate::BodyPartials;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -8,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
-use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, ElementNames, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
+use crate::model::{Carrier, CarrierWindow, TypeConstant, Drive, ElementNames, EmptyArray, Event, EventSource, GenericInstance, HistorySites, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 /// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -63,19 +64,10 @@ pub struct BodyData {
     /// The record streams the body's `emit` sites write, by index.
     #[serde(default)]
     pub(crate) streams: Vec<Stream>,
-    /// The derivative sites: each `ddt` that is not a whole addend of an unconditional
-    /// contribution, by index (`Expression::Derivative`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) derivatives: Vec<Derivative>,
-    /// The delay sites: each `delay(x, td, max)` (§14.6), by index (`Expression::Delay`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) delays: Vec<DelaySite>,
-    /// The convolution sites: each `convolve(..)` (§14.14), by index (`Expression::Convolution`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) convolutions: Vec<ConvolutionSite>,
-    /// The last-accepted sites: each `last_accepted(x)` (§14.15), by index (`Expression::LastAccepted`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) last_accepted: Vec<LastAcceptedSite>,
+    /// The history sites: each `ddt` that is not a whole addend of an unconditional contribution, `delay`, `convolve` and
+    /// `last_accepted`, by identity (`Expression::History`).
+    #[serde(default, skip_serializing_if = "HistorySites::is_empty")]
+    pub(crate) history_sites: HistorySites,
     /// The noise sources: each `noise(psd, name)` (§14.8), by index (`Expression::Noise`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) noise_sources: Vec<NoiseSource>,
@@ -101,6 +93,10 @@ pub struct BodyData {
     /// sees where one was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) partial_derivatives: Vec<PartialDerivative>,
+    /// The `analog` block written again with the tangents of its roots, and the table of them (`differentiate::body_partials`);
+    /// `None` for a body without a block, and before the partials are written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) partials: Option<BodyPartials>,
     /// The `ddt`s that are whole addends of a contribution, each by its addend's value, kept so a
     /// report names where the `ddt` was written.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -158,6 +154,17 @@ impl BodyData {
         if self.drive_locals.is_empty() { &self.locals } else { &self.drive_locals }
     }
 
+    /// The values of the crossings that index the body's own table of locals: none when the drives and the events have a table
+    /// of their own ([`Self::locals_of_drives`]). The number of a local says nothing without its table, so a reader of the body's
+    /// code, which keeps, renames and prints locals by their numbers, takes no code of the other.
+    pub(crate) fn crossings_over_body_locals(&self) -> impl Iterator<Item = ExpressionId> + '_ {
+        let events = if self.drive_locals.is_empty() { self.events.as_slice() } else { &[] };
+        events.iter().filter_map(|event| match event.source {
+            EventSource::Cross { expression, .. } => Some(expression),
+            _ => None,
+        })
+    }
+
     /// Releases the spare capacity of the lists that grow with the size of the body (its params, nodes, children and
     /// each child's own lists, carriers, windows and drives) once the body is built.
     pub(crate) fn release_spare_capacity(&mut self) {
@@ -187,13 +194,43 @@ pub struct BodyParam {
     /// body (`laplace_nd#[0].den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
     #[serde(default)]
     pub check_label: Option<String>,
-    /// Whether the parameter affects the body's elaborated structure.
-    pub structural: bool,
+    /// What of the parameter's value the body's elaborated structure depends on.
+    pub structure: ParamStructure,
     /// Who made the param.
     #[serde(default)]
     pub source: ParamProvenance,
     /// The parameter's source origin.
     pub origin: IrOrigin,
+}
+
+impl BodyParam {
+    /// Whether some part of this param selects the body at elaboration.
+    pub fn is_structural(&self) -> bool {
+        self.structure != ParamStructure::Free
+    }
+}
+
+/// The part of a param's value that selects the body at elaboration (MSL §8.1.2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParamStructure {
+    /// Nothing: a write of the param during a run keeps the body.
+    #[default]
+    Free,
+    /// Which variant of its enum it holds, and nothing the variant carries: a write that keeps the variant keeps the body.
+    Variant,
+    /// The whole value: a write makes another body.
+    Whole,
+}
+
+impl ParamStructure {
+    /// The word of the printed form; none for [`ParamStructure::Free`].
+    pub fn word(self) -> Option<&'static str> {
+        match self {
+            ParamStructure::Free => None,
+            ParamStructure::Variant => Some("variant-structural"),
+            ParamStructure::Whole => Some("structural"),
+        }
+    }
 }
 
 /// Who made a param of a body. A host sees the params of the design, and none the compiler made.

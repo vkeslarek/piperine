@@ -5,6 +5,7 @@
 //! of `docs/spec/part_i_values.md`, cited at each assertion.
 
 
+use piperine_ir::ValueMethod;
 use piperine_language::pom::{DeclarationId, Design, BodyExpressionId, BodyExpressionKind, LiteralKind, Reflect};
 use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::buck::BuckSource;
@@ -299,7 +300,7 @@ fn min_max_clamp_and_floor_are_typed() {
     let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| CheckedSource::in_top(&design, *e) && matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
     let rows: Vec<_> = calls.iter().map(|e| types.method(*e)).collect();
     use piperine_language::types::CalleeMethod;
-    assert_eq!(rows, [Some(CalleeMethod::Min), Some(CalleeMethod::Clamp), Some(CalleeMethod::Max), Some(CalleeMethod::Floor), Some(CalleeMethod::Min), Some(CalleeMethod::Clamp)]);
+    assert_eq!(rows, [Some(CalleeMethod::Numeric(ValueMethod::Min)), Some(CalleeMethod::Numeric(ValueMethod::Clamp)), Some(CalleeMethod::Numeric(ValueMethod::Max)), Some(CalleeMethod::Numeric(ValueMethod::Floor)), Some(CalleeMethod::Numeric(ValueMethod::Min)), Some(CalleeMethod::Numeric(ValueMethod::Clamp))]);
 
     // `floor` is a row of `f64` only; an argument of another type is one no candidate takes, `E0161` at the argument (§3.2.18;
     // it was `E0180` until the decision of 2026-12-24)
@@ -362,19 +363,19 @@ fn every_integer_method_row_types_with_its_signature() {
     // the third field of a row says whether its result is the optional of `Self`
     let (same, option) = (false, true);
     let rows: [Row; 13] = [
-        ("abs()", IntegerAbs, same),
-        ("min(y)", Min, same),
-        ("max(y)", Max, same),
-        ("clamp(y, y)", Clamp, same),
-        ("pow(3)", Pow, same),
-        ("rem_euclid(y)", RemEuclid, same),
-        ("signum()", Signum, same),
+        ("abs()", Numeric(ValueMethod::Abs), same),
+        ("min(y)", Numeric(ValueMethod::Min), same),
+        ("max(y)", Numeric(ValueMethod::Max), same),
+        ("clamp(y, y)", Numeric(ValueMethod::Clamp), same),
+        ("pow(3)", Numeric(ValueMethod::Pow), same),
+        ("rem_euclid(y)", Numeric(ValueMethod::RemEuclid), same),
+        ("signum()", Numeric(ValueMethod::Signum), same),
         ("checked_add(y)", CheckedAdd, option),
         ("checked_sub(y)", CheckedSub, option),
         ("checked_mul(y)", CheckedMul, option),
-        ("saturating_add(y)", SaturatingAdd, same),
-        ("saturating_sub(y)", SaturatingSub, same),
-        ("saturating_mul(y)", SaturatingMul, same),
+        ("saturating_add(y)", Numeric(ValueMethod::SaturatingAdd), same),
+        ("saturating_sub(y)", Numeric(ValueMethod::SaturatingSub), same),
+        ("saturating_mul(y)", Numeric(ValueMethod::SaturatingMul), same),
     ];
     // `abs` and `signum` exist on the signed type; every row on `i8`, 12 of them on `u8`.
     for (decl, ty) in [("i8", CheckedType::Integer(8)), ("u8", CheckedType::UnsignedInteger(8))] {

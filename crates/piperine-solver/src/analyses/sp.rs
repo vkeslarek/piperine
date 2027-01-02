@@ -122,6 +122,9 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for SpSystem<'a> {
     }
 }
 
+/// The scattering matrix of one frequency: row `i`, column `j` is `S_ij`.
+pub type ScatteringMatrix = Array2<Complex<f64>>;
+
 /// `.sp` solver: resolves every port to a netlist node, then sweeps the
 /// frequency list, driving one port at a time and filling the `S` matrix.
 pub struct SpSolver<'a> {
@@ -227,8 +230,7 @@ impl<'a> SpSolver<'a> {
     /// solve that fails is an error naming the frequency, the port and, for a run failure, the unknowns it concerns.
     fn solve_driven(&mut self, driven: usize) -> crate::circuit::result::Result<Array1<Complex<f64>>> {
         self.system.driven = driven;
-        let max_iter = self.system.context.policy.max_iter;
-        self.solver.solve(&mut self.system, max_iter).map_err(|error| AnalogError::Scattering {
+        self.solver.solve_linear(&mut self.system).map_err(|error| AnalogError::Scattering {
             frequency: self.system.frequency,
             port: self.ports[driven].spec.number,
             cause: Box::new(self.system.circuit.name_error(error)),
@@ -238,6 +240,12 @@ impl<'a> SpSolver<'a> {
     /// Sweeps every frequency, driving one port at a time, filling the `S`
     /// matrix column by column. A `finish` at the operating point leaves no frequency to sweep (§19 rule 5).
     pub fn solve_sweep(&mut self) -> crate::circuit::result::Result<SpResult> {
+        self.solve_sweep_observed(&mut |_, _, _| {})
+    }
+
+    /// [`solve_sweep`](Self::solve_sweep), `observer` told the frequency and the matrix of each point as soon as it is
+    /// solved, with the circuit. A sweep that ends at a point (cancelled or failed) has told every point before it.
+    pub fn solve_sweep_observed(&mut self, observer: &mut dyn FnMut(f64, &ScatteringMatrix, &CircuitInstance)) -> crate::circuit::result::Result<SpResult> {
         let n_ports = self.ports.len();
         let frequencies = if self.system.small_signal.is_finished() { Vec::new() } else { self.sweep.generate_frequencies() };
 
@@ -262,6 +270,7 @@ impl<'a> SpSolver<'a> {
                     s[[i, j]] = b_i / a_j;
                 }
             }
+            observer(f_hz, &s, self.system.circuit);
             s_list.push(s);
         }
 

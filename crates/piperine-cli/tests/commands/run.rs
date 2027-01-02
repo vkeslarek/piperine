@@ -153,6 +153,34 @@ fn a_first_compile_is_announced_on_stderr() {
     let stderr = std::fs::read_to_string(&err).expect("stderr");
     assert_eq!(second.status.code(), Some(0), "{stderr}");
     assert!(!stderr.contains("compiling"), "a cached design is not announced:\n{stderr}");
+    assert_eq!(stderr, "", "no status line and no summary when standard error is no terminal");
+
+    // LW-03: a build by the compiler's own linker says so and why: asked, and with no `cc` to be found
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        let sysroot = Command::new("rustc").args(["--print", "sysroot"]).output().expect("rustc").stdout;
+        let rustc = PathBuf::from(PiperineProcess::text(&sysroot).trim()).join("bin/rustc");
+        let bare = cache.path().join("empty-path");
+        std::fs::create_dir(&bare).expect("an empty folder");
+        for (store, variable, value, reason) in [
+            ("asked", "PIPERINE_LINKER", "own", "`PIPERINE_LINKER=own`"),
+            ("no-cc", "PATH", bare.to_str().expect("a path"), "no `cc` on PATH"),
+        ] {
+            let out = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")))
+                .args(["run", "op"])
+                .current_dir(ProjectDirectory::rc())
+                .env("PIPERINE_CACHE_DIR", cache.path().join(store))
+                .env("PIPERINE_RUSTC", &rustc)
+                .env(variable, value)
+                .output()
+                .expect("run piperine");
+            let stderr = PiperineProcess::text(&out.stderr);
+            assert_eq!(out.status.code(), Some(0), "{stderr}");
+            assert_eq!(out.stdout, first.stdout, "the linker changes nothing of the result");
+            let said = format!("compiling run `op` (top Step) with rustc, linked by the compiler's own linker: {reason}");
+            assert_eq!(stderr.lines().filter(|line| line.contains("compiling")).collect::<Vec<_>>(), [said.as_str()], "{stderr}");
+        }
+    }
 }
 
 #[test]
@@ -314,11 +342,12 @@ fn a_named_compiler_that_cannot_run_is_a_backend_error() {
 
 #[test]
 fn a_solver_failure_prints_no_table_and_exits_1() {
-    // CLI-05 AC 9: the solver's error and the analysis on standard error, no table. Two ideal
-    // sources of 1 V and 2 V across the same node (`two_sources`) have no operating point.
+    // CLI-05 AC 9: the error on standard error, no table. Two ideal sources of 1 V and 2 V
+    // across the same node (`two_sources`) have no operating point; the loop they close is
+    // told before the first solve, by parts, so no analysis is named as having failed.
     let out = PiperineProcess::piperine_cached(&ProjectDirectory::fixture("two_sources"), CompileCache::shared().path(), &["run", "main"]);
     let err = PiperineProcess::failed(&out, 1);
-    assert!(err.contains("op analysis failed"), "the analysis:\n{err}");
+    assert!(err.contains("error: E0503: Top.v1, Top.v2 close a loop of voltage sources or shorts"), "the loop, by parts:\n{err}");
     let stdout = PiperineProcess::text(&out.stdout);
     assert_eq!(stdout.lines().collect::<Vec<_>>(), ["run main: op, top Top"], "the header and no table:\n{stdout}");
 }
@@ -466,6 +495,20 @@ fn a_stream_filter_never_changes_the_exit_status() {
     assert_eq!(out.status.code(), Some(1), "{stdout}\n{stderr}");
     assert_eq!(stderr.lines().last(), Some("fatal at 2.000000e-6: boom"), "{stderr}");
     assert!(stdout.contains(" trip ") && !stdout.contains(" other "), "{stdout}");
+}
+
+#[test]
+fn a_stream_filter_still_shows_a_check_that_fails_the_verdict() {
+    // the user's ruling (2026-12-25): what fails the verdict is shown whatever `--stream` keeps, as `fatal` is. The run
+    // keeps `trip` alone: the failing `require` still prints, and the passing one, the target and the cover stay hidden
+    let design = "module Top() { signal a: Bit = false; }\ndigital for Top { on at(1u) { emit(\"trip\", x: 1u8); require(\"broken\", false); require(\"held\", true); target(\"room\", -1.0); cover(\"seen\", false); } }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("checks.msl"), design).expect("checks.msl");
+    let args = ["run", "checks.msl", "--analysis", "transient", "--stop", "5e-6", "--stream", "trip", "--all-checks"];
+    let out = PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &args);
+    let stdout = PiperineProcess::stdout_of(&out);
+    assert!(stdout.contains(" trip ") && stdout.contains(" name=\"broken\" pass=false"), "{stdout}");
+    assert_eq!(stdout.matches(" checks ").count(), 1, "{stdout}");
 }
 
 #[test]

@@ -33,9 +33,9 @@ mod parts;
 mod retake;
 pub(super) mod tangents;
 
+use piperine_analog_solver::error::Seconds;
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use host::Waiter;
 use host_run::RunHost;
 pub use host_run::ProtocolWaits;
 use instant_stage::StepInProgress;
@@ -45,17 +45,40 @@ use retake::JumpRetake;
 use super::cancel::CancelFlags;
 use super::gradient::TangentSolve;
 use super::sides::{
-    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, RejectionCause, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
 use super::step::{StepObserver, StepView};
+
+/// What rejected the last attempt of a run of rejections.
+#[derive(Clone, Copy)]
+enum LastRejection {
+    /// A test of the analog side.
+    Test(RejectionCause),
+    /// The attempt was made again to land on a crossing found inside it.
+    Crossing,
+}
+
+impl LastRejection {
+    /// What the failure of the run says of it.
+    fn sentence(self) -> &'static str {
+        match self {
+            LastRejection::Test(RejectionCause::Truncation) => "the truncation-error test refused the last one",
+            LastRejection::Test(RejectionCause::Newton) => "Newton did not converge in the last one",
+            LastRejection::Crossing => "the last one was made again to land on a crossing inside it",
+        }
+    }
+}
 
 /// How the protocol maps time and bounds its loops.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProtocolOptions {
     /// The session resolution: seconds per tick.
     pub seconds_per_tick: f64,
+    /// Whether the analog side computes with a device of the design (`DigitalPlan::analog`), which says how the time of a
+    /// tick is counted.
+    pub analog: bool,
     /// The bound on the equilibrium solves of an operating point (`E0506`).
     pub max_rounds: u32,
     /// The bound on consecutive rejected attempts from one accepted time;
@@ -69,7 +92,15 @@ impl ProtocolOptions {
 
     /// Options with the default bounds: 20 rounds, 64 rejections.
     pub fn new(seconds_per_tick: f64) -> ProtocolOptions {
-        ProtocolOptions { seconds_per_tick, max_rounds: 20, max_rejections: Self::MAX_REJECTIONS }
+        ProtocolOptions { seconds_per_tick, analog: true, max_rounds: 20, max_rejections: Self::MAX_REJECTIONS }
+    }
+
+    /// The time of the tick `ticks` as this run counts it: the discrete side's `DigitalPlan::time_of`, the product where
+    /// the analog side computes with the design (`analog`) and the nearest `f64` where it does not. Not to be united with
+    /// `TickResolution::seconds_of`, which tells a time a host asked for.
+    pub fn step_seconds(&self, ticks: Tick) -> f64 {
+        let per_second = (1.0 / self.seconds_per_tick).round();
+        if !self.analog && 1.0 / per_second == self.seconds_per_tick { ticks as f64 / per_second } else { ticks as f64 * self.seconds_per_tick }
     }
 
     /// `t` seconds as a count of ticks, not rounded, by the rule of the discrete side's own clock
@@ -89,6 +120,10 @@ impl ProtocolOptions {
     /// under half a tick, so a step never ends a tick or more past the proposal (nor past the `CAP` bound the proposal
     /// honors).
     pub fn floor_tick(&self, t: f64) -> Tick {
+        // the discrete side alone bounds no step by a proposal: a time given is the tick nearest it
+        if !self.analog {
+            return Seconds(t).nearest_tick(self.seconds_per_tick);
+        }
         let ticks = self.count(t);
         (ticks + (1e-9 + ticks.abs() * 1e-13).min(0.5)).floor() as Tick
     }
@@ -151,8 +186,6 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     pub(super) started: bool,
     /// The continuous values reactions read, at the last accepted solution.
     pub(super) samples: Vec<f64>,
-    /// Host waiters by event net (ABI Annex D).
-    pub(super) waiters: Vec<(EventNetId, Waiter)>,
     /// The host's observer of accepted steps.
     pub(super) observer: Option<Box<dyn StepObserver + 's>>,
     /// The host's flag that ends a transient after an accepted step.
@@ -165,6 +198,8 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     pub(super) held_settle: Option<InstantOutcome>,
     /// How the accepted steps ended.
     pub(super) statistics: StepStatistics,
+    /// What `statistics` held when the stretch of the step budget began.
+    stretch_statistics: StepStatistics,
     /// Whether the step being taken reads a jump.
     jump: JumpRetake,
     /// The accepted step whose instant is suspended for the host.
@@ -294,8 +329,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         self.delivery.buffered()
     }
 
-    /// Rounds a time in seconds to the nearest protocol tick.
+    /// Rounds a time in seconds to the nearest protocol tick: for a design the discrete side holds alone, by the rule of
+    /// its clock (`Seconds::nearest_tick`).
     pub(super) fn tick(&self, t: f64) -> Tick {
+        if !self.options.analog {
+            return Seconds(t).nearest_tick(self.options.seconds_per_tick);
+        }
         self.options.count(t).round() as Tick
     }
 
@@ -306,7 +345,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
 
     /// Converts a protocol tick to seconds from the start of the run.
     pub(super) fn time(&self, tick: Tick) -> f64 {
-        tick as f64 * self.options.seconds_per_tick
+        self.options.step_seconds(tick)
     }
 
     /// The most ticks an `f64` count of seconds holds exactly: past it neighbouring ticks are closer
@@ -317,7 +356,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     /// `tick` as seconds since the epoch: what the analog side is told of an instant. With the
     /// epoch at 0 it is `time(tick)`, bit for bit.
     pub(super) fn offset(&self, tick: Tick) -> f64 {
-        (tick - self.epoch) as f64 * self.options.seconds_per_tick
+        self.options.step_seconds(tick - self.epoch)
     }
 
     /// The last tick not after the time `offset` seconds since the epoch.
@@ -343,8 +382,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         if self.now_tick < Self::EXACT_TICKS || self.epoch == self.now_tick {
             return;
         }
-        let spt = self.options.seconds_per_tick;
-        let moved = (self.now_tick - self.epoch) as f64 * spt;
+        let moved = self.offset(self.now_tick);
         self.epoch = self.now_tick;
         self.analog.rebase(SideOrigin { moved, time: self.now, stop: self.offset(stop_tick) });
     }
@@ -358,6 +396,22 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     fn step_time(&self, tick: Tick) -> f64 {
         let time = self.time(tick);
         if time > self.now { time } else { self.now.next_up() }
+    }
+
+    /// Puts both sides back where `checkpoint` found them after an attempt that is made again: toward the instant
+    /// `target` names, or counted against the rejections one time point allows.
+    fn drop_attempt(&mut self, checkpoint: TransientCheckpoint<D::Mark, A::Mark>, target: Option<Tick>, rejections: &mut u32, t_c: f64) -> Result<()> {
+        let last = match target {
+            Some(_) => LastRejection::Crossing,
+            None => LastRejection::Test(self.analog.rejection_cause()),
+        };
+        self.restore(&checkpoint)?;
+        self.release(checkpoint);
+        *rejections += 1;
+        if target.is_some() {
+            self.statistics.record_retake();
+        }
+        self.refuse_rejections(*rejections, t_c, last)
     }
 
     /// Captures both sides and the buffered observations for a possible retake.
@@ -382,11 +436,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         Ok(())
     }
 
-    /// Ends a checkpoint: the discrete side's journal closes (the analog side's snapshot is dropped).
+    /// Ends a checkpoint: the discrete side's journal closes, and the analog side may write over its snapshot.
     fn release(&mut self, c: TransientCheckpoint<D::Mark, A::Mark>) {
         if let Some(discrete) = c.discrete {
             self.discrete.release(discrete);
         }
+        self.analog.release(c.analog);
     }
 
     /// Continues from a state both sides were put back to (a transient
@@ -483,13 +538,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
                 let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered || exact;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
-                        self.restore(&c)?;
-                        self.release(c);
-                        rejections += 1;
-                        if target.is_some() {
-                            self.statistics.record_retake();
-                        }
-                        self.refuse_rejections(rejections, t_c)?;
+                        self.drop_attempt(c, target, &mut rejections, t_c)?;
                         forced = target;
                         continue;
                     }
@@ -564,11 +613,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         if stop > self.now && stop_tick <= self.now_tick {
             // Every step ends on a later tick, past this stop: a run that took
             // no step would end short of it with no error.
+            let [stop, now] = Seconds::apart(stop, self.now);
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
-                    "the stop {stop:e} s lies after t = {:e} s but inside its tick {}: no step reaches it",
-                    self.now, self.now_tick
+                    "the stop {stop} lies after t = {now} but inside its tick {}: no step reaches it",
+                    self.now_tick
                 ),
             ));
         }
@@ -579,7 +629,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     fn at(time: f64, error: AnalogError) -> AnalogError {
         match error {
             AnalogError::Run(_) => error.with_time(time),
-            other => AnalogError::wrap(SolverDomain::Transient, format!("at t = {time:e} s"), other),
+            other => AnalogError::wrap(SolverDomain::Transient, format!("at t = {}", Seconds(time)), other),
         }
     }
 
@@ -640,7 +690,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         if tick_c <= now_tick {
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
-                format!("a landing at tick {tick_c} does not advance from tick {now_tick} ({:e} s)", self.now),
+                format!("a landing at tick {tick_c} does not advance from tick {now_tick} ({})", Seconds(self.now)),
             ));
         }
         let exact = raised || (target < stop_tick && tick_c == target) || self.discrete.next_due() == Some(tick_c);
@@ -648,14 +698,15 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     }
 
     /// The failure of a step retaken `rejections` times in a row from the accepted time, last toward `t_c`.
-    fn refuse_rejections(&self, rejections: u32, t_c: f64) -> Result<()> {
+    fn refuse_rejections(&self, rejections: u32, t_c: f64, last: LastRejection) -> Result<()> {
         if rejections >= self.options.max_rejections {
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
-                    "{rejections} consecutive rejected attempts from t = {:e} s (last toward {t_c:e} s): \
-                     the step does not converge",
-                    self.now
+                    "{rejections} consecutive rejected attempts from t = {} (last toward {}): {}",
+                    Seconds(self.now),
+                    Seconds(t_c),
+                    last.sentence()
                 ),
             ));
         }
@@ -667,6 +718,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// (a tick at least one shorter), is a retake; a converged one is accepted and its crossings fired at `(t_c, 0)`.
     fn attempt_step(&mut self, tick_c: Tick, t_c: f64, landing: bool, now_tick: Tick) -> Result<StepAttempt> {
         self.observe_variables().map_err(|e| Self::at(t_c, e))?;
+        if let Some(budget) = self.analog.exhausted_budget() {
+            return Err(Self::at(t_c, budget.refusal(&self.statistics.since(&self.stretch_statistics))));
+        }
         let attempt = self.analog.attempt(self.offset(tick_c), landing).map_err(|e| Self::at(t_c, e))?;
         let analog = &mut self.analog;
         self.delivery.keep_traces(SideAnalysisKind::Transient, |out| analog.drain_traces(out));
@@ -742,11 +796,19 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     }
 
     /// §15 S2 and S3: the settle commits the instant held reach the analog side now, so the solve
-    /// that arrives at the next time point reads them; the integrator restarts from them, and that
-    /// arriving step reads a jump (`settle_delivered`).
+    /// that arrives at the next time point reads them and lands on it (`settle_delivered`). That step
+    /// reads a jump and the integrator restarts from them, unless they continue the motion of the time
+    /// points before and the instant changed nothing else `analog` reads.
     pub(super) fn deliver_settle_boundary(&mut self, unknowns: bool, outcome: &InstantOutcome) -> Result<()> {
         if unknowns && !outcome.settle_boundary.is_empty() {
-            self.deliver(&outcome.settle_boundary, Restart::Integrator)?;
+            let restart = if !outcome.boundary.is_empty() {
+                Restart::Integrator
+            } else if outcome.settle_jumps() {
+                Restart::IntegratorSettled
+            } else {
+                Restart::None
+            };
+            self.deliver(&outcome.settle_boundary, restart)?;
             self.settle_delivered = true;
         }
         Ok(())

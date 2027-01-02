@@ -18,11 +18,11 @@
 //! * reach the solver with a value the source never asked for: the input is `0.0` there where it, or a partial of it, is not
 //!   finite (`ValueMethod::FiniteOrZero`), and the density of a noise source is `0.0`. Where the arm is off for a whole analysis
 //!   (`AnalysisConstants`) the input, the gain, the kernel and the response of a `convolve` are
-//!   `0.0`: nothing in that analysis reads them. The state of a `ddt` there is that of `idle_rates.rs`.
+//!   `0.0`: nothing in that analysis reads them. The state of a `ddt` there is that of `idle_sites.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, IrOrigin, Local, Place, Projection, Statement, StatementId as LoweredStmt, UnaryOp, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, HistoryOperator, HistoryRole, HistorySiteId, IrOrigin, Local, Place, Projection, Statement, StatementId as LoweredStmt, UnaryOp, ValueMethod, ValueType};
 
 use super::AnalogLowering;
 use super::analysis_constants::AnalysisConstants;
@@ -52,19 +52,6 @@ pub(in crate::elaboration) enum MarkedSite {
 }
 
 impl MarkedSite {
-    /// The core primitive whose call makes the site, as the source writes it.
-    fn name(self) -> &'static str {
-        match self {
-            MarkedSite::Noise(_) => "noise",
-            MarkedSite::Delay(_) => "delay",
-            MarkedSite::Convolution(_) => "convolve",
-            MarkedSite::Limit(_) => "limit",
-            MarkedSite::Stimulus(_) => "ac_stim",
-            MarkedSite::BoundStep(_) => "bound_step",
-            MarkedSite::Placement(_) => "placed module",
-        }
-    }
-
     /// Whether §11 rule 12 asks a constant trip count of a loop around the call: every site but a `bound_step`, whose calls in the
     /// passes are one cap, the smallest (`looped_steps.rs`).
     fn unrolls_its_loop(self) -> bool {
@@ -77,6 +64,8 @@ impl MarkedSite {
 pub(in crate::elaboration) struct SiteCall {
     /// The site.
     pub(super) site: MarkedSite,
+    /// The call, or the placement of a hoisted module, as it is written.
+    pub(super) written: BodyExpressionId,
     /// The file the call is written in.
     pub(super) file: FileId,
     /// Where the call stands in it.
@@ -231,9 +220,17 @@ impl AnalogLowering<'_, '_, '_> {
         self.state.analog.marked_sites.insert(at, call);
     }
 
+    /// What the source calls at `written`: the name the core item it calls is declared with; a placement of a hoisted module
+    /// calls none.
+    fn name_of_the_call(&self, written: BodyExpressionId) -> String {
+        let design = self.state.design;
+        let declared = self.state.types.core_item(written).and_then(|item| design.language_items().declaration(item));
+        declared.and_then(|declaration| design.declaration_data(declaration).name.as_ref()).map_or_else(|| "placed module".to_string(), |name| name.text.clone())
+    }
+
     /// The call of `site` the expression `written` of the file `scope` reads makes.
     pub(super) fn site_called_at(&self, scope: &ElaboratorScope, site: MarkedSite, written: BodyExpressionId) -> SiteCall {
-        SiteCall { site, file: scope.values.file, span: self.state.design.expression_node(written).span }
+        SiteCall { site, written, file: scope.values.file, span: self.state.design.expression_node(written).span }
     }
 
     /// The call `call` in an `analog` block, marked: its `inputs` where they stand, and `read`, what the call gives.
@@ -254,6 +251,8 @@ impl AnalogLowering<'_, '_, '_> {
         if self.state.analog.marked_sites.is_empty() || !self.state.diagnostics.is_empty() {
             return statements;
         }
+        // the places of locals are those of one block
+        self.state.analog.arm_chosen_inputs.clear();
         let statements: Vec<LoweredStmt> = statements.into_iter().flat_map(|statement| self.bound_after_loops(scope, statement)).collect();
         // whether a shadow can fault is read in the functions it calls
         self.functions().flush_functions();
@@ -340,7 +339,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return self.walk_plain_value(scope, walk, arm, id, wanted);
             }
             if let Some(call) = self.state.analog.marked_sites.remove(&id) {
-                self.hoist(scope, walk, arm, id, (call.site, wanted));
+                self.hoist(scope, walk, arm, id, (call, wanted));
                 return wanted.then(|| self.copied(scope, walk, arm, id));
             }
             let kind = self.state.builder.expression_kind(id).cloned()?;
@@ -512,19 +511,19 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `E0416` for `call`, which a loop that is not unrolled runs once in each pass, where a site has one result per solve (§11 rule 12).
     pub(in crate::elaboration) fn refuse_repeated(&mut self, call: Option<SiteCall>) {
-        let Some(SiteCall { site, file, span }) = call else {
+        let Some(SiteCall { written, file, span, .. }) = call else {
             self.internal_error("a loop that holds a site of an `analog` block holds no call of one");
             return;
         };
-        let name = site.name();
+        let name = self.name_of_the_call(written);
         let message = format!("a `{name}` inside a loop that is not unrolled is refused: a site has one result per solve, and the loop would read it once per iteration; give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)");
         self.report(file, Diagnostic::new("E0416", message, span, format!("a `{name}` site in a loop that is not unrolled")));
     }
 
     /// `E0416` for `call`, which the value of a body `let` holds that a loop of the run reads and that may not be evaluated ahead of the
     /// loop, as for a call written in the loop ([`Self::refuse_repeated`]).
-    pub(in crate::elaboration) fn refuse_read_in_a_loop(&mut self, SiteCall { site, file, span }: SiteCall) {
-        let name = site.name();
+    pub(in crate::elaboration) fn refuse_read_in_a_loop(&mut self, SiteCall { written, file, span, .. }: SiteCall) {
+        let name = self.name_of_the_call(written);
         let message = format!("a `let` that holds a call of `{name}` is read inside a loop that is not unrolled, and its value can fault or writes a record, so it is not evaluated ahead of the loop (§11 rule 12)");
         let diagnostic = Diagnostic::new("E0416", message, span, format!("a `{name}` read inside a loop"));
         self.report(file, diagnostic.with_help("bind the call alone to a name, and compute the rest of the value in the loop"));
@@ -532,11 +531,11 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `P0001` for `call`, which stands in a closure the code calls through its value: the limiter of a `limit`, a kernel of a `convolve`.
     fn refuse_in_function_value(&mut self, call: Option<SiteCall>) {
-        let Some(SiteCall { site, file, span }) = call else {
+        let Some(SiteCall { written, file, span, .. }) = call else {
             self.internal_error("a closure that holds a site of an `analog` block holds no call of one");
             return;
         };
-        let refused = Refusal::of(ValueForm::SiteCallInFunctionValue).with_detail(site.name()).diagnostic(span);
+        let refused = Refusal::of(ValueForm::SiteCallInFunctionValue).with_detail(self.name_of_the_call(written)).diagnostic(span);
         self.report(file, refused.with_help("bind the call to a name outside the closure and read the name in it"));
     }
 
@@ -618,12 +617,14 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Moves the inputs of `site`, marked at `id`, ahead of the statement, and leaves at `id` what the call gives, read by a copy too
     /// where it is `wanted`.
-    fn hoist(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, id: LoweredExpr, (site, wanted): (MarkedSite, bool)) {
+    fn hoist(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, id: LoweredExpr, (call, wanted): (SiteCall, bool)) {
+        let site = call.site;
         let Some(kind) = self.state.builder.expression_kind(id).cloned() else { return };
         match kind {
             Expression::Limit { .. } | Expression::Stimulus { .. } => self.hoist_node(scope, walk, arm, id, (site, kind, wanted)),
             Expression::Block { statements, value } => {
                 let inputs: Vec<LoweredExpr> = statements.iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(Statement::operands).collect();
+                self.refuse_delay_time_through_an_arm(scope, call, &inputs);
                 let mut kept = Vec::new();
                 let inputs = inputs.into_iter().map(|input| self.moved(scope, walk, arm, input, &mut kept)).collect();
                 self.give_inputs(scope, walk, arm, site, inputs);
@@ -639,6 +640,36 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
+    /// `P0001` for a `delay` with no greatest time whose time reads a value input of a module placed in an arm the solution
+    /// chooses: that local is chosen with the arm, and the time is fixed before the run.
+    fn refuse_delay_time_through_an_arm(&mut self, scope: &ElaboratorScope, call: SiteCall, inputs: &[LoweredExpr]) {
+        let (MarkedSite::Delay(k), Some(time)) = (call.site, inputs.get(1)) else { return };
+        if self.state.digital.structure.history_sites.get(HistoryOperator::Delay.site(k)).is_some_and(|site| site.argument(HistoryRole::Maximum).is_some()) {
+            return;
+        }
+        let constants = AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values);
+        let mut read = vec![*time];
+        while let Some(at) = read.pop() {
+            let Some(form) = self.state.builder.expression_kind(at) else { continue };
+            if let Expression::Local(local) = form {
+                if self.state.analog.arm_chosen_inputs.contains(local) {
+                    self.report(call.file, Refusal::of(ValueForm::DelayTimeThroughAnArm).diagnostic(call.span).with_help("give the time as a param or a literal"));
+                    return;
+                }
+                read.extend(constants.initializer(*local));
+            }
+            read.extend(form.operands());
+        }
+    }
+
+    /// Notes the `locals` that hold the value inputs of a module placed in `arm`, where the solution chooses whether it is reached.
+    fn note_arm_chosen_inputs(&mut self, scope: &ElaboratorScope, arm: &ShadowArm, locals: &[u32]) {
+        let constants = AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values);
+        if arm.on.is_some_and(|on| !constants.holds_local(on)) {
+            self.state.analog.arm_chosen_inputs.extend(locals);
+        }
+    }
+
     /// Gives the table of `site` its `inputs`, in the order its mark holds them.
     fn give_inputs(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, site: MarkedSite, inputs: Vec<LoweredExpr>) {
         let mut inputs = inputs.into_iter();
@@ -650,14 +681,11 @@ impl AnalogLowering<'_, '_, '_> {
             }
             MarkedSite::Delay(k) => {
                 // the greatest time is fixed before the run, and so is a time given no greatest one
-                let whole = if self.state.digital.structure.delays[k as usize].maximum.is_some() { WhereOff::Finite } else { WhereOff::Same };
+                let whole = if self.state.digital.structure.history_sites.get(HistoryOperator::Delay.site(k)).is_some_and(|site| site.argument(HistoryRole::Maximum).is_some()) { WhereOff::Finite } else { WhereOff::Same };
                 let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("delay{k}_input")), WhereOff::Finite));
                 let time = inputs.next().map(|time| self.input(scope, walk, arm, (time, format!("delay{k}_time")), whole));
                 let maximum = inputs.next().map(|maximum| self.input(scope, walk, arm, (maximum, format!("delay{k}_maximum")), WhereOff::Same));
-                let table = &mut self.state.digital.structure.delays[k as usize];
-                table.input = input.unwrap_or(table.input);
-                table.time = time.unwrap_or(table.time);
-                table.maximum = maximum;
+                self.give_history(HistoryOperator::Delay.site(k), [(HistoryRole::Input, input), (HistoryRole::Time, time), (HistoryRole::Maximum, maximum)]);
             }
             MarkedSite::Convolution(k) => self.give_convolution(scope, walk, arm, k, inputs),
             MarkedSite::BoundStep(site) => {
@@ -669,6 +697,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             MarkedSite::Placement(frame) => {
                 let locals: Vec<u32> = self.state.structure.frames[frame as usize].placed_inputs.values().copied().collect();
+                self.note_arm_chosen_inputs(scope, arm, &locals);
                 for (input, local) in inputs.zip(locals) {
                     let name = scope.values.locals[local as usize].name.clone();
                     let off = if self.type_of(input) == ValueType::F64 { WhereOff::Finite } else { WhereOff::Zero };
@@ -682,7 +711,8 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Gives the `convolve` site `k` its inputs: the values are bound as any input is, a closure is kept as one.
     fn give_convolution(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, k: u32, mut inputs: std::vec::IntoIter<LoweredExpr>) {
-        let given = self.state.digital.structure.convolutions[k as usize].clone();
+        let id = HistoryOperator::Convolution.site(k);
+        let [has_relative, has_absolute] = [HistoryRole::RelativeTolerance, HistoryRole::AbsoluteTolerance].map(|role| self.state.digital.structure.history_sites.get(id).is_some_and(|site| site.argument(role).is_some()));
         // an arm that is off for the whole analysis asks for no past and no kernel: one that is not finite there is none of its own (§14.14.11)
         let never = arm.on.filter(|on| AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values).holds_local(*on));
         let past = if never.is_some() { WhereOff::Zero } else { WhereOff::Finite };
@@ -693,15 +723,24 @@ impl AnalogLowering<'_, '_, '_> {
         });
         let second_integral = inputs.next().map(|kernel| self.bare_closure(walk, kernel)).map(|kernel| self.closure_zero_where_off(never, kernel));
         let response = inputs.next().map(|response| self.bare_closure(walk, response)).map(|response| self.closure_zero_where_off(never, response));
-        let relative = given.relative_tolerance.and_then(|_| inputs.next()).map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_reltol")), WhereOff::Same));
-        let absolute = given.absolute_tolerance.and_then(|_| inputs.next()).map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_abstol")), WhereOff::Same));
-        let table = &mut self.state.digital.structure.convolutions[k as usize];
-        table.input = input.unwrap_or(given.input);
-        table.steady = steady.unwrap_or(given.steady);
-        table.second_integral = second_integral.unwrap_or(given.second_integral);
-        table.response = response.unwrap_or(given.response);
-        table.relative_tolerance = relative;
-        table.absolute_tolerance = absolute;
+        let relative = has_relative.then(|| inputs.next()).flatten().map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_reltol")), WhereOff::Same));
+        let absolute = has_absolute.then(|| inputs.next()).flatten().map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_abstol")), WhereOff::Same));
+        self.give_history(id, [
+            (HistoryRole::Input, input),
+            (HistoryRole::SecondIntegral, second_integral),
+            (HistoryRole::Steady, steady),
+            (HistoryRole::Response, response),
+            (HistoryRole::RelativeTolerance, relative),
+            (HistoryRole::AbsoluteTolerance, absolute),
+        ]);
+    }
+
+    /// Gives the history site `id` the `arguments` its mark held; one it held none for stays as it is.
+    fn give_history<const COUNT: usize>(&mut self, id: HistorySiteId, arguments: [(HistoryRole, Option<LoweredExpr>); COUNT]) {
+        let Some(site) = self.state.digital.structure.history_sites.get_mut(id) else { return };
+        for (role, argument) in arguments {
+            site.set(role, argument.or(site.argument(role)));
+        }
     }
 
     /// The closure `closure` with the copies of the locals it captured (§1.5.14) bound ahead of the statement.

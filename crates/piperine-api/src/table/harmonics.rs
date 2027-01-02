@@ -22,7 +22,7 @@ impl Table {
                 ]
             })
             .collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// The summary lines of `table`: `thd`, `hd2` and `hd3`, each as a name and a value in percent.

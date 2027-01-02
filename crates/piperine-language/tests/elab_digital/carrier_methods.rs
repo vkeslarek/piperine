@@ -15,8 +15,8 @@ fn name04_ac2_changed_prev_called_field_element_discrete_carrier() {
                   signal flag: Bit = false;\n}\n\
                   digital for Top {\n\
                   on clk.rise() { seen <- mem[1].prev() + p.q.prev() + scale.prev(); flag <- mem[2].changed() || p.q.changed() || scale.changed(); }\n\
-                  on mem[3].changed() { }\n\
-                  on p.q.changed() { }\n}";
+                  on mem[3].changed() { emit(\"mem\"); }\n\
+                  on p.q.changed() { emit(\"field\"); }\n}";
     let ir = SourceElaboration::ir(source, "Top");
     let body = ir.bodies().find(|body| body.name() == "Top").expect("Top");
     let mem = body.carriers().iter().position(|carrier| carrier.name == "mem").expect("mem") as u32;

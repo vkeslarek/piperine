@@ -138,9 +138,7 @@ impl SolvedStep {
     /// The device stamps of `solved` taken as `stage`.
     fn stamped(&self, (solved, stage): (&SolvedStage, DdtStage), analog: &mut Assembly) -> Result<Vec<Stamp<AnalogReference, f64>>> {
         Restamped::settled(analog, |analog| {
-            let mut stamps = Vec::new();
-            analog.assemble_tran_into(&solved.solution, self.ambient_of(solved), stage, &mut stamps)?;
-            Ok(stamps)
+            analog.assemble_tran(&solved.solution, self.ambient_of(solved), stage)
         })
     }
 }

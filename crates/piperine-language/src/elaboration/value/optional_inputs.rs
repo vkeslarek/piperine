@@ -1,5 +1,5 @@
 //! An optional input of a core module whose value the checker judged against its position (Appendix B.2.1): the tolerances of
-//! `cross` (row 5), the `max` of `delay` (row 15), the two tolerances of `convolve` (row 5). One left out or given `None`
+//! `cross` and of `convolve` (row 5), the seed of `limit`. One left out or given `None`
 //! keeps the solver's default; `Some(x)` is `x`; a value input of a placed module is what its caller gave, read in the caller's
 //! frame. Whatever value the checker let stand is lowered as any expression, a function of params included: no form is
 //! refused here, and a value later than the position admits never reaches elaboration.
@@ -8,6 +8,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, ValueType};
 
 use super::ValueLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::constants::ConstTree;
 use crate::elaboration::{ConstFault, GivenInput, ProbedTag};
 use crate::evaluation::InputTags;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
@@ -39,7 +40,7 @@ pub(in crate::elaboration) enum OptionalInput {
 impl ValueLowering<'_, '_, '_> {
     /// The optional input `arg`, lowered as `read` says: `Some(None)` for one left out or given `None`, `Some(Some(value))` for a
     /// value, `None` after a diagnostic. Whether it is given is a choice of structure (§8.1.2): one no fold settles before the
-    /// run is `E0452`, as the `max` of a `delay` is.
+    /// run is `E0452`.
     pub(in crate::elaboration) fn optional_input(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<Option<LoweredExpr>> {
         match self.optional_presence(scope, arg, read)? {
             OptionalInput::Left => Some(None),
@@ -63,8 +64,9 @@ impl ValueLowering<'_, '_, '_> {
     /// gives. `None` after a diagnostic.
     pub(in crate::elaboration) fn optional_presence(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<OptionalInput> {
         let Some(arg) = arg else { return Some(OptionalInput::Left) };
-        // a value the check made the `Some` of the input (§3.2.3) is given, whatever it holds or forwards
-        if self.state.types.implicit_some(arg) {
+        // an argument lifted into the input's `Option` (§3.2.3) is the `Some` of what is written: it is given, whatever it
+        // holds or forwards
+        if self.state.types.lifted(arg).is_some() {
             return Some(OptionalInput::Given(self.given_value(scope, arg, read)?));
         }
         if let Some(input) = self.state.design.input_it_forwards(arg) {
@@ -139,7 +141,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The value of `arg`, an `Option` given in this instance: its payload when the whole value folds, else the payload of the
     /// `Some` of the enum it lowers to; an event argument is read as one. `None` after a diagnostic.
     fn given_value(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId, read: OptionalInputRead) -> Option<LoweredExpr> {
-        if self.state.types.implicit_some(arg) {
+        if self.state.types.lifted(arg).is_some() {
             return self.lower_optional_value(scope, arg, read);
         }
         if let Some(Some(Some(value))) = self.folded_option(scope, arg) {
@@ -159,6 +161,41 @@ impl ValueLowering<'_, '_, '_> {
                 let origin = self.expression_origin(arg);
                 let message = "an optional input the instance gives is `None`".to_string();
                 Some(self.emit(piperine_ir::Expression::Unwrap { expression: option, variant, field: 0, message }, payload, origin))
+            }
+        }
+    }
+
+    /// The payload the optional input `arg` folds to in this instance, for one read at elaboration (the group of a `noise`,
+    /// the order of a `delay`): `Some(None)` for one left out or `None`. A value input of a placed module is what its caller
+    /// gave, read in the caller's frame; a param it reads is structural (§8.1.2), so it folds over the frame's key params
+    /// and, beneath a placement, over the values the placement gives. `what` names the input in a fault. `None` after a
+    /// diagnostic.
+    pub(in crate::elaboration) fn optional_constant(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, what: &str) -> Option<Option<ConstTree>> {
+        let Some(arg) = arg else { return Some(None) };
+        let forwarded = self.state.design.input_it_forwards(arg);
+        if let Some(given) = forwarded.and_then(|input| self.structure().input_of(scope, input)) {
+            return self.structure().in_caller(scope, |this, scope| this.values().optional_constant(scope, given, what));
+        }
+        let chain = self.structure().placement_chain(scope.values.frame);
+        let keys = scope.values.keys.clone();
+        let folded = match self.structure().folded_tree(&keys, &chain, arg) {
+            Some(tree) => Ok(tree),
+            None => {
+                let bindings = self.scope_bindings(scope);
+                self.state.constants.tree(arg, &bindings)
+            }
+        };
+        match folded {
+            Ok(tree) => match tree.as_optional() {
+                Some(payload) => Some(payload.cloned()),
+                None => {
+                    self.internal_error("an optional input folded to no `Option`");
+                    None
+                }
+            },
+            Err(fault) => {
+                self.const_fault(&fault, what);
+                None
             }
         }
     }

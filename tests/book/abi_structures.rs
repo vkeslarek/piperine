@@ -73,7 +73,7 @@ fn the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_th
     let sizes = [
         ("RawLibrary", 64), ("RawDeviceType", 64), ("RawShape", 272), ("RawContinuousPin", 88), ("RawDiscretePin", 128), ("RawEventPin", 48), ("RawLinkage", 12),
         ("RawTerm", 64), ("RawLimit", 32), ("RawSmallSignalSource", 40), ("RawCrossing", 48), ("RawOperatingPointVariable", 64), ("RawTrace", 64),
-        ("RawRead", 16), ("RawWrite", 8), ("RawPartial", 16), ("RawFunction", 112), ("RawReaction", 112), ("RawCommitSite", 32),
+        ("RawRead", 16), ("RawWrite", 8), ("RawPartial", 16), ("RawFunction", 112), ("RawReaction", 112), ("RawCommitSite", 24),
         ("RawFunctionFrame", 48), ("RawReactionFrame", 40), ("RawCommitQueue", 16),
     ];
     let mut printed_names = Vec::new();
@@ -137,7 +137,12 @@ fn a_library_carries_its_size_and_minor_and_a_frame_is_what_the_chapter_says() {
     // buffers of a call carry no alignment, a real that starts at an odd address is read, and a buffer of another
     // length than the shape gives is refused; abi~4a0aca54: the partials the caller wants are the reals the call
     // fills; abi~531e4327 abi~743f9dc1: a device that fails writes a code and a line of text, and the statuses are
-    // OK, FAULT, RESHAPE and FINISH
+    // OK, FAULT, RESHAPE and FINISH; abi~9a4258b5: a library's build string names the revision of the contract or
+    // names none (the loader's refusal of another revision and of none is held by
+    // `crates/piperine-transpile/tests/compile/external_library.rs` and
+    // `crates/piperine-abi-conformance/tests/conformance/c_device.rs`)
+    assert_eq!(RawLibrary::build_revision(raw::REVISION_BUILD), Some(raw::REVISION));
+    assert_eq!(RawLibrary::build_revision("a C compiler"), None);
     let library = RawLibrary::of("book", "test", &[]);
     assert_eq!((library.size as usize, library.minor), (std::mem::size_of::<RawLibrary>(), raw::MINOR));
 

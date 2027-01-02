@@ -98,8 +98,7 @@ impl Scopes {
         scopes
     }
 
-    /// `E0330` for a repeated member name. Every name a model declares shadows the library's like any import (§3.4);
-    /// the reserved `gnd` is `reserved.rs`.
+    /// `E0330` for a repeated member name. Every name a model declares shadows the library's like any import (§3.4).
     pub fn diagnostics(&self, design: &Design) -> Vec<(FileId, Diagnostic)> {
         let mut out = Vec::new();
         for (ns, table) in &self.namespaces {

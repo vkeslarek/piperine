@@ -43,9 +43,9 @@ fn each_exclusion_a_source_can_state_has_a_design_that_is_left_out_for_it() {
     ];
     let failures: Vec<String> = rows.iter().filter_map(|row| row.holds().err()).collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    // the four the MSL source cannot state: no body is foreign in the IR, none reads `HORIZON`, a carrier has one writer
-    // (E0220), and the fused groups are never a false loop of a delayed copy (a delayed net is an input), so `Foreign`,
-    // `ReadsHorizon`, `SharedWriter` and `FalseLoop` are held by the plan's own tests over hand-built IR
+    // the two the MSL source cannot state: a carrier has one writer (E0220), and the fused groups are never a false loop of
+    // a delayed copy (a delayed net is an input), so `SharedWriter` and `FalseLoop` are held by the plan's own tests over
+    // hand-built IR
 }
 
 #[test]

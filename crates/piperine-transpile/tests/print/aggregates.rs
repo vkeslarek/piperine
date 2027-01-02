@@ -11,7 +11,7 @@ use crate::probe;
 use single_body::Alone;
 use digital::{DigitalExpressionBuilder, ValueAliases};
 use piperine_ir::{BinaryOp, Derives, Expression, ExpressionId, TypeFieldsForm, BuildFunctionSpec, Ir, IrBuilder, Local, IrOrigin, Place, Projection, Statement, StatementId, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
-use piperine_transpile::print::{TypeItems, ExpressionPrinter};
+use piperine_transpile::print::{PrintFacts, TypeItems, ExpressionPrinter};
 use probe::Probe;
 
 const FILE: &str = "aggregates.msl";
@@ -64,7 +64,7 @@ impl AggregateTypes {
 
     /// The type items of `ir` and the text of each of its functions: what a program is built from.
     fn texts(ir: &Ir) -> Vec<String> {
-        let mut texts = TypeItems::new(ir).items().unwrap_or_else(|e| panic!("{e}"));
+        let mut texts = TypeItems::new(ir).items(&PrintFacts::of(ir)).unwrap_or_else(|e| panic!("{e}"));
         texts.extend(ir.functions().map(|f| ExpressionPrinter::function(ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
         texts
     }
@@ -274,7 +274,7 @@ fn aggregate_expressions_compile_and_run() {
     // test and field, an option built and read as the enum it is, comparison of aggregates the derives
     // allow; each is compared with the same Rust.
     let ir = Library::ir();
-    let mut texts = TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"));
+    let mut texts = TypeItems::new(&ir).items(&PrintFacts::of(&ir)).unwrap_or_else(|e| panic!("{e}"));
     texts.extend(ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
     let text = texts.join("\n");
     for line in [
@@ -365,7 +365,7 @@ impl Carried {
         let pair = vec![("0".to_string(), ValueAliases::unsigned(2)), ("1".to_string(), ValueType::Bool)];
         AggregateTypes::entry(&mut b, "Pair", 13, ModelTypeKind::Struct { form: TypeFieldsForm::Tuple, fields: pair }, repr);
         let ir = Alone::finish(b);
-        TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"))
+        TypeItems::new(&ir).items(&PrintFacts::of(&ir)).unwrap_or_else(|e| panic!("{e}"))
     }
 }
 

@@ -493,18 +493,16 @@ fn params_type_default_where_required() {
     assert_eq!(r.value_type().text(), "f64");
     assert!(r.default().is_none());
     assert_eq!(r.where_clause().map(|e| e.text()), Some("r > 0.0"));
-    assert!(r.is_required());
     let tc1 = m.param("tc1").unwrap();
     assert_eq!(tc1.default().map(|e| e.text()), Some("0.0"));
     assert!(tc1.where_clause().is_none());
-    assert!(!tc1.is_required());
     let o = m.param("o").unwrap();
     assert!(o.default().is_none());
-    assert!(!o.is_required());
-    // `f64?` is `Option<f64>` written short: also not required (NAME-13)
+    assert_eq!(o.value_type().text(), "Option<f64>");
+    // `f64?` is `Option<f64>` written short, kept as written (NAME-13)
     let k = m.param("k").unwrap();
     assert!(k.default().is_none());
-    assert!(!k.is_required());
+    assert_eq!(k.value_type().text(), "f64?");
 }
 
 #[test]

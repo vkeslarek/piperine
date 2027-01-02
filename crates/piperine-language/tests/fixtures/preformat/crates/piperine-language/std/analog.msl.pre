@@ -275,7 +275,8 @@ pub module idtmod<S: Conservative = State>(x: f64, ic: Option<f64>, modulus: f64
     let lo = offset.unwrap_or(0.0);
     let start = lo + (ic.unwrap_or(0.0) - lo).rem_euclid(modulus);
     let acc = idt::<S>(x, base.unwrap_or(start), reset: seat);
-    acc
+    // `acc` rests on the excluded top until the crossing of `over` passes it: both ends are one value of the range
+    if acc >= lo + modulus { acc - modulus } else { acc }
 }
 
 analog<S> for idtmod<S> {
@@ -579,6 +580,7 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
 
 pub extern "intrinsic" fn table_model<const N: usize>(
     x: f64,
+    #[stage(const)]
     table: [(f64, f64); N],
     #[stage(const)]
     control: str,

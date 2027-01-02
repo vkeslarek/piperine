@@ -123,7 +123,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     pub(in crate::elaboration) fn continuous_kind(&self, kind: &Expression) -> bool {
         let any = |es: &[LoweredExpr]| es.iter().any(|e| self.continuous(*e));
         let reads_continuous = match kind.own_read() {
-            ExpressionRead::Probe { .. } | ExpressionRead::Flow(_) | ExpressionRead::Derivative(_) | ExpressionRead::Delay(_) | ExpressionRead::Convolution(_) | ExpressionRead::LastAccepted(_) | ExpressionRead::Noise(_) => true,
+            ExpressionRead::Probe { .. } | ExpressionRead::Flow(_) | ExpressionRead::History(_) | ExpressionRead::Noise(_) => true,
             ExpressionRead::Environment(ValueEnvironment::Time | ValueEnvironment::Static | ValueEnvironment::Gmin | ValueEnvironment::SourceScale | ValueEnvironment::Frequency) => true,
             ExpressionRead::Environment(ValueEnvironment::Temperature | ValueEnvironment::TemperatureGiven | ValueEnvironment::Analysis(_)) => false,
             ExpressionRead::Called(function) => self.state.functions.variants.continuous(function),

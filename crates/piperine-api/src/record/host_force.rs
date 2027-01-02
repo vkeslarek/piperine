@@ -71,7 +71,7 @@ impl Streams {
             TableCell::Integer(value) => value.to_string(),
             TableCell::Float(value) => value.text(),
             TableCell::Wide(value) => value.text(),
-            TableCell::Text(value) => value.clone(),
+            TableCell::Text(value) | TableCell::Logic(value) => value.clone(),
             TableCell::Composite(value) => value.literal(&Streams::forced_text),
             TableCell::Absent => String::new(),
         }

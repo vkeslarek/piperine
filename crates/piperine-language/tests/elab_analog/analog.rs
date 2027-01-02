@@ -3,6 +3,8 @@
 //! numbered in source order, and later branches and the split of a contribution.
 
 
+use piperine_ir::HistoryOperator;
+use piperine_language::elaboration::{Elaborator, StructuralOverrides};
 use std::path::PathBuf;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::arena_paths::ArenaPaths;
@@ -341,6 +343,19 @@ fn a_selector_reads_through_a_function_what_the_function_reads() {
 }
 
 #[test]
+fn a_function_that_a_selector_reaches_twice_over_is_walked_once() {
+    // each `f{k}` calls `f{k-1}` twice with the same reads: walked per call the search would visit 2^24 bodies
+    let chain: String = (1..=24).map(|link| format!("fn f{link}(x: f64) -> f64 {{ f{below}(x) + f{below}(x) }}\n", below = link - 1)).collect();
+    let src = format!(
+        "fn f0(x: f64) -> f64 {{ x }}\n{chain}module M(a: Electrical, k: Electrical) {{ }}\nanalog for M {{ if f24(v(a)) > 0.0 {{ v(a, k) +> 1.0; }} else {{ i(a, k) +> 0.0; }} }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}"
+    );
+    let design = SourceElaboration::design(&src);
+    let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &StructuralOverrides::none());
+    assert_eq!(SourceElaboration::codes(&result.expect_err("the selector reads a probe")), ["E0414", "E0414"]);
+    assert!(statistics.probe_steps < 1_000, "{} steps", statistics.probe_steps);
+}
+
+#[test]
 fn a_single_addend_is_one_direct_addend() {
     let src = "
 module M(p: Electrical, n: Electrical) { r: f64 = 1.0; }
@@ -397,7 +412,7 @@ fn a_ddt_off_the_top_of_a_flow_contribution_is_refused() {
         let src = format!("module M(p: Electrical, n: Electrical) {{ }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}");
         let ir = SourceElaboration::ir(&src, "Top");
         let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-        assert_eq!(m.derivatives().len(), 1, "{body}");
+        assert_eq!(m.history_sites().of(HistoryOperator::Derivative).len(), 1, "{body}");
     }
 }
 
@@ -506,47 +521,10 @@ fn last_accepted_lowers_to_its_term() {
     let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(a, gnd); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-    assert_eq!(body.last_accepted().len(), 1);
+    assert_eq!(body.history_sites().of(HistoryOperator::LastAccepted).len(), 1);
     let text = ir.to_string();
     assert!(text.contains("last_accepted0(probe(a, gnd))"), "{text}");
     assert!(text.contains("last_accepted0.value"), "{text}");
-}
-
-#[test]
-fn an_option_local_assigned_in_analog_is_lowered_and_decides_the_max_by_flow() {
-    // §3: a local of type `Option` is assigned as any local is, and the presence of the `max` it holds follows the flow to
-    // the `delay`, which a structural param decides here
-    let source = |k: &str| format!("module Top() {{ k: bool = {k}; signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(a) +> 1.0; let lm = Some(1u); if k {{ lm = None; }} v(o) +> delay(a, 1n, lm); }}");
-    let maxima = |k: &str| -> Vec<bool> {
-        let ir = SourceElaboration::ir(&source(k), "Top");
-        let top = ir.top().body();
-        assert!(top.params()[0].structural, "`k` decides whether the `max` is given");
-        top.delays().iter().map(|site| site.maximum.is_some_and(|maximum| matches!(ir.expression(maximum), piperine_ir::Expression::Real(value) if value.get() == 1e-6))).collect()
-    };
-    assert_eq!(maxima("false"), [true]);
-    assert_eq!(maxima("true"), [false]);
-}
-
-#[test]
-fn the_max_a_local_holds_is_what_the_flow_left_where_the_delay_stands() {
-    // §8.1.2: a `delay` reads the local as the statements before it left it: which params are structural, and the `max` of the site
-    let site = |body: &str, k: &str| {
-        let source = format!("module Top() {{ k: bool = {k}; r: f64 = 1.0; signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(a) +> 1.0; {body} }}");
-        let ir = SourceElaboration::ir(&source, "Top");
-        let top = ir.top().body();
-        let structural: Vec<bool> = top.params().iter().map(|param| param.structural).collect();
-        let maximum = top.delays()[0].maximum.map(|maximum| match ir.expression(maximum) {
-            piperine_ir::Expression::Real(value) => value.get(),
-            other => panic!("a constant `max`, found {other:?}"),
-        });
-        (structural, maximum)
-    };
-    // the contribution and the `if` over `r` choose nothing of the local, so `r` stays settable
-    let assigned = "let lm = Some(1u); if r > 0.0 { i(a, o) +> v(a); } if k { lm = Some(2u); } else { lm = None; } v(o) +> delay(a, 1n, lm);";
-    assert_eq!(site(assigned, "true"), (vec![true, false], Some(2e-6)));
-    assert_eq!(site(assigned, "false"), (vec![true, false], None));
-    // an assignment after the `delay` does not reach it
-    assert_eq!(site("let lm = Some(1u); v(o) +> delay(a, 1n, lm); if k { lm = None; }", "true"), (vec![false, false], Some(1e-6)));
 }
 
 #[test]

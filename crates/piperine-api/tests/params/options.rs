@@ -146,7 +146,7 @@ fn temp_is_celsius_read_by_temperature() {
     let default = AnalysisContext::default().tolerances.temperature;
     let cold = OperatingPointReading::value(&OptionsSession::run(&OptionsSource::with_parts(THERMOMETER), OptionsSession::op(&["a"])).unwrap_or_else(|f| panic!("{f}")).0, "Top.a");
     // The operating point stops Newton when the update is within `reltol * |x| + vntol` (the
-    // solver's convergence criterion, `Tolerances::has_converged`), so a reading is exact only
+    // solver's convergence criterion, `UnknownTolerances::has_converged`), so a reading is exact only
     // to that bound: with `--reltol 1e-9 --vntol 1e-12` the same run reads 300.15 exactly. Each
     // reading is held to that bound at its own value, and the two to the sum of their bounds.
     let t = AnalysisContext::default().tolerances;
@@ -407,7 +407,7 @@ fn own02_ac10_give_param_last_value_bound_order_default() {
     let source = "module Level(p: Electrical) { volts: f64 = 1.0; }\nanalog for Level { v(p, gnd) +> volts; }\nalias Two = Level { volts: 2.0 };\n\
                   module Top() {\n    g: f64;\n    signal a: Electrical; signal b: Electrical; signal c: Electrical; signal d: Electrical; signal e: Electrical;\n\
                   let by_default = Level(a); let by_alias = Two(b); let by_block = Two(c) { volts: 3.0 }; let by_host = Two(d) { volts: 3.0 };\n    let of_top = Level(e) { volts: g };\n}\n";
-    let bound = |params: &[(&str, f64)]| RequestOverrides { params: params.iter().map(|(name, value)| (name.to_string(), *value)).collect(), ..OptionsSession::op(&["a", "b", "c", "d", "e"]) };
+    let bound = |params: &[(&str, f64)]| RequestOverrides { params: params.iter().map(|(name, value)| (name.to_string(), piperine_api::HostValue::Real(*value))).collect(), ..OptionsSession::op(&["a", "b", "c", "d", "e"]) };
     let (table, _) = OptionsSession::run(source, bound(&[("by_host.volts", 4.0), ("Top.g", 5.0)])).unwrap_or_else(|f| panic!("{f}"));
     let volts: Vec<f64> = ["Top.a", "Top.b", "Top.c", "Top.d", "Top.e"].iter().map(|signal| OperatingPointReading::value(&table, signal)).collect();
     assert_eq!(volts, [1.0, 2.0, 3.0, 4.0, 5.0]);

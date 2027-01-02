@@ -10,13 +10,14 @@ mod imports;
 mod leaves;
 mod members;
 mod name_resolution;
+mod named_children;
 mod names;
 mod output;
 mod prelude_family;
 mod privilege;
-mod reserved;
 mod scopes;
 mod shape;
+mod suggestion;
 
 use context::ResolveContext;
 pub(super) use name_resolution::NameResolution;

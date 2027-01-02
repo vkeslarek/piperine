@@ -260,6 +260,7 @@ impl MemberPlaces<'_> {
             PlanSource::ParamPrevious(p) => self.param(p).map(|edge| edge.previous),
             PlanSource::ParamChanged(p) => self.param(p).map(|edge| edge.changed),
             PlanSource::Time => self.ambient(aspect::TIME),
+            PlanSource::Tick => self.ambient(aspect::TICK),
             PlanSource::Frequency => self.ambient(aspect::FREQUENCY),
             PlanSource::Static => self.ambient(aspect::EQUILIBRIUM),
             PlanSource::Gmin => self.ambient(aspect::MINIMUM_CONDUCTANCE),

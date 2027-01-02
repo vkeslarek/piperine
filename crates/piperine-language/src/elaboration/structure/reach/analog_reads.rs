@@ -17,8 +17,9 @@ use std::rc::Rc;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::analog::core_sites::CoreSite;
 use crate::elaboration::structure::StructureLowering;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, LanguageItem, PomResolution, ProbeRole};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, PomResolution, ProbeRole};
 use crate::types::{Builtin, Callee};
 
 use super::analog_slice::AnalogSlice;
@@ -223,13 +224,13 @@ impl StructureLowering<'_, '_, '_> {
                 Some(Callee::Module(_)) => {
                     found.insert(InstanceForm::Module);
                 }
-                Some(Callee::Core(LanguageItem::Noise | LanguageItem::AcStim)) => {
+                Some(Callee::Core(item)) if CoreSite::of(Some(item)).is_some_and(CoreSite::is_source) => {
                     found.insert(InstanceForm::Source);
                 }
                 _ => {}
             }
-            if let BodyExpressionKind::Call { callee, class, .. } = &self.state.design.expression_node(expression).kind
-                && !matches!(class, CallClass::Instance { .. })
+            if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expression).kind
+                && !matches!(self.state.types.call_class(expression), CallClass::Instance { .. })
                 && self.names_flow_probe(*callee)
             {
                 found.insert(InstanceForm::Flow);

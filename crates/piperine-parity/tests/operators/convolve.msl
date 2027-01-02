@@ -146,3 +146,26 @@ analog for MixedForm {
 }
 module MixedBench() { signal src: Electrical; signal o: Electrical; let f = MixedForm(src, o); }
 analog for MixedBench { v(src, gnd) +> 3.0; }
+
+/// A clock of period 200 us that drives the node `d`.
+module Clock(d: Electrical) { signal b: Bit<f64> = 0.0; }
+analog for Clock { v(d) +> b; }
+digital for Clock { on every(100u, 100u) { b <- 1.0 - b; } }
+
+/// The ramp through the low-pass of `tau = 1 ms`, in a design where a clock of no concern to it jumps every 100 us.
+module ClockedLowpassBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+    signal d: Electrical;
+    let clock = Clock(d);
+    let lowpass = Lowpass { tau: 1m }(src, o);
+}
+analog for ClockedLowpassBench { v(src, gnd) +> 1000.0 * now(); }
+
+/// The clock drives the low-pass: 0 V until 100 us, then 1 V, until 200 us.
+module SteppedLowpassBench() {
+    signal o: Electrical;
+    signal d: Electrical;
+    let clock = Clock(d);
+    let lowpass = Lowpass { tau: 1m }(d, o);
+}

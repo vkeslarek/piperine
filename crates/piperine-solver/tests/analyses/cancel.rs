@@ -2,14 +2,13 @@
 //! whichever of its transients is running, an operating point before its next Newton attempt, and a flag never
 //! set changes nothing.
 
-use piperine_analog_solver::convergence::SourceStepping;
 use piperine_analog_solver::error::Result;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::failure_rules::Oscillator;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
-    AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance, ConvergencePlan, HomotopyDriver, HomotopyStrategy, PssAnalysisOptions,
+    AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance, HomotopyDriver, PssAnalysisOptions,
     Schedules, TraceFlags,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -73,21 +72,11 @@ fn smo19_a_pss_with_a_flag_never_set_is_the_same_orbit() {
     assert_eq!(orbit(Some(Arc::new(AtomicBool::new(false)))), orbit(None));
 }
 
-/// Source stepping that raises `flag` in its second solve and keeps, for every solve, whether it was refused.
+/// What the watched ramp raises and keeps: it raises `flag` in its second solve and keeps, for every solve, whether it was
+/// refused.
 struct CancelledRamp {
     flag: Arc<AtomicBool>,
     refused: Arc<Mutex<Vec<bool>>>,
-}
-
-impl HomotopyStrategy for CancelledRamp {
-    fn name(&self) -> &'static str {
-        "cancelled-source-stepping"
-    }
-
-    fn converge(&self, driver: &mut dyn HomotopyDriver, schedules: &Schedules, trace: TraceFlags) -> Result<ndarray::Array1<f64>> {
-        let mut watched = WatchedDriver { driver, ramp: self };
-        SourceStepping.converge(&mut watched, schedules, trace)
-    }
 }
 
 /// The driver as the ramp sees it.
@@ -141,8 +130,10 @@ fn smo19_an_operating_point_cancelled_during_source_stepping_solves_no_more() {
     let refused = Arc::new(Mutex::new(Vec::new()));
     let ramp = CancelledRamp { flag: Arc::clone(&flag), refused: Arc::clone(&refused) };
     let context = AnalysisContext { cancel: Some(flag.into()), ..AnalysisContext::default() };
-    let mut dc = circuit.dc(context).expect("dc").with_plan(ConvergencePlan::new(vec![Box::new(ramp)]));
-    let outcome = dc.solve().map(|_| ());
+    let mut dc = circuit.dc(context).expect("dc");
+    let schedules = Schedules::default();
+    let mut watched = WatchedDriver { driver: &mut dc, ramp: &ramp };
+    let outcome = watched.source_stepping(&schedules.source, &TraceFlags::default()).map(|_| ());
 
     assert!(matches!(outcome, Err(AnalogError::Cancelled { time }) if time == 0.0), "{outcome:?}");
     let refused = refused.lock().expect("the list of solves");

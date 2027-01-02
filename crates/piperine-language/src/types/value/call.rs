@@ -17,7 +17,7 @@ use crate::types::module::tables::OpenPlacement;
 use crate::types::stage::{FunctionBodyPositions, StagedArguments};
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::{Builtin, Callee, Capture, CheckedType, Instantiation, MethodCandidates};
+use crate::types::{Builtin, Callee, CalleeMethod, Capture, CheckedType, Instantiation, MethodCandidates};
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
@@ -55,7 +55,8 @@ impl ExpressionTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
-        if params.is_some() && !matches!(class, CallClass::Instance { module: Some(_), .. }) {
+        // a param block binds a module or a template: one the POM names, or a head whose type is a module's (§8.4.4)
+        if params.is_some() && !matches!(class, CallClass::Instance { module: Some(_), .. }) && !matches!(self.infer(*callee), Some(CheckedType::Module(_))) {
             self.mismatch_text(file, node.span, "a module or a template, whose params a block binds (§8.4.4)", "a call with a param block");
             return None;
         }
@@ -174,8 +175,8 @@ impl ExpressionTyping<'_, '_> {
     /// `(if c { f } else { g })(x)`): its value is called by the type it has (§1.5). A function type takes the arguments; any other
     /// type is `E0180`. A callee that did not type has its own diagnostic.
     fn value_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
-        if let Some(closure) = self.closure_expression(callee).filter(|closure| self.has_open_parameter(*closure)) {
-            return self.closure_called_where_written(callee, closure, args);
+        if self.closure_expression(callee).is_some_and(|closure| self.has_open_parameter(closure)) {
+            return self.closure_called_where_written(callee, args);
         }
         let callee_type = match self.infer(callee) {
             // a value of a type parameter bound by `Fn(A) -> R` is called through the bound, a field or a local alike (§3.8.6)
@@ -187,6 +188,8 @@ impl ExpressionTyping<'_, '_> {
                 self.apply_function_value(expr, "the function value".to_string(), &params, args)?;
                 Some(*result)
             }
+            // a template places its module, whatever expression gives it (§8.4.1, §8.4.4)
+            Some(CheckedType::Module(module)) => self.modules().placement(expr, module.declaration),
             found => {
                 if let Some(found) = found {
                     let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(callee).span);
@@ -214,13 +217,10 @@ impl ExpressionTyping<'_, '_> {
     /// types from the arguments of this call, as a closure bound by `let` takes them from its first call (§1.4.4): the
     /// arguments are typed first, then the closure's body against them. The callee `callee`, the closure through parentheses
     /// or a block, has the closure's type; the call has its result.
-    fn closure_called_where_written(&mut self, callee: BodyExpressionId, closure: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+    fn closure_called_where_written(&mut self, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let given: Vec<Option<CheckedType>> = args.iter().map(|argument| self.infer(argument.value)).collect();
         let declared: Vec<CheckedType> = given.into_iter().collect::<Option<_>>()?;
-        let result = self.closure_typed(closure, &declared, None)?;
-        let typed = self.state.result.expressions[closure.index()].clone();
-        self.state.result.expressions[callee.index()] = typed;
-        Some(result)
+        self.closure_typed_in_place(callee, &declared, None)
     }
 
     /// A call of a function of the reachable set: arguments against the declared parameters,
@@ -237,16 +237,12 @@ impl ExpressionTyping<'_, '_> {
         if let Some(typed) = self.method_as_the_dot(expr, callee, function, args) {
             return typed;
         }
-        // `include_str` is typed by its own rules, not as a call of its declaration (§20)
-        if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {
-            return self.include_str(expr, args);
-        }
         if let Some(item) = self.state.design.language_items().item(function).filter(|item| item.reads_a_carrier()) {
             return self.analog().carrier_call(expr, function, item, args);
         }
         // a core function is typed by its declared signature, its bounds held by its arguments (`ddx<P: Probe>`)
-        if let Some(item) = self.core_function(function) {
-            return if item == LanguageItem::AnalysisFunction { self.analog().analysis_call(expr, args) } else { self.declared_call(expr, callee, function, args) };
+        if self.core_function(function).is_some() {
+            return self.declared_call(expr, callee, function, args);
         }
         // the function a path to a trait function reaches is the impl's own, chosen by the receiver (`trait_path_call`), not
         // the trait's, whose signature may name `Self::WIDTH`
@@ -265,7 +261,7 @@ impl ExpressionTyping<'_, '_> {
         }
         if self.state.design.declaration_data(function).generics_span.is_some() {
             let typed = self.generics().generic_call(expr, callee, function, args);
-            self.check_text_reader_call(expr, function, args, typed.as_ref());
+            self.check_text_reader_call(function, args, typed.as_ref());
             return typed;
         }
         if let Some(owner) = self.generic_impl_of(function) {
@@ -550,7 +546,7 @@ impl ExpressionTyping<'_, '_> {
         let BodyExpressionKind::MethodCall { receiver, method, arguments, .. } = &node.kind else { return None };
         let [sought] = arguments.as_slice() else { return None };
         let range = self.state.design.inside_parentheses(*receiver);
-        let contains = self.state.design.language_items().declaration(LanguageItem::RangeContains).and_then(|declaration| self.state.design.declaration_data(declaration).name.as_ref());
+        let contains = self.state.design.language_items().method_declaration(CalleeMethod::RangeContains).and_then(|declaration| self.state.design.declaration_data(declaration).name.as_ref());
         if contains.is_none_or(|contains| contains.text != method.text) || !matches!(self.state.design.expression_node(range).kind, BodyExpressionKind::Range { low: None, high: None, .. }) {
             return None;
         }
@@ -720,15 +716,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         let found = self.param_name_method(expr, *recv, name, None).or_else(|| self.method_of(expr, &declared, name));
-        // the derive, or the parts, of the type is a candidate too, and the argument chooses (H.8)
-        let found = found.filter(|(function, receiver)| self.function_by_parts(*function, receiver, args).is_none());
         let Some((function, receiver)) = found else {
-            // a type that has the trait by its derive or its parts, with no `impl` to look up (H.8)
-            if let Some(function) = self.structural_function(name)
-                && let Some(called) = self.structural_method_call(expr, (*recv, &declared), function, args)
-            {
-                return called;
-            }
             // a method the receiver's `let`-defaulted width keeps out is a later use that needs another float type
             if self.refused_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {
                 for arg in args {
@@ -1110,7 +1098,14 @@ impl CallParameters {
             }
             ArgumentCounting::Connections => {
                 let message = format!("`{name}` has {count} port(s), found {found} connection(s)");
+                let mark = typing.state.diagnostics.count();
                 typing.coded(file, "E0312", span, message, "wrong number of connections");
+                if let ParameterNaming::ByName(names) = &self.naming {
+                    let ports: Vec<String> = names.iter().flatten().map(|name| format!("`{name}`")).collect();
+                    if !ports.is_empty() {
+                        typing.state.diagnostics.help_since(mark, "E0312", &format!("its ports are {}", ports.join(", ")));
+                    }
+                }
             }
         }
     }

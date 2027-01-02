@@ -17,8 +17,6 @@ impl Expression {
             | Expression::ElementPrevious { .. }
             | Expression::ElementChanged { .. }
             | Expression::Table { .. }
-            | Expression::TableSlope { .. }
-            | Expression::TableDerivative { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::ForRange { .. }
@@ -34,7 +32,7 @@ impl Expression {
     }
 
     /// Whether `operator` over a value of type `left` can fault.
-    pub(in crate::model) fn operator_can_fault(operator: BinaryOp, left: &ValueType) -> bool {
+    pub(crate) fn operator_can_fault(operator: BinaryOp, left: &ValueType) -> bool {
         matches!(operator, BinaryOp::Div | BinaryOp::Rem | BinaryOp::Shl | BinaryOp::Shr) && !left.is_float()
     }
 }

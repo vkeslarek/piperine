@@ -106,8 +106,8 @@ impl EntryValue {
         if let Ok(whole) = text.parse::<i128>() {
             return EntryValue::Number { real: whole as f64, whole: Some(whole) };
         }
-        match text.parse::<f64>() {
-            Ok(real) if real.is_finite() => EntryValue::Number { real, whole: None },
+        match HostValue::number(text) {
+            Some(Ok(real)) if real.is_finite() => EntryValue::Number { real, whole: None },
             _ => EntryValue::Text(text.to_string()),
         }
     }
@@ -115,11 +115,9 @@ impl EntryValue {
     /// The value the flag of an axis wrote as `text`: a number is a real, `true` and `false` are flags, anything else is the
     /// text the param's type reads. So is a whole number no `f64` is: its digits are the value.
     fn flagged_value(text: &str) -> HostValue {
-        match (text.parse::<f64>(), text.parse::<bool>()) {
-            (Ok(real), _) if !HostValue::holds_digits(text, real) => HostValue::Text(text.to_string()),
-            (Ok(real), _) if real.is_finite() => HostValue::Real(real),
-            (_, Ok(flag)) => HostValue::Bool(flag),
-            _ => HostValue::Text(text.to_string()),
+        match HostValue::number(text) {
+            Some(Ok(real)) if real.is_finite() => HostValue::Real(real),
+            _ => text.parse::<bool>().map_or_else(|_| HostValue::Text(text.to_string()), HostValue::Bool),
         }
     }
 
@@ -525,17 +523,17 @@ impl BatchKeys {
 impl Keys {
     /// The sweep these keys ask: the flags of `--sweeps` where one is given, else the table's.
     fn asked_sweep(&self) -> Result<Option<Sweep>, Failure> {
-        if self.sweeps.is_empty() {
+        if self.values.sweeps.is_empty() {
             return Ok(self.batch.sweeps.as_ref().map(|given| Sweep { axes: given.value.clone() }));
         }
-        let axes = self.sweeps.iter().map(|text| BatchEntry::axis_flag(text)).collect::<Result<_, _>>()?;
+        let axes = self.values.sweeps.iter().map(|text| BatchEntry::axis_flag(text)).collect::<Result<_, _>>()?;
         Ok(Some(Sweep { axes }))
     }
 
     /// The `mc` these keys ask: the table's, with each entry `--mc` names set over it.
     fn asked_draws(&self) -> Result<Option<RequestGiven<BatchDraws>>, Failure> {
         let table = self.batch.mc.clone();
-        let Some(text) = &self.mc else { return Ok(table) };
+        let Some(text) = &self.values.mc else { return Ok(table) };
         let (draws, seed) = BatchEntry::draws_flag(text)?;
         if let Some(mut given) = table {
             given.value.draws = draws.unwrap_or(given.value.draws);
@@ -551,10 +549,10 @@ impl Keys {
     /// refuses once the flags that could complete it are merged.
     fn asked_monte_carlo(&self, name: &str, source: &Option<RequestSource>) -> Result<Option<MonteCarlo>, Failure> {
         let mc = self.asked_draws()?;
-        let vary = if self.vary.is_empty() {
+        let vary = if self.values.vary.is_empty() {
             self.batch.vary.clone()
         } else {
-            Some(RequestGiven::flag(self.vary.iter().map(|text| BatchEntry::vary_flag(text)).collect::<Result<_, _>>()?))
+            Some(RequestGiven::flag(self.values.vary.iter().map(|text| BatchEntry::vary_flag(text)).collect::<Result<_, _>>()?))
         };
         match (mc, vary) {
             (Some(mc), vary) => {
@@ -572,7 +570,7 @@ impl Keys {
 
     /// How many points run at once: `--jobs` where given, else the table's `jobs`.
     fn asked_jobs(&self) -> Result<Option<usize>, Failure> {
-        match self.jobs {
+        match self.values.jobs {
             Some(0) => {
                 Err(BatchEntry::flag("`--jobs`").fault(None, "it takes a whole number of at least 1, found 0".to_string()))
             }

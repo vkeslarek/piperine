@@ -15,7 +15,6 @@ use super::site_shadow::MarkedSite;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, NoiseSource, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::evaluation::{EvaluationEnvironment, Evaluator};
 use crate::pom::BodyExpressionId;
 
 impl AnalogLowering<'_, '_, '_> {
@@ -38,19 +37,12 @@ impl AnalogLowering<'_, '_, '_> {
         Some(self.site_call(scope, (call, MarkedSite::Noise(source)), vec![density], Expression::Noise(source), origin))
     }
 
-    /// The group name `arg` of a `noise` call stands for: `Some(None)` for one left out or `None`, `Some(Some(text))` for one the
-    /// evaluator reads the text of over the params of the frame, whatever its form. An input of a hoisted module is what the
-    /// caller gave it, read in the caller's frame. `None` after a diagnostic.
+    /// The group name `arg` of a `noise` call stands for: `Some(None)` for one left out or `None`, `Some(Some(text))` for the
+    /// text it folds to (`optional_constant`). `None` after a diagnostic.
     fn noise_group(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>) -> Option<Option<String>> {
-        let Some(arg) = arg else { return Some(None) };
-        let forwarded = self.state.design.input_it_forwards(arg);
-        if let Some(given) = forwarded.and_then(|input| self.structure().input_of(scope, input)) {
-            let Some(given) = given else { return Some(None) };
-            return self.structure().in_caller(scope, |this, scope| this.analog().noise_group(scope, Some(given)));
-        }
-        let environment = EvaluationEnvironment::with_bindings(self.scope_bindings(scope)).substituted(self.state.constants.substitution().clone());
-        match Evaluator::over(&mut self.elaboration.state.constants).known_optional_text(arg, &environment) {
-            Ok(text) => Some(text.map(|text| text.to_string())),
+        let Some(group) = self.values().optional_constant(scope, arg, "the name of a `noise`")? else { return Some(None) };
+        match self.state.constants.text_of_tree(arg?, &group) {
+            Ok(text) => Some(Some(text.to_string())),
             Err(fault) => {
                 self.const_fault(&fault, "the name of a `noise`");
                 None

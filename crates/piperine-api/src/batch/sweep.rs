@@ -3,13 +3,13 @@
 use super::axis::SweepGrid;
 use super::point::PointOutcome;
 use super::runner::BatchRunner;
-use super::{BatchOptions, BatchSink, Sweep};
+use super::{CancelledBatch, BatchOptions, BatchReport, BatchSink, PointResult, Sweep};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::request::{PointLimit, RunSpec};
 use crate::session::ParamTrial;
-use crate::table::Table;
+use crate::table::{Table, TableCell, TableColumn};
 
 impl Sweep {
     /// How many points the sweep has, the product of its axes' values, read without a design: what a host says before it
@@ -34,17 +34,85 @@ impl Sweep {
     /// An axis of no param is `E0801`, an axis of no point `P0010` and a value its param cannot take `E0802`, before any point
     /// runs. A value a `where` refuses is a point that is not simulated ([`Failure::is_refused_by_where`]).
     pub fn run(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<Table, Failure> {
+        self.report(design, spec, options, sink).map(|report| report.table)
+    }
+
+    /// [`Sweep::run`] with how the points ended beside the table.
+    pub(crate) fn report(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<SweepReport, Failure> {
         let mut grid = SweepGrid::of(self, design.ir(), design.ir().top().path())?;
         grid.refuse_unreadable(&ParamTrial::of(design, &spec.point())?)?;
-        let mut table = SweepTable::new(grid.labels());
-        BatchRunner::new(design, spec, options).run(&mut grid, &mut |outcome: PointOutcome| {
+        let mut table = SweepTable::new(grid.labels()).with_whole(grid.whole());
+        let mut report = SweepReport::default();
+        let runner = BatchRunner::new(design, spec, options);
+        let ran = runner.run(&mut grid, &mut |outcome: PointOutcome| {
             let shown = outcome.shown().and_then(|result| {
                 table.push(&outcome.values, &result.table)?;
                 Ok(result)
             });
+            report.count(&shown);
             sink.point(outcome.index, &outcome.values, &shown);
-        })?;
-        Ok(table.table())
+        });
+        report.table = table.table();
+        report.table.fast_step = spec.fast_step();
+        match ran {
+            Ok(()) => Ok(report),
+            Err(Failure::Cancelled) => {
+                sink.interrupted(CancelledBatch { report: BatchReport::Sweep(report), cut: runner.cut() });
+                Err(Failure::Cancelled)
+            }
+            Err(failure) => Err(failure),
+        }
+    }
+}
+
+/// What a sweep gives: its one table and how its points ended.
+#[derive(Debug, Default)]
+pub struct SweepReport {
+    /// The rows of the points that ran, each after the values of its point.
+    pub table: Table,
+    /// How many points ended.
+    pub points: usize,
+    /// How many of them ran and gave their rows.
+    pub simulated: usize,
+    /// How many gave none for a reason other than a `where` that refuses their values.
+    pub stopped: usize,
+    /// How many of those that ran had a model that called `fatal`.
+    pub fatal: usize,
+    /// How many of those that ran with no `fatal` fail a check.
+    pub unmet: usize,
+}
+
+impl SweepReport {
+    /// How many points fail a judged sweep.
+    pub fn failed(&self) -> usize {
+        self.stopped + self.fatal + self.unmet
+    }
+
+    /// Whether every point that could run did, to its end: what a sweep that judges nothing is asked.
+    pub fn completed(&self) -> bool {
+        self.stopped + self.fatal == 0
+    }
+
+    /// Whether the sweep passes: no point failed, and one was simulated, for a run that judged nothing passes nothing.
+    pub fn passed(&self) -> bool {
+        self.failed() == 0 && self.simulated > 0
+    }
+
+    /// Counts how the point that gave `result` ended.
+    fn count(&mut self, result: &Result<PointResult, Failure>) {
+        self.points += 1;
+        match result {
+            Ok(point) => {
+                self.simulated += 1;
+                if point.verdict.fatal().is_some() {
+                    self.fatal += 1;
+                } else if !point.verdict.passed() {
+                    self.unmet += 1;
+                }
+            }
+            Err(failure) if !failure.is_refused_by_where() => self.stopped += 1,
+            Err(_) => {}
+        }
     }
 }
 
@@ -52,6 +120,8 @@ impl Sweep {
 struct SweepTable {
     /// The columns of the axes.
     labels: Vec<String>,
+    /// Whether each axis column is of integers.
+    whole: Vec<bool>,
     /// The columns of the first point that ran; `None` before it.
     columns: Option<Vec<String>>,
     /// The rows so far.
@@ -61,7 +131,21 @@ struct SweepTable {
 impl SweepTable {
     /// A table with the axis columns `labels` and no row.
     fn new(labels: &[String]) -> SweepTable {
-        SweepTable { labels: labels.to_vec(), columns: None, rows: Table { columns: labels.to_vec(), rows: Default::default() } }
+        SweepTable { labels: labels.to_vec(), whole: Vec::new(), columns: None, rows: Table::new(labels.to_vec(), Default::default()) }
+    }
+
+    /// The same table, whose axis column `i` holds integers where `whole[i]`.
+    fn with_whole(mut self, whole: &[bool]) -> SweepTable {
+        self.whole = whole.to_vec();
+        self
+    }
+
+    /// The cell of the value `value` of the axis `axis`.
+    fn axis_cell(&self, axis: usize, value: &HostValue) -> TableCell {
+        match value {
+            HostValue::Real(real) if self.whole.get(axis).is_some_and(|whole| *whole) => TableCell::Integer(*real as i128),
+            _ => value.cell(),
+        }
     }
 
     /// Adds the rows of `point`, the table of the point that sets `values`, each after those values. `P0010` naming both
@@ -69,7 +153,8 @@ impl SweepTable {
     fn push(&mut self, values: &[(String, HostValue)], point: &Table) -> Result<(), Failure> {
         match &self.columns {
             None => {
-                self.rows.columns = self.labels.iter().chain(&point.columns).cloned().collect();
+                let axes = self.labels.iter().map(TableColumn::from);
+                self.rows = Table::of(axes.chain(point.named_columns()).collect(), Default::default());
                 self.columns = Some(point.columns.clone());
             }
             Some(first) if *first != point.columns => {
@@ -82,8 +167,9 @@ impl SweepTable {
             }
             Some(_) => {}
         }
-        for row in &point.rows {
-            self.rows.rows.push(values.iter().map(|(_, value)| value.cell()).chain(row.iter().cloned()).collect());
+        for (at, row) in point.rows.iter().enumerate() {
+            let cells = values.iter().enumerate().map(|(axis, (_, value))| self.axis_cell(axis, value)).chain(row.iter().cloned()).collect();
+            self.rows.push_row(cells, point.row_shown(at).clone());
         }
         Ok(())
     }
@@ -108,10 +194,7 @@ mod tests {
     impl Points {
         /// A table of one row of reals under `columns`.
         fn table(columns: &[&str]) -> Table {
-            Table {
-                columns: columns.iter().map(|name| name.to_string()).collect(),
-                rows: std::iter::once(columns.iter().map(|_| TableCell::Real(1.0)).collect()).collect(),
-            }
+            Table::new(columns.iter().map(|name| name.to_string()).collect(), std::iter::once(columns.iter().map(|_| TableCell::Real(1.0)).collect()).collect())
         }
 
         /// The values of a point that sets `Top.r` to `value`.

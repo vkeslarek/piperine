@@ -10,6 +10,7 @@
 //! the host sets a param of a running transient, and what changed is given to the run again: of two
 //! writes of one param at one time the last given wins.
 
+use piperine_solver::prelude::Seconds;
 use std::sync::Arc;
 
 use piperine_ir::{CarrierRole, ValueType};
@@ -17,7 +18,6 @@ use piperine_digital_solver::plan::DigitalPlan;
 use piperine_plan::DriveLayout;
 use piperine_solver::prelude::{ActAt, LiveAction, LiveTransient, ParamValue, SetOutcome};
 
-use crate::composite::CellShape;
 use crate::params::{Changed, Derive, Params};
 use crate::pins::{CheckedPins, PinPins};
 
@@ -162,11 +162,8 @@ impl Session {
         let action = format!("the set of `{path}`");
         Session::not_before(at, &action)?;
         let (ir, top) = (self.ir(), self.ir().top().path());
-        let target = match &value {
-            HostValue::Real(_) => ParamTarget::resolve(ir, top, path)?,
-            _ => ParamTarget::resolve_text(ir, top, path)?,
-        };
-        target.param.refuse_structural(ir, self.design.compiled().external_structure())?;
+        let target = ParamTarget::resolve(ir, top, path, Some(&value))?;
+        target.refuse_structural(ir, self.design.compiled().external_structure(), &value)?;
         let time = self.action_time(at, &action)?;
         if matches!(time, ActionTime::BeforeRun) {
             target.param.refuse_before_the_start(ir)?;
@@ -178,7 +175,7 @@ impl Session {
             // a leaf of a composite param is written whole: a timed write of one leaf would need the schedule to hold the
             // bytes of the rest
             (ActionTime::Later(at), Some(_)) => {
-                Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at:e} s: a leaf of a composite param is set before the run or where it is suspended, at no later time") })
+                Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at}: a leaf of a composite param is set before the run or where it is suspended, at no later time", at = Seconds(at)) })
             }
             (ActionTime::Later(at), None) => self.set_later(TimedSet { path: target.param, value, at }),
             (ActionTime::BeforeRun, _) => {
@@ -306,9 +303,10 @@ impl Session {
     /// is.
     fn set_later(&mut self, mut set: TimedSet) -> Result<(), Failure> {
         self.take_due_sets()?;
-        let resolution = self.digital_plan().ok_or_else(Session::ran)?.resolution;
-        let tick = resolution.tick_of(set.at).map_err(|error| Failure::Host { code: "E0806", message: format!("the set of `{}` is scheduled at {:e} s: {error}", set.path.label(), set.at) })?;
-        set.at = tick.0 as f64 * resolution.seconds_per_tick;
+        let plan = self.digital_plan().ok_or_else(Session::ran)?;
+        let resolution = plan.resolution;
+        let tick = resolution.tick_of(set.at).map_err(|error| Failure::Host { code: "E0806", message: format!("the set of `{}` is scheduled at {}: {error}", set.path.label(), Seconds(set.at)) })?;
+        set.at = plan.time_of(tick.0);
         let mut sets = self.timed_sets.clone();
         sets.push(set);
         let params = self.params.clone();
@@ -360,20 +358,10 @@ impl Session {
         write.changes(table, derive)
     }
 
-    /// `E0802` for a number the type of the param cannot take, and for a pattern given to what is no `Logic<N>`, whose text
-    /// would read as a number.
+    /// `E0802` for a number the type of the param cannot take, before anything is written.
     pub(crate) fn refuse_kind(ir: &piperine_ir::Ir, params: &Params, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
-        let (instance, param) = (&target.param.instance, &target.param.param);
         match value {
             HostValue::Real(real) if target.leaf.is_none() => target.param.refuse_unfit_number(ir, params, *real),
-            HostValue::Pattern(pattern) => {
-                let declared = ir.instance_at(instance).and_then(|found| found.body().params().iter().find(|declared| &declared.name == param));
-                let logic = declared.and_then(|declared| CellShape::of(ir, &declared.value_type)).and_then(|shape| shape.logic_planes());
-                if target.leaf.is_none() && logic.is_some() {
-                    return Ok(());
-                }
-                Err(Failure::Host { code: "E0802", message: format!("`{}` refuses the value `{pattern}`: a four-state pattern is a value of `Logic<N>`", target.label()) })
-            }
             _ => Ok(()),
         }
     }
@@ -429,7 +417,7 @@ impl Session {
 
     /// `E0806` for an action at `time`, which is over.
     fn past(time: f64, action: &str) -> Failure {
-        Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time:e} s, a time already past") }
+        Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time}, a time already past", time = Seconds(time)) }
     }
 
     /// When an action given `at` takes effect. Before the run a time waits for a transient to land on it, up to the run's stop
@@ -446,7 +434,7 @@ impl Session {
         };
         self.refuse_after_the_stop(time, action)?;
         let now = transient.at().tick;
-        let tick = transient.digital_plan().resolution.tick_of(time).map_err(|error| Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time:e} s: {error}") })?;
+        let tick = transient.digital_plan().resolution.tick_of(time).map_err(|error| Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time}: {error}", time = Seconds(time)) })?;
         match tick.0.cmp(&now) {
             std::cmp::Ordering::Less => Err(Session::past(time, action)),
             std::cmp::Ordering::Equal => Ok(ActionTime::NextMicrostep),
@@ -463,7 +451,7 @@ impl Session {
         self.refuse_after_the_stop(time, action)?;
         match &self.spec().analysis {
             RequestAnalysis::Transient { .. } => Ok(ActionTime::Later(time)),
-            other => Err(Failure::Host { code: "P0010", message: format!("{action} is scheduled at {time:e} s: only a `transient` run has a time to land on, this run is `{}`", other.name()) }),
+            other => Err(Failure::Host { code: "P0010", message: format!("{action} is scheduled at {time}: only a `transient` run has a time to land on, this run is `{}`", other.name(), time = Seconds(time)) }),
         }
     }
 
@@ -471,7 +459,8 @@ impl Session {
     fn refuse_after_the_stop(&self, time: f64, action: &str) -> Result<(), Failure> {
         let Some(stop) = self.stop_time().filter(|stop| time > *stop) else { return Ok(()) };
         let way_out = if matches!(self.state(), crate::run_control::SessionState::Finished(_)) { ": move the stop with `continue_to` first" } else { ": the run never reaches it" };
-        Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time:e} s, after the run's stop at {stop:e} s{way_out}") })
+        let [time, stop] = Seconds::apart(time, stop);
+        Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time}, after the run's stop at {stop}{way_out}") })
     }
 
     /// The plan's net, the type held and whether the net is a resolved drive net (its layout ends in the `driving` byte) of the discrete

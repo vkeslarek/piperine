@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use piperine_abi::raw::leaf;
-use piperine_ir::{Body, ValueType};
+use piperine_ir::{Body, HistoryRole, HistorySite, HistorySiteId, ValueType};
 
 use super::body::{BodyFlow, MovingRead, ReadReach};
 use super::BodyGradientReads;
@@ -88,13 +88,16 @@ impl<'a> GradientPartials<'a> {
         numbered(body.branches().len(), |b| format!("the contributions of branch {b}"), |b| PlanTarget::Term(PlanTerm::Flow(b)))
             .chain(numbered(body.branches().len(), |b| format!("the `ddt` contributions of branch {b}"), |b| PlanTarget::Term(PlanTerm::Charge(b))))
             .chain(numbered(body.limits().len(), |k| format!("the input of limit {k}"), PlanTarget::Proposed))
-            .chain(numbered(body.derivatives().len(), |k| format!("the input of derivative {k}"), |k| PlanTarget::Term(PlanTerm::DerivativeState(k))))
-            .chain(numbered(body.delays().len(), |k| format!("the input of delay {k}"), |k| PlanTarget::Term(PlanTerm::DelayHistory(k))))
-            .chain(numbered(body.delays().len(), |k| format!("the time of delay {k}"), PlanTarget::DelayTime))
-            .chain(numbered(body.convolutions().len(), |k| format!("the input of convolution {k}"), |k| PlanTarget::Term(PlanTerm::ConvolutionHistory(k))))
-            .chain(numbered(body.last_accepted().len(), |k| format!("the input of last-accepted site {k}"), |k| PlanTarget::Term(PlanTerm::LastAcceptedHistory(k))))
+            .chain(body.history_sites().iter().flat_map(|(id, site)| Self::history_targets(id, site)))
             .chain(numbered(body.events().len(), |k| format!("the crossing of event {k}"), PlanTarget::Watch))
             .collect()
+    }
+
+    /// The writes of the history site `id` a partial can be against, with their names: its input, and the time of a delay.
+    fn history_targets(id: HistorySiteId, site: &HistorySite) -> impl Iterator<Item = (String, PlanTarget)> {
+        let name = move |role: HistoryRole| format!("the {} of {} {}", role.name(), id.operator.name(), id.index);
+        let time = site.argument(HistoryRole::Time).map(|_| (name(HistoryRole::Time), PlanTarget::HistoryArgument(id, HistoryRole::Time)));
+        std::iter::once((name(HistoryRole::Input), PlanTarget::Term(PlanTerm::History(id)))).chain(time)
     }
 
     /// The first param of the request whose tangent is lost on its way to a write or to a kernel, and that value, in words. Whether a

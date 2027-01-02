@@ -3,7 +3,6 @@
 
 use std::collections::BTreeSet;
 
-use piperine_abi::raw::aspect;
 use piperine_ir::{Body, CarrierRole, EventSource, Expression, ExpressionId, InstanceHandle, InstanceId, Ir, IrNetId, Statement};
 
 use crate::plan::{BodyPlan, PlanMode, PlanSource};
@@ -21,12 +20,8 @@ pub enum FusionExclusion {
     ObservedLet,
     /// A commit or a definition with `after`.
     DelayedCommit,
-    /// A reaction reads the `HORIZON` of its call (no MSL code does; a foreign or hand-written shape may).
-    ReadsHorizon,
     /// A carrier of a resolved nature, its drive or `others()`.
     ResolvedNet,
-    /// No MSL body: a device the IR does not hold, named for the report of a mixed netlist.
-    Foreign,
     /// An `at`, `settle` or `start` event.
     TimerOrSettle,
     /// An array of carriers or a drive of one element.
@@ -57,9 +52,7 @@ impl FusionExclusion {
             FusionExclusion::AnalogPart => "an analog part".to_string(),
             FusionExclusion::ObservedLet => "a `let` the host reads".to_string(),
             FusionExclusion::DelayedCommit => "a definition with `after`, or a commit with a nonzero `after`".to_string(),
-            FusionExclusion::ReadsHorizon => "reads `HORIZON`".to_string(),
             FusionExclusion::ResolvedNet => "a resolved net".to_string(),
-            FusionExclusion::Foreign => "a foreign device".to_string(),
             FusionExclusion::TimerOrSettle => "an `at`, `settle` or `start` event".to_string(),
             FusionExclusion::ArrayCarrier => "an array of carriers".to_string(),
             FusionExclusion::SessionParameter => "reads a `simparam`".to_string(),
@@ -74,11 +67,10 @@ impl FusionExclusion {
 
     /// The first exclusion of step 1 that holds for `body` planned as `plan`; `None` when the body may be fused.
     pub fn of_body(body: Body<'_>, plan: &BodyPlan) -> Option<FusionExclusion> {
-        let checks: [(fn(Body<'_>, &BodyPlan) -> bool, FusionExclusion); 9] = [
+        let checks: [(fn(Body<'_>, &BodyPlan) -> bool, FusionExclusion); 8] = [
             (Self::has_analog_part, FusionExclusion::AnalogPart),
             (Self::has_observed_let, FusionExclusion::ObservedLet),
             (Self::has_delayed_commit, FusionExclusion::DelayedCommit),
-            (Self::reads_horizon, FusionExclusion::ReadsHorizon),
             (Self::has_resolved_net, FusionExclusion::ResolvedNet),
             (Self::has_timer_or_settle, FusionExclusion::TimerOrSettle),
             (Self::has_array_carrier, FusionExclusion::ArrayCarrier),
@@ -111,11 +103,6 @@ impl FusionExclusion {
             .flat_map(|k| body.reaction_statements(k))
             .any(|id| matches!(ir.statement(id), Statement::Commit { after: Some(after), .. } if nonzero(*after)));
         body.drives().iter().any(|drive| drive.after.is_some()) || delayed_commit
-    }
-
-    /// A reaction of the shape that reads the `HORIZON` of its call.
-    fn reads_horizon(_: Body<'_>, plan: &BodyPlan) -> bool {
-        plan.shape().reactions.iter().any(|reaction| reaction.reads.iter().any(|read| read.aspect == aspect::HORIZON))
     }
 
     /// A carrier of a resolved nature (its drive and `others()` come with it).

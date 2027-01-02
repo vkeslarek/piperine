@@ -11,7 +11,7 @@ use piperine_numbers::dynamic::DynamicInteger;
 use super::composite::CompositeKind;
 use super::table_cells::TableRowSite;
 use crate::elaboration::constants::HeldConstant;
-use super::{Bindings, ConstEval, ConstFault, Width};
+use super::{ConstTree, Bindings, ConstEval, ConstFault, Width};
 use crate::elaboration::value::tables::{HexText, TableFault, TableText};
 use crate::pom::{BinaryOperator, BodyExpressionId, DeclarationId, BodyExpressionKind, LiteralKind};
 use crate::pom::LanguageItem;
@@ -78,14 +78,10 @@ impl ConstEval<'_, '_> {
         self.text_of(expr, bindings)
     }
 
-    /// The text the `Option<str>` `expr` holds, whatever its form: `None` when it holds none. An `expr` of type `str` holds its own.
-    pub(crate) fn optional_text_of_expression(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<Arc<str>>, ConstFault> {
-        let value = self.fold(expr, bindings)?;
-        let held = match self.composite_of(value) {
-            Some(option) if matches!(option.kind, CompositeKind::Variant(_)) => option.parts.first().copied(),
-            _ => Some(value),
-        };
-        held.map(|text| self.held_text(expr, text).map(|(_, text)| text)).transpose()
+    /// The text the `str` value `tree`, which `expr` folded to, holds.
+    pub(in crate::elaboration) fn text_of_tree(&mut self, expr: BodyExpressionId, tree: &ConstTree) -> Result<Arc<str>, ConstFault> {
+        let value = self.adopt(tree);
+        self.held_text(expr, value).map(|(_, text)| text)
     }
 
     /// The text `expr` stands for and how a diagnostic names it: the `str` value it evaluates to (§1.2.9), whatever its form (a

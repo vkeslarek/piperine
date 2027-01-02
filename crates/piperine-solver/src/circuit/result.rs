@@ -1,4 +1,5 @@
 //! Analysis result containers handed back to hosts (waveforms, operating points).
+use piperine_digital_solver::param_block::ParamBlocks;
 use piperine_analog_solver::device::VariableValue;
 use piperine_analog_solver::netlist::{BranchIdentifier, AnalogVariable, NodeIdentifier};
 use piperine_digital_solver::net::DigitalNetId;
@@ -10,7 +11,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::slice::Iter;
 use std::sync::Arc;
-use crate::analyses::noise::NoiseKind;
+use crate::analyses::transient::StepKind;
 
 pub use piperine_analog_solver::error::Result;
 
@@ -28,6 +29,29 @@ impl FlowTerm {
     pub fn label(&self) -> String {
         format!("i({})", self.instance)
     }
+}
+
+/// One signed part of a current that is the sum of branch currents.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowPart {
+    /// Whether the current of the branch is taken off the sum, not added.
+    pub negated: bool,
+    /// Where the current of the branch is.
+    pub source: FlowOrigin,
+}
+
+/// Where the current of one branch is read.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FlowOrigin {
+    /// A branch unknown of the solution: a potential or switch branch's private flow pin.
+    Unknown(BranchIdentifier),
+    /// The sum of terms of an instance: a flow contribution with no unknown of its own.
+    Terms {
+        /// The path of the instance.
+        instance: String,
+        /// The names of the terms; those the instance does not have add nothing.
+        terms: Vec<String>,
+    },
 }
 
 /// Per-analysis convergence + performance diagnostics. Accumulated during
@@ -75,6 +99,45 @@ pub struct SolverStats {
     pub assembly_time_nanoseconds: u64,
     /// Time spent solving systems, in nanoseconds.
     pub solve_time_nanoseconds: u64,
+    // Fast transient
+    /// What a fast transient did not check (§17.2); all zero for a normal run.
+    pub fast: FastCounts,
+}
+
+/// What a fast transient accepted without testing, and where it raised a bound. All zero for a normal run.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FastCounts {
+    /// Accepted steps no longer than the fast step, whose truncation error was not tested.
+    pub untested_steps: usize,
+    /// The time those steps cover, in seconds.
+    pub untested_time: f64,
+    /// Accepted steps taken under a `bound_step`, and the cap of a moving delay (§14.6.6), raised to the fast step.
+    pub raised_bounds: usize,
+    /// Accepted steps shorter than the fast step: time points closer to the one before than it.
+    pub close_points: usize,
+    /// The shortest of those distances, in seconds; 0 when there is none.
+    pub closest: f64,
+    /// Pulses shorter than the fast step: how often a node left a value and came back within one fast step. 0 does
+    /// not say that the run is right: what no point saw is not counted.
+    pub pulses: usize,
+    /// The first of them: its time, in seconds, and the place of its node in a solution.
+    pub first_pulse: Option<(f64, usize)>,
+}
+
+impl FastCounts {
+    /// Counts the accepted step of `length` seconds: whether it is `close`, its point nearer the one before than the fast
+    /// step `floor`, whether it was under the raised bound `cap`, and whether its truncation error was `untested`.
+    pub(crate) fn count(&mut self, length: f64, close: bool, floor: f64, cap: f64, untested: bool) {
+        if close {
+            self.closest = if self.close_points == 0 { length } else { self.closest.min(length) };
+            self.close_points += 1;
+        }
+        self.raised_bounds += usize::from(cap < floor);
+        if untested {
+            self.untested_steps += 1;
+            self.untested_time += length;
+        }
+    }
 }
 
 /// Solved analog variables and convergence statistics at an operating point.
@@ -97,11 +160,6 @@ impl DcAnalysisResult {
             stats: SolverStats::default(),
             finished: false,
         }
-    }
-
-    /// Replace the default (zeroed) stats with populated values.
-    pub fn set_stats(&mut self, stats: SolverStats) {
-        self.stats = stats;
     }
 
     /// This point as the one a reaction's `finish` ended the analysis at, when `finished`.
@@ -162,11 +220,6 @@ impl TransientAnalysisResult {
             stats: SolverStats::default(),
             statistics: StepStatistics::default(),
         }
-    }
-
-    /// Replace the default (zeroed) stats with populated values.
-    pub fn set_stats(&mut self, stats: SolverStats) {
-        self.stats = stats;
     }
 
     /// How the protocol's accepted steps ended: landings by cause, crossings, `max_step`, caps,
@@ -239,11 +292,6 @@ impl TransientAnalysisResult {
 pub struct TransientStep {
     time: f64,
     values: HashMap<Arc<AnalogVariable>, f64>,
-    /// Opt-in per-step device runtime banks (state, vars), keyed by device
-    /// label. Recorded only when the run enables
-    /// `TransientAnalysisOptions::record_device_state`; lets a host recompute
-    /// a stateful device's branch current at this step (`Trace.i`).
-    device_state: HashMap<String, (Vec<f64>, Vec<f64>)>,
     /// Opt-in: what each operating-point variable gave at this step, by instance path and name
     /// (`TransientAnalysisOptions::record_operating_point_variables`).
     operating_point_variables: HashMap<(String, String), VariableValue>,
@@ -266,6 +314,8 @@ pub struct DigitalNets {
     /// Whether each net is a record stream's, by net id; empty when the snapshot was not told, and then no net is.
     records: Arc<[bool]>,
     bytes: Vec<Vec<u8>>,
+    /// The param nets among them, whose params are read by their own names and ids.
+    params: Arc<ParamBlocks>,
 }
 
 impl DigitalNets {
@@ -275,13 +325,19 @@ impl DigitalNets {
     /// When the two lengths differ.
     pub fn new(names: Arc<[String]>, bytes: Vec<Vec<u8>>) -> Self {
         assert_eq!(names.len(), bytes.len(), "one name per net");
-        Self { names, records: Arc::from([]), bytes }
+        Self { names, records: Arc::from([]), bytes, params: Arc::default() }
     }
 
     /// This snapshot told which nets are a record stream's (`records[i]` for the net `names[i]`): a name that a stream's
     /// net shares with a net of the design is then the design's.
     pub fn with_records(mut self, records: Arc<[bool]>) -> Self {
         self.records = records;
+        self
+    }
+
+    /// This snapshot told where each param lies in the param nets among its nets.
+    pub fn with_params(mut self, params: Arc<ParamBlocks>) -> Self {
+        self.params = params;
         self
     }
 
@@ -295,19 +351,24 @@ impl DigitalNets {
         self.bytes.is_empty()
     }
 
-    /// The bytes of the net with id `idx`.
+    /// The bytes of the net, or of the param of a param net, with id `idx`.
     pub fn get(&self, idx: usize) -> Option<&[u8]> {
-        self.bytes.get(idx).map(Vec::as_slice)
+        let param = u32::try_from(idx).ok().and_then(|id| self.params.param(DigitalNetId(id)));
+        match param {
+            Some(place) => self.bytes.get(place.block.net.0 as usize)?.get(place.field.range()),
+            None => self.bytes.get(idx).map(Vec::as_slice),
+        }
     }
 
     /// The bytes of the net named `name`: the first net of the name, except that a record stream's net yields to a net of
     /// the design of its name (a stream `q` of the instance `Top` beside the signal `Top.q`), as `NetNames` does.
     pub fn by_name(&self, name: &str) -> Option<&[u8]> {
-        self.index_of(name).map(|at| self.bytes[at].as_slice())
+        self.index_of(name).and_then(|at| self.get(at))
     }
 
     /// The id of the net [`by_name`](DigitalNets::by_name) reads for `name`.
     fn index_of(&self, name: &str) -> Option<usize> {
+        let param = self.params.find_named(name).map(|id| id.0 as usize);
         let mut found = None;
         for (at, candidate) in self.names.iter().enumerate() {
             if candidate != name {
@@ -318,7 +379,7 @@ impl DigitalNets {
             }
             found.get_or_insert(at);
         }
-        found
+        param.or(found)
     }
 
     /// Whether the net `at` is a record stream's.
@@ -360,7 +421,7 @@ pub(crate) struct ReentryState {
 /// The analog side's resume state: what a run re-entered at a captured step needs, besides the
 /// solution, to take every later step the continuous run took. The Newton history the
 /// predictor reads, the step size the controller proposed, the previous accepted step, the size of
-/// the last accepted step, whether the last step was accepted, whether a restart is pending (the
+/// the last accepted step, whether the last step was accepted, what the next step reads (the
 /// step after a discontinuity is first order and tested by the jump estimate), whether the last step read a jump, and the controller's memory.
 #[derive(Debug, Clone)]
 pub(crate) struct AnalogResume {
@@ -369,9 +430,9 @@ pub(crate) struct AnalogResume {
     prev_time_step: f64,
     last_time_step: f64,
     last_step_accepted: bool,
-    restart_pending: bool,
+    next_step: StepKind,
     last_read_jump: bool,
-    stepper: piperine_analog_solver::convergence::StepperMemory,
+    stepper: Option<f64>,
 }
 
 impl AnalogResume {
@@ -382,11 +443,11 @@ impl AnalogResume {
         prev_time_step: f64,
         last_time_step: f64,
         last_step_accepted: bool,
-        restart_pending: bool,
+        next_step: StepKind,
         last_read_jump: bool,
-        stepper: piperine_analog_solver::convergence::StepperMemory,
+        stepper: Option<f64>,
     ) -> Self {
-        Self { newton, time_step, prev_time_step, last_time_step, last_step_accepted, restart_pending, last_read_jump, stepper }
+        Self { newton, time_step, prev_time_step, last_time_step, last_step_accepted, next_step, last_read_jump, stepper }
     }
 
     /// The Newton solution history used by the predictor.
@@ -414,9 +475,9 @@ impl AnalogResume {
         self.last_step_accepted
     }
 
-    /// Whether the next step must restart after a discontinuity.
-    pub(crate) fn restart_pending(&self) -> bool {
-        self.restart_pending
+    /// What the next step reads: a jump when it must restart after a discontinuity.
+    pub(crate) fn next_step(&self) -> StepKind {
+        self.next_step
     }
 
     /// Whether the last accepted step read a jump (the step after it is first order).
@@ -424,19 +485,18 @@ impl AnalogResume {
         self.last_read_jump
     }
 
-    /// The step controller's saved memory.
-    pub(crate) fn stepper(&self) -> &piperine_analog_solver::convergence::StepperMemory {
-        &self.stepper
+    /// The step controller's saved memory ([`PiController::memory`](piperine_analog_solver::convergence::PiController::memory)).
+    pub(crate) fn stepper(&self) -> Option<f64> {
+        self.stepper
     }
 }
 
 impl TransientStep {
-    /// Records analog values at a time without digital or device state.
+    /// Records analog values at a time, without the discrete nets.
     pub fn new(time: f64, values: HashMap<Arc<AnalogVariable>, f64>) -> Self {
         Self {
             time,
             values,
-            device_state: HashMap::new(),
             operating_point_variables: HashMap::new(),
             term_values: HashMap::new(),
             digital: None,
@@ -526,27 +586,6 @@ impl TransientStep {
     /// The flow of a term at this step; `None` when the run did not record it.
     pub fn term_value(&self, term: &FlowTerm) -> Option<f64> {
         self.term_values.get(term).copied()
-    }
-
-    /// Attach the per-step device runtime banks (label → (state, vars)).
-    pub fn with_device_state(mut self, device_state: HashMap<String, (Vec<f64>, Vec<f64>)>) -> Self {
-        self.device_state = device_state;
-        self
-    }
-
-    /// This step's recorded runtime banks (state, vars) for the device
-    /// labelled `label`, or `None` when recording was off (or the device has
-    /// no runtime banks).
-    pub fn device_state(&self, label: &str) -> Option<&(Vec<f64>, Vec<f64>)> {
-        self.device_state.get(label)
-    }
-
-    /// The labels of devices recorded into this step's `device_state`. Used
-    /// by the selective-recording contract: a `ProbeSelection`
-    /// requesting one device yields exactly that device's label here.
-    /// Kept for a host that lists the device state a step holds (`tests/probe_selection.rs`).
-    pub fn device_state_keys(&self) -> impl Iterator<Item = &str> {
-        self.device_state.keys().map(String::as_str)
     }
 
     /// The recorded value of an analog variable, if present.
@@ -680,8 +719,6 @@ pub struct NoiseContribution {
     pub element: String,
     /// Name of the noise source within the device.
     pub source: String,
-    /// Classification of the noise source.
-    pub kind: NoiseKind,
     /// Integrated squared output contribution over the sweep band.
     pub integrated_squared: f64,
     /// Output power spectral density at each swept frequency.

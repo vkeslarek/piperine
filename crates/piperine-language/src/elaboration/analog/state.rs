@@ -27,6 +27,8 @@ pub(in crate::elaboration) struct AnalogSites {
     pub(in crate::elaboration) looped: BTreeMap<DeclarationId, BTreeSet<BodyExpressionId>>,
     /// The analog intrinsics each function reaches, asked often and answered once (`intrinsic_reach.rs`).
     pub(in crate::elaboration) reaches: std::cell::RefCell<BTreeMap<DeclarationId, crate::elaboration::elaborator::IntrinsicReach>>,
+    /// The locals that hold a value input of a module placed in an arm the solution chooses, so the arm chooses them too.
+    pub(in crate::elaboration) arm_chosen_inputs: BTreeSet<u32>,
     /// The calls of the sites lowered where they stand and not hoisted yet, each with the site it is (`site_shadow.rs`).
     pub(in crate::elaboration) marked_sites: BTreeMap<LoweredExpr, SiteCall>,
     /// The `ddx` calls the code being lowered holds, which no pass has differentiated yet (`partial.rs`).

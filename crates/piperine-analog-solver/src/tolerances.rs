@@ -1,6 +1,7 @@
 //! Run tolerances and per-analysis convergence tunables: `Tolerances` (immutable
-//! per-run numerics plus the convergence tests that read only them) and
-//! `Policy` (the mutable convergence tunables a driver owns, MD-04).
+//! per-run numerics), `UnknownTolerances` (those numerics laid out by unknown,
+//! with the convergence tests) and `Policy` (the mutable convergence tunables a
+//! driver owns, MD-04).
 //!
 //! Distinct from `configuration.rs`, which is pure data — the tunable
 //! schedule/gain/trace literals with no logic beyond construction.
@@ -48,8 +49,7 @@ pub struct Tolerances {
     pub gshunt: f64,
     /// Per-node potential-`abstol` override (§6.5.8) — a
     /// node present here uses this value instead of `vntol` in both
-    /// `has_converged`'s update test and `residual_test`'s residual
-    /// check, which is what makes a tighter nature `abstol` *observably*
+    /// the update test and the residual test, which is what makes a tighter nature `abstol` *observably*
     /// tighten convergence rather than merely being carried and ignored.
     /// Empty by default (every node uses the flat `vntol`, unchanged
     /// behavior). A node absent here is unaffected — `None` means "no
@@ -67,9 +67,10 @@ pub struct Tolerances {
     /// uses the smaller of its nature's flow `abstol` and `abstol`, in the update test and in the
     /// residual test of its row. Empty by default; a branch absent here is unaffected.
     pub branch_abstol_overrides: std::sync::Arc<std::collections::HashMap<crate::netlist::BranchIdentifier, f64>>,
-    /// The unknowns that are the rate of a `ddt` state (§17.1 rule 1), by index: the update test leaves them out, since the
-    /// rate follows from the state, which it tests, and the residual test holds the row that gives the rate. Empty by default.
-    pub rates: std::sync::Arc<std::collections::BTreeSet<usize>>,
+    /// The unknowns the solver defines by their own equation (§17.1 rule 1), by index: the update test leaves them out,
+    /// since each follows from what it is defined from, which the test reads, and the residual test holds the row that
+    /// gives it. Empty by default.
+    pub defined_unknowns: std::sync::Arc<std::collections::BTreeSet<usize>>,
 }
 
 impl Default for Tolerances {
@@ -77,22 +78,27 @@ impl Default for Tolerances {
         Self {
             gmin: 1e-12,
             reltol: Self::DEFAULT_RELTOL,
-            vntol: 1e-6,
+            vntol: Self::DEFAULT_VNTOL,
             abstol: Self::DEFAULT_ABSTOL,
             min_resistance: 1e-12,
-            trtol: 7.0,
+            trtol: Self::DEFAULT_TRTOL,
             chgtol: 1e-14,
             temperature: 300.15,
             temperature_given: false,
             gshunt: 0.0,
             node_vntol_overrides: std::sync::Arc::new(std::collections::HashMap::new()),
             branch_abstol_overrides: std::sync::Arc::new(std::collections::HashMap::new()),
-            rates: std::sync::Arc::new(std::collections::BTreeSet::new()),
+            defined_unknowns: std::sync::Arc::new(std::collections::BTreeSet::new()),
         }
     }
 }
 
 impl Tolerances {
+    /// The `vntol` of a run that sets none.
+    pub const DEFAULT_VNTOL: f64 = 1e-6;
+    /// The `trtol` of a run that sets none.
+    pub const DEFAULT_TRTOL: f64 = 7.0;
+
     /// The relative tolerance of a run that sets none.
     pub const DEFAULT_RELTOL: f64 = 1e-3;
     /// The flow `abstol` of a run that sets none.
@@ -142,100 +148,113 @@ impl Tolerances {
         absolute
     }
 
-    /// The update test of one unknown: `|new − old| ≤ reltol·max(|old|, |new|) + abs`; the rate of a `ddt` state is not tested.
-    fn update_within(&self, reference: &crate::netlist::AnalogReference, old_v: f64, new_v: f64) -> bool {
-        if reference.index().is_some_and(|index| self.rates.contains(&index)) {
-            return true;
+    /// These tolerances laid out for the unknowns of `netlist`: what an analysis makes once and every iteration of it reads.
+    pub fn of_unknowns(&self, netlist: &AnalogNetlist) -> UnknownTolerances {
+        let size = netlist.max_index().map_or(0, |last| last + 1);
+        let mut unknowns = UnknownTolerances { relative: self.reltol, update: vec![None; size], residual: vec![f64::INFINITY; size], flow: vec![false; size] };
+        for reference in netlist.all_references() {
+            let Some(index) = reference.index() else { continue };
+            unknowns.residual[index] = self.absolute_of(reference);
+            unknowns.flow[index] = reference.is_branch();
+            if !self.defined_unknowns.contains(&index) {
+                unknowns.update[index] = Some(unknowns.residual[index]);
+            }
         }
-        let abs_limit = self.absolute_of(reference);
-        let magnitude = old_v.abs().max(new_v.abs());
-        let allowed_error = self.reltol * magnitude + abs_limit;
-        (new_v - old_v).abs() <= allowed_error
+        unknowns
+    }
+}
+
+/// The tolerances of each unknown of a circuit, by index.
+#[derive(Debug, Clone)]
+pub struct UnknownTolerances {
+    /// The relative tolerance, the same for all.
+    relative: f64,
+    /// The absolute part of the update test; `None` for an unknown that is not tested: one the solver defines by its own
+    /// equation (§17.1 rule 1).
+    update: Vec<Option<f64>>,
+    /// The absolute part of the residual test of the unknown's row; infinite for a row of no unknown.
+    residual: Vec<f64>,
+    /// Whether the unknown is a flow: the only kind the rounding of the defined quantities excuses.
+    flow: Vec<bool>,
+}
+
+impl UnknownTolerances {
+    /// The update test of one unknown: `|new − old| ≤ reltol·max(|old|, |new|) + abs`.
+    fn update_within(&self, absolute: Option<f64>, old: f64, new: f64) -> bool {
+        absolute.is_none_or(|absolute| (new - old).abs() <= self.relative * old.abs().max(new.abs()) + absolute)
     }
 
-    /// The residual test of one row: `|residual| ≤ abs + reltol·scale`.
-    fn residual_within(&self, reference: &crate::netlist::AnalogReference, residual: f64, scale: f64) -> bool {
-        let abs_limit = if reference.variable().is_branch() {
-            self.abstol_for(reference.variable())
-        } else {
-            self.vntol_for(reference.variable())
-        };
-        !(residual.abs() > abs_limit + self.reltol * scale)
+    /// The residual test of one row: `|residual| ≤ abs + reltol·scale`, and one last digit of the `magnitude` of what was
+    /// added up for it, which no iteration would hold closer.
+    fn residual_within(&self, absolute: f64, residual: f64, scale: f64, magnitude: f64) -> bool {
+        !(residual.abs() > absolute + self.relative * scale + f64::EPSILON * magnitude)
     }
 
-    /// The convergence test that used to be `Context::has_converged` — moved
-    /// here because it only reads tolerance fields. Same logic, same output.
-    pub fn has_converged(
-        &self,
-        old_values_opt: Option<ArrayView1<f64>>,
-        new_values: &ArrayView1<f64>,
-        netlist: &AnalogNetlist,
-    ) -> bool {
-        let Some(old_values) = old_values_opt else { return false; };
+    /// The update test of every unknown, which moved from `old_values` to `new_values`.
+    pub fn has_converged(&self, old_values: ArrayView1<f64>, new_values: &ArrayView1<f64>) -> bool {
+        self.update.iter().zip(old_values).zip(new_values).all(|((absolute, old), new)| self.update_within(*absolute, *old, *new))
+    }
 
-        netlist
-            .all_references()
-            .iter()
-            .filter_map(|reference| reference.index().map(|index| (reference, index)))
-            .all(|(reference, index)| {
-                if index >= old_values.len() || index >= new_values.len() {
-                    return true;
-                }
+    /// Writes to `rounding`, per row, one last digit of the `magnitude` of the rows of the quantities the solver defines by
+    /// their own equation, 0 for every other row; whether any is not 0.
+    pub fn defined_rounding(&self, magnitude: &[f64], rounding: &mut [f64]) -> bool {
+        let mut any = false;
+        for ((rounding, magnitude), absolute) in rounding.iter_mut().zip(magnitude).zip(&self.update) {
+            *rounding = if absolute.is_none() { f64::EPSILON * magnitude } else { 0.0 };
+            any |= *rounding != 0.0;
+        }
+        any
+    }
 
-                self.update_within(reference, old_values[index], new_values[index])
-            })
+    /// Whether some unknown of `sums` holds more rounding than its row allows: a sum is exact to one last digit of the
+    /// term `before` it was added to, which the row of the unknown, of diagonal 1, holds to its residual test.
+    pub fn lost_in_rounding(&self, sums: &[f64], before: &[f64]) -> bool {
+        let rows = self.residual.iter().zip(sums).zip(before);
+        rows.into_iter().any(|((absolute, sum), term)| !self.residual_within(*absolute, f64::EPSILON * term, sum.abs(), 0.0))
+    }
+
+    /// The update test where a flow may move by `rounding` more than its tolerance, one value per unknown; a potential is held
+    /// to its own tolerance.
+    pub fn has_converged_beyond(&self, old_values: ArrayView1<f64>, new_values: &ArrayView1<f64>, rounding: &[f64]) -> bool {
+        let unknowns = self.update.iter().zip(&self.flow).zip(old_values).zip(new_values).zip(rounding);
+        unknowns.into_iter().all(|((((absolute, flow), old), new), rounding)| {
+            let excused = if *flow { rounding.abs() } else { 0.0 };
+            self.update_within(absolute.map(|absolute| absolute + excused), *old, *new)
+        })
     }
 
     /// ngspice `NIconvTest`: every node's current imbalance (and every branch
     /// row's equation residual) must be within tolerance.
-    pub fn residual_test(
-        &self,
-        netlist: &AnalogNetlist,
-        residual: &[f64],
-        scale: &[f64],
-    ) -> bool {
-        use crate::math::linear::AsIndex;
-        for r in netlist.all_references() {
-            let Some(i) = r.as_index() else { continue };
-            if i >= residual.len() {
-                continue;
-            }
-            if !self.residual_within(r, residual[i], scale[i]) {
-                return false;
-            }
-        }
-        true
+    pub fn residual_test(&self, residual: &[f64], scale: &[f64], magnitude: &[f64]) -> bool {
+        let rows = self.residual.iter().zip(residual).zip(scale).zip(magnitude);
+        rows.into_iter().all(|(((absolute, residual), scale), magnitude)| self.residual_within(*absolute, *residual, *scale, *magnitude))
+    }
+
+    /// Whether a Newton iteration has converged, moving from `previous` to `guess`: the update test and the current
+    /// residual test (ngspice `NIconvTest`), both. Device limiting is judged apart, by the loop.
+    pub fn newton_converged(&self, previous: ArrayView1<f64>, guess: &ArrayView1<f64>, residual: &[f64], scale: &[f64], magnitude: &[f64]) -> bool {
+        self.has_converged(previous, guess) && self.residual_test(residual, scale, magnitude)
     }
 
     /// The unknowns that fail the update test of [`has_converged`](Self::has_converged)
     /// or the residual test of [`residual_test`](Self::residual_test), in index
     /// order: what a Newton exhaustion names (§17.1).
-    pub fn failing(
-        &self,
-        old_values: ArrayView1<f64>,
-        new_values: &ArrayView1<f64>,
-        netlist: &AnalogNetlist,
-        residual: &[f64],
-        scale: &[f64],
-    ) -> Vec<usize> {
-        use crate::math::linear::AsIndex;
-        let mut failing: Vec<usize> = netlist
-            .all_references()
-            .into_iter()
-            .filter_map(|reference| {
-                let i = reference.as_index()?;
-                let update_fails = i < old_values.len()
-                    && i < new_values.len()
-                    && !self.update_within(reference, old_values[i], new_values[i]);
-                let residual_fails = i < residual.len()
-                    && i < scale.len()
-                    && !self.residual_within(reference, residual[i], scale[i]);
-                (update_fails || residual_fails).then_some(i)
-            })
-            .collect();
-        failing.sort_unstable();
-        failing
+    pub fn failing(&self, old_values: ArrayView1<f64>, new_values: &ArrayView1<f64>, residual: &[f64], scale: &[f64], magnitude: &[f64]) -> Vec<usize> {
+        let updates = self.update.iter().zip(old_values).zip(new_values).map(|((absolute, old), new)| self.update_within(*absolute, *old, *new));
+        let rows = self.residual.iter().zip(residual).zip(scale).zip(magnitude).map(|(((absolute, residual), scale), magnitude)| self.residual_within(*absolute, *residual, *scale, *magnitude));
+        updates.zip(rows).enumerate().filter(|(_, (update, row))| !(*update && *row)).map(|(index, _)| index).collect()
     }
+}
+
+/// What the `scale` of a row in the residual test is read from (docs/spec §17.1 rule 2): a property of the solve, set where
+/// it is requested.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowScale {
+    /// The largest magnitude among the flows summed in the row: what rule 2 states.
+    Flows,
+    /// The sum of the magnitudes of the linearized stamps of the row, which lies far above its flows where a slope is steep:
+    /// for a solve that starts beside an accepted point.
+    Stamps,
 }
 
 // ── Policy (mutable, owned by drivers/plan) ────────────────────────────────
@@ -247,8 +266,8 @@ impl Tolerances {
 pub struct Policy {
     /// Maximum Newton iterations per solve.
     pub max_iter: usize,
-    /// Stored direct-current damping tolerance; currently not read by the solver.
-    pub dc_damp_tolerance: f64,
+    /// What the residual test reads the scale of a row from.
+    pub row_scale: RowScale,
     /// Diagnostic trace toggles. `Default` seeds them from the
     /// `PIPERINE_TRACE_{GMIN,SRC,TRAN}` env vars — the single env read left;
     /// every trace site reads these typed fields.
@@ -259,7 +278,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             max_iter: 500,
-            dc_damp_tolerance: 0.5,
+            row_scale: RowScale::Flows,
             trace: TraceFlags::from_environment(),
         }
     }

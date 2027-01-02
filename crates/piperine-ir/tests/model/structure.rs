@@ -7,9 +7,7 @@ use piperine_ir_fixtures::devices;
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir_fixtures::operators::Operators;
 use piperine_ir::{
-    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, Child, Condition, TypeConstant, IrContribution, Derivative, Drive, EventSource, Expression, ExpressionId, BuildFunctionSpec, Hoisted, Inflow, Merge, Reach, ReachedItem,
-    InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NodeSpec, Operator, IrOrigin, BodyParam, QuantityRole, Event, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, DependencyTarget, Terminal,
-    ValueType,
+    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, Child, Condition, TypeConstant, IrContribution, Drive, EventSource, Expression, ExpressionId, BuildFunctionSpec, Hoisted, Inflow, Merge, Reach, ReachedItem, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NodeSpec, Operator, IrOrigin, BodyParam, ParamStructure, QuantityRole, Event, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, DependencyTarget, Terminal, ValueType, HistoryOperator, HistoryRole, HistorySite,
 };
 
 /// The small designs every test of this target builds.
@@ -121,7 +119,7 @@ fn an_own_terminal_that_names_a_port_is_broken() {
 #[derive(Default)]
 struct Written {
     analog: Vec<StatementId>,
-    derivatives: Vec<Derivative>,
+    derivatives: Vec<HistorySite>,
     limits: Vec<AnalogSite>,
     stimuli: Vec<AnalogSite>,
 }
@@ -179,7 +177,7 @@ impl Switching {
 
     /// `ir`, with the derivative sites `write` returns beside the `analog` block. The body has one
     /// param `tol: f64` (index 0).
-    fn ir_with_derivatives(kind: BranchKind, write: impl FnOnce(&mut IrBuilder) -> (Vec<StatementId>, Vec<Derivative>)) -> Ir {
+    fn ir_with_derivatives(kind: BranchKind, write: impl FnOnce(&mut IrBuilder) -> (Vec<StatementId>, Vec<HistorySite>)) -> Ir {
         Self::ir_with_sites(kind, |b| {
             let (analog, derivatives) = write(b);
             Written { analog, derivatives, ..Written::default() }
@@ -193,7 +191,7 @@ impl Switching {
         let el = Devices::electrical(&mut b);
         let origin = IrOrigin { file: Self::FILE.into(), line: 1, column: 1 };
         let Written { analog, derivatives, limits, stimuli } = write(&mut b);
-        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
+        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec {
             name: "Sw".into(),
             origin: origin.clone(),
@@ -208,7 +206,7 @@ impl Switching {
         });
         b.carrier(body, Carrier { name: "en".into(), value_type: ValueType::Bool, role: CarrierRole::In, initial_value: None, origin: origin.clone(), count: None }).expect("a body this builder handed out");
         for site in derivatives {
-            b.derivative(body, site).expect("a body this builder handed out");
+            b.history(body, site).expect("a body this builder handed out");
         }
         let top = b.next_instance_id();
         let net = b.net(BuildNetSpec { path: "Sw.en".into(), value_type: ValueType::Bool, declared_by: top, initial_value: None, origin: origin.clone() });
@@ -218,10 +216,10 @@ impl Switching {
         b.finish(top)
     }
 
-    /// `i(a, gnd) +> 2.0 * rate(D<k>);`
+    /// `i(a, gnd) +> 2.0 * derivative<k>.value;`
     fn contribute_twice_the_rate(b: &mut IrBuilder, k: u32) -> StatementId {
         let origin = IrOrigin { file: Self::FILE.into(), line: 3, column: 5 };
-        let rate = b.expression(Expression::Derivative(k), ValueType::F64, origin);
+        let rate = b.expression(Expression::History(HistoryOperator::Derivative.site(k)), ValueType::F64, origin);
         let mut e = Self::expression_builder(b);
         let two = e.real(2.0);
         let value = e.binary(BinaryOp::Mul, two, rate);
@@ -229,8 +227,8 @@ impl Switching {
     }
 
     /// The site `ddt(<state>, <abstol>)` named `q`.
-    fn site(state: ExpressionId, abstol: Option<ExpressionId>) -> Derivative {
-        Derivative { name: "q".into(), state, abstol, origin: IrOrigin { file: Self::FILE.into(), line: 3, column: 5 } }
+    fn site(state: ExpressionId, abstol: Option<ExpressionId>) -> HistorySite {
+        HistorySite::new(HistoryOperator::Derivative, "q", state, IrOrigin { file: Self::FILE.into(), line: 3, column: 5 }).with(HistoryRole::AbsoluteTolerance, abstol)
     }
 
     /// Whether any entry of `broken` says `what`.
@@ -394,7 +392,7 @@ fn a_nested_contribution_reads_its_conditions_in_its_branch_dependencies() {
 
 #[test]
 fn a_derivative_site_prints_and_round_trips() {
-    // `i(a, gnd) +> 2.0 * ddt(v(a), tol)`: the `ddt` is off a whole addend, so a site D0.
+    // `i(a, gnd) +> 2.0 * ddt(v(a), tol)`: the `ddt` is off a whole addend, so a derivative site.
     let ir = Switching::ir_with_derivatives(BranchKind::Flow, |b| {
         let state = Switching::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let abstol = b.expression(Expression::Param(0), ValueType::F64, IrOrigin { file: Switching::FILE.into(), line: 3, column: 5 });
@@ -402,16 +400,16 @@ fn a_derivative_site_prints_and_round_trips() {
     });
     assert_eq!(ir.check(), vec![], "{}", ir);
     let text = ir.to_string();
-    assert!(text.contains("derivative D0 \"q\" state probe(a, gnd) abstol tol"), "{text}");
-    assert!(text.contains("b0.flow +> direct (2.0 * rate(D0))"), "{text}");
-    assert_eq!(ir.bodies().next().expect("a body").derivatives().len(), 1);
+    assert!(text.contains("derivative0(probe(a, gnd), tol) \"q\""), "{text}");
+    assert!(text.contains("b0.flow +> direct (2.0 * derivative0.value)"), "{text}");
+    assert_eq!(ir.bodies().next().expect("a body").history_sites().of(HistoryOperator::Derivative).len(), 1);
     let back: Ir = serde_json::from_str(&serde_json::to_string(&ir).expect("serialize")).expect("deserialize");
     assert_eq!(back, ir);
 }
 
 #[test]
 fn a_derivative_read_out_of_range_is_broken() {
-    // `rate(D1)` with one site, and `rate(D0)` in a body with none.
+    // `derivative1.value` with one site, and `derivative0.value` in a body with none.
     let one_site = Switching::ir_with_derivatives(BranchKind::Flow, |b| {
         let state = Switching::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         (vec![Switching::contribute_twice_the_rate(b, 1)], vec![Switching::site(state, None)])
@@ -434,19 +432,19 @@ fn a_derivative_abstol_that_reads_a_probe_is_broken() {
 
 #[test]
 fn a_derivative_state_reads_are_its_dependencies() {
-    // D0: `ddt(v(a), tol)`: the state reads node 0, the tolerance reads param 0, and
-    // the contribution that reads `rate(D0)` lists the site.
+    // `ddt(v(a), tol)`: the state reads node 0, the tolerance reads param 0, and
+    // the contribution that reads `derivative0.value` lists the site.
     let ir = Switching::ir_with_derivatives(BranchKind::Flow, |b| {
         let state = Switching::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let abstol = b.expression(Expression::Param(0), ValueType::F64, IrOrigin { file: Switching::FILE.into(), line: 3, column: 5 });
         (vec![Switching::contribute_twice_the_rate(b, 0)], vec![Switching::site(state, Some(abstol))])
     });
     let body = ir.bodies().next().expect("a body");
-    assert_eq!(body.dependencies(DependencyTarget::Derivative(0)).nodes, vec![0]);
-    assert!(body.dependencies(DependencyTarget::Derivative(0)).params.is_empty());
-    assert_eq!(body.dependencies(DependencyTarget::DerivativeAbstol(0)).params, vec![0]);
-    assert!(body.dependencies(DependencyTarget::DerivativeAbstol(0)).nodes.is_empty());
-    assert_eq!(body.derivative_reads(DependencyTarget::Flow(0)), vec![0]);
+    assert_eq!(body.dependencies(DependencyTarget::History(HistoryOperator::Derivative.site(0), HistoryRole::Input)).nodes, vec![0]);
+    assert!(body.dependencies(DependencyTarget::History(HistoryOperator::Derivative.site(0), HistoryRole::Input)).params.is_empty());
+    assert_eq!(body.dependencies(DependencyTarget::History(HistoryOperator::Derivative.site(0), HistoryRole::AbsoluteTolerance)).params, vec![0]);
+    assert!(body.dependencies(DependencyTarget::History(HistoryOperator::Derivative.site(0), HistoryRole::AbsoluteTolerance)).nodes.is_empty());
+    assert_eq!(body.history_reads(DependencyTarget::Flow(0)), vec![HistoryOperator::Derivative.site(0)]);
     // The rate is an unknown like a flow: it reaches the sum affinely.
     assert!(body.is_affine(0));
 }
@@ -728,7 +726,7 @@ fn the_structure_records_print_and_round_trip() {
     spec.branches = vec![Branch { plus: Terminal::Node(1), minus: Terminal::Node(0), kind: BranchKind::Potential }];
     let body = b.body(spec);
     b.inflow(body, Inflow { port: 0, branch: 0 }).expect("a body this builder handed out");
-    b.hoisted(body, Hoisted { name: "lag".into(), module: "Lag".into(), origin: Placements::at(7), params: vec![], branches: vec![], inflows: vec![] }).expect("a body this builder handed out");
+    b.hoisted(body, Hoisted { name: "lag".into(), module: "Lag".into(), origin: Placements::at(7), params: vec![], branches: vec![], ports: vec![], inflows: vec![] }).expect("a body this builder handed out");
     b.merge(body, Merge { plus: Terminal::Node(0), minus: Terminal::Node(1) }).expect("a body this builder handed out");
     let top = b.instance(InstanceSpec { path: "Rec".into(), name: "Rec".into(), body, parent: None, nodes: vec![NodeRef::Ground, NodeRef::Ground], params: vec![], origin: Placements::at(1) });
     let ir = b.finish(top);
@@ -758,7 +756,7 @@ impl ParamEvents {
         let origin = IrOrigin { file: "param_events.msl".into(), line: 1, column: 1 };
         let value = value(&mut b);
         let commit = b.statement(Statement::Commit { carrier: 0, value, after: None, target: None });
-        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
+        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec { name: "Lag".into(), origin: origin.clone(), params: vec![tolerance], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         b.carrier(body, Carrier { name: "seen".into(), value_type: seen_ty.clone(), role: CarrierRole::Out, initial_value: None, origin: origin.clone(), count: None }).expect("a body this builder handed out");
         let event = b.event(body, Event { source, guard: None, origin: Self::at() }).expect("a body this builder handed out");
@@ -814,4 +812,16 @@ fn a_param_event_out_of_range_is_broken() {
         b.expression(Expression::ParamPrevious(2), ValueType::F64, ParamEvents::at())
     });
     assert!(Switching::names(&read.check(), "previous value of param 2, out of range (1 params)"), "{:?}", read.check());
+}
+
+#[test]
+fn check_refuses_a_param_structural_by_a_variant_it_cannot_hold() {
+    let mut b = IrBuilder::new();
+    let params = vec![BodyParam { name: "gain".into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structure: ParamStructure::Variant, source: Default::default(), origin: Designs::origin(2) }];
+    let body = b.body(BodySpec { name: "Leaf".into(), origin: Designs::origin(1), params, nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
+    let top = Devices::alone(&mut b, body, "Leaf", 1, vec![1.0]);
+    let ir = b.finish(top);
+    let found: Vec<String> = ir.check().into_iter().map(|broken| broken.what).collect();
+    assert!(found.iter().any(|what| what.contains("structural by the variant it holds, and its type is no enum")), "{found:?}");
+    assert!(ir.to_string().contains("variant-structural"), "{ir}");
 }

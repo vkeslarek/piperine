@@ -409,3 +409,13 @@ rgb	a colour as red, green and blue
 asctime	the date form of the C function of that name, as a raw file writes it
 notype	the variable type of a raw file for a value with no unit
 plotname	the header line of a raw file that names the analysis
+bsim3v32	the BSIM3 model of version 3.2
+acm	the area calculation method of a SPICE MOSFET (ACM)
+vdmos	the vertical double-diffused MOS model of SPICE
+pd	partially depleted, of an SOI model
+inout	the MSL direction of a port that is both
+cc	the C compiler driver a system links with
+gnu	the GNU C library and its toolchain triple
+xcode	Apple's development tools
+sysroot	the folder a compiler's libraries and tools are under, `rustc --print sysroot`
+ins	of stand-ins, the files that stand in for libraries

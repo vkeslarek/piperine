@@ -1,0 +1,18 @@
+Mixed circuits on the solve of 517b9b63a. seed 0: none (95615d266's rule); 1: cd9798efc; 2: 2a63b4a64. Last two numbers: checksum and size of the printed table.
+sm18_ac4 pair, 220 accepted and 4 rejected steps in every run: with the sampler 896, 896, 677 iterations; without it 693, 474, 474.
+pi_loop seed 0 exit 0 PROBE iterations 119025 accepted 58994 rejected 1 1425811712 309011
+pi_loop seed 1 exit 0 PROBE iterations 118419 accepted 58994 rejected 1 1425811712 309011
+pi_loop seed 2 exit 0 PROBE iterations 118419 accepted 58994 rejected 1 1425811712 309011
+sample_hold seed 0 exit 0 PROBE iterations 14846 accepted 7423 rejected 0 2223223714 186004
+sample_hold seed 1 exit 0 PROBE iterations 14846 accepted 7423 rejected 0 2223223714 186004
+sample_hold seed 2 exit 0 PROBE iterations 14846 accepted 7423 rejected 0 2223223714 186004
+half_bridge seed 0 exit 0 PROBE iterations 4236 accepted 1476 rejected 0 3066147568 61984
+half_bridge seed 1 exit 0 PROBE iterations 3002 accepted 1476 rejected 0 3066147568 61984
+half_bridge seed 2 exit 0 PROBE iterations 3002 accepted 1476 rejected 0 3066147568 61984
+threshold seed 0 exit 0 PROBE iterations 11286 accepted 4366 rejected 1 3696835551 11787
+threshold seed 1 exit 0 PROBE iterations 8835 accepted 4366 rejected 1 3696835551 11787
+threshold seed 2 exit 0 PROBE iterations 8835 accepted 4366 rejected 1 3696835551 11787
+buck seed 0 exit 0 PROBE iterations 706078 accepted 210319 rejected 2444
+buck seed 1 exit 0 PROBE iterations 561790 accepted 210162 rejected 2448
+buck seed 2 exit 0 PROBE iterations 561622 accepted 210349 rejected 2485
+buck: largest distance of vout from the 1 ns run, V: 1.51e-5, 1.50e-5, 2.23e-5

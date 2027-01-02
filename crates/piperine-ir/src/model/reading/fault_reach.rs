@@ -80,6 +80,12 @@ impl<'a, N: FaultNodes> FaultSearch<'a, N> {
         FaultSearch { nodes, known, whole: false, statements, expressions, seen: BTreeSet::new() }
     }
 
+    /// The search of `value`, a value that holds the test of every variant it reads a field of, where the expressions `known`
+    /// were found by such a search to raise no fault.
+    pub(crate) fn of_whole_value(nodes: &'a N, known: &'a BTreeSet<ExpressionId>, value: ExpressionId) -> Self {
+        FaultSearch { nodes, known, whole: true, statements: Vec::new(), expressions: vec![value], seen: BTreeSet::new() }
+    }
+
     /// The expressions read when none can fault; `None` when what was found holds a fault.
     pub(crate) fn clean(mut self) -> Option<BTreeSet<ExpressionId>> {
         (!self.found()).then_some(self.seen)

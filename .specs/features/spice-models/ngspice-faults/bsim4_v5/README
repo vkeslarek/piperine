@@ -1,0 +1,4 @@
+bsim4_v5 rbodymod_1, rbodymod_2
+b4v5ld.c, capmod 1 and 2, VdseffCV with T0 < 0: dVdseffCV_dVb = dT0_dVb * (1.0 - T5) + ...; b4v6ld.c has (T4 - T5), which is
+the derivative of VdsatCV * T4. The reported cgs, cds, cbs are off the slopes of the reported charges by 4.5e-4 to 2e-3.
+build.sh, in an empty directory, builds ngspice-slope from copies. result.txt: phases as released, corrected, and Piperine's.

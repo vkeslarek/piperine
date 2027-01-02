@@ -3,10 +3,12 @@
 //! `P0010`: at the span of the key, the value or the run's name when the manifest gave it, with
 //! no span when a flag did.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use piperine_ir::Ir;
 use piperine_language::msl::Span;
+use piperine_solver::prelude::{Seconds, TransientAnalysisOptions};
 use toml::de::DeTable;
 
 mod batch_keys;
@@ -21,7 +23,8 @@ mod rules;
 mod run_table;
 
 pub use grid::RequestGrid;
-pub use options::RequestOptions;
+pub(crate) use options::FastStepRange;
+pub use options::{FastChoice, RequestOptions};
 pub use overrides::RequestOverrides;
 pub use plot_target::PlotTarget;
 pub use output_destination::OutputDestination;
@@ -34,6 +37,7 @@ use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::session::ParamTarget;
+use crate::statistics::FastReport;
 
 /// The analysis of a run, with the numbers it reads.
 #[derive(Debug, Clone, PartialEq)]
@@ -71,16 +75,16 @@ pub enum RequestAnalysis {
         /// Earliest time retained in the result, if specified.
         from: Option<f64>,
     },
-    /// The DC transfer function (ngspice `.tf`) from the voltage source `input` to the node `output`.
+    /// The DC transfer function (ngspice `.tf`) from the instance `input` to the node `output`.
     Tf {
-        /// Path of the input voltage source.
+        /// Path of the instance that excites.
         input: String,
         /// Path of the output node.
         output: String,
     },
-    /// The poles and zeros (ngspice `.pz`) of the transfer from the voltage source `input` to the node `output`.
+    /// The poles and zeros (ngspice `.pz`) of the transfer from the instance `input` to the node `output`.
     Pz {
-        /// Path of the input voltage source.
+        /// Path of the instance that excites.
         input: String,
         /// Path of the output node.
         output: String,
@@ -131,6 +135,37 @@ pub enum RequestAnalysis {
     },
 }
 
+/// What the first column of an analysis's result is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ResultAxis {
+    /// None: an operating point, whose one row has no scale.
+    Point,
+    /// The swept param.
+    Swept,
+    /// The time.
+    Time,
+    /// The frequency, on a logarithmic axis with `log`; with `phasors` each signal is a magnitude and a phase.
+    Frequency {
+        /// Whether the grid is per decade.
+        log: bool,
+        /// Whether each signal is complex.
+        phasors: bool,
+    },
+    /// No scale: the table is a list of named values.
+    Values,
+}
+
+/// Why the ends of a sweep are refused.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RangeFault {
+    /// The key at fault.
+    pub(crate) key: &'static str,
+    /// What the refusal says.
+    pub(crate) message: String,
+    /// The label under the key where the request writes one.
+    pub(crate) label: &'static str,
+}
+
 /// The `fourier` and `harmonics` keys of a run.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FourierRequest {
@@ -161,6 +196,68 @@ impl RequestAnalysis {
         RequestAnalysis::NAMES.map(|name| format!("`{name}`")).join(", ")
     }
 
+    /// The analyses whose result has derivatives to give (`gradients`).
+    pub(crate) const GIVE_GRADIENTS: [&'static str; 3] = ["op", "dc", "transient"];
+
+    /// Whether a run of this analysis gives gradients.
+    pub(crate) fn gives_gradients(&self) -> bool {
+        RequestAnalysis::GIVE_GRADIENTS.contains(&self.name())
+    }
+
+    /// Whether the table of a run is a list of signals, which `print` names and the top's defaults fill.
+    pub(crate) fn prints_signals(&self) -> bool {
+        !matches!(self, RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sp { .. })
+    }
+
+    /// What the first column of the result is, which a raw file and a plot lay it out by.
+    pub(crate) fn axis(&self) -> ResultAxis {
+        match self {
+            RequestAnalysis::Op => ResultAxis::Point,
+            RequestAnalysis::Dc { .. } => ResultAxis::Swept,
+            RequestAnalysis::Transient { .. } | RequestAnalysis::Pss { .. } => ResultAxis::Time,
+            RequestAnalysis::Ac { grid, .. } => ResultAxis::Frequency { log: matches!(grid, RequestGrid::PerDecade(_)), phasors: true },
+            RequestAnalysis::Noise { grid, .. } => ResultAxis::Frequency { log: matches!(grid, RequestGrid::PerDecade(_)), phasors: false },
+            RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Sp { .. } => ResultAxis::Values,
+        }
+    }
+
+    /// The rules of the ends of a sweep, the same for a request read from a project and one a host wrote itself: ends that are
+    /// finite numbers; for a `dc` sweep a step that is not 0, points toward `to` and gives no more points than the limit; for a
+    /// sweep over frequency a `from` greater than 0, a `to` not under it and a grid with no more frequencies than the limit.
+    pub(crate) fn checked(&self) -> Result<(), RangeFault> {
+        let fault = |key: &'static str, message: String, label: &'static str| Err(RangeFault { key, message, label });
+        let (from, to, grid) = match self {
+            RequestAnalysis::Dc { from, to, .. } => (*from, *to, None),
+            RequestAnalysis::Ac { from, to, grid } | RequestAnalysis::Noise { from, to, grid, .. } | RequestAnalysis::Sp { from, to, grid, .. } => (*from, *to, Some(*grid)),
+            _ => return Ok(()),
+        };
+        if let Some((key, value)) = [("from", from), ("to", to)].into_iter().find(|(_, value)| !value.is_finite()) {
+            return fault(key, format!("`{key}` must be a finite number, found {value}"), "not finite");
+        }
+        if let RequestAnalysis::Dc { step, .. } = self {
+            return match PointLimit::sweep(from, to, *step) {
+                Ok(_) => Ok(()),
+                Err(sweep) => fault("step", sweep.message().to_string(), sweep.label()),
+            };
+        }
+        if !(from > 0.0) {
+            return fault("from", format!("`from` must be greater than 0, found {from}"), "not greater than 0");
+        }
+        if to < from {
+            return fault("to", format!("`to` ({to}) is less than `from` ({from})"), "less than `from`");
+        }
+        if let Some(grid) = grid
+            && PointLimit::frequencies(grid, from, to).is_none()
+        {
+            let (key, count) = match grid {
+                RequestGrid::PerDecade(count) => ("per_decade", count),
+                RequestGrid::Points(count) => ("points", count),
+            };
+            return fault(key, format!("`{key}` {count} from {from} to {to} hertz gives more than {} frequencies", PointLimit::MOST), "too many frequencies");
+        }
+        Ok(())
+    }
+
     /// The name a user writes.
     pub fn name(&self) -> &'static str {
         match self {
@@ -174,6 +271,15 @@ impl RequestAnalysis {
             RequestAnalysis::Pss { .. } => "pss",
             RequestAnalysis::Noise { .. } => "noise",
             RequestAnalysis::Sp { .. } => "sp",
+        }
+    }
+
+    /// Whether the analysis solves points one after another, whose rows a stopped run keeps. A transient is one, and is
+    /// suspended rather than ended.
+    pub(crate) fn has_points(&self) -> bool {
+        match self {
+            RequestAnalysis::Dc { .. } | RequestAnalysis::Ac { .. } | RequestAnalysis::Noise { .. } | RequestAnalysis::Sp { .. } | RequestAnalysis::Transient { .. } | RequestAnalysis::Pss { .. } => true,
+            RequestAnalysis::Op | RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } => false,
         }
     }
 }
@@ -193,10 +299,9 @@ pub struct RunSpec {
     pub print: Vec<String>,
     /// Record streams to deliver to the host.
     pub streams: Vec<String>,
-    /// Numeric parameter assignments, applied in order.
-    pub params: Vec<(String, f64)>,
-    /// The params given as text, read by their type when the session opens (`RequestOverrides::param_texts`).
-    pub param_texts: Vec<(String, String)>,
+    /// Parameter assignments, applied in order: a real is the number itself, any other value is read by the param's type when
+    /// the session opens (`RequestOverrides::params`).
+    pub params: Vec<(String, HostValue)>,
     /// Destination for the result table as CSV, if requested.
     pub csv: Option<PathBuf>,
     /// Destination for emitted records, if requested.
@@ -232,6 +337,51 @@ pub struct RunSpec {
     source: Option<RequestSource>,
 }
 
+impl RunSpec {
+    /// The fast step of the run, seconds; `None` for a normal run and for any analysis but a transient.
+    pub fn fast_step(&self) -> Option<f64> {
+        match self.analysis {
+            RequestAnalysis::Transient { stop, .. } => self.options.fast_step_for(stop),
+            _ => None,
+        }
+    }
+
+    /// The line that says what runs on the top `top`: `run <name>: <analysis>, top <top>`, and for a fast run its fast
+    /// step.
+    pub fn heading(&self, top: &str) -> String {
+        let fast = self.fast_step().map(|step| format!(", {}", FastReport::label(step))).unwrap_or_default();
+        format!("run {}: {}, top {top}{fast}", self.name, self.analysis.name())
+    }
+
+    /// This request as `choice` asks its speed; `P0010`, naming the key, where no fast run is (§17.2).
+    pub fn with_fast(&self, choice: FastChoice) -> Result<RunSpec, Failure> {
+        let mut spec = self.clone();
+        let (key, fast, fast_step) = match choice {
+            FastChoice::Off => ("fast", None, None),
+            FastChoice::On => ("fast", Some(true), None),
+            FastChoice::Step(step) => ("fast_step", None, Some(step)),
+        };
+        (spec.options.fast, spec.options.fast_step) = (fast, fast_step);
+        if choice == FastChoice::Off {
+            return Ok(spec);
+        }
+        let refused = |why: String| Failure::Host { code: "P0010", message: format!("run `{}`: {why}", self.name) };
+        let RequestAnalysis::Transient { stop, max_step, .. } = self.analysis else {
+            return Err(refused(format!("`{key}` is a key of a transient, and this run is a `{}`", self.analysis.name())));
+        };
+        if !self.gradients.is_empty() {
+            return Err(refused(format!("`{key}` does not go with `gradients`")));
+        }
+        let tick = self.options.resolution.unwrap_or(TransientAnalysisOptions::SMALLEST_STEP);
+        if let Some(step) = spec.fast_step()
+            && let Some(why) = FastStepRange::new(stop, max_step, self.options.dt_min, tick).refusal(step)
+        {
+            return Err(refused(format!("the fast step of `{key}` is {step}, {why}", step = Seconds(step))));
+        }
+        Ok(spec)
+    }
+}
+
 /// The manifest a request was read from: where a `P0010` points.
 #[derive(Debug, Clone, PartialEq)]
 struct RequestSource {
@@ -256,62 +406,26 @@ impl<T> RequestGiven<T> {
 /// Every key of a run as given, before the rules of an analysis are applied.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Keys {
+    /// Where the manifest wrote the name of the run.
     name_at: Option<Span>,
-    bench: Option<RequestGiven<PathBuf>>,
-    top: Option<RequestGiven<String>>,
-    analysis: Option<RequestGiven<String>>,
-    stop: Option<RequestGiven<f64>>,
-    max_step: Option<RequestGiven<f64>>,
-    print_step: Option<RequestGiven<f64>>,
-    sweep: Option<RequestGiven<String>>,
-    from: Option<RequestGiven<f64>>,
-    to: Option<RequestGiven<f64>>,
-    step: Option<RequestGiven<f64>>,
-    per_decade: Option<RequestGiven<u32>>,
-    points: Option<RequestGiven<u32>>,
-    print: Vec<String>,
-    streams: Vec<String>,
-    params: Vec<(String, f64)>,
-    param_texts: Vec<(String, String)>,
-    csv: Option<RequestGiven<PathBuf>>,
-    records: Option<RequestGiven<PathBuf>>,
-    plot: Option<RequestGiven<PathBuf>>,
-    raw: Option<RequestGiven<PathBuf>>,
-    raw_format: Option<RequestGiven<String>>,
-    all_checks: Option<RequestGiven<bool>>,
-    reltol: Option<RequestGiven<f64>>,
-    abstol: Option<RequestGiven<f64>>,
-    vntol: Option<RequestGiven<f64>>,
-    trtol: Option<RequestGiven<f64>>,
-    temp: Option<RequestGiven<f64>>,
-    resolution: Option<RequestGiven<f64>>,
-    maxrounds: Option<RequestGiven<u32>>,
-    maxmicro: Option<RequestGiven<u32>>,
-    max_steps: Option<RequestGiven<u32>>,
-    input: Option<RequestGiven<String>>,
-    output: Option<RequestGiven<String>>,
-    with_respect_to: Option<RequestGiven<Vec<String>>>,
-    period: Option<RequestGiven<f64>>,
-    tstab: Option<RequestGiven<f64>>,
-    nodeset: Vec<(String, f64)>,
-    simparam: Vec<(String, f64)>,
-    table_file: Option<PathBuf>,
-    record_file: Option<PathBuf>,
-    ttol: Option<RequestGiven<f64>>,
-    dt_min: Option<RequestGiven<f64>>,
-    ports: Option<RequestGiven<Vec<String>>>,
-    z0: Option<RequestGiven<Vec<f64>>>,
-    fourier: Option<RequestGiven<f64>>,
-    harmonics: Option<RequestGiven<u32>>,
-    gradients: Option<RequestGiven<Vec<String>>>,
-    exclude_gradients: Option<RequestGiven<Vec<String>>>,
+    /// The values, each in the field of its key.
+    values: RequestOverrides,
+    /// The keys given, each with where the manifest wrote its value (`None` when a flag gave it).
+    given: BTreeMap<&'static str, Option<Span>>,
     /// The batch keys of the run table, typed as they were read.
     batch: BatchKeys,
-    /// The batch flags as given, which `BatchKeys` types.
-    sweeps: Vec<String>,
-    mc: Option<String>,
-    vary: Vec<String>,
-    jobs: Option<usize>,
+}
+
+impl Keys {
+    /// The span of a key, if the manifest wrote it.
+    fn at(&self, key: &str) -> Option<Span> {
+        self.given.get(key).copied().flatten()
+    }
+
+    /// Whether the key is given.
+    fn has(&self, key: &str) -> bool {
+        self.given.contains_key(key)
+    }
 }
 
 /// The names `simparam` may not set: each has its own key (a solver option or the temperatures).
@@ -322,15 +436,15 @@ const ABSOLUTE_ZERO: f64 = -273.15;
 
 /// The keys of a run table, in the order of the request spec, then the session options of
 /// a session.
-const RUN_KEYS: [&str; 50] = [
+const RUN_KEYS: [&str; 53] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "csv", "records", "plot", "raw", "raw_format", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds",
-    "maxmicro", "nodeset", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "simparam",
-    "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "optimize", "jobs", "gradients", "exclude_gradients",
+    "maxmicro", "nodeset", "max_steps", "ttol", "dt_min", "fast", "fast_step", "input", "output", "wrt", "period", "tstab", "simparam",
+    "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "optimize", "jobs", "gradients", "exclude_gradients", "threads",
 ];
 
 /// The keys whose meaning belongs to an analysis; each analysis reads the ones `reads` lists.
-const ANALYSIS_KEYS: [&str; 18] = ["stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "plot", "input", "output", "wrt", "period", "tstab", "ports", "z0", "gradients"];
+const ANALYSIS_KEYS: [&str; 20] = ["fast", "fast_step", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "plot", "input", "output", "wrt", "period", "tstab", "ports", "z0", "gradients"];
 
 impl RunSpec {
     /// The params the run differentiates by, as written: those of `wrt` for a `sens` run, else those of `gradients`.
@@ -391,11 +505,10 @@ impl RunSpec {
         keys.spec(self.name.clone(), self.source.clone())?.with_whole_batch()
     }
 
-    /// This request with `values` added to its params, validated again: a real as a number, any other as its text. `design` says
-    /// which param each path names (`r1.r`, `Top.r1.r`; `r`, `Top.r`), so a value takes the place of all the request gave the
-    /// same param, however it wrote it, as a number or as text. A value of a whole composite param replaces its leaves; a value of
-    /// one leaf is written after the whole. Everything else is as it was, the host's own options included. `E0801` for a value
-    /// that names no param of `design`.
+    /// This request with `values` added to its params, validated again. `design` says which param each path names (`r1.r`,
+    /// `Top.r1.r`; `r`, `Top.r`), so a value takes the place of all the request gave the same param, however it wrote it. A value
+    /// of a whole composite param replaces its leaves; a value of one leaf is written after the whole. Everything else is as it
+    /// was, the host's own options included. `E0801` for a value that names no param of `design`.
     pub fn with_values(&self, design: &CompiledDesign, values: &[(String, HostValue)]) -> Result<RunSpec, Failure> {
         self.with_values_in(design.ir(), values)
     }
@@ -404,21 +517,13 @@ impl RunSpec {
     pub(crate) fn with_values_in(&self, ir: &Ir, values: &[(String, HostValue)]) -> Result<RunSpec, Failure> {
         let mut given = self.clone();
         for (path, value) in values {
-            let target = ParamTarget::resolve_text(ir, ir.top().path(), path)?;
+            let target = ParamTarget::resolve(ir, ir.top().path(), path, None)?;
             // an entry that names nothing here keeps its own refusal: it is not the param of the value
-            let named = |entry: &str| ParamTarget::resolve_text(ir, ir.top().path(), entry).ok();
+            let named = |entry: &str| ParamTarget::resolve(ir, ir.top().path(), entry, None).ok();
             given.params.retain(|(entry, _)| !named(entry).is_some_and(|held| target.covers(&held)));
-            given.param_texts.retain(|(entry, _)| !named(entry).is_some_and(|held| target.covers(&held)));
-            // a text is read after every number: a leaf goes after the text of its whole param, as text too
-            let follows_whole = given.param_texts.iter().any(|(entry, _)| named(entry).is_some_and(|held| held.covers(&target)));
-            match value {
-                HostValue::Real(real) if follows_whole => given.param_texts.push((path.clone(), target.leaf_text(ir, *real))),
-                HostValue::Real(real) => given.params.push((path.clone(), *real)),
-                other => given.param_texts.push((path.clone(), other.shown())),
-            }
+            given.params.push((path.clone(), value.clone()));
         }
-        given.keys.params = given.params.clone();
-        given.keys.param_texts = given.param_texts.clone();
+        given.keys.values.params = given.params.clone();
         // the rules of `Project::request`, over the keys as they are now
         given.keys.clone().spec(given.name.clone(), given.source.clone())?;
         Ok(given)
@@ -436,14 +541,14 @@ impl RunSpec {
         [&self.csv, &self.records, &self.raw].into_iter().flatten().any(|path| OutputDestination::read(path) == OutputDestination::StandardOutput)
     }
 
-    /// This request without its batch keys: what one point runs.
+    /// This request without its batch keys: what one point runs, on one thread, the batch having a point on each.
     pub fn point(&self) -> RunSpec {
-        RunSpec { sweep: None, monte_carlo: None, optimize: None, jobs: None, ..self.clone() }
+        RunSpec { sweep: None, monte_carlo: None, optimize: None, jobs: None, options: RequestOptions { threads: Some(1), ..self.options.clone() }, ..self.clone() }
     }
 
     /// Where the manifest wrote the `bench` value; `None` when a flag gave it or there is none.
     pub(crate) fn bench_at(&self) -> Option<Span> {
-        self.keys.bench.as_ref().and_then(|b| b.at)
+        self.keys.at("bench")
     }
 
     /// A `P0010` at `at` in the manifest this request was read from, or with no span when the
@@ -512,8 +617,11 @@ mod tests {
                 maxrounds: Some(30),
                 maxmicro: Some(500),
                 max_steps: Some(4_000_000),
+                threads: None,
                 ttol: None,
                 dt_min: None,
+                fast: None,
+                fast_step: None,
                 nodeset: vec![("Top.a".into(), 1.5), ("Top.b".into(), 0.0)],
                 session_parameters: vec![],
                 time_point_rule: None,
@@ -540,6 +648,8 @@ stop = 10e-6
 max_step = 10e-9
 print_step = 1e-6
 from = 2e-6
+fast = true
+fast_step = 2e-9
 print = ["out", "i(v1)"]
 streams = ["trip", "checks"]
 params = { "r1.r" = 2000.0, "c1.c" = 1 }
@@ -575,9 +685,10 @@ points = 5
         assert_eq!(step.bench.as_deref(), Some(Path::new("benches/step.msl")));
         assert_eq!(step.top.as_deref(), Some("Step"));
         assert_eq!(step.analysis, RequestAnalysis::Transient { stop: 10e-6, max_step: Some(10e-9), print_step: Some(1e-6), from: Some(2e-6) });
+        assert_eq!((step.options.fast, step.options.fast_step), (Some(true), Some(2e-9)));
         assert_eq!(step.print, ["out", "i(v1)"]);
         assert_eq!(step.streams, ["trip", "checks"]);
-        assert_eq!(step.params, [("r1.r".to_string(), 2000.0), ("c1.c".to_string(), 1.0)], "an integer is a number");
+        assert_eq!(step.params, [("r1.r".to_string(), HostValue::Real(2000.0)), ("c1.c".to_string(), HostValue::Real(1.0))], "an integer is a number");
         assert_eq!(step.csv.as_deref(), Some(Path::new("out/step.csv")));
         assert_eq!(step.records.as_deref(), Some(Path::new("out/step.jsonl")));
         assert_eq!(step.plot.as_deref(), Some(Path::new("out/step.svg")));
@@ -587,21 +698,21 @@ points = 5
         assert_eq!(runs[3].analysis, RequestAnalysis::Ac { from: 1e3, to: 5e3, grid: RequestGrid::Points(5) });
         // the nineteen keys of CLI-03 AC 1 but the removed `backend` (a design is always compiled), `all_checks`
         // (CLI-06 AC 7), the nine session options of HII-01, `max_steps` (HII-01 amendment), the four of `sp` and `fourier` and the five batch
-        // keys (SMO), the two of the raw file and the two of gradients, no more
-        assert_eq!(RUN_KEYS.len(), 50);
+        // keys (SMO), the two of the raw file and the two of gradients, `threads` (the count of threads of a run) and the two of the fast transient, no more
+        assert_eq!(RUN_KEYS.len(), 53);
         // a manifest with no run table has no run
         assert_eq!(RunManifest::read("").map(|r| r.len()).ok(), Some(0));
     }
 
     #[test]
     fn a_run_key_named_backend_is_an_unknown_key() {
-        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 50 keys
+        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 53 keys
         let f = RunManifest::fault("[run.x]\nanalysis = \"op\"\nbackend = \"rust\"\n");
         let (code, message, at) = RunManifest::located(&f);
         assert_eq!((code, at), ("P0010", "backend"));
         assert!(message.contains("unknown key `backend`"), "{message}");
         assert!(message.ends_with(&format!("a run takes {}", RUN_KEYS.join(", "))), "{message}");
-        assert_eq!(RUN_KEYS.len(), 50);
+        assert_eq!(RUN_KEYS.len(), 53);
         assert!(!RUN_KEYS.contains(&"backend"), "{message}");
     }
 
@@ -752,12 +863,12 @@ points = 5
     fn a_flag_overrides_a_key() {
         // CLI-03 AC 3: the flag wins; a key no flag names keeps the table's value
         let table = RunManifest::one("[run.a]\nanalysis = \"transient\"\nstop = 1e-3\nprint_step = 1e-4\nprint = [\"out\"]\nparams = { \"r1.r\" = 2000.0 }\n");
-        let flags = RequestOverrides { stop: Some(2e-3), print: vec!["vin".into()], params: vec![("r1.r".into(), 1000.0)], ..RequestOverrides::default() };
+        let flags = RequestOverrides { stop: Some(2e-3), print: vec!["vin".into()], params: vec![("r1.r".into(), HostValue::Real(1000.0))], ..RequestOverrides::default() };
         let merged = table.merged(&flags).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(merged.analysis, RequestAnalysis::Transient { stop: 2e-3, max_step: None, print_step: Some(1e-4), from: None });
         assert_eq!(merged.print, ["vin"], "a list flag replaces the key");
         // CLI-10 AC 1: the table's params first, then the flags'
-        assert_eq!(merged.params, [("r1.r".to_string(), 2000.0), ("r1.r".to_string(), 1000.0)]);
+        assert_eq!(merged.params, [("r1.r".to_string(), HostValue::Real(2000.0)), ("r1.r".to_string(), HostValue::Real(1000.0))]);
         assert_eq!(merged.name, "a");
         // no flag: the table's request unchanged
         assert_eq!(table.merged(&RequestOverrides::default()).ok().as_ref(), Some(&table));
@@ -1078,8 +1189,8 @@ points = 5
             let overrides = RequestOverrides {
                 analysis: Some("op".into()),
                 top: top.map(str::to_string),
-                params: numbers.iter().map(|(path, value)| (path.to_string(), *value)).collect(),
-                param_texts: texts.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect(),
+                params: numbers.iter().map(|(path, value)| (path.to_string(), HostValue::Real(*value))).chain(texts.iter().map(|(path, text)| (path.to_string(), HostValue::Text(text.to_string())))).collect(),
+                
                 ..RequestOverrides::default()
             };
             RunSpec::from_flags("a", &overrides).unwrap_or_else(|f| panic!("{f}"))
@@ -1103,9 +1214,9 @@ points = 5
                         let requests = [NamedParams::request(top, &[(held, 5.0)], &[]), NamedParams::request(top, &[], &[(held, "5")])];
                         for request in requests {
                             let number = design.given(&request, &[(path, HostValue::Real(7.0))]);
-                            assert_eq!((number.params, number.param_texts), (vec![(path.to_string(), 7.0)], vec![]), "{held} then {path}, top {top:?}");
+                            assert_eq!(number.params, [(path.to_string(), HostValue::Real(7.0))], "{held} then {path}, top {top:?}");
                             let text = design.given(&request, &[(path, HostValue::Text("7".into()))]);
-                            assert_eq!((text.params, text.param_texts), (vec![], vec![(path.to_string(), "7".to_string())]), "{held} then {path}, top {top:?}");
+                            assert_eq!(text.params, [(path.to_string(), HostValue::Text("7".into()))], "{held} then {path}, top {top:?}");
                         }
                     }
                 }
@@ -1113,10 +1224,10 @@ points = 5
         }
         // the param `r` of the top is not the one of `r1`
         let both = design.given(&NamedParams::request(None, &[("r", 5.0)], &[]), &[("r1.r", HostValue::Real(7.0))]);
-        assert_eq!(both.params, [("r".to_string(), 5.0), ("r1.r".to_string(), 7.0)]);
+        assert_eq!(both.params, [("r".to_string(), HostValue::Real(5.0)), ("r1.r".to_string(), HostValue::Real(7.0))]);
         // the last of two values of one point wins, and flags merged later start from the values
         let twice = design.given(&NamedParams::request(None, &[], &[]), &[("sections", HostValue::Integer(3)), ("Top.sections", HostValue::Real(4.0))]);
-        assert_eq!((twice.params.clone(), twice.param_texts.clone()), (vec![("Top.sections".to_string(), 4.0)], vec![]));
+        assert_eq!(twice.params, [("Top.sections".to_string(), HostValue::Real(4.0))]);
         let merged = twice.merged(&RequestOverrides { reltol: Some(1e-4), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(merged.params, twice.params);
     }
@@ -1125,18 +1236,17 @@ points = 5
     fn a_value_of_a_leaf_wins_over_the_whole_param_and_a_whole_one_over_its_leaves() {
         let design = NamedParams::elaborated();
         let whole = NamedParams::request(None, &[], &[("gate", "(false, 0)")]);
-        // the leaves follow the whole they change: texts are read after numbers, a flag by its name
+        // the leaves follow the whole they change, each in the kind the point gave it
         let leaves = design.given(&whole, &[("Top.gate.0", HostValue::Real(1.0)), ("gate.1", HostValue::Real(2e3))]);
-        assert!(leaves.params.is_empty(), "{:?}", leaves.params);
-        let expected = [("gate", "(false, 0)"), ("Top.gate.0", "true"), ("gate.1", "2000")].map(|(path, text)| (path.to_string(), text.to_string()));
-        assert_eq!(leaves.param_texts, expected);
+        let expected = [("gate", HostValue::Text("(false, 0)".into())), ("Top.gate.0", HostValue::Real(1.0)), ("gate.1", HostValue::Real(2e3))].map(|(path, value)| (path.to_string(), value));
+        assert_eq!(leaves.params, expected);
         // a leaf given again replaces itself alone
         let again = design.given(&leaves, &[("Top.gate.1", HostValue::Real(0.5))]);
-        assert_eq!(again.param_texts, [expected[0].clone(), expected[1].clone(), ("Top.gate.1".to_string(), "0.5".to_string())]);
+        assert_eq!(again.params, [expected[0].clone(), expected[1].clone(), ("Top.gate.1".to_string(), HostValue::Real(0.5))]);
         // the whole param replaces what was given to its leaves, numbers and texts
         let numbers = NamedParams::request(None, &[("limit.Some.0", 3.0)], &[("Top.limit.tag", "Some")]);
         let replaced = design.given(&numbers, &[("Top.limit", HostValue::Text("Some(4)".into()))]);
-        assert_eq!((replaced.params, replaced.param_texts), (vec![], vec![("Top.limit".to_string(), "Some(4)".to_string())]));
+        assert_eq!(replaced.params, [("Top.limit".to_string(), HostValue::Text("Some(4)".into()))]);
     }
 
     #[test]
@@ -1151,7 +1261,8 @@ points = 5
         let monte_carlo = MonteCarlo { draws: 2, seed: 7, vary: Vec::new(), constraints: Vec::new() };
         let batch = RunSpec { sweep: Some(Sweep { axes: Vec::new() }), monte_carlo: Some(monte_carlo), jobs: Some(4), ..base.clone() };
         assert_eq!(batch.point().sweep, None);
-        assert_eq!(batch.point(), base);
+        assert_eq!(batch.point(), base.point());
+        assert_eq!(batch.point().options.threads, Some(1));
     }
 
     /// The runs of `sp` and of `fourier`, and the refusal of a wrong one.

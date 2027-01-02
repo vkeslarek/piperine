@@ -935,21 +935,11 @@ fn the_buck_slice_bodies_pass_check_and_print_as_their_golden_texts() {
     }
 }
 
-/// Functions over `same` and `cast`, each beside the MSL it transcribes.
+/// Functions over `cast`, each beside the MSL it transcribes.
 struct Levels;
 
 impl Levels {
     const F: &'static str = "levels.msl";
-
-    /// `fn alike(a: Bit<u8>, b: Bit<u8>) -> bool { same(a, b) }`.
-    fn alike(b: &mut IrBuilder) {
-        let word = ValueAliases::unsigned(8);
-        let mut x = DigitalExpressionBuilder::new(b, Levels::F, 4, 9);
-        let (l, r) = (x.local(0, word.clone()), x.local(1, word.clone()));
-        let body = x.same(l, r);
-        let params = vec![Design::local("a", word.clone()), Design::local("b", word)];
-        Functions::function(b, "alike", Levels::F, 4, params, ValueType::Bool, vec![], body);
-    }
 
     /// `fn recode(a: u4) -> i4 { cast::<u4, i4>(a).unwrap_or_default() }` and, to a type that decodes only some tags,
     /// `fn tagged(a: u2) -> bool { cast::<u2, State>(a).is_some() }` (tags 0, 1, 2): a cast is an `Option` (§22.1.3), and the
@@ -968,39 +958,32 @@ impl Levels {
 }
 
 #[test]
-fn same_and_cast_type_print_and_check() {
+fn casts_type_print_and_check() {
     let mut b = IrBuilder::new();
-    Levels::alike(&mut b);
     Levels::casts(&mut b);
     let ir = Design::finish(b);
-    assert_eq!(ir.check(), vec![], "every form is typed as §22.1.3 and §22.1.4 give");
+    assert_eq!(ir.check(), vec![], "every form is typed as §22.1.3 gives");
 
     // The structural print writes each node by the name the source gives it, and a type only
     // where it differs from the one the form implies.
-    Printed::holds(&ir, &["fn alike(a: u8, b: u8) -> bool", "  local a: u8", "  local b: u8", "  same(a, b)"]);
     // re-pinned by T250 (C148): the cast is read by its part, `.value` or `.present`, where it was an `Option` pair
     Printed::holds(&ir, &["fn recode(a: u4) -> i4", "  local a: u4", "  cast::<i4>(a).value"]);
     Printed::holds(&ir, &["fn tagged(a: u2) -> bool", "  local a: u2", "  cast::<u2 in [0, 1, 2]>(a).present"]);
     let full = ir.to_string();
-    for form in [": bool = same e", ": i4 = level_cast e", " to i4 value", ": bool = level_cast e", "tags [0, 1, 2] present"] {
+    for form in [": i4 = level_cast e", " to i4 value", ": bool = level_cast e", "tags [0, 1, 2] present"] {
         assert!(full.contains(form), "{form} missing from:\n{full}");
     }
 
     // Each form whose operands fit no rule is one entry at its origin.
     let mut b = IrBuilder::new();
-    let mut x = DigitalExpressionBuilder::new(&mut b, Levels::F, 1, 9);
-    let (l, r) = (x.local(0, ValueType::Bool), x.local(1, ValueAliases::unsigned(1)));
-    let alike = x.same(l, r);
-    Functions::function(&mut b, "bad_same", Levels::F, 1, vec![Design::local("a", ValueType::Bool), Design::local("b", ValueAliases::unsigned(1))], ValueType::Bool, vec![], alike);
     let mut x = DigitalExpressionBuilder::new(&mut b, Levels::F, 2, 9);
     let a = x.local(0, ValueAliases::unsigned(4));
     let wide = x.level_cast(a, ValueAliases::unsigned(5), None, PresencePart::Value);
     Functions::function(&mut b, "bad_cast", Levels::F, 2, vec![Design::local("a", ValueAliases::unsigned(4))], ValueAliases::unsigned(5), vec![], wide);
     let broken = Design::finish(b).check();
     let at = |line: u32, what: &str| broken.iter().filter(|e| e.origin.line == line && e.what.contains(what)).count();
-    assert_eq!(at(1, "the operands of `same` do not fit its types"), 1, "{broken:#?}");
     assert_eq!(at(2, "the operands of `cast` do not fit its types"), 1, "{broken:#?}");
-    assert_eq!(broken.len(), 2, "{broken:#?}");
+    assert_eq!(broken.len(), 1, "{broken:#?}");
 }
 
 

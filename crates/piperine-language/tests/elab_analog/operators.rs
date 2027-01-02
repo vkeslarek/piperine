@@ -5,6 +5,7 @@
 
 
 
+use piperine_ir::{HistoryOperator, HistoryRole};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 /// The sources of the tests.
 struct Sources;
@@ -163,40 +164,35 @@ fn ddx_against_a_flow_with_no_potential_contribution_differentiates_the_expressi
 
 #[test]
 fn a_delay_without_max_whose_delay_varies_is_e0452() {
-    // AO-02 AC 5 (§14.6.2): without `max`, `td` is constant during an analysis: params, constants,
-    // `temperature()`. A `td` that reads a probe or `now()` is `E0452`; with a `max` any `td` is allowed. Re-pinned by POS-03
-    // AC 4: the checker judges the `td` as row 15 of T1 and its message names the position and the chain, in place of the module.
+    // the name stays: the conformance ledger cites it; `E0452` is retired, the code is `E0188`
+    // AO-02 AC 5 (§14.6.2): the `td` of a `delay` is `#[stage(analysis)]`: params, constants, `temperature()`. One that reads a
+    // probe or `now()` is `E0188`, the code of every staged argument; a `delay_within` reads any `td` under its `max`.
     for td in ["v(a, gnd) * 1n", "now()", "freq()"] {
         let err = SourceElaboration::run(&Sources::design(&format!("v(o, gnd) +> delay(a, {td}, b: gnd);")), "Top").expect_err(td);
-        assert_eq!(SourceElaboration::codes(&err), ["E0452"], "{td}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-        assert!(err[0].diagnostic.message.contains("the `td` of a `delay` with no `max`") && err[0].diagnostic.message.contains("row 15"), "{td}: {}", err[0].diagnostic.message);
+        assert_eq!(SourceElaboration::codes(&err), ["E0188"], "{td}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert!(err[0].diagnostic.message.contains("the argument of the parameter `td` admits at most `analysis`") && err[0].diagnostic.message.contains("row 5"), "{td}: {}", err[0].diagnostic.message);
     }
     for td in ["1n", "k * 1n", "temperature().unwrap_or(1.0) * 1p"] {
         let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay(a, {td}, b: gnd);")), "Top");
         let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-        assert_eq!(m.delays().len(), 1, "{td}");
-        assert!(m.delays()[0].maximum.is_none(), "{td}");
+        assert_eq!(m.history_sites().of(HistoryOperator::Delay).len(), 1, "{td}");
+        assert!(m.history_sites().of(HistoryOperator::Delay)[0].argument(HistoryRole::Maximum).is_none(), "{td}");
     }
-    for max in ["1m", "Some(1m)"] {
-        let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay(a, v(a, gnd) * 1n, {max}, b: gnd);")), "Top");
-        let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-        assert!(m.delays()[0].maximum.is_some(), "{max}");
-    }
-    // a `max` that reads a probe is later than `analysis`: re-pinned by T227 from `P0001` ("a `delay` max that is not a
-    // constant or a param", a refusal by the form written) to `E0452`, the code of row 15, which now holds the `max` too
-    let err = SourceElaboration::run(&Sources::design("v(o, gnd) +> delay(a, 1n, v(a, gnd), b: gnd);"), "Top").expect_err("a max on a probe");
-    assert_eq!(SourceElaboration::codes(&err), ["E0452"]);
-    assert!(err[0].diagnostic.message.contains("the `max` of a `delay`") && err[0].diagnostic.message.contains("row 15"), "{}", err[0].diagnostic.message);
-    // §14.6.2: a `td` (with no `max`) or a `max` reached through a value input is `E0452` too, at the caller's argument; given a
-    // param, the design elaborates. Re-pinned by lane 5e: the checker judges the argument as a position of row 15 (what a
-    // limited position of the callee reads through a value input, `input_positions.rs`), so the message is the judge's, naming
-    // the input and the position it is read at, where the lowering of `delay` once judged the substituted form
-    for (lag, position) in [("module Lag(x: f64, t: f64) -> f64 { signal held: Tracked; delay(held, t) }\nanalog for Lag { potential(held) +> x; }", "the `td` of a `delay` with no `max`"), ("module Lag(x: f64, t: f64) -> f64 { signal held: Tracked; delay(held, 1n, t) }\nanalog for Lag { potential(held) +> x; }", "the `max` of a `delay`")] {
+    let ir = SourceElaboration::ir(&Sources::design("v(o, gnd) +> delay_within(a, v(a, gnd) * 1n, 1m, b: gnd);"), "Top");
+    let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert!(m.history_sites().of(HistoryOperator::Delay)[0].argument(HistoryRole::Maximum).is_some());
+    // a `max` that reads a probe is later than `analysis`
+    let err = SourceElaboration::run(&Sources::design("v(o, gnd) +> delay_within(a, 1n, v(a, gnd), b: gnd);"), "Top").expect_err("a max on a probe");
+    assert_eq!(SourceElaboration::codes(&err), ["E0188"]);
+    assert!(err[0].diagnostic.message.contains("the argument of the parameter `max` admits at most `analysis`") && err[0].diagnostic.message.contains("row 5"), "{}", err[0].diagnostic.message);
+    // a `td` or a `max` reached through a value input is `E0188` too, at the caller's argument; given a param, the design
+    // elaborates
+    for (lag, parameter) in [("module Lag(x: f64, t: f64) -> f64 { signal held: Tracked; delay(held, t) }\nanalog for Lag { potential(held) +> x; }", "td"), ("module Lag(x: f64, t: f64) -> f64 { signal held: Tracked; delay_within(held, 1n, t) }\nanalog for Lag { potential(held) +> x; }", "max")] {
         let src = |given: &str| Sources::design("v(o, gnd) +> y;").replace("{ k: f64 = 2.0; }", &format!("{{ k: f64 = 2.0; let y = Lag(v(a, gnd), {given}); }}")) + "\n" + lag;
         let err = SourceElaboration::run(&src("v(a, gnd) * 1n"), "Top").expect_err(lag);
-        assert_eq!(SourceElaboration::codes(&err), ["E0452"], "{lag}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(SourceElaboration::codes(&err), ["E0188"], "{lag}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         let message = &err[0].diagnostic.message;
-        assert!(message.contains(&format!("the argument of the value input `t`, read as {position} in the callee")) && message.contains("row 15"), "{message}");
+        assert!(message.contains(&format!("the argument of the value input `t`, read as the argument of the parameter `{parameter}` in the callee")) && message.contains("row 5"), "{message}");
         assert!(SourceElaboration::run(&src("k * 1n"), "Top").is_ok(), "{lag} given a param");
     }
 }
@@ -207,7 +203,7 @@ fn one_delay_call_is_one_site_however_often_it_is_read() {
     // `let` and used twice through it.
     let ir = SourceElaboration::ir(&Sources::design("let d = delay(a, 1n, b: gnd); v(o, gnd) +> d + d;"), "Top");
     let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-    assert_eq!(m.delays().len(), 1);
+    assert_eq!(m.history_sites().of(HistoryOperator::Delay).len(), 1);
     let text = ir.to_string();
     assert_eq!(text.matches("delay0.value").count(), 1, "{text}");
     assert!(text.contains("(d + d)"), "{text}");
@@ -294,14 +290,14 @@ fn a_field_type_conflict_across_trace_sites_is_e0605() {
 #[test]
 fn a_definition_or_an_at_argument_reaching_frequency_through_a_fn_is_refused_by_the_checker() {
     // §8.2.5 and §13 rule 11 (GAPS §4.7): a definition and an `at` argument are discrete expressions, so one that
-    // reads `freq()` through a `fn` is `E0336` and `E0442`, errors of the language, not a gap; the IR's
+    // reads `freq()` through a `fn` is `E0336` and `E0188`, errors of the language, not a gap; the IR's
     // ambient-reads check is the backstop behind them.
     let definition = "fn level() -> f64 { 1.0 + freq() }\nmodule R(out q: Bit<f64> = 0.0) { q = level(); }\nmodule Top() { signal q: Bit<f64>; let r = R(q); }";
     let err = SourceElaboration::run(definition, "Top").expect_err("a definition reading freq");
     assert!(SourceElaboration::codes(&err).iter().any(|c| c == "E0336"), "{:?}", SourceElaboration::codes(&err));
     let at = "fn when() -> f64 { 1.0e-9 + freq() }\nmodule R(out q: Bit<f64> = 0.0) { }\ndigital for R { on at(when()) { q <- 1.0; } }\nmodule Top() { signal q: Bit<f64>; let r = R(q); }";
     let err = SourceElaboration::run(at, "Top").expect_err("an at argument reading freq");
-    assert!(SourceElaboration::codes(&err).iter().any(|c| c == "E0442"), "{:?}", SourceElaboration::codes(&err));
+    assert!(SourceElaboration::codes(&err).iter().any(|c| c == "E0188"), "{:?}", SourceElaboration::codes(&err));
 }
 
 #[test]
@@ -325,7 +321,7 @@ fn a_delay_input_reads_a_block_a_closure_or_an_option_match_where_it_stands() {
     ] {
         let ir = SourceElaboration::ir(&Sources::holding(&format!("potential(held) +> {form}; v(o, gnd) +> delay(held, 1n);")), "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("the body of M");
-        assert_eq!(body.delays().len(), 1, "{form}");
+        assert_eq!(body.history_sites().of(HistoryOperator::Delay).len(), 1, "{form}");
     }
 }
 
@@ -337,8 +333,8 @@ fn a_delay_input_that_needs_a_local_binds_it_in_the_block() {
     for form in ["[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
         let ir = SourceElaboration::ir(&Sources::holding(&format!("potential(held) +> {form}; v(o, gnd) +> delay(held, 1n);")), "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("the body of M");
-        assert_eq!(body.delays().len(), 1, "{form}");
-        let site = &body.delays()[0];
+        assert_eq!(body.history_sites().of(HistoryOperator::Delay).len(), 1, "{form}");
+        let site = &body.history_sites().of(HistoryOperator::Delay)[0];
         assert!(site.locals.is_empty() && matches!(ir.expression(site.input), piperine_ir::Expression::Local(_)), "{form}: the site reads what the block computed: {ir}");
     }
 }
@@ -365,7 +361,7 @@ fn a_structure_module_in_an_arm_of_a_conditional_if_is_placed_whatever_the_condi
         let source = format!("module M(a: Electrical, o: Electrical) {{ k: f64 = {k}; let fitted = {condition}; }}\nanalog for M {{ v(o, gnd) +> if fitted {{ delay(a, 1n, b: gnd) }} else {{ delay(a, 2n, b: gnd) + ddt(a, gnd) }}; }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}");
         let ir = SourceElaboration::ir(&source, "Top");
         let m = ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M");
-        let sites: Vec<&str> = m.delays().iter().map(|site| site.name.as_str()).collect();
+        let sites: Vec<&str> = m.history_sites().of(HistoryOperator::Delay).iter().map(|site| site.name.as_str()).collect();
         assert_eq!(sites, ["delay0", "delay1"], "{condition} with k = {k}");
     }
     // a library module of state (`laplace_nd`) in an arm is placed the same way, beside the `delay` of the other arm, when the
@@ -373,13 +369,13 @@ fn a_structure_module_in_an_arm_of_a_conditional_if_is_placed_whatever_the_condi
     let source = "module M(a: Electrical, o: Electrical) { k: f64 = 0.5; let fitted = k > 1.0; }\nanalog for M { v(o, gnd) +> if fitted { laplace_nd::<1, 2>(v(a, gnd)) { num: [1.0], den: [1.0, 1.0n] } } else { delay(a, 2n, b: gnd) }; }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { }(a, o); }";
     let ir = SourceElaboration::ir(source, "Top");
     assert!(ir.to_string().contains("laplace_nd"), "{ir}");
-    assert_eq!(ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M").delays().len(), 1);
+    assert_eq!(ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M").history_sites().of(HistoryOperator::Delay).len(), 1);
     // a generation `if` over the structural param places its arm alone (§8.2.7, §8.2.24), the way to choose the structure:
     // with the arm elaborated its `delay` is the one site, and without it the read of its `let` is an item that does not exist
     let source = |k: &str| format!("module M(a: Electrical, o: Electrical) {{ k: f64 = {k}; if k > 1.0 {{ let held = delay(a, 1n, b: gnd); }} }}\nanalog for M {{ v(o, gnd) +> held; }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}");
     let ir = SourceElaboration::ir(&source("2.0"), "Top");
     let m = ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M");
-    assert_eq!(m.delays().len(), 1);
+    assert_eq!(m.history_sites().of(HistoryOperator::Delay).len(), 1);
     assert!(SourceElaboration::run(&source("0.5"), "Top").is_err(), "the arm is not elaborated, so `held` does not exist");
 }
 
@@ -415,6 +411,33 @@ fn a_rate_a_reaction_of_an_operator_reads_first_keeps_its_input_over_the_locals_
     let top = |placement: &str| format!("module Top() {{ signal go: Bit = true; let step = if go {{ 1.0 }} else {{ 0.0 }}; let y = {placement}; }}\n");
     let ir = SourceElaboration::ir(&format!("{operator}{}", top("Follower(step)")), "Top");
     let body = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
-    assert_eq!(body.derivatives().len(), 1, "{ir}");
+    assert_eq!(body.history_sites().of(HistoryOperator::Derivative).len(), 1, "{ir}");
     SourceElaboration::ir(&top("slew(step, Some(1.0), Some(1.0))"), "Top");
+}
+
+#[test]
+fn an_operand_of_a_module_operator_reads_a_let_of_the_block() {
+    // §8.1.13: an operand takes any expression of its type, a `let` of the block included, whichever code of the operator
+    // reads it: a reaction (`slew`, `transition`), a `let` of its body (the rates of `slew`) or its `analog` block
+    let lets = "let seen = 3.0 * v(a, gnd); let next = seen + 1.0; let rate = 2.0; let (up, down) = (1.0e6, 2.0e6);";
+    for operand in ["slew(v(a, gnd), up, down)", "idtmod(seen, 0.0, 2.0, seen)", "slew(seen, 1.0e6, 1.0e6)", "slew(next, rate, rate)", "idtmod(seen, seen, rate, seen)", "transition(2.0, rate, rate, rate)", "transition(rate, 0.0, 1.0e-7, 1.0e-7)"] {
+        SourceElaboration::ir(&Sources::design(&format!("{lets} v(o, gnd) +> {operand};")), "Top");
+    }
+}
+
+#[test]
+fn an_operand_reads_a_let_of_the_block_as_it_reads_its_source() {
+    // §8.1.13, of a module of the design: its `analog` block, a `let` of its body and a reaction read the operand
+    let lets = "let seen = 3.0 * v(a, gnd);";
+    let bodies = [
+        ("", "potential(y) +> if x > 1.0 { x } else { -1.0 };", ""),
+        ("let k = x + 1.0;", "potential(y) +> k;", ""),
+        ("signal m: Bit = false;", "potential(y) +> x;", "digital for U { on above(y) { m <- x > 0.0; } }"),
+    ];
+    for (items, analog, digital) in bodies {
+        let module = format!("module U(x: f64) -> f64 {{ signal y: Tracked; {items} potential(y) }}\nanalog for U {{ {analog} }}\n{digital}\n");
+        for body in ["let z = U(seen); v(o, gnd) +> z;", "v(o, gnd) +> U(seen);"] {
+            SourceElaboration::ir(&format!("{module}{}", Sources::design(&format!("{lets} {body}"))), "Top");
+        }
+    }
 }

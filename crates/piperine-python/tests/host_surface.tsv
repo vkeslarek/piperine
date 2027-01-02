@@ -10,6 +10,8 @@ ItemInfo	ItemInfo	bound	a `pub` item
 ItemInfo	ItemInfo.kind	bound	a field of the item
 ItemInfo	ItemInfo.path	bound	a field of the item
 ItemInfo	ItemInfo.value_type	bound	a field of the item
+Shown	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+Shown::probe	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
 SiteInfo	SiteInfo	bound	an `emit` site
 SiteInfo	SiteInfo.fields	bound	a field of the site
 SiteInfo	SiteInfo.stream	bound	a field of the site
@@ -34,6 +36,7 @@ CompiledDesign	CompiledDesign	bound	the design built once
 CompiledDesign::build	Project.compile	bound	the project builds the design of the selected run
 CompiledDesign::build_announced	-	exception	the progress announcement is the command line's
 CompiledDesign::built	CompiledDesign.built	bound	the Built of the design
+CompiledDesign::own_linker	Built.own_linker	bound	why the compiler's own linker linked the build
 CompiledDesign::compile_timing	-	exception	the stages of a compile are the benches'; `CompiledDesign.built` says how the design was built
 CompiledDesign::session	CompiledDesign.session	bound	a session on the design
 CompiledDesign::shares_state_between_sessions	-	exception	the batch engine reads it to choose its threads; a Python caller names a thread count
@@ -49,8 +52,17 @@ HostValue::cell	-	exception	a value a host gives is a plain Python value
 HostValue::number	-	exception	the number a text writes; a Python number is a number already
 HostValue::shown	-	exception	a value a host gives is a plain Python value
 RecordField	-	exception	record fields arrive as typed Python values, not mirror classes
+Table::new	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::of	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::row_shown	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+Table::shown	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+TableColumn	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+TableColumn::magnitude	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+TableColumn::phase	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+TableColumn::probe	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
 TargetMargin	-	exception	a target is the pair of its full path and its margin in `Verdict.targets` and `Draw.targets`
 TargetMargin::label	-	exception	the path is the first of the pair in `Verdict.targets`
+TargetMargin::is_met	-	exception	the rule of a margin; Python reads the margins and `Verdict.passed`
 TargetMargin::worst	-	exception	a batch reads its constraints and objectives by it; `OptimizeReport.margins` holds what it gives
 Verdict	Verdict	bound	the judged verdict
 Verdict	Verdict.checks	bound	a field of the judged verdict
@@ -123,8 +135,6 @@ FloatFormat	-	exception	the float format is carried by the converted value
 FloatFormat::binary	-	exception	the float format is carried by the converted value
 FloatFormat::bytes	-	exception	the float format is carried by the converted value
 FloatFormat::of	-	exception	the float format is carried by the converted value
-LeafInput	-	exception	leaf input text and numbers are internal to a host param write
-LeafInput::shown	-	exception	leaf input text and numbers are internal to a host param write
 LogicPattern	-	exception	four-state patterns are text on drive
 Metadata	Metadata	bound	the declared metadata
 Metadata	Metadata.aliases	bound	a field of the declared metadata
@@ -186,7 +196,7 @@ ParamInfo	ParamInfo.check	bound	a field of the declared parameter
 ParamInfo	ParamInfo.name	bound	a field of the declared parameter
 ParamInfo	ParamInfo.origin	bound	a field of the declared parameter
 ParamInfo	ParamInfo.path	bound	a field of the declared parameter
-ParamInfo	ParamInfo.structural	bound	a field of the declared parameter
+ParamInfo	ParamInfo.structure	bound	a field of the declared parameter
 ParamInfo	ParamInfo.value	bound	a field of the declared parameter
 ParamInfo	ParamInfo.value_type	bound	a field of the declared parameter
 ParamSource	-	exception	the origin is read as its text, `ParamInfo.origin`
@@ -201,10 +211,9 @@ ParamPath::refuse_read_at_elaboration	-	exception	a host value is refused inside
 ParamTarget	-	exception	resolved param targets are internal to a host param write
 ParamTarget::label	-	exception	resolved param targets are internal to a host param write
 ParamTarget::resolve	-	exception	resolved param targets are internal to a host param write
-ParamTarget::resolve_text	-	exception	resolved param targets are internal to a host param write
 ParamText	-	exception	param text is read by the request and set
 ParamText::read	-	exception	param text is read by the request and set
-ParamText::option_inputs	-	exception	the text of a param is read inside the session; Python gives the value
+ParamText::leaf_inputs	-	exception	the text of a param is read inside the session; Python gives the value
 ParamValue	-	exception	drive accepts a Python bool, integer or real
 Params	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::absorbs	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
@@ -233,7 +242,6 @@ Probe	-	exception	probe resolution is internal to the result runner
 Probe::column	-	exception	probe resolution is internal to the result runner
 Probe::column_with	-	exception	probe resolution is internal to the result runner
 Probe::defaults	-	exception	probe resolution is internal to the result runner
-Probe::flow_terms	-	exception	the terms a run adds up for `i(<instance>)` are internal to it
 Probe::label	-	exception	probe resolution is internal to the result runner
 Probe::resolve	-	exception	probe resolution is internal to the result runner
 Probe::resolve_all	-	exception	probe resolution is internal to the result runner
@@ -250,7 +258,7 @@ Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
 Record::analysis_name	Record.analysis	bound	the name of the analysis that wrote the record
 Record::stamp	-	exception	the text a record line starts with is the command line's; Python reads `time` and `point`
 Record::is_passing_check	-	exception	verdict judging is internal to Verdict
-RunSink	Session.records	bound	a sink is any object with `row`, `record` or `progress`; the records it is handed are kept here too
+RunSink	Session.records	bound	a sink is any object with `row`, `record`, `progress` or `columns`; the records it is handed are kept here too
 RequestAnalysis	-	exception	the analysis is a request keyword, not a Python class
 RequestAnalysis::NAMES	-	exception	the analysis names are request keywords
 RequestAnalysis::name	-	exception	the analysis name is a request keyword
@@ -260,6 +268,7 @@ RequestGrid::sweep	-	exception	the grid is a request key
 RequestOverrides	-	exception	request keys arrive as Python keywords; `test_request_keys.py` compares every field with the keywords
 RenderNumber	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells
 RenderNumber::text	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells
+RenderNumber::told_apart	-	exception	the texts of the command line's table, whose rows it tells apart by their times; Python reads typed cells
 RunSpec	-	exception	the validated request is internal; Python supplies the same keys
 RunSpec::from_flags	-	exception	flags are Python keywords on the session
 RunSpec::merged	-	exception	request merging is internal to Project::request
@@ -283,6 +292,7 @@ Session	Session.__exit__	bound	the context manager exit closes
 Session	Session.close	bound	the idempotent close
 Session	Session.closed	bound	the idempotent lifecycle property
 Session::built	Session.built	bound	a property of type Built
+Session::own_linker	Built.own_linker	bound	why the compiler's own linker linked the build
 Session::context	-	exception	the solver analysis context is internal
 Session::describe	-	exception	metadata without a session is the CLI info path
 Session::drive	Session.drive	bound	a drive of a top input or a sourced node port; a str is read as the port's type reads it
@@ -304,6 +314,7 @@ Session::top	Session.top	bound	a property
 SessionBuilt	Built	bound	the build-provenance dataclass
 SessionBuilt	Built.kind	bound	compiled or cached
 SessionBuilt	Built.source	bound	the generated source, when there is one
+OwnLinkerReason	-	exception	a Python host reads its words in `Built.own_linker`
 Settings	-	exception	compiler and cache settings are read from the environment by the session
 StreamInfo	StreamInfo	bound	the record stream
 StreamInfo	StreamInfo.fields	bound	a field of the record stream
@@ -361,7 +372,7 @@ TableRowsIterator	-	exception	the rows of a table in Rust; Python reads a table 
 TransientStatistics	TransientStatistics	bound	a frozen dataclass of the protocol count and the analog count
 TransientStatistics::analog	TransientStatistics.analog	bound	AnalogCounts: iterations, accepted and rejected attempts with their causes, jump steps
 TransientStatistics::new	-	exception	the session builds the counts; a host never constructs them
-TransientStatistics::steps	TransientStatistics.steps	bound	StepCounts: accepted steps, instants, retaken steps, zero-width solves
+TransientStatistics::steps	TransientStatistics.steps	bound	StepCounts: accepted steps, instants_run, retaken steps, zero-width solves
 RunOutcome	Outcome	bound	what a run gives beside its table; the Rust fields `timing` (the bench's measurement: a Python host times its own run) and `fusion` (the Rust host's diagnostic: a Python member waits for question D2's run key) have no member
 RunOutcome	Outcome.noise	bound	the noise report, `None` for another analysis
 RunOutcome	Outcome.fourier	bound	a mapping by signal, empty until the runs compute the tables
@@ -401,6 +412,7 @@ PointResult	PointResult.outcome	bound	what the run gives beside its table, as `S
 PointResult	PointResult.verdict	bound	the verdict of the point's run
 PointResult	PointResult.records	bound	the records of the point's run, in order
 PointResult	PointResult.yield_share	bound	the yield of a candidate of a yield optimization
+PointResult::is_feasible	-	exception	the rule the command line marks a candidate by; Python reads the verdict and the yield share
 MonteCarloReport	MonteCarloReport	bound	the report of a Monte Carlo run
 MonteCarloReport	MonteCarloReport.draws	bound	a field of the report
 MonteCarloReport	MonteCarloReport.yield_share	bound	a field of the report
@@ -428,10 +440,17 @@ Batch	-	exception	the three methods of a project are the kinds of batch
 Batch::of	-	exception	the three methods of a project are the kinds of batch
 Batch::run	-	exception	the three methods of a project are the kinds of batch
 BatchReport	-	exception	each method returns its own report
+SweepReport	-	exception	Python's `sweep` gives the table
+SweepReport::failed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+SweepReport::completed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+SweepReport::passed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+BatchReport::passed	-	exception	the rule of a batch's verdict; each Python method returns its own report
 BatchOptions::MOST_AT_ONCE	-	exception	the highest `jobs`, which a refusal of the engine names
 BatchOptions::points_at_once	-	exception	the header of the command line reads it; Python names the number with `jobs=`
 BatchOptions	-	exception	keywords: `jobs=` and `cancel=`
 BatchSink	-	exception	a callable: `on_point=`
+CancelledBatch	-	exception	a cancelled Python batch raises; `on_point=` has had every finished point
+CutPoint	-	exception	a cancelled Python batch raises and names no point
 Unwatched	-	exception	a callable: no `on_point=` observes nothing
 SweptReport	SweptReport	bound	a Monte Carlo run at one point of a sweep, by `monte_carlo` with `axes` or a `sweeps` key
 SweptReport	SweptReport.values	bound	the value of each axis
@@ -450,6 +469,7 @@ Session::set	Session.set	bound	the param set at a time
 CancelToken::reset	CancelToken.reset	bound	takes the cancel back
 CancelToken::nested	-	exception	the binding makes the interrupt of each session with it; a Python caller holds its own token
 Failure::code	Failure.code	bound	the code as an attribute
+Failure::root_cause	-	exception	the text the command line prints for a lost point; a Python failure carries its `report`
 Code	-	exception	a code is the text `Failure.code`
 Code::as_str	-	exception	a code is the text `Failure.code`
 Advanced	-	exception	infrastructure: the bound circuit and the IR, for a Rust host that runs an analysis of its own
@@ -590,3 +610,42 @@ Project::at_with	-	exception	the command line's --locked and --offline flags; th
 Project::discover_with	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
 Project::file_with	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
 Resolution	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
+CircuitFault	-	exception	a circuit fault reaches Python as its text, in `Checked.warnings` and in the message of the `SolverError` (`E0503`)
+CircuitFaultKind	-	exception	the kind of a circuit fault is told by the words of its text, in `Checked.warnings` and `SolverError`
+CircuitFaultText	-	exception	the library's renderer of the text of a circuit fault; Python reads the rendered text
+ParamStructure	-	exception	Python reads it as the string `ParamInfo.structure`: `free`, `variant` or `whole`
+Session::end_here	-	exception	the command line ends for good a run an interrupt stopped; a Python host keeps the suspended session and its table
+FastReport	FastReport	bound	what a fast run did not check
+FastReport	FastReport.close_points	bound	a field of the report
+FastReport	FastReport.closest	bound	a field of the report
+FastReport	FastReport.raised_bounds	bound	a field of the report
+FastReport	FastReport.step	bound	a field of the report
+FastReport	FastReport.steps	bound	a field of the report
+FastReport	FastReport.untested_steps	bound	a field of the report
+FastReport	FastReport.untested_time	bound	a field of the report
+RunOutcome	Outcome.fast	bound	the report of a fast transient, `None` for another run
+FastPoints	-	exception	the one warning of a fast batch, which Python gives to `warnings`
+FastPoints::take	-	exception	the one warning of a fast batch, which Python gives to `warnings`
+FastPoints::warning	-	exception	the one warning of a fast batch, which Python gives to `warnings`
+FastReport::label	-	exception	what the command line and the plots say of a fast run; a Python host reads `Outcome.fast.step`
+FastReport::closing_lines	-	exception	the lines the command line says after a fast run; a Python host reads the fields of `Outcome.fast`
+FastChoice	-	exception	how the shell of the command line changes an open session; Python gives `fast` when it opens the session
+Session::set_fast	-	exception	how the shell of the command line changes an open session; Python gives `fast` when it opens the session
+RunSpec::fast_step	-	exception	the validated request is internal; Python reads `Outcome.fast.step`
+RunSpec::heading	-	exception	the header line of the command line
+RunSpec::with_fast	-	exception	how the shell of the command line changes an open session; Python gives `fast` when it opens the session
+FastReport	FastReport.pulses	bound	a field of the report
+FastReport	FastReport.first_pulse	bound	a field of the report
+FastReport::warning	FastReport.warning	bound	the text of the warning of pulses shorter than the fast step, which Python also gives to `warnings`
+Table	Table.fast_step	bound	the fast step of a fast run's table, `None` for any other
+BuildStep	-	exception	what the build does when it announces itself, for the status line of the command; Python warns of the build by its top alone
+RunPhase	-	exception	what the status line of the command says a run is doing; a Python host has no status line
+RunStatus	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::building	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::line	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::reach	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::running	-	exception	the text of the status line of the command; a Python host reads `Progress`
+RunStatus::linked_by	-	exception	the command line's status line says the linker; a Python host reads `Built.own_linker`
+RunSummary	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
+RunSummary::line	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
+RunSummary::of	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`

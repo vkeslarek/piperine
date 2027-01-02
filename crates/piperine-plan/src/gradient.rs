@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Body, BodyId, ExpressionId, InstanceId, Ir, ValueType};
+use piperine_ir::{Body, BodyId, ExpressionId, InstanceId, Ir, ParamStructure, ValueType};
 
 use crate::derive::Derivation;
 
@@ -141,7 +141,7 @@ impl ParamWays {
     fn derive(&mut self, parent: Body<'_>, derivation: &Derivation, child: Body<'_>, flow: &ReadFlow) {
         let given = self.ways.get(&(derivation.child, derivation.param)).copied().unwrap_or_default();
         // a write of a structural param makes its instance again: what gives it chooses the instance
-        let structural = child.params().get(derivation.param as usize).is_some_and(|param| param.structural);
+        let structural = child.params().get(derivation.param as usize).is_some_and(|param| param.structure == ParamStructure::Whole);
         for index in 0..parent.params().len() as u32 {
             let way = if structural { ParamWay { selects: flow.all().contains(index as usize), ..ParamWay::default() } } else { flow.way_through(index as usize, given) };
             self.ways.entry((derivation.parent, index)).or_default().add(way);
@@ -154,7 +154,7 @@ impl ParamWays {
         let way = self.ways.get(&(instance, index)).copied().unwrap_or_default();
         if body.external().is_some() {
             Err(GradientObstacle::Foreign)
-        } else if param.structural {
+        } else if param.structure == ParamStructure::Whole {
             Err(GradientObstacle::Structural)
         } else if param.value_type != ValueType::F64 {
             Err(GradientObstacle::NotFloat)

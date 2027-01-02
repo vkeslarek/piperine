@@ -4,10 +4,11 @@
 //! held to the block before the pass, the first derivative to the central difference of the value, the second to that of the
 //! first.
 
-use crate::machine::{Point, Value};
+use crate::machine::{EvaluationPoint, Machine, Value};
 use crate::tangent_pass::{Program, TangentPass};
 use crate::tangents::{Bodies, Types, Writer};
-use piperine_ir::{BinaryOp, Expression, ExpressionId, FunctionId, IrBuilder, Local, Projection, Statement, StatementId, Terminal, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, FunctionId, IrBuilder, Local, Projection, ReadColumn, Statement, StatementId, Terminal, ValueMethod, ValueType};
+use piperine_ir_fixtures::operators::{OperatorWrites, Operators};
 
 /// The names in scope at one point of a program.
 #[derive(Debug, Clone, Default)]
@@ -35,15 +36,22 @@ struct Author<'b> {
     functions: Vec<FunctionId>,
     /// Whether a `ddx` may be read as a value.
     derivatives: bool,
+    /// Whether a closure may be written, which a written partial refuses to call.
+    closures: bool,
 }
 
 impl<'b> Author<'b> {
     /// The program of `seed`, its value the last of its locals or an expression of them.
     fn program(builder: &'b mut IrBuilder, seed: u64, derivatives: bool) -> Program {
+        Author::program_with(builder, seed, derivatives, true)
+    }
+
+    /// [`Author::program`], with a closure only where `closures`.
+    fn program_with(builder: &'b mut IrBuilder, seed: u64, derivatives: bool, closures: bool) -> Program {
         let types = Types::new(builder);
         let mut writer = Writer::new(builder);
         let functions = vec![Bodies::clip(&mut writer), Bodies::unpack(&mut writer), Bodies::skip(&mut writer), Bodies::fields(&mut writer, &types), Bodies::elements(&mut writer)];
-        let mut author = Author { writer, state: seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1, locals: Vec::new(), functions, derivatives };
+        let mut author = Author { writer, state: seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1, locals: Vec::new(), functions, derivatives, closures };
         let mut scope = Scope::default();
         let mut statements = Vec::new();
         for mutable in [true, true, false] {
@@ -61,16 +69,21 @@ impl<'b> Author<'b> {
     fn program_of_two(builder: &'b mut IrBuilder, seed: u64) -> Program {
         let program = Author::program(&mut *builder, seed, false);
         for statement in &program.statements[1..3] {
-            let mut open = builder.statement_kind(*statement).map(Statement::operands).unwrap_or_default();
-            while let Some(at) = open.pop() {
-                let Some(kind) = builder.expression_kind(at).cloned() else { continue };
-                if matches!(kind, Expression::Probe { .. }) {
-                    builder.replace_expression(at, Expression::Probe { plus: Terminal::Node(1), minus: Terminal::Ground });
-                }
-                open.extend(kind.operands());
-            }
+            Author::move_to_the_other(builder, *statement);
         }
         program
+    }
+
+    /// Makes every probe `statement` reads that of `v(b)`.
+    fn move_to_the_other(builder: &mut IrBuilder, statement: StatementId) {
+        let mut open = builder.statement_kind(statement).map(Statement::operands).unwrap_or_default();
+        while let Some(at) = open.pop() {
+            let Some(kind) = builder.expression_kind(at).cloned() else { continue };
+            if matches!(kind, Expression::Probe { .. }) {
+                builder.replace_expression(at, Expression::Probe { plus: Terminal::Node(1), minus: Terminal::Ground });
+            }
+            open.extend(kind.operands());
+        }
     }
 
     /// The next number under `bound`.
@@ -173,7 +186,7 @@ impl<'b> Author<'b> {
             7 => {
                 let value = self.expression(depth - 1, scope);
                 let value = self.bounded(value);
-                self.writer.add(Expression::Math { function: piperine_ir::MathFn::Exp, arguments: vec![value] }, ValueType::F64)
+                self.writer.add(Expression::Method { method: piperine_ir::ValueMethod::Exp, receiver: value, arguments: vec![] }, ValueType::F64)
             }
             8 => {
                 let (left, right) = (self.expression(depth - 1, scope), self.expression(depth - 1, scope));
@@ -295,7 +308,7 @@ impl<'b> Author<'b> {
                 let operator = (self.below(2) == 0).then_some(BinaryOp::Mul);
                 out.push(self.writer.assign(array, vec![Projection::Index(index)], operator, value));
             }
-            7 => out.push(self.closure(scope)),
+            7 if self.closures => out.push(self.closure(scope)),
             8 if scope.in_loop => {
                 let condition = self.condition(scope);
                 let leave = if self.below(2) == 0 { Expression::Break(None) } else { Expression::Continue };
@@ -542,6 +555,63 @@ fn programs_that_read_a_ddx_have_the_derivatives_of_their_values() {
     assert_eq!(tally, Tally { first: 380, second: 380, refused: 10 });
 }
 
+/// The written partials of one program by `v(a)` and `v(b)`, held to the program itself and to `ddx`.
+struct WrittenProgram;
+
+impl WrittenProgram {
+    const COLUMNS: [ReadColumn; 2] = [ReadColumn::Node(0), ReadColumn::Node(1)];
+
+    /// The program of `seed` with no closure, its second and third locals moving with `v(b)`.
+    fn program(builder: &mut IrBuilder, seed: u64) -> Program {
+        let program = Author::program_with(&mut *builder, seed, false, false);
+        for statement in &program.statements[1..3] {
+            Author::move_to_the_other(builder, *statement);
+        }
+        program
+    }
+
+    /// The value and the two partials of the program of `seed` at `point`, by its written code.
+    fn written(seed: u64, points: &[EvaluationPoint]) -> Vec<[f64; 3]> {
+        let mut outcome = None;
+        let ir = Operators::ir(|builder| {
+            let program = Self::program(builder, seed);
+            let code = Differentiation::with_partials(builder, program.locals, &program.statements, &[], &[program.value], &Self::COLUMNS).unwrap_or_else(|error| panic!("seed {seed}: {error}"));
+            let value = code.roots[&program.value];
+            let partials = Self::COLUMNS.map(|column| code.partial(program.value, column));
+            outcome = Some((value, partials, code.locals.len()));
+            OperatorWrites { analog: code.statements, locals: code.locals, ..OperatorWrites::default() }
+        });
+        let (value, partials, count) = outcome.expect("written");
+        points.iter().map(|point| {
+            let machine = Machine::new(&ir, *point);
+            let locals = machine.locals_after(ir.top().body().analog().expect("a block"), count);
+            let [own, other] = partials.map(|partial| partial.map_or(0.0, |partial| machine.value_with(partial, &locals).real()));
+            [machine.value_with(value, &locals).real(), own, other]
+        }).collect()
+    }
+}
+
+#[test]
+fn programs_written_at_random_have_their_written_partials() {
+    let points = [EvaluationPoint { abscissa: 0.7, other: 0.3, factor: 1.5, flow: 0.0 }, EvaluationPoint { abscissa: -0.4, other: 0.9, factor: 1.5, flow: 0.0 }];
+    let (own, other) = (TangentPass::OWN, TangentPass::OTHER);
+    let mut moved = [0; 2];
+    for seed in 0..600 {
+        let (pass, at) = TangentPass::gradient(&[&[own], &[other]], |b| WrittenProgram::program(b, seed));
+        for (point, [value, by_own, by_other]) in points.iter().zip(WrittenProgram::written(seed, &points)) {
+            let expected = pass.locals_at_point(*point);
+            let row = format!("seed {seed} at {point:?}");
+            assert_eq!(value.to_bits(), expected[at].real().to_bits(), "{row}: the value");
+            for (index, written) in [by_own, by_other].into_iter().enumerate() {
+                let symbolic = expected[at + 1 + index].real();
+                Value::Real(written).assert_close(&Value::Real(symbolic), 1e-9, &format!("{row}, column {index}"));
+                moved[index] += usize::from(symbolic != 0.0);
+            }
+        }
+    }
+    assert_eq!(moved, [727, 745]);
+}
+
 #[test]
 fn a_program_of_two_variables_has_its_gradient_and_its_mixed_derivatives() {
     // each round against one variable reads the code the rounds against the other wrote: `v(a)` and `v(b)` in one block, the
@@ -551,11 +621,11 @@ fn a_program_of_two_variables_has_its_gradient_and_its_mixed_derivatives() {
     let mut held = [0; 5];
     for seed in 0..300 {
         let (pass, at) = TangentPass::gradient(&rows, |b| Author::program_of_two(b, seed));
-        for point in [Point { abscissa: 0.7, other: 0.3, factor: 1.5, flow: 0.0 }, Point { abscissa: -0.4, other: 0.9, factor: 1.5, flow: 0.0 }] {
-            let read = |point: Point, row: usize| pass.locals_at_point(point)[at + row].real();
+        for point in [EvaluationPoint { abscissa: 0.7, other: 0.3, factor: 1.5, flow: 0.0 }, EvaluationPoint { abscissa: -0.4, other: 0.9, factor: 1.5, flow: 0.0 }] {
+            let read = |point: EvaluationPoint, row: usize| pass.locals_at_point(point)[at + row].real();
             let along = |row: usize, own: bool| {
                 let from = if own { point.abscissa } else { point.other };
-                Neighbourhood::around(from, |x| read(if own { Point { abscissa: x, ..point } } else { Point { other: x, ..point } }, row)).slope()
+                Neighbourhood::around(from, |x| read(if own { EvaluationPoint { abscissa: x, ..point } } else { EvaluationPoint { other: x, ..point } }, row)).slope()
             };
             // each row of `rows` against the difference of the row it is the derivative of
             for (row, (of, own, tolerance)) in [(0, true, 2e-4), (0, false, 2e-4), (1, false, 2e-3), (2, true, 2e-3), (2, false, 2e-3)].into_iter().enumerate() {

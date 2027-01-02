@@ -58,7 +58,7 @@ when §17.2.2 makes it one.
   exact landing on the tick (§17.2.2), and a reaction due there reads the solution at that
   tick, never the solution of an earlier time. With a coarse resolution, a step smaller than
   a tick therefore cannot run a reaction on a solution of up to one tick before.
-- **T8.** **An exact stop is not a tick, and its tick runs at it.** (PARA REVISAO) Where an
+- **T8.** **An exact stop is not a tick, and its tick runs at it.** Where an
   analysis ends a transient at an **exact** time `x` (§16.3), T2 does not round `x`. The tick of
   that stop is the tick nearest `x`, which lies up to half a tick to either side; an analysis that
   compares two stops may take the tick next to it, less than one tick from `x` (§16.3). The last step
@@ -73,7 +73,7 @@ when §17.2.2 makes it one.
 > "`d ≤ 0` is the next microstep" (§12.1) to a positive delay that rounds to no advance
 > (G.60).
 
-> **Resolution** (PARA REVISAO). The stop time of a transient and its largest step, `max_step`,
+> **Resolution**. The stop time of a transient and its largest step, `max_step`,
 > are each the tick nearest the time given, by T2. A stop that rounds to zero ticks after the
 > start (under half a tick) is refused: no step reaches it. A `max_step` that rounds to zero
 > ticks is refused too. The default largest step, the stop time over 100, is rounded to the nearest
@@ -98,7 +98,7 @@ own; §16.2 states what each primitive is in each:
 | --- | --- | --- |
 | **equilibrium solve** | Newton on the equations with every `ddt` equal to 0 | each round of an operating point; each `Dc` sweep point (§16, §16.1) |
 | **transient step** | Newton on the equations discretized from the previous time point to a later time | advancing a `Transient` analysis (§17.2) |
-| **jump solve** | the transient step that reads a jump: the first step after the time point that made it, or the step that arrives at the next time point after a settle commit | §15.2 |
+| **jump solve** | the transient step that reads a jump: the first step after the time point that made it, or the step that arrives at the next time point after a settle commit that is a jump (§15 S3) | §15.2 |
 | **small-signal sweep** | one linear solve per frequency of the linearized equations | `Ac`, `Noise` and host analyses built on them (§11.1, §16.3) |
 
 Every solve but a small-signal sweep converges under §17.1. A sweep has no instants: no reaction runs in it and no
@@ -211,11 +211,21 @@ next microstep under T3. It is an ordinary commit with one fixed due instant.
   it. When other settle commits to the same level are due, the step reads the winner under
   §12.1.2.
 - **S3.** The solver delivers a settle commit to the analog side when the settle phase of `t`
-  ends, with the integrator's restart: the step that arrives at `t_next` is a landing and reads
-  it, so it is the step that reads a jump (§15.2 rule 6), first order and sized and tested by
-  that rule. The first step after an operating point that holds a settle commit is treated the
-  same way. A commit due at `t_next` that is not a settle commit is run after the solve of
-  `t_next` like any other change at `t_next` (§15.2).
+  ends: the step that arrives at `t_next` is a landing and reads it. Settle commits **continue a
+  motion** when no value `analog` reads changes by more than ten times what the settle phase of the time
+  point before changed it. The change of a number, of any type, is the difference of the two values; a value
+  that is no number (a `bool`, an `enum`) changes by 1; a struct, a tuple or an array changes by the largest
+  change of its parts, so a `Logic<N>` by that of its two planes, which is 1 for one level; a struct whose
+  `Repr` is written by hand changes by the difference of its encodings. A change made after a shorter step
+  counts in proportion to the length of the steps. The step that reads commits that continue a motion is
+  an ordinary step: the integrator does not restart, and the step is sized and tested like any other. Any
+  other settle commit is a **jump**: the integrator restarts, and the step that reads it is the step that
+  reads a jump (§15.2 rule 6), first order and sized and tested by that rule. A settle commit that changes
+  a value the settle phase before left as it was is a jump, and so are the first after the operating point
+  and one the operating point holds. A reaction that samples a moving quantity at every time point is thus
+  an explicit lag of one step that costs no restart (§9, example C). A commit due at
+  `t_next` that is not a settle commit is run after the solve of `t_next` like any other change at
+  `t_next` (§15.2).
 - **S4.** Event times strictly between `t` and `t_next` read the old value.
 - **S5.** If the step to `t_next` is rejected, the commit moves with `t_next`.
 - **S6.** Where time does not advance, the next time point is the next sweep point (§16.1).
@@ -292,7 +302,7 @@ it depends on when the change is made:
   converter's threshold, a probe) run after that solve is accepted. The first step after `t`
   reads all of them: it restarts the integrator and is sized and tested by rule 6. A settle
   commit is a change due before the solve of `t_next` (§15 S3): the step that arrives at the
-  next time point reads it, and rule 6 sizes and tests that step likewise.
+  next time point reads it, and rule 6 sizes and tests that step likewise unless the commit continues a motion.
 - **A host `set`** is a host commit at `(t, 0)`, read by the first step after `t`, with the
   restarts of the paragraph below.
 
@@ -335,14 +345,14 @@ transient step that reads the change, so the set has no solve of its own.
    retake again. A step that reads no jump never retakes, and neither does a crossing whose
    reactions change nothing `analog` reads. More retakes at one `t` than the operating point's
    round bound fail as `E0504`, naming the instant. A change due before the solve that a settle
-   commit makes (S2, S3) is a jump like any other: the step that reads it retakes by this rule.
+   commit makes (S2, S3), unless it continues a motion, is a jump like any other: the step that reads it retakes by this rule.
    The instant's microstep numbering goes on across the rounds: a crossing only a retaken solution makes fires at the next microstep of `t`, and the settle phase that follows runs after the last microstep, so its records are stamped `(t, last)` (§19). The instant's settle phase runs once, after its last round, so a retake never runs an
    `on settle()` reaction twice at `t`, and the settle commits it holds are the ones the analog side
    is given.
    **A value passed through within the instant is read by a zero-width solve.** A carrier or a
    param that `analog` reads **passes through** a value when it holds that value at the end of one
    microstep of `t` (step 3.2) and loses it at a later microstep of `t`, as the high of a pulse
-   that rises and falls within the instant does, whatever host waiters suspend the instant
+   that rises and falls within the instant does, whatever host watches suspend the instant
    between. The instant does not leave it behind, so the first step after `t` cannot read it.
    When the microstep loop of a transient time point passes through a value, a **zero-width
    solve** at `t` reads every change the loop made: each carrier or param that passed through a
@@ -371,7 +381,7 @@ transient step that reads the change, so the set has no solve of its own.
    integrator: the first step after the operating point (H2), the first step after a time
    point whose instant changed a carrier or a param that `analog` reads (a landing at which
    nothing `analog` reads changed restarts nothing), the step that arrives at a time point
-   after a settle commit (S3), and the step that reads a host `set`. Restarting, the trapezoidal stage drops the previous
+   after a settle commit that is a jump (S3), and the step that reads a host `set`. Restarting, the trapezoidal stage drops the previous
    derivative and runs as backward Euler over its sub-step. **The step that reads a jump is
    first order throughout: its second stage also runs as backward Euler, over the whole step
    from the step's start, so the derivative it ends with is the change of each state across
@@ -381,7 +391,9 @@ transient step that reads the change, so the set has no solve of its own.
    at a tenth of the last step (Appendix C.2). **The step that restarts the integrator after a
    change or a host `set` is at most a tenth of the smaller of the last accepted step and the
    time from `t` to the next scheduled time point, and never larger than the controller's
-   proposal; the first stage is first order, whose error grows with the square of the step.
+   proposal; the first stage is first order, whose error grows with the square of the step.** A step that
+   reads only a jump that settle commits made (S3), right after a step that read a jump, is not cut again: the controller
+   sizes it, so that carriers that jump at every time point do not stop the run.
    **The step that reads a jump is tested for truncation error with the first-order estimate
    of its two stages, against the tolerance of §17.2 rule 1; a step that fails is rejected and
    retaken smaller, and it is still the step that reads the jump.**
@@ -440,7 +452,10 @@ starts another round (step 4) instead of waiting for a step.
    corrects. A `set` made before the run binds the param; it is not a change (§5.3.11).
 3. *Solve* the equilibrium with that state. Newton starts from the host's nodesets (§18),
    else from the nodes' `= value`, else from zero; at a sweep point after the first it starts
-   from the point before (§16.1 rule 5). When Newton alone fails, the simulator
+   from the point before (§16.1 rule 5). A start value reaches the devices: the circuit is first
+   solved with each given node tied to its start value, and then, the ties gone, as it is, from
+   that solution. When the tied circuit does not converge, the start values are the first iterate
+   alone. When Newton alone fails, the simulator
    uses continuation methods. A continuation method **MUST NOT** change the answer: the last
    solve is of the unmodified circuit.
 4. *Run the microstep loop*, starting with the reactions of `(0, 0)` (step 3.3 of §15),
@@ -506,7 +521,7 @@ analog for CapIc {
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| §15.2 | A singular equilibrium solve (`E0503`): a hold closing a loop of potential contributions (H4); a node with no DC path in an analysis that does not hold it (H5); an `idt` with no `ic` outside a feedback loop (§8.3), naming the instance. | run |
+| §15.2 | A singular equilibrium solve (`E0503`): a hold closing a loop of potential contributions (H4); a node with no DC path in an analysis that does not hold it (H5); an `idt` with no `ic` outside a feedback loop (§8.3), naming the instance. `check` **MAY** report `E0503` before a run: a certain loop of potential contributions as an error, a circuit with no path to `gnd` as a warning; a case that depends on the analysis or on the host stays with the run. | run |
 | `E0505` | An equilibrium solve does not converge, after Newton and every continuation method. The report names the unknowns or `limit` sites that failed §17.1. | run |
 | `E0506` | The rounds of an operating point exceed the session's bound. The report names the carriers still changing. | run |
 
@@ -566,7 +581,8 @@ not executed.
 | `delay(a, td)` | `x` | `x(t − td)`; the operating point's `x` while `t < td` | as in the step | `exp(−jω·td)·x` |
 | `convolve(a, K, steady, response)` | `steady · x` | `steady · x₀ + Σⱼ wⱼ·(xⱼ − x₀)` over the accepted history and the iterate (§14.14.6) | as in the step; the history is kept | `response(freq()) · x` |
 | `limit(a, f)`, `x` the potential of `a` | bounds the Newton path; equals `x` at convergence | the same | the same | `x` |
-| `ddx(e, probe)` | the partial derivative at the iterate | the same | the same | the response of that value: the derivative of the partial derivative, times the response of what it reads (rule 5) *(PARA REVISÃO)* |
+| `last_accepted(a)` | `None` | `Some` of the potential at the last accepted time point (§14.15.6) | what the step of that time point read (§14.15.9) | constant: no response (§14.15.4) |
+| `ddx(e, probe)` | the partial derivative at the iterate | the same | the same | the response of that value: the derivative of the partial derivative, times the response of what it reads (rule 5) |
 | `noise(psd)` | 0; `psd` is not read | 0; not read | 0; not read | 0 in `Ac`; in `Noise` a source of density `psd`, carried through every operator by its response |
 | `ac_stim(mag, phase)` | 0 | 0 | 0 | the phasor in `Ac`; 0 in `Noise` |
 | `bound_step(dt)` | nothing | caps the next step | nothing | nothing |
@@ -580,7 +596,7 @@ not executed.
 | a discrete carrier, a param | constant | constant | constant: its change is why the solve runs | constant: no response |
 | `emit` | at every evaluation | the same | the same | not run |
 
-> **Amendment.** (question 68, decided 2026-12-24 by delegation) §16.2: `bound_step` may read a `noise`, which is 0 outside a noise analysis, as any expression does. *(PARA REVISÃO)*
+> **Amendment.** (question 68, decided 2026-12-24 by delegation) §16.2: `bound_step` may read a `noise`, which is 0 outside a noise analysis, as any expression does.
 
 1. `noise` reads its `psd` only where it is a source, because an operand is evaluated where
    it is read (§8.3.1). `k / freq().powf(exp)` is never evaluated at `freq() == 0`.
@@ -591,7 +607,7 @@ not executed.
 4. `analog` computes with reals in every column (§3.3.6).
 5. A `ddx` is part of the equations a sweep linearizes (§11.1.4), so its value responds as any
    other does. A charge written `ddx(energy, v)` has its capacitance in `Ac`, as it has in
-   `Transient`. *(PARA REVISÃO)*
+   `Transient`.
 
 The second table is what happens at instants. A sweep over frequency has none.
 
@@ -626,7 +642,46 @@ In a periodic small-signal or periodic noise analysis:
 How a shooting method updates the state between continued transients is the simulator's
 procedure. No model can observe it.
 
-> **Resolution** (PARA REVISAO). The period `T` of a periodic steady state is exact: it is never
+4. **What a period starts with is what it ends with**. A shot solves for the
+   unknowns and for what one accepted point determines, the charge of a `ddt` and the value
+   `last_accepted` reads, not for the history of a `delay` or of a `convolve` nor for the queue
+   of commits, so an orbit that is found is refused with `E0513` unless each such history over
+   all its term reaches back (the `max` of a delay, all of its past for a `convolve`) at the
+   start of the period, moved by one period, is the history at its end, and the commits pending
+   at the two are the same, each as long before it is due: values within the tolerances within
+   which the orbit itself repeats, times within the relative tolerance of the period. A history
+   that changes by less can still have far to go, so one that changes from the first period to
+   the second and by `r` times as much from the second to the third is refused unless `r` is
+   under 1 and the change divided by `1 - r` is within that tolerance; a change of no more than
+   the run's relative tolerance times that tolerance is no change. The tolerance is taken of the
+   greatest value of the history, so a linear circuit is judged alike at every size of its
+   signals above the absolute one. **This sees one rate, over two periods.** It misses what they
+   do not show: a history with several rates whose parts nearly cancel, one that settles while
+   it swings, and one so slow that its change is already taken for none can be accepted before
+   they have settled, further from the orbit than the tolerance. A longer `tstab` lets the slow
+   part be seen or die out, and a transient shows the settling itself. A history is judged
+   whether or not a transient still reads its site; a `convolve` whose input has moved since the
+   operating point, and a commit still pending from the warm-up, however far off, are refused. A
+   run that finds no orbit fails with its own error. The report names the instance and the term,
+   or the net and its driver.
+5. **A state that only grows has no periodic value**. Where shooting finds no orbit,
+   and a state moves in the second period from the start state as much as in the first and as much
+   still in the last period shooting ran (or that period ran so far off that the change of a period
+   is under the rounding of the value), such as a phase `idt(f)` that is not wrapped, there is no
+   periodic steady state: the run fails with `E0514`, in place of the error of the shooting, and
+   names the unknown and the amount. Amounts are as much as each other within the tolerances within
+   which the orbit repeats. A state that
+   only settles slowly, such as a capacitor with a leak, moves alike in two periods too: it is
+   never refused for that, and is solved for. Nor is an orbit one to which shooting carried a state
+   so far from the start state that what a period adds to it there is under the rounding of the way it was
+   carried, over the steps of a period: it fails with `E0514` too. A state that starts at a large
+   value and stays there is not carried. And a period that hardly moves a state is not enough for an
+   orbit: shooting goes on while the step it would still take is more than an orbit may move, since
+   along a state with a slow leak a small change leaves a long way. A shot keeps
+   the state it arrives at and no other step, so that a run that goes astray is bounded in memory
+   and by its step budget.
+
+> **Resolution**. The period `T` of a periodic steady state is exact: it is never
 > rounded to a tick. The warm-up ends at `tstab`, and the state is compared at `tstab + T` and
 > `tstab + 2T`, each an exact stop (§15 T8). A `max_step` is rounded (§15 T2).
 >
@@ -652,7 +707,8 @@ again, nothing is held, no `changed()` fires and `init()` does not.
    transient**. `is_static()` is never true in it. The old stop time remains a time
    point. Whatever the host `set` or drove between the two runs is a commit at the next
    microstep of that instant (§23.1 W6), not an initial value. Where the host gave no largest
-   step, it is the new stop time over 100 from there on (PARA REVISAO).
+   step, it is the new stop time over 100 from there on. The budget of transient steps
+   (Appendix C.2) is of each stretch, from where the run stood when its stop moved to the new stop.
 2. **An analysis without time (`Dc`, `Ac`, `Noise`) run there is one more instant of that
    transient, at which time does not advance** (§16.1). `now()` stays. The queue stays and
    nothing in it comes due.
@@ -660,19 +716,19 @@ again, nothing is held, no `changed()` fires and `init()` does not.
      equilibrium solves: nothing is seeded over the state the transient built. So is
      `is_operating_point()`, which is true only where `is_static()` is (§11.1.1): what a model
      reports there is what it reports in a step of the transient. `analysis(kind)` answers for the
-     analysis that runs, and `analysis(Analysis::Transient)` is false (PARA REVISAO).
-   - Its microsteps start at 0 again, at every point it solves (PARA REVISAO).
+     analysis that runs, and `analysis(Analysis::Transient)` is false.
+   - Its microsteps start at 0 again, at every point it solves.
    - `Ac` and `Noise` are linearized around the transient's final solution, and solve no point.
    - `Dc` starts Newton from the transient's final solution. In a sweep that is the first point; each
      later one starts from the point before (§16.1 rule 5) and, when Newton does not converge from
      there, from the transient's final solution. The continuation methods of §16 step 3 come only
-     after that (PARA REVISAO).
+     after that.
 3. **Nothing such an analysis does survives it.** When it ends, fails or is cancelled, the
    transient is as it was before it, and its continuation gives what it would have given without
    it. The commits the analysis made are gone with it, the delayed ones and those of its settle
    phase included. A settle commit the transient made at its last instant is neither read nor
-   applied in the analysis: it applies in the continued transient (§15 S6; PARA REVISAO).
-4. **What cannot be taken back is refused, before anything runs** (PARA REVISAO): an operating
+   applied in the analysis: it applies in the continued transient (§15 S6).
+4. **What cannot be taken back is refused, before anything runs**: an operating
    point or a `Dc` sweep of a design with an `extern "cosim"` module (§8.5), whose reactions act
    outside the simulator, and a sweep of a structural param. `Ac` and `Noise` run no reaction and
    are not refused for one.
@@ -689,7 +745,7 @@ again, nothing is held, no `changed()` fires and `init()` does not.
 > | `zi_nd` (§22.2.12) | gives `H(1)·x`, the form of every solve that is no transient, and leaves its samples as they are |
 > | `CapIc` (§16) | a capacitor: open |
 
-> **Amendment.** (question 66, decided 2026-12-24 by delegation) §16.4: the row of `transition` and `inertial` holds with a rise or fall time, or a delay, above 0; a `transition` with no time to take follows its input. *(PARA REVISÃO)*
+> **Amendment.** (question 66, decided 2026-12-24 by delegation) §16.4: the row of `transition` and `inertial` holds with a rise or fall time, or a delay, above 0; a `transition` with no time to take follows its input.
 
 **A `Transient` whose start time is later than zero, with no such last instant to start from,
 starts from an operating point at `(t_start, 0)`**: the operating point of §16 is solved at
@@ -717,8 +773,12 @@ three hold:
    smallest potential `abstol` of the natures meeting there; for a branch unknown, the session
    `abstol` and its flow `abstol`. A nature can only tighten the session's value: `--vntol` and
    `--abstol` always take effect, and a looser nature (a potential `abstol` of 1 mV) does not
-   loosen the default. The rate of a `ddt` state is no unknown of this rule: it follows from its
-   state, whose unknowns are tested here, and rule 2 holds the row that gives it. *(PARA REVISÃO)*
+   loosen the default. A quantity the solver defines by its own equation (the value of a `ddt`,
+   a `delay`, a `last_accepted` or a convolution read in the model) is no unknown of this rule:
+   it follows from what it is defined from, whose unknowns are tested here, and rule 2 holds
+   the row that gives it. The flow of a branch is one of the unknowns, the flow of a branch
+   that takes a potential contribution in one solve and a flow contribution in another
+   included.
 2. **Residual.** Every row's imbalance is at most `abstol + reltol · scale`, with the `abstol`
    of rule 1. A node's row is tested against the smaller of the session `vntol` and the
    smallest potential `abstol` of the natures meeting there (default 1 µV). A branch row is
@@ -729,18 +789,33 @@ three hold:
    (`E0507`). The solve is one Newton iteration, so it is the attempt that fails: an equilibrium goes
    on with the next stage of its plan, from the last solution reached or the first guess, a transient
    with a smaller step, and the run fails with the first `E0507` only when none converges.
-   *(PARA REVISÃO)*
 5. `reltol` is a session option. Appendix C.2 gives its default and the reference
    implementation's damping and bypass, which **MUST NOT** change what counts as converged.
 
 > **Resolution.** In rule 2, `scale` is the largest magnitude among the terms summed in the
 > row. Where several natures meet at a node (§4 rule 5), the row uses the smallest of their
-> potential `abstol`s, as rule 1 does.
+> potential `abstol`s, as rule 1 does. In a stage of a transient step that has a step behind it,
+> with no jump between them, `scale` is instead the sum of the magnitudes of the linearised terms
+> of the row, which is never smaller: such a stage starts from the line through the accepted
+> points, beside its solution, and the largest term would cost it a further iteration. Every other
+> solve is judged by the largest term: the first step of a run, the step that reads a jump and the
+> zero-width solve start where nothing says they are close. A stage with a step behind it that has
+> not converged after ten iterations did not start beside its solution, as one that reads a jump
+> the run is not told of (a contribution that selects on the time), and is judged by the largest
+> term from there on.
+
+> **Resolution** (what the arithmetic can hold). A rate is a difference of terms far above
+> what it leaves, as a charge over a step is of `q / h`, and only its last digit is held. The
+> update of a **flow** may exceed its tolerance by what one last digit of the scale of each
+> row of a quantity the solver defines (rule 1) moves it through the Jacobian
+> (`|J⁻¹ · ε · scale|`), when rule 2 holds: the flow of a source feeding a large capacitance
+> is a sum of rates, and no iteration would settle it closer. A potential is held to its own
+> tolerance.
 
 > **Resolution** (the rate of a `ddt`). A step of size `h` gives the rate as `(x − x₀)·c` with
 > `c` near `1/h`, so at the step a jump forces, 1 fs, the rounding of the unknowns alone moves it
 > by more than any `abstol`: no iteration would settle it. A rate that does not fit its state
-> leaves its own row unbalanced, which rule 2 refuses. *(PARA REVISÃO)*
+> leaves its own row unbalanced, which rule 2 refuses.
 
 > **Resolution.** A node of a nature without `flow` has no row of its own. Its potential is
 > set by the row of its one potential driver (§6 rule 2).
@@ -757,11 +832,13 @@ three hold:
    tolerances. `trtol` is a session option. A `ddt` every call of which stands in an arm that is off for the whole of
    the running analysis has no error to measure: nothing reads it. An arm is off for the whole of an analysis when a condition that
    reads only literals, params and what is constant during an analysis (§14.4.1, `analysis(kind)` among them) turns it off. The
-   history, the kernel, the gain and the response of a `convolve` in such an arm are not computed in that analysis either,
-   which nothing in it can tell (PARA REVISAO).
+   history, the kernel, the gain and the response of a `convolve`, and the history of a `delay`, every call of which stands
+   in such an arm, hold no input in that analysis, which nothing in it can tell.
    Neither has a `ddt` that only what the host observes reads: its rate is worked out after the step from the accepted history. The
    same holds of a `delay`, a `convolve` and a `last_accepted`: one only the host reads adds no unknown to the solve. So what a run
    prints moves none of its time points.
+   A transient that gives a **fast step** (§23, the run key `fast_step`) measures the truncation error only of a step
+   longer than the fast step: a step no longer than it is accepted untested, and is counted.
 2. **The solver lands exactly on every instant that can touch it.** A **scheduled time** is
    the time of an `at`, of a commit with `after`, or of a host action. A reaction *counts*
    at a scheduled time `t` when its event fires at `(t, 0)` on the discrete state settled
@@ -775,7 +852,11 @@ three hold:
    - a reaction that counts there probes, in its guard or body, or can change, at that
      instant, a carrier that `analog` or a probing reaction reads. A commit whose delay
      always advances time by at least one tick changes nothing at the instant that makes
-     it; its due time is a scheduled time tested on its own;
+     it; its due time is a scheduled time tested on its own. A delay always advances time when it is a literal above zero,
+     or an expression of params and the temperature of the session alone, written there or through `let`s of the reaction
+     that are never assigned, which cannot fault, whose value is a tick or more. Such an expression is read again when a
+     param it reads changes, in a run too; a commit already pending keeps its due time. A delay that reads anything else
+     (a carrier, a potential, the time, another local of the code around the commit) is not known to advance time;
    - a host action there probes (rule 6).
 
    The operating point, the stop time, every located crossing (§17.3) and the instant at
@@ -784,18 +865,22 @@ three hold:
 3. A **rejected step** is a transient step whose result is discarded. It leaves everything
    unchanged: carriers, pending events, instance state, the analog history.
 4. An **accepted step** is a transient step whose solution becomes a time point. Instance
-   state (`ddt`, `delay`, `limit`, `cross`, and the nodes and carriers of stdlib modules)
+   state (that of the functions over a carrier, §14 rule 3a, and the nodes and carriers of stdlib modules)
    advances only on accepted steps.
 5. `bound_step(dt)` caps the step that follows the time point at which it was evaluated. The
    cap is the smallest `dt` among the calls executed in that time point's final evaluation of
-   `analog`. It is re-evaluated at every time point. A call not executed imposes no cap.
+   `analog`. It is re-evaluated at every time point. A call not executed imposes no cap. A
+   `delay` or `delay_within` whose delay is above 0 at that time point, and whose value moved over
+   the last delay, caps the step at that delay the same way (§14.6.6).
+   In a transient that gives a fast step, a cap shorter than the fast step is the fast step, that
+   of a moving delay too: a delay shorter than the fast step is read inside the step.
 6. A host `set`, drive, read or probe at a scheduled time is a host action in the sense of
    rule 2. A host action that probes makes its time a time point.
 
 **Advance procedure** (step 5 of §15). From the accepted time point `t`:
 
 - **A1.** Choose a candidate `t_c > t`, no later than the next scheduled time that is a time
-  point, the stop time, and `t` plus the cap of rule 5.
+  point, the stop time, and `t` plus the cap of rule 5 (`bound_step` and the moving delays).
 - **A2.** Perform the transient step to `t_c` (step 1 of §15). It reads the discrete state as
   it stood before `t_c`, the settle commits of `t` included (§15 S2); once it is accepted the
   instant `t_c` runs (§15 step 3).
@@ -810,6 +895,17 @@ three hold:
 How the candidate is chosen is the simulator's (Appendix C.2). The set of times at which the
 solver **MUST** land is rule 2.
 
+**The fast transient.** A fast step is the shortest time whose detail the run keeps. It changes how the candidate of
+A1 is chosen and nothing else: no candidate is shorter than the fast step on behalf of the truncation error (rule 1)
+or of a cap (rule 5), and the step after a jump (§15.2) or after a host action is not shorter than it either. Every
+other bound of A1 holds as written: the next scheduled time that is a time point, the stop time and a located crossing
+(§17.3) are landed on exactly, however close they lie, so the discrete side of a fast run is that of the normal run for
+the same analog values. Convergence (§17.1) is not relaxed: when Newton does not converge at a step, the step is cut as
+in any transient, below the fast step if need be, and `E0508` stands at the smallest step. What a fast run loses is
+what moves within one fast step: the integration method damps it, and a pulse shorter than the fast step delivers the
+wrong amount. A result of a fast run says that it is one and gives the fast step, with what the run did not check
+(§23). The fast step names no device, module or nature: it reads the length of a step and the size of a cap.
+
 | Situation | Time point at `t` | Jump (§15.2) |
 | --- | --- | --- |
 | discrete change that cannot reach `analog` or a probe | no | no |
@@ -821,6 +917,7 @@ solver **MUST** land is rule 2.
 | `on settle()` | runs only at time points; adds none | no |
 | a commit from `on settle()`, read by `analog` | no: it is due at the next one | yes, read by the step that arrives there, a landing (§15 S3) |
 | `bound_step(dt)` | no: caps the step | no |
+| `bound_step(dt)` with `dt` under the fast step of a fast transient | no: caps the step at the fast step | no |
 
 A digital clock that nothing analog depends on costs the solver nothing.
 
@@ -848,7 +945,11 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > limit the step.
 
 > **Amendment.** (question 43, decided 2026-12-24 by delegation) A `ddt` only the host reads had a state that was tested like any
-> other, so printing it shortened the steps of the run. It is worked out from the accepted history now. *(PARA REVISÃO)*
+> other, so printing it shortened the steps of the run. It is worked out from the accepted history now.
+
+> **Amendment.** (user, 2026-12-29) The fast transient. Until now every transient tested every step above `dt_min`
+> against `trtol`, and a `bound_step` bound whatever its size. A run may now name a fast step below which neither
+> holds. A run that names none is unchanged, step for step.
 
 > **Resolution ("a derivative of a derivative").** A `ddt` **integrates** when its argument
 > depends, through the equations, on the value of that `ddt` (a capacitor, an inductor, an
@@ -861,6 +962,10 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > `ddt`s by instance and source position. A small-signal analysis runs a chain, each `ddt`
 > being `jω` times its argument. A derivative of a derivative that integrates, a second-order equation
 > written on its own unknown, is no chain and runs.
+> A `ddt` whose value enters no equation is no part of a chain, unless the run prints or records it, directly or inside a
+> current that contains it; then the chain is refused. A value enters no equation when nothing it is added to is read: its
+> branch has both ends on one net, or it feeds only unknowns (the current of an ideal source, a kept output) that no
+> equation, crossing, step bound or host reads.
 
 **Errors**
 
@@ -869,6 +974,8 @@ A digital clock that nothing analog depends on costs the solver nothing.
 | `E0508` | A transient step cannot be completed at the smallest step the simulator takes: Newton does not converge there, an attempt already at that step having failed (a step first cut to it is retaken there once; a step that fails the truncation error (§17.2 rule 1) at it is accepted and counted, as ngspice does, never failed). The report names the time and the failing unknowns or `limit` instances. | run |
 | `E0509` | `bound_step(dt)` evaluated with `dt` not finite or `dt ≤ 0`. | run |
 | `E0512` | A transient of a circuit with a chain of derivatives: a differentiating `ddt` whose argument depends on the value of another differentiating `ddt` (Resolution "a derivative of a derivative"), naming both `ddt`s by instance and source position. | run |
+| `E0513` | A periodic steady state found for a circuit whose past does not repeat: the history of a `delay` or of a `convolve`, or the queue of commits, that the period starts with is not the one it ends with (§16.3 rule 4). The report names the instance and the term, or the net and its driver. | run |
+| `E0514` | A periodic steady state of a circuit with an unknown that grows by the same amount in each period, or that shooting carried so far that a period's change is lost in rounding (§16.3 rule 5), naming the unknown and the amount. | run |
 
 ### 17.3 Locating crossings
 
@@ -898,7 +1005,7 @@ time points, and whose time the solver finds.
 
 > **Resolution.** A `ttol` or `etol` argument that is not finite and positive is error
 > `E0510`. An argument that is `None` uses the default tolerance. A tolerance is a `param` value
-> (§13 rule 21, Appendix B.2.1 row 5), so a carrier there is `E0444`.
+> (§13 rule 21, Appendix B.2.1 row 5), so a carrier there is `E0188`.
 
 > **Resolution.** A `cross` whose `e` is not finite at a solution does not fire, raises the warning `W0501` (a record on
 > `sim`, Part VI) and the analysis goes on. No crossing is located from or to such a solution: the next one compares with
@@ -909,7 +1016,7 @@ time points, and whose time the solver finds.
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0510` | `cross` with a `ttol` or `etol` that is not finite and positive. A value known at elaboration is reported there; a param the host set to such a value, at the run. | elaboration, or run |
-| §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
+| §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0188`) | elaboration |
 | `W0501` | warning: the expression of a `cross` is not finite at a solution; the crossing does not fire and the analysis goes on | run |
 
 The reference implementation lands on the located crossing (Appendix C.2).
@@ -929,6 +1036,9 @@ function over a carrier (§14.7); each site keeps its last value.
    this site returned before. On the first iteration of an equilibrium solve, `x̂_{k−1}`
    is `seed` when given, else the last accepted value or the initial guess; at a sweep point
    that starts from the one before (§16.1 rule 5) it is the value held there, seed or not.
+   The solve around the start values of §16 step 3 and the one that lets them go are one
+   equilibrium solve: a site takes its seed at the first iteration of the first, and goes into the
+   second with the value it holds.
 2. While the site still holds its seed and the limited value would fall below it, the
    seed is kept. A junction opens near its turn-on point (ngspice `MODEINITJCT`).
 3. `x̂_k` is the result of the call: it stands where the call stands, and a read of the branch's
@@ -949,7 +1059,9 @@ function over a carrier (§14.7); each site keeps its last value.
 
 A **nodeset** is a starting potential the host gives for a node, by path. It is a hint, not
 an equation, so it is not model text. It is read only as Newton's starting point in step 3 of
-§16 and never changes a converged answer.
+§16. The answer is always one of the circuit's own; in a circuit with several operating points the
+nodeset chooses among them, and it comes before the `seed` of a `limit` (and so before the `off` of
+a device of `std::spice`).
 
 > **Resolution.** Rules 6–8 are stated here. The tolerance of rule 5 is the simulator's
 > (Appendix C.2 gives the reference value).

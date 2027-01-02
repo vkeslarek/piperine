@@ -94,10 +94,10 @@ pub(super) struct DeliveryBuffers {
     stop: Option<ToldStop>,
 }
 
-/// The stop of a run: a run ends at the stop itself (§15), and the product of its tick may differ from it in the last bit.
+/// The stop of a run: a run ends at the stop itself (§15), and the time of its tick may differ from it in the last bit.
 #[derive(Clone, Copy, Debug)]
 struct ToldStop {
-    /// The time of the tick of the stop, as the product every instant's time is.
+    /// The time of the tick of the stop, counted as every instant's time is.
     clock: f64,
     /// The stop.
     seconds: f64,
@@ -131,7 +131,7 @@ impl<'s> SinkDelivery<'s> {
         self.buffers.stop = Some(ToldStop { clock, seconds });
     }
 
-    /// The time told of the instant at `clock` seconds, the product of its tick: the stop itself at the tick of the stop.
+    /// The time told of the instant at `clock` seconds, the time of its tick: the stop itself at the tick of the stop.
     pub(super) fn told_time(&self, clock: f64) -> f64 {
         self.buffers.stop.filter(|stop| stop.clock == clock).map_or(clock, |stop| stop.seconds)
     }

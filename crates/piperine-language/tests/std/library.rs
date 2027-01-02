@@ -857,7 +857,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 53);
+    assert_eq!(intrinsics.len(), 54);
 }
 
 #[test]
@@ -1210,12 +1210,14 @@ impl CarrierFunction {
 
 #[test]
 fn hist01_ac1_declare_ddt_delay_last_accepted_convolve_functions_over_carrier() {
-    // HIST-01 AC 1 (§14 rule 3a, §22.8.1): the four are intrinsic functions bounded by `N: Continuous`, the first parameter the
+    // HIST-01 AC 1 (§14 rule 3a, §22.8.1): the five are intrinsic functions bounded by `N: Continuous`, the first parameter the
     // carrier and `b` the second node; `ddt` takes no tolerance
     let design = StdDesign::embedded();
     assert_eq!(CarrierFunction::declared(&design, "ddt"), ("f64".to_string(), Some(Stage::Continuous), CarrierFunction::pairs(&[("a", "N"), ("b", "Option<N>")])));
-    let delay = CarrierFunction::pairs(&[("a", "N"), ("td", "f64"), ("max", "Option<f64>"), ("order", "Option<DelayInterpolation>"), ("b", "Option<N>")]);
+    let delay = CarrierFunction::pairs(&[("a", "N"), ("td", "f64"), ("order", "Option<DelayInterpolation>"), ("b", "Option<N>")]);
     assert_eq!(CarrierFunction::declared(&design, "delay"), ("f64".to_string(), Some(Stage::Continuous), delay));
+    let within = CarrierFunction::pairs(&[("a", "N"), ("td", "f64"), ("max", "f64"), ("order", "Option<DelayInterpolation>"), ("b", "Option<N>")]);
+    assert_eq!(CarrierFunction::declared(&design, "delay_within"), ("f64".to_string(), Some(Stage::Continuous), within));
     let convolve = CarrierFunction::pairs(&[("a", "N"), ("second_integral", "K"), ("steady", "f64"), ("response", "R"), ("reltol", "Option<f64>"), ("abstol", "Option<f64>"), ("b", "Option<N>")]);
     assert_eq!(CarrierFunction::declared(&design, "convolve"), ("f64".to_string(), Some(Stage::Continuous), convolve));
     // the language items name functions, so a call of one places nothing
@@ -1752,7 +1754,7 @@ fn the_behavioral_sources_take_a_law_over_their_controls() {
         let generics: Vec<&str> = module.generics().iter().map(|generic| generic.text()).collect();
         assert_eq!(generics, ["const V: usize", "F: Fn([Electrical; V], BehavioralEnvironment) -> f64"], "{name}'s law is a function of its controls");
         let value = module.param("value").unwrap_or_else(|| panic!("{name} has the param `value`"));
-        assert_eq!((value.value_type().text(), value.is_required()), ("F", true), "{name}'s law is required");
+        assert_eq!((value.value_type().text(), value.default().is_none()), ("F", true), "{name}'s law is required");
         let params: Vec<&str> = module.params().iter().filter_map(|param| param.name()).collect();
         assert_eq!(params, ["value", "temp", "dtemp", "tc1", "tc2", "reciproctc", "m", "reciprocm"], "{name} keeps its params");
     }
@@ -1788,14 +1790,14 @@ fn sm19_ac1_declare_behavioral_sources_controls_param_value_f() {
         let declared: Vec<&str> = module.generics().iter().map(|generic| generic.text()).collect();
         assert_eq!(declared.join(", "), generics, "{name}");
         let value = module.param("value").unwrap_or_else(|| panic!("{name} has the param `value`"));
-        assert_eq!((value.value_type().text(), value.is_required()), ("F", true), "{name}'s law is required");
+        assert_eq!((value.value_type().text(), value.default().is_none()), ("F", true), "{name}'s law is required");
     }
 }
 
 #[test]
 fn sm25_ac1_delay_declares_its_order() {
     // SM-25 AC 1: `std::core` declares `DelayInterpolation { Linear, Quadratic, Mixed }`, the prelude makes it visible by its
-    // single name, and `delay` takes it as its fourth parameter, `#[stage(const)] order: Option<DelayInterpolation>`
+    // single name, and `delay` takes it as its third parameter, `#[stage(const)] order: Option<DelayInterpolation>`
     let design = StdDesign::embedded();
     let enumeration = design.std_crate().find("core::DelayInterpolation").and_then(|found| found.as_enum()).expect("std::core declares DelayInterpolation");
     let variants: Vec<String> = enumeration.variants().into_iter().filter_map(|variant| variant.name().map(str::to_string)).collect();
@@ -1803,12 +1805,12 @@ fn sm25_ac1_delay_declares_its_order() {
     assert!(StdDesign::pub_names(&design, "core").contains("DelayInterpolation"));
     let delay = design.std_crate().find("core::solve::delay").and_then(|found| found.as_function()).expect("std::core::solve declares delay");
     let names: Vec<String> = delay.params().into_iter().filter_map(|parameter| parameter.name().map(str::to_string)).collect();
-    assert_eq!(names, ["a", "td", "max", "order", "b"]);
+    assert_eq!(names, ["a", "td", "order", "b"]);
     let order = delay.params().into_iter().find(|parameter| parameter.name() == Some("order")).expect("the parameter order");
     assert_eq!(order.value_type().expect("a declared type").text(), "Option<DelayInterpolation>");
     assert_eq!(order.attribute("stage").map(|stage| stage.text()), Some("#[stage(const)]"));
     // the prelude names the enum by its single name, and a call that gives the order checks clean
-    let model = "module Top(a: Electrical, b: Electrical) { }\nanalog for Top { v(b) +> delay(a, 1n, None, Some(DelayInterpolation::Quadratic)); }\n";
+    let model = "module Top(a: Electrical, b: Electrical) { }\nanalog for Top { v(b) +> delay(a, 1n, Some(DelayInterpolation::Quadratic)); }\n";
     assert_eq!(CheckedSource::standard_findings(model), Vec::<(String, String)>::new());
 }
 

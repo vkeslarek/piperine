@@ -2,10 +2,13 @@
 //! code runs in the body of the module that places it (Appendix C.1.1): the body keeps the record of where its items went, so a host
 //! that names the instance, its current or one of its params reads it there.
 
+mod source_branches;
+mod terminal_current;
+
 use serde::{Deserialize, Serialize};
 
 use crate::model::reading::InstanceHandle;
-use crate::model::{Branch, Ir, IrOrigin, ParamOrigin, TypeConstant, ValueType};
+use crate::model::{Branch, Ir, IrOrigin, ParamOrigin, Terminal, TypeConstant, ValueType};
 
 /// An instance of a module with a result, whose nodes, carriers and code joined the body that places it (Appendix
 /// C.1.1). The IR keeps the walkable record so a reader sees what was placed where.
@@ -26,6 +29,10 @@ pub struct Hoisted {
     /// The branches of the body that measure the `inflow()` of the module's ports (§6 rule 5), which the source does not write.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inflows: Vec<u32>,
+    /// What the placement connects to each terminal of the module, a port element of a conservative nature, in declaration
+    /// order: the node of the placer's body outside any ammeter.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<Terminal>,
 }
 
 impl Hoisted {

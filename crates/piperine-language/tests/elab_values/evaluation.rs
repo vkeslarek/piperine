@@ -109,10 +109,10 @@ fn eval03_ac4_expression_no_required_position_lower_written_not() {
 
 #[test]
 fn eval03_ac1_position_admits_only_const_const_row_t1() {
-    // EVAL-03 AC 1, P3.3: a position that admits only `const` is required, and the rows of T1 say which: 1 to 4, 6, 7 and 18, and no
+    // EVAL-03 AC 1, P3.3: a position that admits only `const` is required, and the rows of T1 say which: 1 to 4, 7 and 18, and no
     // other (row 5 admits what each parameter declares, its stream clause asked by `ConstPosition::StreamName`). The class comes from the row, never from what could be computed.
     let required: Vec<u8> = POSITIONS.iter().filter(|row| PositionClass::of_row(row) == PositionClass::Required).map(|row| row.number).collect();
-    assert_eq!(required, [1, 2, 3, 4, 6, 7, 18]);
+    assert_eq!(required, [1, 2, 3, 4, 7, 18]);
     for row in POSITIONS.iter().filter(|row| !required.contains(&row.number)) {
         assert_eq!(PositionClass::of_row(row), PositionClass::Residual, "row {}", row.number);
     }
@@ -204,6 +204,34 @@ fn eval07_ac1_required_evaluation_passes_step_limit_appendix_c() {
         Err(ConstFault::Coded { code, message, .. }) => assert!(code == "E0106" && message.contains("`few`") && message.contains("10 steps"), "{code} {message}"),
         other => panic!("the step after the limit is E0106, got {other:?}"),
     }
+}
+
+#[test]
+fn a_composite_let_of_a_module_is_computed_once_for_each_instance_that_reads_it() {
+    // §8.1.19, Appendix C.1.1: a module-body `let` is one value of its instance. The loop of `setup` is 101 steps, its call one
+    // of them: a limit of 150 fits one evaluation of the `let` and not two, within one required evaluation and across several,
+    // and a limit of 5 fits none, so what passes under it read the value already computed. Another value of the param the `let`
+    // reads is another instance, and computes its own.
+    let items = "fn setup(n: u32) -> (u32, u32) { let s = 0u32; for i in 0..100u32 { s += n; } (s, s + 1) }";
+    let params = "n: u32 = 1; a: u32 = table.0 + table.1; b: u32 = table.1; let table = setup(n);";
+    let source = EvaluatedSource::new(items, params);
+    let types = Types::check(&source.design, "Top").expect("the source is in the subset");
+    let mut engine = Evaluator::engine(&source.design, &types);
+    let limits = EvaluationLimits::default();
+    let bound = |value: i128| {
+        let mut bindings = Bindings::new();
+        bindings.bind(source.param("n"), TypeConstant::Integer(value));
+        EvaluationEnvironment::with_bindings(bindings)
+    };
+    let mut read = |name: &str, value: i128, steps: u64| {
+        engine.set_limits(EvaluationLimits { steps, ..limits });
+        let known = Evaluator::over(&mut engine).known(source.default_of(name), &bound(value));
+        known.expect("within the limit").scalar()
+    };
+    assert_eq!(read("a", 1, 150), Some(TypeConstant::Integer(201)));
+    assert_eq!(read("b", 1, 5), Some(TypeConstant::Integer(101)));
+    assert_eq!(read("b", 2, 150), Some(TypeConstant::Integer(201)));
+    assert_eq!(read("a", 2, 5), Some(TypeConstant::Integer(401)));
 }
 
 #[test]
@@ -370,4 +398,11 @@ fn arrays_and_tuples_have_the_repr_of_their_parts() {
                   same: bool = read_back([(1u2, true), (3u2, false)]) && read_back((Pair { a: 2, b: true }, [5u7; 3]));";
     // 2 * (2 + 2) + 3 + (3 + 32)
     assert_eq!(IrReading::param_values(&format!("{items}\nmodule Top() {{ {params} }}")), ["true", "true", "46", "true"]);
+}
+
+#[test]
+fn a_chain_of_lets_longer_than_a_stack_segment_is_read() {
+    // each link is read inside the one after it: the walk takes stack as it goes, however long the chain is
+    let links: String = (1..=20_000).map(|link| format!("let x{link} = x{} + 1.0;\n", link - 1)).collect();
+    SourceElaboration::ir(&format!("module Top() {{\nlet x0 = 1.0;\n{links}signal c: Bit<f64> = x20000;\n}}"), "Top");
 }

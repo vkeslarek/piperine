@@ -173,7 +173,7 @@ fn a_value_for_an_option_parameter_is_some_of_it() {
         piperine_language::pom::BodyExpressionKind::Call { arguments: args, .. } => args[0].value,
         _ => unreachable!("a call"),
     };
-    let read_as_some: Vec<(String, bool)> = calls.iter().map(|c| (src[design.expression_node(argument(*c)).span.range()].to_string(), types.implicit_some(argument(*c)))).collect();
+    let read_as_some: Vec<(String, bool)> = calls.iter().map(|c| (src[design.expression_node(argument(*c)).span.range()].to_string(), types.lifted(argument(*c)).is_some())).collect();
     let expected: Vec<(String, bool)> = [("x", true), ("o", false), ("None", false), ("Some(1.0)", false), ("5", true)].iter().map(|(t, s)| (t.to_string(), *s)).collect();
     assert_eq!(read_as_some, expected);
     assert_eq!(types.value_type(argument(calls[4])), Some(&CheckedType::UnsignedInteger(8)), "the literal takes the payload's type");
@@ -300,9 +300,10 @@ fn if_let_some_binds_the_payload() {
 fn every_option_and_bool_row_types_with_a_closure_or_value() {
     // CAT-03 (Appendix H.3 and H.4): the rows, each with its signature. A closure takes the
     // payload as its parameter and its body's type is the result's.
-    // the second field of each row is the intrinsic row the call is, `None` for a method `std/option.msl` writes in MSL, whose
+    // the second field of each row is the intrinsic row the call is, `None` for a method `std` writes in MSL, whose
     // call is the method of the project it resolves to (re-pinned by T250, C148: `Option`'s methods are ordinary ones, and only
-    // `unwrap` is `extern "intrinsic"`); the fourth says whether the result is the optional of the type
+    // `unwrap` is `extern "intrinsic"`, `then` and `then_some` of `bool` MSL since finding 29); the fourth says whether the result is the
+    // optional of the type
     let rows: [(&str, Option<CalleeMethod>, CheckedType, bool); 11] = [
         ("o.unwrap()", Some(CalleeMethod::Unwrap), CheckedType::UnsignedInteger(8), false),
         ("o.unwrap_or(4)", None, CheckedType::UnsignedInteger(8), false),
@@ -313,9 +314,9 @@ fn every_option_and_bool_row_types_with_a_closure_or_value() {
         ("o.or(p)", None, CheckedType::UnsignedInteger(8), true),
         ("o.is_some()", None, CheckedType::Bool, false),
         ("o.is_none()", None, CheckedType::Bool, false),
-        ("c.then(|| 2.5)", Some(CalleeMethod::Then), CheckedType::F64, true),
+        ("c.then(|| 2.5)", None, CheckedType::F64, true),
         // An unsuffixed integer literal with no position to take a type from is an `i32`.
-        ("c.then_some(7)", Some(CalleeMethod::ThenSome), CheckedType::Integer(32), true),
+        ("c.then_some(7)", None, CheckedType::Integer(32), true),
     ];
     let lets: String = rows.iter().enumerate().map(|(i, (call, ..))| format!("let r{i} = {call}; ")).collect();
     let src = CheckedSource::source("", &format!("let o: Option<u8> = Some(3); let p: Option<u8> = None; let c = 2.0 > 1.0; {lets}"));
@@ -327,10 +328,10 @@ fn every_option_and_bool_row_types_with_a_closure_or_value() {
         let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
         assert_eq!(types.method(at), *method, "{call}");
         if method.is_none() {
-            // the call is of the method of `impl<T> Option<T>` named as the call names it
+            // the call is of the method of `impl<T> Option<T>` or `impl bool` named as the call names it
             let Some(piperine_language::types::Callee::Method(function)) = types.callee(at) else { panic!("{call}: {:?}", types.callee(at)) };
             let name = design.declaration_data(function).name.as_ref().map(|name| name.text.clone()).unwrap_or_default();
-            assert!(call.starts_with(&format!("o.{name}(")), "{call} calls `{name}`");
+            assert!(call.split_once('.').is_some_and(|(_, called)| called.starts_with(&format!("{name}("))), "{call} calls `{name}`");
         }
     }
     // The closure of `map` has the payload as its parameter: `x` is a `u8`, so `x + 2.5` is a

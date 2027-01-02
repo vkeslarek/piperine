@@ -201,6 +201,25 @@ impl RcTop {
 }
 
 #[test]
+fn a_function_lowered_after_the_sources_of_a_top_with_ports_reads_its_own_expressions() {
+    // §8.6: any module is a top. The sources of its ports enter the IR before the functions of a layout written by hand are lowered, and
+    // what these add is counted after what the sources added
+    let source = "\
+enum Side { Left, Right }
+impl Repr for Side {
+    const WIDTH: u32 = 1;
+    fn encode(self) -> [bool; 1] { [match self { Side::Left => false, Side::Right => true }] }
+    fn decode(levels: [bool; 1]) -> Option<Side> { Some(if levels[0] { Side::Right } else { Side::Left }) }
+}
+fn level(side: Side) -> f64 { match side { Side::Left => 1.0, Side::Right => 2.0 } }
+module Leaf(p: Electrical) { side: Side = Side::Right; }
+analog for Leaf { v(p, gnd) +> level(side); }
+";
+    let ir = SourceElaboration::ir(source, "Leaf");
+    assert_eq!(ir.check(), vec![], "a top with ports elaborates to a well-formed IR:\n{ir}");
+}
+
+#[test]
 fn a_top_node_port_gets_one_host_source_instance() {
     // PI-07 AC 1-4, design D8: one instance of the IR body `HostSource` per node port, at
     // `<top>.<port>.source`, its node the port's node `Top.vin`; the body is a potential source to

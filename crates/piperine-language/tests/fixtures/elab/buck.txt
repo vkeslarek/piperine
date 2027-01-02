@@ -528,7 +528,7 @@ fn body_diode(vsd: f64, vf: f64, rd: f64) -> f64
   local x: f64
   let vs = 0.025
   let x = ((vsd - vf) / vs)
-  ((vs / rd) * if (x > 40.0) { x } else { ln((1.0 + exp(x))) })
+  ((vs / rd) * if (x > 40.0) { x } else { (1.0 + x.exp()).ln() })
 fn dithered_width(duty: u12, frame: u3) -> u9
   local coarse: u9
   local duty: u12

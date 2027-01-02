@@ -77,13 +77,13 @@ fn signals_of_every_family_run() {
         format!("{:?}", row[1])
     };
     assert_eq!(first("Top.en"), "Bool(false)", "`en`");
-    assert_eq!(first("Top.last"), "Composite(Option(None))", "`last` starts at None");
+    assert_eq!(first("Top.last"), "Composite(Variant { enum_name: \"Option<u8>\", variant: \"None\", form: Unit, optional: true, fields: [] })", "`last` starts at None");
     assert_eq!(first("Top.count"), "Integer(0)", "`count`");
     assert_eq!(first("Top.level"), "Real(0.0)", "`level`");
     assert_eq!(first("Top.lines"), format!("Composite(Array([{}]))", ["Scalar(Bool(false))"; 8].join(", ")), "`lines`: eight false");
-    assert_eq!(first("Top.bus"), "Text(\"10xx\")", "`bus`");
+    assert_eq!(first("Top.bus"), "Logic(\"10xx\")", "`bus`");
     let sda = first("Top.sda");
-    assert!(sda.contains("Text(\"z\")") && sda.contains("variant: \"HighZ\""), "`sda`: no drive, `Driven::Z`: {sda}");
+    assert!(sda.contains("Logic(\"z\")") && sda.contains("variant: \"HighZ\""), "`sda`: no drive, `Driven::Z`: {sda}");
 }
 
 #[test]
@@ -269,7 +269,7 @@ fn e0206_a_probe_must_be_one_the_nature_declares() {
     // natures~39ba3a1d: "E0187 temp(p) with p: Electrical": on Electrical the probes are v and i. The test keeps its name (the row of
     // the inventory cites it); the code was E0206 until spec-closure amendment A4 made a probe a function bounded by a capability
     let faulty = Faulty::elaborating("natures~39ba3a1d", "module Top() { signal p: Electrical; }\nanalog for Top { v(p) +> temp(p); }\n", "Top");
-    assert_eq!(faulty.first("E0187").message, "`temp` reads a node whose nature implements `Potential`, and `node of nature Electrical` does not satisfy that bound (§6 rule 10)");
+    assert_eq!(faulty.first("E0187").message, "`temp` reads a node whose nature implements `Potential<Temperature>`, and `node of nature Electrical` does not satisfy that bound (§6 rule 10)");
 }
 
 #[test]

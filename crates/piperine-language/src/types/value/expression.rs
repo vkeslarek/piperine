@@ -5,7 +5,7 @@
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyWalk, CallClass, DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, PathId, StructClass, SyntaxUnaryOperator};
+use crate::pom::{BodyWalk, CallClass, DeclarationId, NumberFamily, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, PathId, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 use crate::types::check::TypeCheckContext;
 use crate::types::generics::GenericsSolver;
@@ -53,7 +53,27 @@ impl ExpressionTyping<'_, '_> {
         if self.optional_reference_argument(expr, expected) {
             return;
         }
+        let mark = self.state.diagnostics.count();
         self.lifted_argument(expr, expected);
+        self.say_how_the_literal_is_written(expr, expected, mark);
+    }
+
+    /// A mismatch whose source is a literal says how the type wanted writes one: the help of the `E0180`s reported at
+    /// `expr` since `mark`.
+    fn say_how_the_literal_is_written(&mut self, expr: BodyExpressionId, expected: &CheckedType, mark: usize) {
+        if self.state.diagnostics.count() == mark || !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Literal(_)) {
+            return;
+        }
+        let held = expected.optional_payload(self.state.design).unwrap_or(expected);
+        let written = match held {
+            CheckedType::F16 | CheckedType::F32 | CheckedType::F64 | CheckedType::F128 => "with a point or an SI suffix and no quotes: `1.0`, `1k`, `1e-9`",
+            CheckedType::Str => "between double quotes: `\"text\"`",
+            CheckedType::Bool => "`true` or `false`",
+            CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => "as digits alone: `1`",
+            _ => return,
+        };
+        let held = held.name(self.state.design);
+        self.state.diagnostics.help_since(mark, "E0180", &format!("a literal of `{held}` is written {written}"));
     }
 
     /// `check` of an argument no `Lift` applies to: a mismatch carries the code of the call's form (`misfit_code`).
@@ -88,6 +108,7 @@ impl ExpressionTyping<'_, '_> {
     /// `check`, where a mismatch of `expr` itself carries `code` (a rule of the specification
     /// with a code of its own, `E0318` for a `where`) instead of the plain `E0180`.
     pub(in crate::types) fn check_as(&mut self, expr: BodyExpressionId, expected: &CheckedType, code: &'static str) {
+        let mark = self.state.diagnostics.count();
         Stack::deep(|| {
             let node = self.state.design.expression_node(expr).clone();
             let file = self.file_of_expression(expr);
@@ -118,7 +139,8 @@ impl ExpressionTyping<'_, '_> {
                 }
                 _ => self.settle_checked(expr, found, expected),
             }
-        })
+        });
+        self.say_how_the_literal_is_written(expr, expected, mark);
     }
 
     /// Records the type of `expr`, checked against `expected` and found to be `found`: the expected type, unless the found one
@@ -320,6 +342,13 @@ impl ExpressionTyping<'_, '_> {
         self.modules().template_value(expr, module, &fields, None)
     }
 
+    /// The declaration `path` names when it holds a value.
+    fn value_named_by(&self, path: crate::pom::PathId) -> Option<crate::pom::DeclarationId> {
+        let Some(PomResolution::Declaration(named)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return None };
+        use crate::pom::DeclarationKind;
+        matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Binding(_) | DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Port(_)).then_some(named)
+    }
+
     /// The type of the value the template expression `expr` applies again (P5.5): the read of the declaration `base`.
     pub(in crate::types) fn template_base_type(&mut self, expr: BodyExpressionId, base: crate::pom::DeclarationId) -> Option<CheckedType> {
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
@@ -517,25 +546,21 @@ impl ExpressionTyping<'_, '_> {
                             let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), fields);
                             self.modules().template_value(expr, *module, &fields, None)
                         }
-            // a name that is no struct: the diagnostic says what it is
-            BodyExpressionKind::Struct { path, fields, class: StructClass::Unclassified } => self.struct_expression(expr, *path, fields),
+            // a value of module type takes a block as a template written out does (`one { r: 1k }`, P5.5); any other name that is
+            // no struct gets the diagnostic that says what it is
+            BodyExpressionKind::Struct { path, fields, class: StructClass::Unclassified } => match self.value_named_by(*path) {
+                Some(head) => match self.template_base_type(expr, head)? {
+                    CheckedType::Module(held) => self.modules().typed_template(expr, held.declaration, fields),
+                    _ => self.struct_expression(expr, *path, fields),
+                },
+                None => self.struct_expression(expr, *path, fields),
+            },
             // a `let` is read by the condition it is (§1.8.2), and a malformed expression has the parser's diagnostic
             BodyExpressionKind::Let { .. } | BodyExpressionKind::Error => {
                 self.broken_invariant(file, node.span, "an expression no rule types reached the checker");
                 None
             }
         }
-    }
-
-    /// `include_str(path)` is the text of a file, a `str`, and a const expression wherever an expression stands (§20 rule 1): its
-    /// one argument is a position of row 6 of T1, so a path later than `const` is `E0611` (the judge says it). Its one
-    /// argument is a `str`.
-    pub(super) fn include_str(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
-        if let [argument] = args {
-            self.state.positions.note(argument.value, 6, "the path of `include_str`");
-        }
-        self.apply(expr, &[CheckedType::Str], args)?;
-        Some(CheckedType::Str)
     }
 
     /// Notes that the value of `expr`, an arithmetic expression through parentheses, is bound by a `let` with no type, so an
@@ -678,11 +703,11 @@ impl ExpressionTyping<'_, '_> {
         if let CheckedType::Param(param) = source {
             return self.bound_gives_cast(*param, target);
         }
-        let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
+        let Some((function, trait_declaration)) = design.language_items().declaration(LanguageItem::AsCastFunction).and_then(|function| Some((function, design.declaration_data(function).parent?))) else { return false };
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         // the impls that apply to the source: written for it, or blanket with every bound met (an enum without fields, `EnumWithoutFields`)
         let table = std::rc::Rc::clone(&self.state.traits);
-        let owners: Vec<DeclarationId> = table.implementing(source, trait_declaration, &mut |candidate, bound| BoundCheck::new(&mut *self).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect();
+        let owners: Vec<DeclarationId> = table.implementing(source, trait_declaration, &mut BoundCheck::new(self)).iter().map(|entry| entry.declaration).collect();
         owners.into_iter().any(|owner| {
             let Some((Some(self_type), arguments)) = BoundCheck::new(self).impl_header(owner, trait_declaration, source) else { return false };
             let Some(GenericValue::Type(wanted)) = arguments.first() else { return false };
@@ -699,7 +724,7 @@ impl ExpressionTyping<'_, '_> {
     /// (`T: EnumWithoutFields` and the blanket `As<UInt<M>>` of `std`), the `cast` with the target its argument.
     fn bound_gives_cast(&mut self, param: DeclarationId, target: &CheckedType) -> bool {
         let design = self.state.design;
-        let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
+        let Some((function, trait_declaration)) = design.language_items().declaration(LanguageItem::AsCastFunction).and_then(|function| Some((function, design.declaration_data(function).parent?))) else { return false };
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let given = self.generics().trait_member_candidates(param, crate::types::AssociatedName::function(&name));
         let written = given.into_iter().any(|(item, arguments)| {

@@ -1,7 +1,7 @@
 //! The solver's config home: every tunable schedule/gain/trace knob as typed,
 //! defaulted, documented fields. This module is **data** — no logic beyond
-//! construction. `GminSchedule`/`SourceSchedule` parameterize the homotopy
-//! strategies (owned by [`ConvergencePlan`](crate::convergence::ConvergencePlan)),
+//! construction. `GminSchedule`/`SourceSchedule` parameterize the homotopies
+//! of [`convergence`](crate::convergence),
 //! `StepperGains` parameterizes the transient PI stepper, and `TraceFlags`
 //! carries the diagnostic toggles that used to be read from `PIPERINE_TRACE_*`
 //! env vars inline. Every default equals the literal it replaced (parity).
@@ -10,7 +10,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 /// Gmin-stepping homotopy schedule (SPICE gmin stepping). The defaults are the
-/// literals that used to live inline in `GminStepping::converge`.
+/// literals that used to live inline in `gmin_stepping`.
 #[derive(Debug, Clone, Copy)]
 pub struct GminSchedule {
     /// Starting extra conductance to ground (100 mS — the "easy" problem).
@@ -50,7 +50,7 @@ impl Default for GminSchedule {
 }
 
 /// Source-stepping homotopy schedule (SPICE source stepping). The defaults are
-/// the literals that used to live inline in `SourceStepping::converge`.
+/// the literals that used to live inline in `source_stepping`.
 #[derive(Debug, Clone, Copy)]
 pub struct SourceSchedule {
     /// Shunt conductance conditioning the exponential turn-on knee (the
@@ -93,11 +93,8 @@ impl Default for SourceSchedule {
     }
 }
 
-/// The two homotopy schedules as one family — the config a [`ConvergencePlan`]
-/// owns and hands to each [`HomotopyStrategy`] it drives.
-///
-/// [`ConvergencePlan`]: crate::convergence::ConvergencePlan
-/// [`HomotopyStrategy`]: crate::convergence::HomotopyStrategy
+/// The two homotopy schedules as one family, those [`HomotopyDriver::operating_point`](crate::convergence::HomotopyDriver::operating_point)
+/// ramps by.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Schedules {
     /// Schedule for the extra conductance in gmin stepping.
@@ -107,7 +104,7 @@ pub struct Schedules {
 }
 
 /// PI timestep-controller gains (transient). The defaults are the literals
-/// that used to live inline in `PiController::{propose_time_step, reject_time_step}` and its
+/// that used to live inline in `PiController` and its
 /// `Default` impl.
 #[derive(Debug, Clone, Copy)]
 pub struct StepperGains {

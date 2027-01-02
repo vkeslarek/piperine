@@ -21,7 +21,7 @@ pub enum Coordinate {
 
 impl Coordinate {
     /// Formats the comparison location for a parity failure.
-    fn describe(&self) -> String {
+    pub(crate) fn describe(&self) -> String {
         match self {
             Coordinate::OperatingPoint => "operating point".to_string(),
             Coordinate::Sweep(value) => format!("sweep value {value:e}"),

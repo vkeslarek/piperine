@@ -146,13 +146,6 @@ impl Typing {
         }
     }
 
-    /// `same(a, b)`: two values of one type that has a `Repr` layout, compared level by level (a `Logic` included); a
-    /// plain `bool` (§22.1.4).
-    pub(crate) fn same(a: &ValueType, b: &ValueType) -> Option<ValueType> {
-        let fits = Typing::laid_out(a) && a == b;
-        fits.then_some(ValueType::Bool)
-    }
-
     /// One read of `cast::<A, B>(value)` (§22.1.3 rule 3), when `to` has the level count of the value's type: whether the
     /// levels name a value (`bool`), or that value (`to`).
     pub(crate) fn level_cast(value: &ValueType, to: &ValueType, part: PresencePart, types: &[TypeData]) -> Option<ValueType> {
@@ -172,7 +165,6 @@ impl Typing {
 
     /// Whether the receiver and the arguments have the types a method asks for.
     fn operands_fit(operands: MethodOperands, base: &ValueType, args: &[&ValueType]) -> bool {
-        let signed = matches!(base, ValueType::Integer(_));
         let float = base.is_float();
         let same = args.iter().all(|a| *a == base);
         let all = |wanted: ValueType| args.iter().all(|a| **a == wanted);
@@ -181,8 +173,7 @@ impl Typing {
             MethodOperands::Float => float,
             MethodOperands::Floats => float && same,
             MethodOperands::FloatToInteger => float && all(ValueType::Integer(32)),
-            MethodOperands::Sign => float || signed,
-            MethodOperands::Signed => signed,
+            MethodOperands::Sign => float || matches!(base, ValueType::Integer(_)),
             MethodOperands::Integer => base.is_integer(),
             MethodOperands::Integers => base.is_integer() && same,
             MethodOperands::IntegerByCount => base.is_integer() && all(ValueType::UnsignedInteger(32)),

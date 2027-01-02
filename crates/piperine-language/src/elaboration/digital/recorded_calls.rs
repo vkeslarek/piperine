@@ -484,7 +484,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The statement `if condition { statements }`.
     fn when(&mut self, condition: LoweredExpr, statements: Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredStmt {
-        let then = self.emit(Expression::Block { statements, value: None }, ValueType::Unit, origin.clone());
+        let then = self.block_of(statements, origin);
         let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
         let tested = self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin.clone());
         self.statement(Statement::Expression(tested))

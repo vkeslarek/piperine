@@ -66,3 +66,35 @@ fn diag04_ac2_method_does_not_exist_receiver_str_tuple() {
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0161"], "{body}: {found:?}");
     }
 }
+
+/// The help lines of the diagnostics of a source over the embedded standard library.
+struct Helps;
+
+impl Helps {
+    /// Those of its parse and resolution, else those of the check of `Top`.
+    fn of(src: &str) -> Vec<String> {
+        let design = piperine_language::pom::Design::builder().source("top.msl", src).build();
+        let mut found = design.diagnostics().to_vec();
+        if found.is_empty() {
+            found = piperine_language::types::Types::check(&design, "Top").err().unwrap_or_default();
+        }
+        found.into_iter().map(|found| found.diagnostic.help.unwrap_or_default()).collect()
+    }
+}
+
+#[test]
+fn a_refusal_says_the_closed_set_or_how_it_is_written() {
+    const R: &str = "module R(p: Electrical, n: Electrical) { r: f64 = 1.0; }\n";
+    for (src, help) in [
+        ("module Top() { let r = R(gnd, gnd) { ohms: 1.0 }; }", "its params are `r`"),
+        ("module Top() { let r = R(gnd); }", "its ports are `p`, `n`"),
+        ("struct Pt { x: f64, y: f64 }\nmodule Top() { p: Pt = Pt { x: 1.0, y: 2.0 }; q: f64 = p.z; }", "its fields are `x`, `y`"),
+        ("module Top() { let r = R(gnd, 0); }", "ground is written `gnd`, not `0`"),
+        ("module Top() { let r = R(gnd, gnd) { r: 1 }; }", "a literal of `f64` is written with a point or an SI suffix and no quotes: `1.0`, `1k`, `1e-9`"),
+        ("module Top() { let r = R(gnd, gnd) { r: 1kohm }; }", "a number takes one SI suffix of T G M k m u n p f a"),
+        ("module Top() { R(gnd, gnd) { r: 1.0 }; }", "an instance is placed with a name, `let x1 = Device(..);`"),
+    ] {
+        let helps = Helps::of(&format!("{R}{src}\n"));
+        assert!(helps.iter().any(|found| found.starts_with(help)), "{src}: {helps:?}");
+    }
+}

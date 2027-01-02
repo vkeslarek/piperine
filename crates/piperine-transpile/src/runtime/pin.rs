@@ -56,7 +56,7 @@ pub trait Carried: Copy + PartialEq {
     fn encode(self, out: &mut [u8]);
     /// The value of `bytes[..WIDTH]`.
     fn decode(bytes: &[u8]) -> Self;
-    /// The value whose bytes are all zero: what the payload of a `None` unpacks to, for a type Rust gives no `Default`.
+    /// The value whose bytes are all zero, for a type Rust gives no `Default`.
     fn zeroed() -> Self {
         Self::decode(&vec![0u8; Self::WIDTH])
     }
@@ -396,364 +396,11 @@ impl PinTag {
     }
 }
 
-// ---- composite carried types (§2): tuples, arrays and `Option` ----------------------------------------------
+// ---- composite carried types (§2): arrays -----------------------------------------------------------------
 //
 // The value bytes of a composite are those of its parts one after another, the first lowest, then
-// its levels are the parts' levels in the same order.
-
-impl<A: Carried> Carried for (A,) {
-    const WIDTH: usize = A::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A,) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at),)
-    }
-    const LEVELS: u32 = A::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A,) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at),)
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A,)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?,))
-    }
-}
-
-impl<A: Carried, B: Carried> Carried for (A, B) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
-
-impl<A: Carried, B: Carried, C: Carried> Carried for (A, B, C) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH + C::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-        PinField::write(self.2, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B, C) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS + C::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels(), self.2.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B, C) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B, C)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
-
-impl<A: Carried, B: Carried, C: Carried, D: Carried> Carried for (A, B, C, D) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH + C::WIDTH + D::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-        PinField::write(self.2, out, &mut at);
-        PinField::write(self.3, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B, C, D) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS + C::LEVELS + D::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels(), self.2.to_levels(), self.3.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B, C, D) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B, C, D)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
-
-impl<A: Carried, B: Carried, C: Carried, D: Carried, E: Carried> Carried for (A, B, C, D, E) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH + C::WIDTH + D::WIDTH + E::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-        PinField::write(self.2, out, &mut at);
-        PinField::write(self.3, out, &mut at);
-        PinField::write(self.4, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B, C, D, E) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS + C::LEVELS + D::LEVELS + E::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels(), self.2.to_levels(), self.3.to_levels(), self.4.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B, C, D, E) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B, C, D, E)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
-
-impl<A: Carried, B: Carried, C: Carried, D: Carried, E: Carried, F: Carried> Carried for (A, B, C, D, E, F) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH + C::WIDTH + D::WIDTH + E::WIDTH + F::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-        PinField::write(self.2, out, &mut at);
-        PinField::write(self.3, out, &mut at);
-        PinField::write(self.4, out, &mut at);
-        PinField::write(self.5, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B, C, D, E, F) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS + C::LEVELS + D::LEVELS + E::LEVELS + F::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels(), self.2.to_levels(), self.3.to_levels(), self.4.to_levels(), self.5.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B, C, D, E, F) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B, C, D, E, F)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
-
-impl<A: Carried, B: Carried, C: Carried, D: Carried, E: Carried, F: Carried, G: Carried> Carried for (A, B, C, D, E, F, G) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH + C::WIDTH + D::WIDTH + E::WIDTH + F::WIDTH + G::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-        PinField::write(self.2, out, &mut at);
-        PinField::write(self.3, out, &mut at);
-        PinField::write(self.4, out, &mut at);
-        PinField::write(self.5, out, &mut at);
-        PinField::write(self.6, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B, C, D, E, F, G) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS + C::LEVELS + D::LEVELS + E::LEVELS + F::LEVELS + G::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels(), self.2.to_levels(), self.3.to_levels(), self.4.to_levels(), self.5.to_levels(), self.6.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B, C, D, E, F, G) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B, C, D, E, F, G)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
-
-impl<A: Carried, B: Carried, C: Carried, D: Carried, E: Carried, F: Carried, G: Carried, H: Carried> Carried for (A, B, C, D, E, F, G, H) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH + C::WIDTH + D::WIDTH + E::WIDTH + F::WIDTH + G::WIDTH + H::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-        PinField::write(self.2, out, &mut at);
-        PinField::write(self.3, out, &mut at);
-        PinField::write(self.4, out, &mut at);
-        PinField::write(self.5, out, &mut at);
-        PinField::write(self.6, out, &mut at);
-        PinField::write(self.7, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B, C, D, E, F, G, H) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS + C::LEVELS + D::LEVELS + E::LEVELS + F::LEVELS + G::LEVELS + H::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels(), self.2.to_levels(), self.3.to_levels(), self.4.to_levels(), self.5.to_levels(), self.6.to_levels(), self.7.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B, C, D, E, F, G, H) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B, C, D, E, F, G, H)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
-
-impl<A: Carried, B: Carried, C: Carried, D: Carried, E: Carried, F: Carried, G: Carried, H: Carried, I: Carried> Carried for (A, B, C, D, E, F, G, H, I) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH + C::WIDTH + D::WIDTH + E::WIDTH + F::WIDTH + G::WIDTH + H::WIDTH + I::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-        PinField::write(self.2, out, &mut at);
-        PinField::write(self.3, out, &mut at);
-        PinField::write(self.4, out, &mut at);
-        PinField::write(self.5, out, &mut at);
-        PinField::write(self.6, out, &mut at);
-        PinField::write(self.7, out, &mut at);
-        PinField::write(self.8, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B, C, D, E, F, G, H, I) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS + C::LEVELS + D::LEVELS + E::LEVELS + F::LEVELS + G::LEVELS + H::LEVELS + I::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels(), self.2.to_levels(), self.3.to_levels(), self.4.to_levels(), self.5.to_levels(), self.6.to_levels(), self.7.to_levels(), self.8.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B, C, D, E, F, G, H, I) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B, C, D, E, F, G, H, I)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
-
-impl<A: Carried, B: Carried, C: Carried, D: Carried, E: Carried, F: Carried, G: Carried, H: Carried, I: Carried, J: Carried> Carried for (A, B, C, D, E, F, G, H, I, J) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH + C::WIDTH + D::WIDTH + E::WIDTH + F::WIDTH + G::WIDTH + H::WIDTH + I::WIDTH + J::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-        PinField::write(self.2, out, &mut at);
-        PinField::write(self.3, out, &mut at);
-        PinField::write(self.4, out, &mut at);
-        PinField::write(self.5, out, &mut at);
-        PinField::write(self.6, out, &mut at);
-        PinField::write(self.7, out, &mut at);
-        PinField::write(self.8, out, &mut at);
-        PinField::write(self.9, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B, C, D, E, F, G, H, I, J) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS + C::LEVELS + D::LEVELS + E::LEVELS + F::LEVELS + G::LEVELS + H::LEVELS + I::LEVELS + J::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels(), self.2.to_levels(), self.3.to_levels(), self.4.to_levels(), self.5.to_levels(), self.6.to_levels(), self.7.to_levels(), self.8.to_levels(), self.9.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B, C, D, E, F, G, H, I, J) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B, C, D, E, F, G, H, I, J)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
-
-impl<A: Carried, B: Carried, C: Carried, D: Carried, E: Carried, F: Carried, G: Carried, H: Carried, I: Carried, J: Carried, K: Carried> Carried for (A, B, C, D, E, F, G, H, I, J, K) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH + C::WIDTH + D::WIDTH + E::WIDTH + F::WIDTH + G::WIDTH + H::WIDTH + I::WIDTH + J::WIDTH + K::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-        PinField::write(self.2, out, &mut at);
-        PinField::write(self.3, out, &mut at);
-        PinField::write(self.4, out, &mut at);
-        PinField::write(self.5, out, &mut at);
-        PinField::write(self.6, out, &mut at);
-        PinField::write(self.7, out, &mut at);
-        PinField::write(self.8, out, &mut at);
-        PinField::write(self.9, out, &mut at);
-        PinField::write(self.10, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B, C, D, E, F, G, H, I, J, K) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS + C::LEVELS + D::LEVELS + E::LEVELS + F::LEVELS + G::LEVELS + H::LEVELS + I::LEVELS + J::LEVELS + K::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels(), self.2.to_levels(), self.3.to_levels(), self.4.to_levels(), self.5.to_levels(), self.6.to_levels(), self.7.to_levels(), self.8.to_levels(), self.9.to_levels(), self.10.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B, C, D, E, F, G, H, I, J, K) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B, C, D, E, F, G, H, I, J, K)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
-
-impl<A: Carried, B: Carried, C: Carried, D: Carried, E: Carried, F: Carried, G: Carried, H: Carried, I: Carried, J: Carried, K: Carried, L: Carried> Carried for (A, B, C, D, E, F, G, H, I, J, K, L) {
-    const WIDTH: usize = A::WIDTH + B::WIDTH + C::WIDTH + D::WIDTH + E::WIDTH + F::WIDTH + G::WIDTH + H::WIDTH + I::WIDTH + J::WIDTH + K::WIDTH + L::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        let mut at = 0;
-        PinField::write(self.0, out, &mut at);
-        PinField::write(self.1, out, &mut at);
-        PinField::write(self.2, out, &mut at);
-        PinField::write(self.3, out, &mut at);
-        PinField::write(self.4, out, &mut at);
-        PinField::write(self.5, out, &mut at);
-        PinField::write(self.6, out, &mut at);
-        PinField::write(self.7, out, &mut at);
-        PinField::write(self.8, out, &mut at);
-        PinField::write(self.9, out, &mut at);
-        PinField::write(self.10, out, &mut at);
-        PinField::write(self.11, out, &mut at);
-    }
-    fn decode(bytes: &[u8]) -> (A, B, C, D, E, F, G, H, I, J, K, L) {
-        let mut at = 0;
-        (PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
-    }
-    const LEVELS: u32 = A::LEVELS + B::LEVELS + C::LEVELS + D::LEVELS + E::LEVELS + F::LEVELS + G::LEVELS + H::LEVELS + I::LEVELS + J::LEVELS + K::LEVELS + L::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        LevelWords::concatenate([self.0.to_levels(), self.1.to_levels(), self.2.to_levels(), self.3.to_levels(), self.4.to_levels(), self.5.to_levels(), self.6.to_levels(), self.7.to_levels(), self.8.to_levels(), self.9.to_levels(), self.10.to_levels(), self.11.to_levels()])
-    }
-    fn from_levels(words: &LevelWords) -> (A, B, C, D, E, F, G, H, I, J, K, L) {
-        let mut at = 0;
-        (PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at), PinField::levels(words, &mut at))
-    }
-    fn try_from_levels(words: &LevelWords) -> Option<(A, B, C, D, E, F, G, H, I, J, K, L)> {
-        let mut at = 0;
-        Some((PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
-    }
-}
+// its levels are the parts' levels in the same order. A struct's impl and a tuple's are printed in the
+// design that holds it (`print/types.rs`).
 
 /// An array of any length is carried (`Default` is no part of `Carried`: Rust gives it up to 32 elements, and `encode`
 /// of a 64-level layout is a `[bool; 64]`): element 0 is the lowest.
@@ -791,65 +438,64 @@ impl<T: Carried, const N: usize> Carried for [T; N] {
     }
 }
 
-/// `Option<T>`: level 0 is the tag, true for `Some`, then `T`'s levels (all false for `None`); the
-/// bytes are a tag byte, then `T`'s value bytes (all zero for `None`).
-impl<T: Carried> Carried for Option<T> {
-    const WIDTH: usize = 1 + T::WIDTH;
-    fn encode(self, out: &mut [u8]) {
-        out[..Self::WIDTH].fill(0);
-        if let Some(value) = self {
-            out[0] = 1;
-            value.encode(&mut out[1..Self::WIDTH]);
-        }
-    }
-    fn decode(bytes: &[u8]) -> Option<T> {
-        (bytes[0] != 0).then(|| T::decode(&bytes[1..Self::WIDTH]))
-    }
-    const LEVELS: u32 = 1 + T::LEVELS;
-    fn to_levels(self) -> LevelWords {
-        match self {
-            Some(value) => LevelWords::concatenate([LevelWords::of(1, 1), value.to_levels()]),
-            None => LevelWords::concatenate([LevelWords::of(0, 1), LevelWords::zeros(T::LEVELS)]),
-        }
-    }
-    fn from_levels(words: &LevelWords) -> Option<T> {
-        words.get(0).then(|| T::from_levels(&words.slice(1, T::LEVELS)))
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Carried, LevelWords, RecordColumn, RecordLog};
+    use super::{Carried, LevelWords, PinField, RecordColumn, RecordLog};
     use crate::runtime::panic_text::PanicText;
     use crate::runtime::integer::{Integer, UnsignedInteger};
     use piperine_abi::layout::{HIGH, LOW};
     use piperine_ir::{TypeConstant, IrReal, ValueType};
     use piperine_plan::CarrierLayout;
 
+    /// Two parts carried as a design prints a struct or a tuple of them: one after another, the first lowest.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    struct Pair<A, B>(A, B);
+
+    impl<A: Carried, B: Carried> Carried for Pair<A, B> {
+        const WIDTH: usize = A::WIDTH + B::WIDTH;
+        fn encode(self, out: &mut [u8]) {
+            let mut at = 0;
+            PinField::write(self.0, out, &mut at);
+            PinField::write(self.1, out, &mut at);
+        }
+        fn decode(bytes: &[u8]) -> Self {
+            let mut at = 0;
+            Pair(PinField::read(bytes, &mut at), PinField::read(bytes, &mut at))
+        }
+        const LEVELS: u32 = A::LEVELS + B::LEVELS;
+        fn to_levels(self) -> LevelWords {
+            LevelWords::concatenate([self.0.to_levels(), self.1.to_levels()])
+        }
+        fn from_levels(words: &LevelWords) -> Self {
+            let mut at = 0;
+            Pair(PinField::levels(words, &mut at), PinField::levels(words, &mut at))
+        }
+        fn try_from_levels(words: &LevelWords) -> Option<Self> {
+            let mut at = 0;
+            Some(Pair(PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
+        }
+    }
+
     #[test]
     fn composite_levels_follow_the_section_2_table() {
         // §2 table: a tuple concatenates its fields, `.0` lowest; an array its elements, element 0
-        // lowest; `Option<T>` has the tag at level 0 (true for `Some`), then `T`
-        let pair = (UnsignedInteger::<3>::new(0b101), true);
-        assert_eq!(<(UnsignedInteger<3>, bool)>::LEVELS, 4);
+        // lowest
+        let pair = Pair(UnsignedInteger::<3>::new(0b101), true);
+        assert_eq!(Pair::<UnsignedInteger<3>, bool>::LEVELS, 4);
         assert_eq!(pair.to_levels(), LevelWords::of(0b1101, 4), "the tuple: .0 in levels 0 to 2, then the bool");
-        assert_eq!(<(UnsignedInteger<3>, bool)>::from_levels(&LevelWords::of(0b1101, 4)), pair);
+        assert_eq!(Pair::<UnsignedInteger<3>, bool>::from_levels(&LevelWords::of(0b1101, 4)), pair);
         let elements = [UnsignedInteger::<2>::new(1), UnsignedInteger::<2>::new(2), UnsignedInteger::<2>::new(3)];
         assert_eq!(elements.to_levels(), LevelWords::of(0b11_10_01, 6), "the array: element 0 lowest");
         assert_eq!(<[UnsignedInteger<2>; 3]>::from_levels(&LevelWords::of(0b11_10_01, 6)), elements);
-        assert_eq!(Some(UnsignedInteger::<3>::new(0b101)).to_levels(), LevelWords::of(0b1011, 4), "Some: the tag true, then the payload");
-        assert_eq!(None::<UnsignedInteger<3>>.to_levels(), LevelWords::zeros(4), "None: the tag false and the payload all false");
-        assert_eq!(<Option<UnsignedInteger<3>>>::from_levels(&LevelWords::of(0b1011, 4)), Some(UnsignedInteger::<3>::new(0b101)));
-        assert_eq!(<Option<UnsignedInteger<3>>>::from_levels(&LevelWords::of(0b1010, 4)), None, "a clear tag is None whatever the payload levels");
 
         // more than 64 levels: a real and a byte are 72 levels in two words, read and moved by level
-        let wide = (-2.5f64, UnsignedInteger::<8>::new(0b1000_0001));
+        let wide = Pair(-2.5f64, UnsignedInteger::<8>::new(0b1000_0001));
         let levels = wide.to_levels();
         assert_eq!(levels.len(), 72);
         assert_eq!(levels.low(), (-2.5f64).to_bits());
         assert!(levels.get(64) && !levels.get(65) && levels.get(71), "the byte sits in levels 64 to 71");
-        assert_eq!(<(f64, UnsignedInteger<8>)>::from_levels(&levels), wide);
-        assert_ne!(wide.to_levels(), (-2.5f64, UnsignedInteger::<8>::new(0b1000_0011)).to_levels(), "the levels of both words are compared");
+        assert_eq!(Pair::<f64, UnsignedInteger<8>>::from_levels(&levels), wide);
+        assert_ne!(wide.to_levels(), Pair(-2.5f64, UnsignedInteger::<8>::new(0b1000_0011)).to_levels(), "the levels of both words are compared");
     }
 
     #[test]
@@ -860,9 +506,9 @@ mod tests {
         assert_eq!(UnsignedInteger::<1>::from_levels(&true.to_levels()), UnsignedInteger::<1>::new(1));
         assert_eq!(bool::from_levels(&UnsignedInteger::<1>::new(0).to_levels()), false);
         assert_eq!(UnsignedInteger::<64>::from_levels(&1.0f64.to_levels()), UnsignedInteger::<64>::new(1.0f64.to_bits()));
-        let pair = (UnsignedInteger::<3>::new(0b101), true);
+        let pair = Pair(UnsignedInteger::<3>::new(0b101), true);
         assert_eq!(UnsignedInteger::<4>::from_levels(&pair.to_levels()), UnsignedInteger::<4>::new(0b1101));
-        assert_eq!(<(UnsignedInteger<3>, bool)>::from_levels(&UnsignedInteger::<4>::new(0b1101).to_levels()), pair);
+        assert_eq!(Pair::<UnsignedInteger<3>, bool>::from_levels(&UnsignedInteger::<4>::new(0b1101).to_levels()), pair);
     }
 
     #[test]
@@ -872,7 +518,6 @@ mod tests {
         assert_ne!(UnsignedInteger::<8>::new(9).to_levels(), UnsignedInteger::<8>::new(8).to_levels());
         assert_eq!(f64::NAN.to_levels(), f64::NAN.to_levels());
         assert_ne!(0.0f64.to_levels(), (-0.0f64).to_levels());
-        assert_ne!(Some(UnsignedInteger::<3>::new(2)).to_levels(), None::<UnsignedInteger<3>>.to_levels(), "Some and None differ in the tag level");
     }
 
     #[test]
@@ -893,16 +538,11 @@ mod tests {
         assert_eq!(bool::from_pin(&HIGH), true);
         assert_eq!(f64::from_pin(&(-0.25f64).pin()), -0.25);
         // the bytes of a composite: the parts' value bytes one after another
-        let pair = (UnsignedInteger::<3>::new(0b101), true);
-        assert_eq!(<(UnsignedInteger<3>, bool)>::WIDTH, 2);
+        let pair = Pair(UnsignedInteger::<3>::new(0b101), true);
+        assert_eq!(Pair::<UnsignedInteger<3>, bool>::WIDTH, 2);
         assert_eq!(pair.pin(), vec![0b101, 1]);
-        assert_eq!(<(UnsignedInteger<3>, bool)>::from_pin(&[0b101, 1]), pair);
+        assert_eq!(Pair::<UnsignedInteger<3>, bool>::from_pin(&[0b101, 1]), pair);
         assert_eq!([UnsignedInteger::<2>::new(1), UnsignedInteger::<2>::new(2), UnsignedInteger::<2>::new(3)].pin(), vec![1, 2, 3]);
-        assert_eq!(<Option<UnsignedInteger<3>>>::from_pin(&Some(UnsignedInteger::<3>::new(6)).pin()), Some(UnsignedInteger::<3>::new(6)));
-        assert_eq!(None::<UnsignedInteger<3>>.pin(), vec![0, 0]);
-        let mut padded = [9u8, 9];
-        None::<UnsignedInteger<3>>.encode(&mut padded);
-        assert_eq!(padded, [0, 0], "None encodes its payload as zeros");
     }
 
     #[test]

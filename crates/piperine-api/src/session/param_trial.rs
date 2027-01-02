@@ -10,11 +10,9 @@ use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::fusion::FusionDecision;
 use crate::host_value::HostValue;
-use crate::leaf_input::LeafInput;
-use crate::param_text::ParamText;
 use crate::params::Params;
 use crate::pins::FittedPins;
-use crate::request::RunSpec;
+use crate::request::{RequestAnalysis, RunSpec};
 
 /// The params of a request, read and not written.
 pub(crate) struct ParamTrial<'d> {
@@ -33,8 +31,8 @@ impl<'d> ParamTrial<'d> {
     /// session of `spec` gives; a `where` its values make false is not, for a point may give the values that keep it.
     pub(crate) fn of(design: &'d CompiledDesign, spec: &RunSpec) -> Result<ParamTrial<'d>, Failure> {
         let request = design.resolved(spec)?;
-        if let Some(swept) = &request.swept {
-            swept.param.refuse_structural(design.ir(), design.compiled().external_structure())?;
+        if let (Some(swept), RequestAnalysis::Dc { from, .. }) = (&request.swept, &spec.analysis) {
+            swept.refuse_structural(design.ir(), design.compiled().external_structure(), &HostValue::Real(*from))?;
         }
         let fusion = FusionDecision::of(&spec.options, design.ir()).with_gradients(!spec.differentiated().is_empty()).choice(&spec.options);
         let circuit = Session::circuit_of(design, &spec.options, fusion)?;
@@ -54,16 +52,13 @@ impl<'d> ParamTrial<'d> {
     /// over it.
     pub(crate) fn takes(&self, path: &str, value: &HostValue) -> Result<(), Failure> {
         let ir = self.design.ir();
-        let target = match value {
-            HostValue::Real(_) => ParamTarget::resolve(ir, ir.top().path(), path)?,
-            _ => ParamTarget::resolve_text(ir, ir.top().path(), path)?,
-        };
+        let target = ParamTarget::resolve(ir, ir.top().path(), path, Some(value))?;
         // the value of a point is written over by a sweep of the same leaf, or of the whole param it is a part of
         if self.swept.as_ref().is_some_and(|swept| swept.covers(&target) || target.covers(swept)) {
             let message = format!("`{path}` names `{}`, the param the `dc` analysis itself sweeps: the analysis would write over the value of the point", target.param.label());
             return Err(Failure::Host { code: "P0010", message });
         }
-        if target.param.fixes_design(ir) {
+        if target.param.fixes_design(ir) && !target.keeps_the_variant(ir, value) {
             return self.reads_structural(&target, value);
         }
         let mut joint = JointParams::over(ir, self.params.clone());
@@ -74,12 +69,6 @@ impl<'d> ParamTrial<'d> {
     /// Whether `value` is one the param `target`, whose value the elaboration takes, reads: the elaborator takes it, and no pin.
     fn reads_structural(&self, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
         Session::refuse_kind(self.design.ir(), &self.params, target, value)?;
-        let (instance, param) = (target.param.instance.as_str(), target.param.param.as_str());
-        match (&target.leaf, value) {
-            (Some(leaf), HostValue::Real(real)) => self.params.leaf_change(instance, param, leaf, &LeafInput::Number(*real)).map(drop),
-            (Some(leaf), other) => self.params.leaf_change(instance, param, leaf, &LeafInput::Text(other.shown())).map(drop),
-            (None, HostValue::Real(real)) => target.param.refuse_unfit_number(self.design.ir(), &self.params, *real),
-            (None, other) => ParamText::read(self.design.ir(), &target.param, &other.shown()).map(drop),
-        }
+        Session::refuse_value(self.design.ir(), &self.params, target, value)
     }
 }

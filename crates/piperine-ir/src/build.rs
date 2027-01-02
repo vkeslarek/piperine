@@ -11,10 +11,11 @@ pub use error::BuildError;
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::differentiate::GivenFunctions;
-use crate::model::reading::carrier_uses::CarrierUsesMemo;
+use crate::differentiate::{BodyPartials, Differentiation, LaneKey};
+use crate::model::reading::memo::Memo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, TypeConstant, HistorySite, HistorySiteId, HistorySites, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, TypeNames, ValueType,
 };
 
@@ -177,6 +178,8 @@ pub struct IrBuilder {
     /// The tangent function of each function the differentiation made or is making, one for each set of functions the function is known
     /// to be given.
     tangents: BTreeMap<(FunctionId, GivenFunctions), FunctionId>,
+    /// The function of the written partials of each function and pattern of its arguments.
+    lane_functions: BTreeMap<LaneKey, FunctionId>,
     /// The function that gives the zero tangent of each enum that holds a value of itself.
     zero_tangents: BTreeMap<IrTypeId, FunctionId>,
     /// Where each name stands among the named `let`s of each body that lists one.
@@ -239,6 +242,11 @@ impl IrBuilder {
         NatureId(self.natures.len() as u32 - 1)
     }
 
+    /// Whether the nature `nature` is conservative: it has a flow.
+    pub fn nature_has_flow(&self, nature: NatureId) -> bool {
+        self.natures.get(nature.0 as usize).is_some_and(|data| data.flow.is_some())
+    }
+
     /// The `ABSTOL` of the potential of `nature`; `None` for a nature that is not here.
     pub fn potential_tolerance(&self, nature: NatureId) -> Option<IrReal> {
         self.natures.get(nature.0 as usize).map(|data| data.potential.abstol)
@@ -276,14 +284,12 @@ impl IrBuilder {
             events: Vec::new(),
             reactions: Vec::new(),
             streams: Vec::new(),
-            derivatives: Vec::new(),
-            delays: Vec::new(),
-            convolutions: Vec::new(),
-            last_accepted: Vec::new(),
+            history_sites: HistorySites::default(),
             noise_sources: Vec::new(),
             session_parameters: Vec::new(),
             traces: Vec::new(),
             partial_derivatives: Vec::new(),
+            partials: None,
             whole_derivatives: Vec::new(),
             observables: Vec::new(),
             observation: Vec::new(),
@@ -375,6 +381,47 @@ impl IrBuilder {
         Ok(())
     }
 
+    /// Keeps the partials written of the `analog` block of `body`; an id this builder never handed out keeps none.
+    pub(crate) fn keep_partials(&mut self, body: BodyId, partials: BodyPartials) {
+        if let Ok(data) = self.body_data(body) {
+            data.partials = Some(partials);
+        }
+    }
+
+    /// The parts of body `body` added before, for the pass that writes its partials.
+    pub(crate) fn body_parts(&self, body: BodyId) -> Option<&BodyData> {
+        self.bodies.get(body.index())
+    }
+
+    /// The design `ir` with the partials of every `analog` block written (`Differentiation::of_partials`), for what prints
+    /// devices: elaboration writes none, so a check pays nothing for them. The table only appends to the arenas, so every
+    /// id of `ir` names what it named. A block that has its partials keeps them.
+    pub fn with_partials(ir: Ir) -> Ir {
+        let top = ir.top;
+        let mut builder = IrBuilder {
+            natures: ir.natures,
+            bodies: ir.bodies,
+            functions: ir.functions,
+            expressions: ir.expressions,
+            statements: ir.statements,
+            instances: ir.instances,
+            nodes: ir.nodes,
+            nets: ir.nets,
+            aliases: ir.aliases,
+            types: ir.types,
+            aggregates: ir.aggregates,
+            wides: ir.wides,
+            texts: ir.texts,
+            ..IrBuilder::default()
+        };
+        for index in 0..builder.bodies.len() {
+            if builder.bodies[index].partials.is_none() {
+                Differentiation::of_partials(&mut builder, BodyId(index as u32));
+            }
+        }
+        builder.finish(top)
+    }
+
     /// Records that the initial value of carrier `carrier` of `body` holds whoever drives it (`Body::keeps_initial_value`).
     pub fn keep_initial_value(&mut self, body: BodyId, carrier: u32) -> Result<(), BuildError> {
         self.body_data(body)?.kept_initial_values.insert(carrier);
@@ -415,33 +462,9 @@ impl IrBuilder {
         Ok(())
     }
 
-    /// Adds a derivative site to `body`: returns its index, the identity `Expression::Derivative`
-    /// reads it by.
-    pub fn derivative(&mut self, body: BodyId, derivative: Derivative) -> Result<u32, BuildError> {
-        let derivatives = &mut self.body_data(body)?.derivatives;
-        derivatives.push(derivative);
-        Ok(derivatives.len() as u32 - 1)
-    }
-
-    /// Adds a convolution site to `body`: returns its index, the identity `Expression::Convolution` reads it by.
-    pub fn convolution(&mut self, body: BodyId, site: ConvolutionSite) -> Result<u32, BuildError> {
-        let convolutions = &mut self.body_data(body)?.convolutions;
-        convolutions.push(site);
-        Ok(convolutions.len() as u32 - 1)
-    }
-
-    /// Adds a last-accepted site to `body`: returns its index, the identity `Expression::LastAccepted` reads it by.
-    pub fn last_accepted(&mut self, body: BodyId, site: LastAcceptedSite) -> Result<u32, BuildError> {
-        let sites = &mut self.body_data(body)?.last_accepted;
-        sites.push(site);
-        Ok(sites.len() as u32 - 1)
-    }
-
-    /// Adds a delay site to `body`: returns its index, the identity `Expression::Delay` reads it by.
-    pub fn delay(&mut self, body: BodyId, delay: DelaySite) -> Result<u32, BuildError> {
-        let delays = &mut self.body_data(body)?.delays;
-        delays.push(delay);
-        Ok(delays.len() as u32 - 1)
+    /// Adds a history site to `body`: returns its identity, which `Expression::History` reads it by.
+    pub fn history(&mut self, body: BodyId, site: HistorySite) -> Result<HistorySiteId, BuildError> {
+        Ok(self.body_data(body)?.history_sites.add(site))
     }
 
     /// Adds a noise source to `body`: returns its index, the identity `Expression::Noise` reads it by.
@@ -567,6 +590,7 @@ impl IrBuilder {
             locals: spec.locals,
             body: spec.body,
             instance: None,
+            tangent_of: None,
         });
         FunctionId(self.functions.len() as u32 - 1)
     }
@@ -759,7 +783,26 @@ impl IrBuilder {
     /// it is `spec` with a placeholder body, which [`IrBuilder::define_tangent`] replaces. Returns its id.
     pub(crate) fn begin_tangent(&mut self, call: (FunctionId, GivenFunctions), spec: BuildFunctionSpec) -> FunctionId {
         let reserved = self.function(spec);
+        self.functions[reserved.index()].tangent_of = Some(call.0);
         self.tangents.insert(call, reserved);
+        reserved
+    }
+
+    /// The function of the written partials made for `key`.
+    pub(crate) fn lane_function(&self, key: &LaneKey) -> Option<FunctionId> {
+        self.lane_functions.get(key).copied()
+    }
+
+    /// The name of the next function of the written partials of `function`, which is named `name`.
+    pub(crate) fn lane_name(&self, function: FunctionId, name: &str) -> String {
+        format!("{name}$partials{}", self.lane_functions.keys().filter(|(made, _)| *made == function).count())
+    }
+
+    /// Reserves the function of the written partials of `key`, before its body is written: `spec` with a placeholder
+    /// body, which [`IrBuilder::define_tangent`] replaces.
+    pub(crate) fn begin_lane_function(&mut self, key: LaneKey, spec: BuildFunctionSpec) -> FunctionId {
+        let reserved = self.function(spec);
+        self.lane_functions.insert(key, reserved);
         reserved
     }
 
@@ -994,7 +1037,10 @@ impl IrBuilder {
             aggregates: self.aggregates,
             wides: self.wides,
             texts: self.texts,
-            carrier_uses: CarrierUsesMemo::default(),
+            carrier_uses: Memo::default(),
+            paths: Memo::default(),
+            broken: Memo::default(),
+            written: Memo::default(),
         }
     }
 }

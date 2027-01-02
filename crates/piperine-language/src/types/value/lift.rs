@@ -50,10 +50,10 @@ impl ExpressionTyping<'_, '_> {
         if matches!(ty, CheckedType::Param(_)) {
             return Vec::new();
         }
-        let Some(trait_decl) = self.state.design.language_items().declaration(LanguageItem::Lift) else { return Vec::new() };
         let Some(trait_item) = self.state.design.language_items().declaration(LanguageItem::LiftLift) else { return Vec::new() };
+        let Some(trait_decl) = self.state.design.declaration_data(trait_item).parent else { return Vec::new() };
         let table = std::rc::Rc::clone(&self.state.traits);
-        let entries: Vec<_> = table.implementing(ty, trait_decl, &mut |candidate, bound| BoundCheck::new(self).satisfies(candidate, bound)).into_iter().cloned().collect();
+        let entries: Vec<_> = table.implementing(ty, trait_decl, &mut BoundCheck::new(self)).into_iter().cloned().collect();
         let name = self.state.design.declaration_data(trait_item).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let mut candidates = Vec::new();
         for entry in entries {
@@ -343,7 +343,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Whether two of the `Lift` impls of `expected` that accept one of `accepted` overlap.
     fn overlapping_lifts(&mut self, expected: &CheckedType, accepted: &[CheckedType]) -> bool {
-        let Some(trait_decl) = self.state.design.language_items().declaration(LanguageItem::Lift) else { return false };
+        let Some(trait_decl) = self.state.design.language_items().declaration(LanguageItem::LiftLift).and_then(|function| self.state.design.declaration_data(function).parent) else { return false };
         let implementations: Vec<DeclarationId> = self
             .lifts_into(expected)
             .into_iter()
@@ -378,12 +378,8 @@ impl ExpressionTyping<'_, '_> {
         self.record_lift(expr, expected, Instantiation { item: only.lift.item, arguments });
     }
 
-    /// Records that the argument `expr` is passed as `lift(expr)` for a parameter of type `expected`; the lift of `std` into
-    /// an enum is also read as the wrapping variant of it (`Some`).
+    /// Records that the argument `expr` is passed as `lift(expr)` for a parameter of type `expected`.
     fn record_lift(&mut self, expr: BodyExpressionId, expected: &CheckedType, lift: Instantiation) {
-        if matches!(expected, CheckedType::Enum(_)) && self.state.design.is_declared_in_std(lift.item) {
-            self.state.result.somes.insert(expr);
-        }
         self.reach(lift.item);
         self.state.result.lifts.insert(expr, LiftedArgument { lift, given: expected.clone() });
     }

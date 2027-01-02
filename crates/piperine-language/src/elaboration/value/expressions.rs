@@ -6,9 +6,11 @@
 //! An integer expression that reads only literals and constants is folded to one literal, by
 //! the rules the compiled code follows (`ConstEval`).
 
+use std::collections::BTreeSet;
+
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, FunctionId, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, FunctionId, Local, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::digital::references::{ReferenceName, ReferenceSelection};
@@ -16,7 +18,6 @@ use super::compound::EnumLayout;
 use super::operand_exits::{ExitArms, HeldOperand};
 use super::state::OuterCall;
 use crate::elaboration::constants::Bindings;
-use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::FunctionLowering;
 use crate::elaboration::functions::instances::ConcreteValue;
@@ -81,65 +82,6 @@ impl ValueTypes<'_, '_> {
 }
 
 impl ValueLowering<'_, '_, '_> {
-    /// The IR method a numeric row of Appendix H lowers to; `None` for the rows that lower
-    /// elsewhere (`exp`, `ln`, `sqrt`, `abs` of `f64` are `Math`; `checked_*` and the `Option`
-    /// and `bool` rows are pairs).
-    pub(super) fn ir_method(method: CalleeMethod) -> Option<IrMethod> {
-        Some(match method {
-            CalleeMethod::Min => IrMethod::Min,
-            CalleeMethod::Max => IrMethod::Max,
-            CalleeMethod::Clamp => IrMethod::Clamp,
-            CalleeMethod::Floor => IrMethod::Floor,
-            CalleeMethod::Sin => IrMethod::Sin,
-            CalleeMethod::Cos => IrMethod::Cos,
-            CalleeMethod::Tan => IrMethod::Tan,
-            CalleeMethod::Asin => IrMethod::Asin,
-            CalleeMethod::Acos => IrMethod::Acos,
-            CalleeMethod::Atan => IrMethod::Atan,
-            CalleeMethod::Atan2 => IrMethod::Atan2,
-            CalleeMethod::Sinh => IrMethod::Sinh,
-            CalleeMethod::Cosh => IrMethod::Cosh,
-            CalleeMethod::Tanh => IrMethod::Tanh,
-            CalleeMethod::Powf => IrMethod::Powf,
-            CalleeMethod::Powi => IrMethod::Powi,
-            CalleeMethod::Log10 => IrMethod::Log10,
-            CalleeMethod::Log2 => IrMethod::Log2,
-            CalleeMethod::Ceil => IrMethod::Ceil,
-            CalleeMethod::Round => IrMethod::Round,
-            CalleeMethod::Trunc => IrMethod::Trunc,
-            CalleeMethod::Fract => IrMethod::Fract,
-            CalleeMethod::Signum => IrMethod::Signum,
-            CalleeMethod::RemEuclid => IrMethod::RemEuclid,
-            CalleeMethod::Hypot => IrMethod::Hypot,
-            CalleeMethod::IsNan => IrMethod::IsNan,
-            CalleeMethod::IsFinite => IrMethod::IsFinite,
-            CalleeMethod::IsInfinite => IrMethod::IsInfinite,
-            CalleeMethod::IntegerAbs => IrMethod::IntegerAbs,
-            CalleeMethod::Pow => IrMethod::Pow,
-            CalleeMethod::SaturatingAdd => IrMethod::SaturatingAdd,
-            CalleeMethod::SaturatingSub => IrMethod::SaturatingSub,
-            CalleeMethod::SaturatingMul => IrMethod::SaturatingMul,
-            CalleeMethod::AbsDiff => IrMethod::AbsDiff,
-            CalleeMethod::WrappingAdd => IrMethod::WrappingAdd,
-            CalleeMethod::WrappingSub => IrMethod::WrappingSub,
-            CalleeMethod::WrappingMul => IrMethod::WrappingMul,
-            CalleeMethod::LeadingZeros => IrMethod::LeadingZeros,
-            CalleeMethod::TrailingZeros => IrMethod::TrailingZeros,
-            CalleeMethod::CountOnes => IrMethod::CountOnes,
-            CalleeMethod::RotateLeft => IrMethod::RotateLeft,
-            CalleeMethod::RotateRight => IrMethod::RotateRight,
-            CalleeMethod::DivEuclid => IrMethod::DivEuclid,
-            CalleeMethod::Copysign => IrMethod::Copysign,
-            CalleeMethod::MulAdd => IrMethod::MulAdd,
-            CalleeMethod::ToDegrees => IrMethod::ToDegrees,
-            CalleeMethod::ToRadians => IrMethod::ToRadians,
-            CalleeMethod::Cbrt => IrMethod::Cbrt,
-            CalleeMethod::ExpM1 => IrMethod::ExpM1,
-            CalleeMethod::Ln1p => IrMethod::Ln1p,
-            _ => return None,
-        })
-    }
-
     /// `expr` lowered, or `None` after the diagnostics of what could not be: the residual the evaluator gives it at the
     /// position the scope stands in (`residual_lowering.rs`). An expression that fails while nothing has been reported is refused
     /// by name here, so no position (a statement, a definition, an event expression, a value input) can drop it silently.
@@ -365,11 +307,11 @@ impl ValueLowering<'_, '_, '_> {
                 CalledOperator::Unary(op, operand) => self.lower_unary(scope, op, operand, ty, origin),
                 CalledOperator::Binary(op, lhs, rhs) => self.lower_engine_binary(scope, (expr, op), (lhs, rhs), ty, origin),
             },
-            BodyExpressionKind::Call { arguments: args, class, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), *class, ty, origin),
+            BodyExpressionKind::Call { arguments: args, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), self.state.types.call_class(expr), ty, origin),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, &args.iter().map(|a| a.value).collect::<Vec<_>>(), &method_name.text, ty, origin),
             BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, expr, *operand, ty, origin),
             // A scrutinee over the key params folds: only the arm it selects is lowered (`structural.rs`).
-            BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms).map(ReducedArm::at).or_else(|| self.structure().reduced_arm_of(scope, expr)) => {
+            BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms).or_else(|| self.structure().reduced_arm_of(scope, expr)) => {
                 let body = arms[selected.position].body;
                 let outside = selected.enter(scope);
                 let lowered = self.lower_expression(scope, body);
@@ -513,27 +455,31 @@ impl ValueLowering<'_, '_, '_> {
         if row.is_sequence_row() {
             return self.lower_sequence_method(scope, expr, row, recv, args, ty, origin);
         }
-        let f = match row {
-            CalleeMethod::Exp => MathFn::Exp,
-            CalleeMethod::Ln => MathFn::Ln,
-            CalleeMethod::Sqrt => MathFn::Sqrt,
-            CalleeMethod::Abs => MathFn::Abs,
-            row if Self::ir_method(row).is_some() => {
-                let method = Self::ir_method(row)?;
+        match row {
+            // an integer's `+`, `-` and `*` wrap: these rows are those operators
+            CalleeMethod::WrappingAdd => self.lower_wrapping(scope, BinaryOp::Add, (recv, args), ty, origin),
+            CalleeMethod::WrappingSub => self.lower_wrapping(scope, BinaryOp::Sub, (recv, args), ty, origin),
+            CalleeMethod::WrappingMul => self.lower_wrapping(scope, BinaryOp::Mul, (recv, args), ty, origin),
+            CalleeMethod::Numeric(method) => {
                 let receiver = self.lower_expression(scope, recv);
                 let mut lowered = Vec::new();
                 for arg in args {
                     lowered.push(self.lower_expression(scope, *arg));
                 }
                 let (receiver, args) = (receiver?, lowered.into_iter().collect::<Option<Vec<_>>>()?);
-                return Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin));
+                Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin))
             }
-            CalleeMethod::Unwrap => return self.lower_unwrap(scope, recv, ty, origin),
+            CalleeMethod::Unwrap => self.lower_unwrap(scope, recv, ty, origin),
             // the rows whose result is a `T?` (`checked_*`, `then`, `then_some`, `first`, `last`, `get`)
-            _ => return self.lower_option_row(scope, expr, row, recv, args, ty, origin),
-        };
-        let recv = self.lower_expression(scope, recv)?;
-        Some(self.emit(Expression::Math { function: f, arguments: vec![recv] }, ty, origin))
+            _ => self.lower_option_row(scope, expr, row, recv, args, ty, origin),
+        }
+    }
+
+    /// `recv.wrapping_<op>(other)`: the operator, which wraps.
+    fn lower_wrapping(&mut self, scope: &mut ElaboratorScope, operator: BinaryOp, (recv, args): (BodyExpressionId, &[BodyExpressionId]), ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let left = self.lower_expression(scope, recv);
+        let right = args.first().and_then(|other| self.lower_expression(scope, *other));
+        Some(self.emit(Expression::Binary { operator, left: left?, right: right? }, ty, origin))
     }
 
     /// A field read: of a struct or tuple value, of one element of an array of bundles, or of a node of a bundle.
@@ -666,9 +612,9 @@ impl ValueLowering<'_, '_, '_> {
             (Some(index), _) if self.state.digital.structure.carriers[index as usize].count.is_some() => self.digital().whole_array_read(scope, decl, index, origin),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // one that reads a local of the block: the local its placement bound (`analog/placement_inputs.rs`)
-            (None, Some(Some(_))) if let Some(local) = self.analog().placed_input(scope, decl) => Some(self.emit(Expression::Local(local), ty, origin)),
+            (None, Some(Some(given))) if !self.writes_out(scope, given) && let Some(local) = self.analog().placed_input(scope, decl) => Some(self.emit(Expression::Local(local), ty, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.
-            (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_expression(scope, given)),
+            (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_given(scope, given)),
             // A value input its placement leaves out: `Omittable::omitted()` of its type (§3.2.2).
             (None, Some(None)) => self.structure().lower_omitted_input(scope, decl),
             // a value input of an instance that keeps its own body: the param it is (`hoist.rs`)
@@ -680,6 +626,41 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
         }
+    }
+
+    /// The caller's expression `given` of an operand, in the caller's frame: with each `let` it reads read as its source where
+    /// [`Self::writes_out`] says so.
+    fn lower_given(&mut self, scope: &mut ElaboratorScope, given: BodyExpressionId) -> Option<LoweredExpr> {
+        let written_out = if scope.values.ahead_of_the_block { self.lets_to_write_out(given) } else { None };
+        let hidden: Vec<(DeclarationId, u32)> = written_out.into_iter().flatten().filter_map(|binding| scope.values.local_index.remove_entry(&binding)).collect();
+        let lowered = self.lower_expression(scope, given);
+        scope.values.local_index.extend(hidden);
+        lowered
+    }
+
+    /// Whether the operand `given` is read here as written out: ahead of the statements of the block, where the locals of the
+    /// `let`s it reads are not bound yet, each is read as its source (§8.1.13). One that reads an assigned name has no such
+    /// source and keeps the locals.
+    pub(in crate::elaboration) fn writes_out(&self, scope: &ElaboratorScope, given: BodyExpressionId) -> bool {
+        scope.values.ahead_of_the_block && self.lets_to_write_out(given).is_some()
+    }
+
+    /// The `let`s of `analog` blocks `given` reads, directly or through another; `None` where one of the names read is assigned.
+    fn lets_to_write_out(&self, given: BodyExpressionId) -> Option<BTreeSet<DeclarationId>> {
+        let (mut lets, mut pending) = (BTreeSet::new(), vec![given]);
+        while let Some(expression) = pending.pop() {
+            for name in self.state.design.bindings_read_in(expression) {
+                if self.state.types.is_assigned(name) {
+                    return None;
+                }
+                if let Some(source) = self.state.design.analog_statement_initializer(name)
+                    && lets.insert(name)
+                {
+                    pending.push(source);
+                }
+            }
+        }
+        Some(lets)
     }
 
     /// A read of a function parameter or a binding: the constant of the unrolled iteration or call, the carrier a handle was
@@ -721,6 +702,11 @@ impl ValueLowering<'_, '_, '_> {
             }
             // A `let` that holds no value of its own stands for its source expression, in code that binds no local
             None if (scope.digital.no_locals || self.holds_function_in_a_module_body(decl)) && scope.values.let_sources.contains_key(&decl) => self.read_let_source(scope, decl),
+            // An operand of a placed module that reads a `let` of the placer's `analog` block, in code the block's locals are not
+            // in (a reaction, a `let` of the module body): the `let` is read as its source, as if the operand wrote it (§8.1.13).
+            None if !self.state.types.is_assigned(decl) && let Some(source) = self.state.design.analog_statement_initializer(decl) => {
+                crate::stack::Stack::deep(|| self.lower_expression(scope, source))
+            }
             None => {
                 self.broken_invariant(scope.values.file, span, "a name with no value here reached lowering");
                 None

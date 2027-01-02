@@ -271,8 +271,16 @@ impl<'a> DomainGrouping<'a> {
         let graph = QuotientGraph::of(self.usage, domains);
         let mut offenders = Vec::new();
         for component in graph.cycles() {
+            // per net the component writes: one of its writers, and whether it has another
+            let mut writers: BTreeMap<FusedNet, (usize, bool)> = BTreeMap::new();
+            for node in &component {
+                for net in &graph.writes[*node] {
+                    let held = writers.entry(*net).or_insert((*node, false));
+                    held.1 |= held.0 != *node;
+                }
+            }
             for node in component.iter().filter(|node| **node < domains.len()) {
-                let entering: BTreeSet<FusedNet> = graph.reads[*node].iter().filter(|net| component.iter().any(|other| other != node && graph.writes[*other].contains(net))).copied().collect();
+                let entering: BTreeSet<FusedNet> = graph.reads[*node].iter().filter(|net| writers.get(net).is_some_and(|(writer, more)| *more || writer != node)).copied().collect();
                 for m in &domains[*node].members {
                     let reads_entering = self.usage.instance(*m).functions.iter().flat_map(|f| f.reads.iter()).find(|net| entering.contains(net));
                     if let Some(net) = reads_entering {
@@ -308,14 +316,16 @@ impl DomainGrouping<'_> {
     /// refuse, named by a net of the cycle it reads.
     fn definition_cycles(&self, domains: &[FusedDomain]) -> Vec<(InstanceId, FusionExclusion)> {
         let mut offenders = Vec::new();
+        let mut offending = BTreeSet::new();
         for domain in domains {
             let graph = DefinitionGraph::of(self.usage, domain);
             for component in StrongComponents::cycles(&graph.successors) {
+                let nodes = component.iter().map(|node| graph.nodes[*node]);
+                let written: BTreeSet<FusedNet> = nodes.filter_map(|(member, function)| self.usage.instance(member).function(function)).flat_map(|f| f.writes.iter().copied()).collect();
                 for node in &component {
                     let (member, _) = graph.nodes[*node];
-                    let written: BTreeSet<FusedNet> = component.iter().flat_map(|other| self.usage.instance(graph.nodes[*other].0).functions.iter().filter(|f| f.function == graph.nodes[*other].1).flat_map(|f| f.writes.iter().copied())).collect();
                     let net = graph.reads[*node].iter().find(|net| written.contains(net)).map_or_else(String::new, |net| net.path(self.ir));
-                    if !offenders.iter().any(|(o, _)| *o == member) {
+                    if offending.insert(member) {
                         offenders.push((member, FusionExclusion::FalseLoop(net)));
                     }
                 }

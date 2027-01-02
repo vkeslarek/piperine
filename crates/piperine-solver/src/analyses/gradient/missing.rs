@@ -2,6 +2,7 @@
 //! derivative of every unknown whose equations are solved together with those that read it, and of no other. The rest of the circuit
 //! keeps its numbers.
 
+use piperine_analog_solver::device::SlotMark;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::circuit::result::Result;
@@ -47,7 +48,7 @@ impl MatrixBlocks {
 
     /// The unknowns that `from` marks and all that move with them or with one of `slots`: `reading` tells the equations that read an
     /// unknown so marked or a slot, in the value a term adds or in one it keeps for a later solve. The matrix has no entry for a kept one.
-    pub(super) fn reached(&self, from: Vec<bool>, slots: &[u32], reading: impl Fn(&[bool], &[u32]) -> Result<Vec<usize>>) -> Result<Vec<bool>> {
+    pub(super) fn reached(&self, from: Vec<bool>, slots: &[SlotMark], reading: impl Fn(&[bool], &[SlotMark]) -> Result<Vec<usize>>) -> Result<Vec<bool>> {
         let mut reached = from;
         loop {
             let moved = reading(&reached, slots)?.into_iter().chain((0..reached.len()).filter(|unknown| reached[*unknown]));
@@ -61,6 +62,123 @@ impl MatrixBlocks {
     }
 }
 
+/// Which unknowns move with which: the pattern of a matrix read in its direction. Each equation is matched to one unknown, its
+/// own in a maximum matching, and moving what an equation reads moves that unknown. What can be reached so is the same for every
+/// matching, and holds for any matrix whose entries are among those matched over, so nothing a solve can move is left out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct MatrixReach {
+    /// By row, the unknown matched to it.
+    solved: Vec<usize>,
+    /// By unknown, the rows that read it.
+    readers: Vec<Vec<usize>>,
+}
+
+impl MatrixReach {
+    /// The matrix_reach in a matrix of order `size` that may hold the entries `positions`, of which the entries `reading` pass a
+    /// move on; `None` where no matching gives every row an unknown of its own.
+    pub(super) fn of(size: usize, positions: &[(usize, usize)], reading: &[(usize, usize)]) -> Option<MatrixReach> {
+        let mut columns = vec![Vec::new(); size];
+        positions.iter().for_each(|(row, column)| columns[*row].push(*column));
+        let mut readers = vec![Vec::new(); size];
+        reading.iter().for_each(|(row, column)| readers[*column].push(*row));
+        Some(MatrixReach { solved: RowMatching::of(&columns)?, readers })
+    }
+
+    /// The unknowns that move with one of `slots`: `reading` tells the equations that read an unknown so marked or a slot, as
+    /// for [`MatrixBlocks::reached`].
+    pub(super) fn reached(&self, slots: &[SlotMark], reading: impl Fn(&[bool], &[SlotMark]) -> Result<Vec<usize>>) -> Result<Vec<bool>> {
+        let mut reached = vec![false; self.solved.len()];
+        loop {
+            let mut open: Vec<usize> = reading(&reached, slots)?;
+            open.extend((0..reached.len()).filter(|unknown| reached[*unknown]).flat_map(|unknown| &self.readers[unknown]));
+            let mut wider = false;
+            while let Some(row) = open.pop() {
+                let Some(&unknown) = self.solved.get(row) else { continue };
+                if !std::mem::replace(&mut reached[unknown], true) {
+                    wider = true;
+                    open.extend_from_slice(&self.readers[unknown]);
+                }
+            }
+            if !wider {
+                return Ok(reached);
+            }
+        }
+    }
+}
+
+/// A matching of the rows of a square pattern to its columns, found along augmenting paths.
+struct RowMatching<'p> {
+    /// By row, the columns of its entries.
+    columns: &'p [Vec<usize>],
+    /// By row, the column matched to it.
+    column_of: Vec<Option<usize>>,
+    /// By column, the row matched to it.
+    row_of: Vec<Option<usize>>,
+    /// By column, the last search that came to it, and the row it came from.
+    visited: Vec<(usize, usize)>,
+}
+
+impl RowMatching<'_> {
+    /// By row, the column a matching of every row of `columns` gives it; `None` where there is none.
+    fn of(columns: &[Vec<usize>]) -> Option<Vec<usize>> {
+        let size = columns.len();
+        let mut matching = RowMatching { columns, column_of: vec![None; size], row_of: vec![None; size], visited: vec![(0, 0); size] };
+        for row in 0..size {
+            // most rows take their own unknown, and need no search
+            if columns[row].contains(&row) && matching.row_of[row].is_none() {
+                matching.take(row, row);
+            }
+        }
+        for row in 0..size {
+            if matching.column_of[row].is_none() && !matching.augment(row) {
+                return None;
+            }
+        }
+        matching.column_of.into_iter().collect()
+    }
+
+    /// Matches `row` and `column`.
+    fn take(&mut self, row: usize, column: usize) {
+        self.column_of[row] = Some(column);
+        self.row_of[column] = Some(row);
+    }
+
+    /// Matches the unmatched row `start`, moving others along a shortest augmenting path; whether there is one.
+    fn augment(&mut self, start: usize) -> bool {
+        let search = start + 1;
+        let mut queue = vec![start];
+        let mut next = 0;
+        while let Some(&row) = queue.get(next) {
+            next += 1;
+            for &column in &self.columns[row] {
+                if self.visited[column].0 == search {
+                    continue;
+                }
+                self.visited[column] = (search, row);
+                match self.row_of[column] {
+                    Some(other) => queue.push(other),
+                    None => {
+                        self.flip(column);
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Gives each row of the path that ends at the free column `column` the column the search reached it for.
+    fn flip(&mut self, mut column: usize) {
+        loop {
+            let row = self.visited[column].1;
+            let before = self.column_of[row];
+            self.take(row, column);
+            let Some(before) = before else { return };
+            column = before;
+        }
+    }
+}
+
 /// What has no derivative with respect to one param, each with the number of its reason.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Losses {
@@ -70,8 +188,8 @@ pub(super) struct Losses {
     turned: Vec<Option<u32>>,
     /// The slots last changed at an instant whose time has no derivative.
     late: BTreeMap<u32, u32>,
-    /// The slots whose value has none.
-    carried: BTreeMap<u32, u32>,
+    /// What of the slots has a value with none.
+    carried: BTreeMap<SlotMark, u32>,
 }
 
 impl Losses {
@@ -91,18 +209,19 @@ impl Losses {
         }
     }
 
-    /// The value of `slot` has no derivative.
-    pub(super) fn lose_slot(&mut self, slot: u32, reason: u32) {
-        self.carried.insert(slot, reason);
+    /// What `mark` marks of its slot has no derivative.
+    pub(super) fn lose_slot(&mut self, mark: SlotMark, reason: u32) {
+        self.carried.insert(mark, reason);
     }
 
     /// The slots without a derivative, each with its reason.
-    fn lost_slots(&self) -> BTreeMap<u32, u32> {
-        self.late.iter().chain(&self.carried).map(|(slot, reason)| (*slot, *reason)).collect()
+    fn lost_slots(&self) -> BTreeMap<SlotMark, u32> {
+        let late = self.late.iter().map(|(slot, reason)| (SlotMark::whole(*slot), *reason));
+        late.chain(self.carried.iter().map(|(mark, reason)| (*mark, *reason))).collect()
     }
 
     /// The slots without a derivative.
-    pub(super) fn slots(&self) -> Vec<u32> {
+    pub(super) fn slots(&self) -> Vec<SlotMark> {
         self.lost_slots().into_keys().collect()
     }
 
@@ -146,7 +265,7 @@ impl Losses {
 
     /// Takes the derivative of the unknowns in the blocks of `blocks` that read a value without one; `reading` tells the
     /// equations that read an unknown or a slot. The reason an unknown lost it for first stays.
-    pub(super) fn spread(&mut self, blocks: &MatrixBlocks, reading: impl Fn(&[bool], &[u32]) -> Result<Vec<usize>>) -> Result<()> {
+    pub(super) fn spread(&mut self, blocks: &MatrixBlocks, reading: impl Fn(&[bool], &[SlotMark]) -> Result<Vec<usize>>) -> Result<()> {
         for (reason, slots) in self.by_reason() {
             let from = self.unknowns.iter().map(|lost| *lost == Some(reason)).collect();
             let reached = blocks.reached(from, &slots, &reading)?;
@@ -156,8 +275,8 @@ impl Losses {
     }
 
     /// Each reason something is lost for, with the slots lost for it.
-    fn by_reason(&self) -> BTreeMap<u32, Vec<u32>> {
-        let mut reasons: BTreeMap<u32, Vec<u32>> = self.unknowns.iter().flatten().map(|reason| (*reason, Vec::new())).collect();
+    fn by_reason(&self) -> BTreeMap<u32, Vec<SlotMark>> {
+        let mut reasons: BTreeMap<u32, Vec<SlotMark>> = self.unknowns.iter().flatten().map(|reason| (*reason, Vec::new())).collect();
         for (slot, reason) in self.lost_slots() {
             reasons.entry(reason).or_default().push(slot);
         }
@@ -172,7 +291,7 @@ impl Losses {
     }
 
     /// Why a value that reads the unknowns and slots `reads` answers for has no derivative; `None` when it reads none without one.
-    pub(super) fn reached(&self, reads: impl Fn(&[bool], &[u32]) -> Result<bool>) -> Result<Option<u32>> {
+    pub(super) fn reached(&self, reads: impl Fn(&[bool], &[SlotMark]) -> Result<bool>) -> Result<Option<u32>> {
         for (reason, slots) in self.by_reason() {
             let unknowns: Vec<bool> = self.unknowns.iter().map(|lost| *lost == Some(reason)).collect();
             if reads(&unknowns, &slots)? {
@@ -201,11 +320,32 @@ mod tests {
     }
 
     #[test]
+    fn a_move_goes_the_way_the_equations_are_read() {
+        // unknowns: a source's node 0 and current 1, two nodes 2 and 3 driven by what reads node 0
+        let entries = [(0, 1), (1, 0), (2, 0), (2, 2), (3, 0), (3, 3)];
+        let matrix_reach = MatrixReach::of(4, &entries, &entries).expect("a matching");
+        let moved_by = |row: usize| matrix_reach.reached(&[SlotMark::whole(7)], |_, _| Ok(vec![row])).unwrap();
+        assert_eq!(MatrixBlocks::of(4, &entries).together_with(&[2]), [true; 4], "one block");
+        assert_eq!(moved_by(2), [false, false, true, false], "a driven node moves alone");
+        assert_eq!(moved_by(1), [true, false, true, true], "the source moves its node and all that reads it");
+        assert_eq!(moved_by(0), [false, true, false, false], "what the source gives moves its current alone");
+        assert_eq!(MatrixReach::of(2, &[(0, 0), (1, 0)], &[]), None);
+    }
+
+    #[test]
+    fn a_row_whose_own_unknown_is_taken_is_matched_along_a_path() {
+        // row 0 takes unknown 0 first, which row 1 has no other than
+        let entries = [(0, 0), (0, 1), (1, 0)];
+        let matrix_reach = MatrixReach::of(2, &entries, &entries).expect("a matching");
+        assert_eq!(matrix_reach.solved, [1, 0]);
+    }
+
+    #[test]
     fn a_slot_takes_the_derivatives_of_its_block_and_of_no_other() {
         let blocks = MatrixBlocks::of(4, &[(0, 1), (2, 2), (3, 3)]);
         let mut losses = Losses::new(4);
         losses.changed(&[DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }], Err(5));
-        losses.spread(&blocks, |_, slots| Ok(if slots.contains(&7) { vec![1] } else { vec![] })).unwrap();
+        losses.spread(&blocks, |_, slots| Ok(if slots.iter().any(|mark| mark.slot == 7) { vec![1] } else { vec![] })).unwrap();
         assert_eq!([0, 1, 2, 3].map(|unknown| losses.unknown(unknown)), [Some(5), Some(5), None, None]);
         let mut rows = [1.0; 4];
         losses.clear_rows(&mut rows);
@@ -234,15 +374,15 @@ mod tests {
     fn what_a_term_keeps_of_an_unknown_goes_on_to_another_block() {
         // slot 7 is read by equation 0; a delay of unknown 1 is read by equation 2, and one of unknown 2 by equation 3
         let blocks = MatrixBlocks::of(5, &[(0, 1), (2, 2), (3, 3), (4, 4)]);
-        let reading = |unknowns: &[bool], slots: &[u32]| {
-            let read = [(slots.contains(&7), 0), (unknowns[1], 2), (unknowns[2], 3)];
+        let reading = |unknowns: &[bool], slots: &[SlotMark]| {
+            let read = [(slots.iter().any(|mark| mark.slot == 7), 0), (unknowns[1], 2), (unknowns[2], 3)];
             Ok(read.into_iter().filter(|(is_read, _)| *is_read).map(|(_, equation)| equation).collect())
         };
-        assert_eq!(blocks.reached(vec![false; 5], &[7], reading).unwrap(), [true, true, true, true, false]);
+        assert_eq!(blocks.reached(vec![false; 5], &[SlotMark::whole(7)], reading).unwrap(), [true, true, true, true, false]);
         assert_eq!(blocks.reached(vec![false; 5], &[], reading).unwrap(), [false; 5]);
         assert_eq!(blocks.reached(vec![false, false, true, false, false], &[], reading).unwrap(), [false, false, true, true, false]);
         let mut losses = Losses::new(5);
-        losses.lose_slot(7, 5);
+        losses.lose_slot(SlotMark::whole(7), 5);
         losses.spread(&blocks, reading).unwrap();
         assert_eq!([0, 1, 2, 3, 4].map(|unknown| losses.unknown(unknown)), [Some(5), Some(5), Some(5), Some(5), None]);
     }

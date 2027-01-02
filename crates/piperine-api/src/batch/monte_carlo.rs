@@ -10,9 +10,10 @@ use super::generator::DrawGenerator;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
 use super::vary::VaryTargets;
-use super::{BatchOptions, BatchSink, CheckVerdict, DrawOutcome, DrawResult, MonteCarlo, MonteCarloReport};
+use super::{CancelledBatch, BatchOptions, BatchReport, BatchSink, CheckVerdict, DrawOutcome, DrawResult, MonteCarlo, MonteCarloReport};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
+use crate::verdict::Verdict;
 use crate::host_value::HostValue;
 use crate::outcome::RunOutcome;
 use crate::request::{PointLimit, RunSpec};
@@ -33,7 +34,8 @@ impl MonteCarlo {
         let mut draws = DrawList::of(&self.constraints);
         let mut fault = None;
         let mut points = (0..self.draws).take_while(|_| !stopped.get()).map(|index| MonteCarlo::point(&targets, &generator, index));
-        BatchRunner::new(design, spec, options).run(&mut points, &mut |outcome| {
+        let runner = BatchRunner::new(design, spec, options);
+        let ran = runner.run(&mut points, &mut |outcome| {
             if stopped.get() {
                 return;
             }
@@ -42,7 +44,15 @@ impl MonteCarlo {
                 fault = Some(failure);
                 stopped.set(true);
             }
-        })?;
+        });
+        if let Err(Failure::Cancelled) = ran {
+            // the yield is of the draws that finished
+            let finished = u32::try_from(draws.draws.len()).unwrap_or(self.draws).max(1);
+            let report = BatchReport::MonteCarlo(draws.report(finished));
+            sink.interrupted(CancelledBatch { report, cut: runner.cut() });
+            return Err(Failure::Cancelled);
+        }
+        ran?;
         match fault {
             Some(failure) => Err(failure),
             None => Ok(draws.report(self.draws)),
@@ -56,7 +66,7 @@ impl MonteCarlo {
         self.refuse_draws()?;
         let targets = self.targets(design, spec)?;
         let generator = DrawGenerator::new(self.seed);
-        let mut designs = DesignCache::new(design);
+        let mut designs = DesignCache::new(design, options);
         let mut first = None;
         for index in 0..self.draws {
             let point = MonteCarlo::point(&targets, &generator, index);
@@ -127,11 +137,7 @@ impl<'a> DrawList<'a> {
                 _ => None,
             })
             .collect();
-        let result = outcome.result.map(|run| DrawResult {
-            targets: run.verdict.targets().to_vec(),
-            requires: run.verdict.requires().iter().map(|(name, passed)| (name.clone(), if *passed { CheckVerdict::Pass } else { CheckVerdict::Fail })).collect(),
-            fatal: run.verdict.fatal().is_some(),
-        });
+        let result = outcome.result.map(|run| DrawResult::of(&run.verdict));
         if let Ok(judged) = &result
             && !self.judged
         {
@@ -156,10 +162,25 @@ impl DrawOutcome {
     /// Whether the draw ran, every `require` passed, no `fatal` was called and every name of `constraints` has a margin that
     /// meets it ([`TargetMargin::is_met`]). A bare name that several instances write is the worst of theirs, and a path names one ([`TargetMargin::worst`]).
     pub fn passed(&self, constraints: &[String]) -> bool {
-        let Ok(result) = &self.result else { return false };
-        !result.fatal
-            && result.requires.iter().all(|(_, verdict)| *verdict == CheckVerdict::Pass)
-            && constraints.iter().all(|name| TargetMargin::worst(&result.targets, name).is_some_and(TargetMargin::is_met))
+        self.result.as_ref().is_ok_and(|result| result.passed(constraints))
+    }
+}
+
+impl DrawResult {
+    /// What `verdict` judged, as a draw keeps it.
+    pub(crate) fn of(verdict: &Verdict) -> DrawResult {
+        DrawResult {
+            targets: verdict.targets().to_vec(),
+            requires: verdict.requires().iter().map(|(name, passed)| (name.clone(), if *passed { CheckVerdict::Pass } else { CheckVerdict::Fail })).collect(),
+            fatal: verdict.fatal().is_some(),
+        }
+    }
+
+    /// Whether every `require` passed, no `fatal` was called and every name of `constraints` has a margin that meets it.
+    pub(crate) fn passed(&self, constraints: &[String]) -> bool {
+        !self.fatal
+            && self.requires.iter().all(|(_, verdict)| *verdict == CheckVerdict::Pass)
+            && constraints.iter().all(|name| TargetMargin::worst(&self.targets, name).is_some_and(TargetMargin::is_met))
     }
 }
 
@@ -201,7 +222,7 @@ impl MonteCarloReport {
                 row
             })
             .collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// Whether every draw ran, with no failing `require` and no `fatal`. A target only reports (X3).

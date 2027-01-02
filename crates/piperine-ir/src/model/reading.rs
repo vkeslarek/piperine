@@ -1,22 +1,31 @@
 //! Reading: `Copy` handles that pair a borrow of the [`Ir`] with an id.
 
 pub(crate) mod carrier_uses;
+pub(crate) mod parameter_reads;
 pub(crate) mod dependencies;
 pub(crate) mod fault_reach;
 pub(crate) mod net_windows;
+pub(crate) mod memo;
+pub(crate) mod path_index;
+mod reached_functions;
 mod variant_reads;
+mod source_branches;
+mod terminal_current;
 
 pub use crate::build::fault_free::FaultFree;
 
+use crate::differentiate::BodyPartials;
 use std::collections::HashSet;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, TypeVariantData, UnlistedObservable, 
     CarrierWindow, ElementNames, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
+    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, TypeConstant, HistorySites, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
     IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
+use crate::model::reading::carrier_uses::CarrierUses;
+use crate::model::reading::path_index::PathIndex;
 use crate::contributions::{IrContribution, Contributions};
 use crate::statements::Statements;
 
@@ -226,7 +235,8 @@ impl Ir {
 
     /// The instance with this path, or nothing.
     pub fn instance_at(&self, path: &str) -> Option<InstanceHandle<'_>> {
-        self.instances().find(|i| i.path() == path)
+        let at = *self.paths.of(|| PathIndex::of(self)).instances.get(path)?;
+        Some(InstanceHandle { ir: self, id: InstanceId(at) })
     }
 
     /// Decodes one record the solver delivered: `pin` is its path (`<instance path>.<stream>`,
@@ -246,7 +256,8 @@ impl Ir {
     /// The node with this path, or nothing. The path of a node a merge removed (a fixed
     /// zero-potential branch joined it to another) is the surviving node it stands for now.
     pub fn node_at(&self, path: &str) -> Option<Node<'_>> {
-        self.nodes().find(|n| n.path() == path).or_else(|| match self.alias_at(path)? {
+        let named = self.paths.of(|| PathIndex::of(self)).nodes.get(path).map(|at| Node { ir: self, id: NodeId(*at) });
+        named.or_else(|| match self.alias_at(path)? {
             NodeRef::Node(id) => Some(Node { ir: self, id }),
             NodeRef::Ground => None,
         })
@@ -260,7 +271,7 @@ impl Ir {
 
     /// What the merged-away node `path` stands for now.
     fn alias_at(&self, path: &str) -> Option<NodeRef> {
-        self.aliases.iter().find(|a| a.path == path).map(|a| a.node)
+        self.paths.of(|| PathIndex::of(self)).aliases.get(path).map(|at| self.aliases[*at].node)
     }
 
     /// A handle to the discrete net identified in this design.
@@ -275,7 +286,8 @@ impl Ir {
 
     /// The net with this path, or nothing.
     pub fn net_at(&self, path: &str) -> Option<NetHandle<'_>> {
-        self.nets().find(|n| n.path() == path)
+        let at = *self.paths.of(|| PathIndex::of(self)).nets.get(path)?;
+        Some(NetHandle { ir: self, id: IrNetId(at) })
     }
 
     /// A handle to the nature identified in this design.
@@ -425,24 +437,9 @@ impl<'a> Body<'a> {
         &self.data().inflows
     }
 
-    /// The derivative sites, by index (`Expression::Derivative`).
-    pub fn derivatives(&self) -> &'a [Derivative] {
-        &self.data().derivatives
-    }
-
-    /// The delay sites, by index (`Expression::Delay`).
-    pub fn delays(&self) -> &'a [DelaySite] {
-        &self.data().delays
-    }
-
-    /// The last-accepted sites, by index (`Expression::LastAccepted`).
-    pub fn last_accepted(&self) -> &'a [LastAcceptedSite] {
-        &self.data().last_accepted
-    }
-
-    /// The convolution sites, by index (`Expression::Convolution`).
-    pub fn convolutions(&self) -> &'a [ConvolutionSite] {
-        &self.data().convolutions
+    /// The history sites: each `ddt` that is no whole addend, `delay`, `convolve` and `last_accepted` (`Expression::History`).
+    pub fn history_sites(&self) -> &'a HistorySites {
+        &self.data().history_sites
     }
 
     /// The noise sources, by index (`Expression::Noise`).
@@ -468,6 +465,11 @@ impl<'a> Body<'a> {
     /// The `ddx` calls the elaborator differentiated, by index.
     pub fn partial_derivatives(&self) -> &'a [PartialDerivative] {
         &self.data().partial_derivatives
+    }
+
+    /// The partials written of the `analog` block, `None` where none are kept.
+    pub fn partials(&self) -> Option<&'a BodyPartials> {
+        self.data().partials.as_ref()
     }
 
     /// The `ddt`s that are whole addends of a contribution, by index.
@@ -531,19 +533,19 @@ impl<'a> Body<'a> {
     /// that places this body): the carrier is then met on a net, as a port is. Answered from the design's table of
     /// carrier uses, built in one pass over the bodies on the first question.
     pub fn is_reached(&self, c: u32) -> bool {
-        self.ir.carrier_uses.of(&self.ir.bodies).is_reached(self.id.index(), c)
+        self.ir.carrier_uses.of(|| CarrierUses::of(&self.ir.bodies)).is_reached(self.id.index(), c)
     }
 
     /// Whether a child of this body binds one of its carrier ports to carrier `c`: what a scan of every child's
     /// `child_carriers` finds, answered from the design's table of carrier uses.
     pub fn is_bound_by_child(&self, c: u32) -> bool {
-        self.ir.carrier_uses.of(&self.ir.bodies).is_bound_by_child(self.id.index(), c)
+        self.ir.carrier_uses.of(|| CarrierUses::of(&self.ir.bodies)).is_bound_by_child(self.id.index(), c)
     }
 
     /// Whether an undelayed definition of one element of the array carrier `c` writes it (a drive of `c` with an
     /// element and no `after`), answered from the design's table of carrier uses.
     pub fn is_element_driven(&self, c: u32) -> bool {
-        self.ir.carrier_uses.of(&self.ir.bodies).is_element_driven(self.id.index(), c)
+        self.ir.carrier_uses.of(|| CarrierUses::of(&self.ir.bodies)).is_element_driven(self.id.index(), c)
     }
 
     /// The discrete carriers, ports first, then signals.
@@ -742,6 +744,11 @@ impl<'a> FunctionHandle<'a> {
         self.data().body
     }
 
+    /// The function this one is the tangent function of, `None` for any other.
+    pub fn tangent_of(&self) -> Option<FunctionId> {
+        self.data().tangent_of
+    }
+
     /// The generic item this function instantiates, `None` for a function as written.
     pub fn instance(&self) -> Option<&'a GenericInstance> {
         self.data().instance.as_ref()
@@ -928,6 +935,11 @@ impl<'a> NetHandle<'a> {
     /// The net's identifier in the design.
     pub fn id(&self) -> IrNetId {
         self.id
+    }
+
+    /// The place, among the carriers of the body that declares this net, of the one the net is of.
+    pub fn carrier_position(&self) -> Option<usize> {
+        self.ir.paths.of(|| PathIndex::of(self.ir)).carriers.get(&(self.id.index() as u32)).copied()
     }
 
     /// The hierarchical path of this net.

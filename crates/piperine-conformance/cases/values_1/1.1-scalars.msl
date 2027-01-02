@@ -10,6 +10,7 @@ digital for Top {
     on init() {
         require("1.1.2 u", u8::MIN == 0 && u8::MAX == 255 && u3::MAX == 7);
         require("1.1.2 i", i8::MIN == -128i8 && i8::MAX == 127i8);
+        require("1.1.2 i", i1::MIN == -1i1 && i1::MAX == 0i1);
         let wide: UInt<200> = UInt::<200>::MAX;
         require("1.1.2 no limit", wide + 1 == 0);
         let k: u8 = one;

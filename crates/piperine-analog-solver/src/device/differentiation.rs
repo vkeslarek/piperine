@@ -9,6 +9,10 @@
 //! block it reads, a row another differentiating term adds its derivative to is a **chain**: it would differentiate a
 //! derivative, which a transient refuses before its first step. Every term keeps TR-BDF2's companion.
 //!
+//! A `ddt` whose value **enters no equation** is no part of a chain: its rows and every block they feed, transitively, solve
+//! only flows (and kept outputs) that nothing reads, so no solved potential and nothing the run shows holds its number. What
+//! the devices watch and what the host prints or records ([`HostReads`]) counts as a read.
+//!
 //! A term that names no pin and keeps a history has an output that other terms read (ABI §6.1). It stands in the pattern as the row and
 //! the unknown it would have as a node: its row reads its own unknown and what its value reads, and the readers of its output read
 //! that unknown. So a chain through it is found as any other.
@@ -17,7 +21,89 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_abi::shape::specification::TermOperator;
 
-use super::plan::{DeviceInstancePlan, HeldRead, TermPlan};
+use crate::netlist::{AnalogReference, AnalogVariable, BranchIdentifier};
+
+use super::plan::{DevicePlanSource, DeviceInstancePlan, HeldRead, TermPlan};
+
+/// What the host of a run prints or records of the analog solve, beside what the devices watch.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HostReads {
+    /// The branches whose flow is printed.
+    pub flows: Vec<BranchIdentifier>,
+    /// The flow terms printed or recorded, each by instance path and term name.
+    pub terms: Vec<(String, String)>,
+}
+
+/// The unknowns something reads besides the equations.
+#[derive(Debug, Default)]
+struct ReadUnknowns {
+    /// Per unknown that is a flow or a kept output, whether nothing outside the equations reads it.
+    silent: BTreeSet<usize>,
+}
+
+impl ReadUnknowns {
+    /// The flows and kept outputs of `instances` that neither a watch of a device, a reaction (`sampled`) nor the host (`host`)
+    /// reads.
+    fn of(instances: &[DeviceInstancePlan], outputs: &OutputUnknowns, sampled: &[Option<usize>], host: &HostReads) -> ReadUnknowns {
+        let mut silent: BTreeSet<usize> = outputs.unknowns.values().copied().collect();
+        let mut read: BTreeSet<usize> = sampled.iter().flatten().copied().collect();
+        for (i, inst) in instances.iter().enumerate() {
+            let columns = inst.terms.iter().flat_map(|term| term.direct.iter().map(|(_, column)| column)).chain(inst.limits.iter().flat_map(|limit| &limit.columns));
+            let ends = inst.terms.iter().flat_map(|term| [&term.plus, &term.minus]).flatten();
+            for reference in columns.chain(ends) {
+                Self::flow(reference, host, &mut silent, &mut read);
+            }
+            let watched = inst.variables.iter().chain(&inst.traces).chain(inst.step_bounds.iter().map(|bound| &bound.watch)).filter_map(|watch| watch.value);
+            for at in watched.chain(inst.crossings.iter().filter_map(|crossing| crossing.value)) {
+                for source in inst.sources_of(at) {
+                    match source {
+                        DevicePlanSource::Unknown(unknown) => {
+                            read.insert(unknown);
+                        }
+                        DevicePlanSource::TermOutput(term) => read.extend(outputs.unknowns.get(&(i, term))),
+                        DevicePlanSource::LimitValue(limit) => read.extend(inst.limits[limit].columns.iter().filter_map(AnalogReference::index)),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        for (path, name) in &host.terms {
+            if let Some((i, inst)) = instances.iter().enumerate().find(|(_, inst)| inst.path == *path) {
+                Self::printed(i, inst, name, outputs, &mut read);
+            }
+        }
+        silent.retain(|unknown| !read.contains(unknown));
+        ReadUnknowns { silent }
+    }
+
+    /// Takes in what the flow of the term `name` of instance `i`, which the host prints, holds: the output it keeps and those it
+    /// reads, transitively.
+    fn printed(i: usize, inst: &DeviceInstancePlan, name: &str, outputs: &OutputUnknowns, read: &mut BTreeSet<usize>) {
+        let mut pending: Vec<usize> = inst.terms.iter().enumerate().filter(|(_, term)| term.name == name).map(|(t, _)| t).collect();
+        let mut seen = BTreeSet::new();
+        while let Some(t) = pending.pop() {
+            if !seen.insert(t) {
+                continue;
+            }
+            read.extend(outputs.unknowns.get(&(i, t)));
+            // the rate of a `ddt` the term adds is a column it reads
+            read.extend(DerivativeClassification::columns(inst, &inst.terms[t]));
+            pending.extend(inst.terms[t].via.iter().filter_map(|(_, held)| match held {
+                HeldRead::Output(output) => Some(*output),
+                HeldRead::Limit(_) | HeldRead::Source(_) => None,
+            }));
+        }
+    }
+
+    /// Takes the unknown of `reference` in when it is a flow: silent, or read when the host prints it.
+    fn flow(reference: &AnalogReference, host: &HostReads, silent: &mut BTreeSet<usize>, read: &mut BTreeSet<usize>) {
+        let (Some(unknown), AnalogVariable::Branch(branch)) = (reference.index(), reference.variable().as_ref()) else { return };
+        silent.insert(unknown);
+        if host.flows.contains(branch) {
+            read.insert(unknown);
+        }
+    }
+}
 
 /// The rows a matching gives each column and the column it gives each row; `None` where none.
 #[derive(Debug)]
@@ -197,31 +283,36 @@ pub(crate) struct ChainRefusal {
     pub source: (usize, usize),
 }
 
-/// What the row of a branch unknown holds, as far as it tells whether the unknown is the rate of a `ddt` state.
+/// What the row of a branch unknown holds, as far as it tells whether the solver defines the unknown by that row: as what
+/// one of its own operators (a `ddt`, a `delay`, a `last_accepted`, a convolution) gives of a value.
 #[derive(Debug, Default)]
-struct RateRow {
-    /// A `TIME_DERIVATIVE` term is in the row.
-    has_state: bool,
+struct DefiningRow {
+    /// A term of an operator of the solver is in the row.
+    has_operator: bool,
     /// A `DIRECT` term that reads the unknown is in the row.
     has_own_term: bool,
-    /// The row reads what the row of a rate does not.
+    /// The row reads what a defining row does not.
     reads_more: bool,
 }
 
-impl RateRow {
+impl DefiningRow {
     /// Adds a term of the row of `unknown` that applies `operator` to a value that reads `columns`.
     fn add(&mut self, operator: TermOperator, unknown: usize, columns: &[usize]) {
         match operator {
-            TermOperator::TimeDerivative => {
-                self.has_state = true;
+            TermOperator::TimeDerivative | TermOperator::Delay | TermOperator::Convolution | TermOperator::LastAccepted => {
+                self.has_operator = true;
                 self.reads_more |= columns.contains(&unknown);
             }
             TermOperator::Direct => {
                 self.has_own_term |= columns.contains(&unknown);
                 self.reads_more |= columns.iter().any(|column| *column != unknown);
             }
-            _ => self.reads_more = true,
         }
+    }
+
+    /// Whether the row defines its unknown.
+    fn defines(&self) -> bool {
+        self.has_operator && self.has_own_term && !self.reads_more
     }
 }
 
@@ -263,27 +354,65 @@ impl OutputUnknowns {
     }
 }
 
+/// The matrix pattern matched and split into blocks.
+struct SolvedPattern<'a> {
+    /// Per unknown, the rows that read it.
+    readers: &'a [Vec<usize>],
+    matching: &'a Matching,
+    blocks: &'a Blocks,
+}
+
+impl SolvedPattern<'_> {
+    /// Whether what is added to `rows` reaches an unknown that is not `silent`: one the blocks of those rows solve, or the
+    /// blocks that read what they solve, transitively.
+    fn enters_an_equation(&self, rows: &[usize], silent: &BTreeSet<usize>) -> bool {
+        let mut members = vec![Vec::new(); self.blocks.count];
+        for (row, block) in self.blocks.of_row.iter().enumerate() {
+            members[*block].push(row);
+        }
+        let mut seen = vec![false; self.blocks.count];
+        let mut pending: Vec<usize> = rows.iter().map(|row| self.blocks.of_row[*row]).collect();
+        while let Some(block) = pending.pop() {
+            if std::mem::replace(&mut seen[block], true) {
+                continue;
+            }
+            for &row in &members[block] {
+                let Some(column) = self.matching.column_of_row[row] else { return true };
+                if !silent.contains(&column) {
+                    return true;
+                }
+                pending.extend(self.readers[column].iter().map(|reader| self.blocks.of_row[*reader]));
+            }
+        }
+        false
+    }
+}
+
 /// The classification of a circuit's `TIME_DERIVATIVE` terms.
 pub(crate) struct DerivativeClassification;
 
 impl DerivativeClassification {
     /// The first chain of `instances`, if any: a differentiating term whose state reads the derivative of another
-    /// differentiating term.
-    pub fn chain(instances: &[DeviceInstancePlan]) -> Option<ChainRefusal> {
+    /// differentiating term. A term whose value enters no equation and that neither `sampled` reactions, a watch nor `host`
+    /// reads is no part of one.
+    pub fn chain(instances: &[DeviceInstancePlan], sampled: &[Option<usize>], host: &HostReads) -> Option<ChainRefusal> {
         let outputs = OutputUnknowns::of(instances);
-        let derivatives = Self::derivatives(instances, &outputs);
+        let derivatives = Self::derivatives(instances, &outputs, host);
         if derivatives.len() < 2 {
             return None;
         }
         let (adjacency, unknowns) = Self::adjacency(instances, &outputs);
-        Self::first_chain(&derivatives, &adjacency, unknowns).map(|(reader, source)| ChainRefusal { reader: derivatives[reader].at, source: derivatives[source].at })
+        let observed = ReadUnknowns::of(instances, &outputs, sampled, host);
+        let printed: Vec<bool> = derivatives.iter().map(|d| Self::is_printed(instances, host, d.at)).collect();
+        Self::first_chain(&derivatives, &adjacency, unknowns, &|k, pattern| printed[k] || pattern.enters_an_equation(&derivatives[k].rows, &observed.silent)).map(|(reader, source)| ChainRefusal { reader: derivatives[reader].at, source: derivatives[source].at })
     }
 
-    /// The unknowns of `instances` that are the rate of a `ddt` state (§17.1 rule 1, Resolution "the rate of a `ddt`"), sorted:
-    /// each branch unknown `u` whose row is `u = ddt(x)`. Its `DIRECT` terms read `u` alone, it has a `TIME_DERIVATIVE` term,
-    /// and no state of the row reads `u`. The flow of a branch is none: its row reads the potential of the branch.
-    pub fn rates(instances: &[DeviceInstancePlan]) -> BTreeSet<usize> {
-        let mut rows: BTreeMap<usize, RateRow> = BTreeMap::new();
+    /// The unknowns of `instances` that the solver defines by their own equation (§17.1 rule 1), sorted: each branch
+    /// unknown `u` whose row is `u = op(x)` for an operator of the solver (`ddt`, `delay`, `last_accepted`, a convolution).
+    /// Its `DIRECT` terms read `u` alone, it has a term of an operator, and no such value reads `u`. The flow of a branch
+    /// is none: its row reads the potential of the branch, or what its contribution reads.
+    pub fn defined_unknowns(instances: &[DeviceInstancePlan]) -> BTreeSet<usize> {
+        let mut rows: BTreeMap<usize, DefiningRow> = BTreeMap::new();
         for inst in instances {
             for term in &inst.terms {
                 let ends = || [&term.plus, &term.minus].into_iter().flatten().filter(|end| end.is_branch()).filter_map(|end| end.index());
@@ -296,13 +425,13 @@ impl DerivativeClassification {
                 }
             }
         }
-        rows.into_iter().filter(|(_, row)| row.has_state && row.has_own_term && !row.reads_more).map(|(unknown, _)| unknown).collect()
+        rows.into_iter().filter(|(_, row)| row.defines()).map(|(unknown, _)| unknown).collect()
     }
 
     /// The first `(reader, source)` among `derivatives` in the pattern `adjacency` (the columns of each row) over
     /// `unknowns` unknowns: `reader` differentiates and one of the blocks its state reads, or a block they read
     /// transitively, holds a row of the differentiating term `source`.
-    fn first_chain(derivatives: &[DerivativeTerm], adjacency: &[Vec<usize>], unknowns: usize) -> Option<(usize, usize)> {
+    fn first_chain(derivatives: &[DerivativeTerm], adjacency: &[Vec<usize>], unknowns: usize, counts: &dyn Fn(usize, &SolvedPattern<'_>) -> bool) -> Option<(usize, usize)> {
         let mut readers = vec![Vec::new(); unknowns];
         for (row, columns) in adjacency.iter().enumerate() {
             for &column in columns {
@@ -317,7 +446,8 @@ impl DerivativeClassification {
             .map(|d| d.rows.iter().any(|row| d.columns.iter().any(|column| block_of_column(*column) == Some(blocks.of_row[*row]))))
             .collect();
         let read = Self::block_reads(adjacency, &blocks, &block_of_column);
-        let differentiating: Vec<usize> = (0..derivatives.len()).filter(|k| !integrates[*k]).collect();
+        let pattern = SolvedPattern { readers: &readers, matching: &matching, blocks: &blocks };
+        let differentiating: Vec<usize> = (0..derivatives.len()).filter(|k| !integrates[*k] && counts(*k, &pattern)).collect();
         differentiating.iter().find_map(|&reader| {
             let start: Vec<usize> = derivatives[reader].columns.iter().filter_map(|c| block_of_column(*c)).collect();
             let upstream = Self::upstream_blocks(&start, &read, blocks.count);
@@ -360,14 +490,19 @@ impl DerivativeClassification {
         seen
     }
 
-    /// Every `TIME_DERIVATIVE` term with a row: its rows and the unknowns its state reads, directly or
-    /// through a limit's proposed value.
-    fn derivatives(instances: &[DeviceInstancePlan], outputs: &OutputUnknowns) -> Vec<DerivativeTerm> {
+    /// Whether the host prints the flow of the term at `at`, the positions of its instance and of itself.
+    fn is_printed(instances: &[DeviceInstancePlan], host: &HostReads, (instance, term): (usize, usize)) -> bool {
+        host.terms.iter().any(|(path, name)| *path == instances[instance].path && *name == instances[instance].terms[term].name)
+    }
+
+    /// Every `TIME_DERIVATIVE` term with a row, or whose flow the host prints: its rows and the unknowns its state reads,
+    /// directly or through a limit's proposed value.
+    fn derivatives(instances: &[DeviceInstancePlan], outputs: &OutputUnknowns, host: &HostReads) -> Vec<DerivativeTerm> {
         let mut out = Vec::new();
         for (i, inst) in instances.iter().enumerate() {
             for (t, term) in inst.terms.iter().enumerate().filter(|(_, term)| term.operator == TermOperator::TimeDerivative) {
                 let rows = outputs.rows((i, t), term);
-                if !rows.is_empty() {
+                if !rows.is_empty() || Self::is_printed(instances, host, (i, t)) {
                     out.push(DerivativeTerm { at: (i, t), rows, columns: outputs.columns(i, inst, term) });
                 }
             }
@@ -376,7 +511,7 @@ impl DerivativeClassification {
     }
 
     /// The unknowns the value of `term` reads: its own partials' columns and those of the limits it reads.
-    fn columns(inst: &DeviceInstancePlan, term: &TermPlan) -> Vec<usize> {
+    pub(super) fn columns(inst: &DeviceInstancePlan, term: &TermPlan) -> Vec<usize> {
         let limits = term.via.iter().filter_map(|(_, held)| match held {
             HeldRead::Limit(limit) => Some(&inst.limits[*limit]),
             HeldRead::Source(_) | HeldRead::Output(_) => None,
@@ -392,6 +527,8 @@ impl DerivativeClassification {
     fn adjacency(instances: &[DeviceInstancePlan], outputs: &OutputUnknowns) -> (Vec<Vec<usize>>, usize) {
         let mut entries: Vec<(usize, usize)> = outputs.unknowns.values().map(|unknown| (*unknown, *unknown)).collect();
         for (i, inst) in instances.iter().enumerate() {
+            let defined = inst.terms.iter().filter_map(|term| term.defined.as_ref()?.index());
+            entries.extend(defined.map(|unknown| (unknown, unknown)));
             for (t, term) in inst.terms.iter().enumerate() {
                 let columns = outputs.columns(i, inst, term);
                 for row in outputs.rows((i, t), term) {
@@ -454,25 +591,46 @@ mod tests {
             let adjacency: Vec<Vec<usize>> = rows.iter().map(|columns| columns.to_vec()).collect();
             let derivatives: Vec<DerivativeTerm> =
                 derivatives.iter().enumerate().map(|(k, (rows, columns))| DerivativeTerm { at: (0, k), rows: rows.to_vec(), columns: columns.to_vec() }).collect();
-            DerivativeClassification::first_chain(&derivatives, &adjacency, rows.len())
+            DerivativeClassification::first_chain(&derivatives, &adjacency, rows.len(), &|_, _| true)
         }
     }
 
     #[test]
-    fn a_row_that_gives_its_unknown_as_a_derivative_is_a_rate_and_a_branch_row_is_not() {
-        // whether unknown 0 is a rate in a row of the terms (operator, columns)
-        let is_rate = |terms: &[(TermOperator, &[usize])]| {
-            let mut row = RateRow::default();
+    fn what_is_added_to_a_row_enters_an_equation_unless_it_feeds_silent_unknowns_alone() {
+        // unknowns: 0 = a node, 1 = a flow read by row 0, 2 = a rate only its own row reads
+        let adjacency = [vec![0, 1], vec![0], vec![2]];
+        let readers = vec![vec![0, 1], vec![0], vec![2]];
+        let matching = Matching::maximum(&adjacency, 3);
+        let blocks = Blocks::of(&readers, &matching);
+        let pattern = SolvedPattern { readers: &readers, matching: &matching, blocks: &blocks };
+        let silent = BTreeSet::from([1, 2]);
+        assert!(!pattern.enters_an_equation(&[2], &silent), "a rate nothing reads");
+        assert!(!pattern.enters_an_equation(&[0], &silent), "the flow of a source that holds a node");
+        assert!(pattern.enters_an_equation(&[0], &BTreeSet::new()), "a printed flow");
+        assert!(pattern.enters_an_equation(&[1], &silent), "a node");
+    }
+
+    #[test]
+    fn a_row_that_gives_its_unknown_by_an_operator_defines_it_and_a_branch_row_does_not() {
+        // whether a row of the terms (operator, columns) defines unknown 0
+        let defines = |terms: &[(TermOperator, &[usize])]| {
+            let mut row = DefiningRow::default();
             terms.iter().for_each(|(operator, columns)| row.add(*operator, 0, columns));
-            row.has_state && row.has_own_term && !row.reads_more
+            row.defines()
         };
         let (direct, state) = (TermOperator::Direct, TermOperator::TimeDerivative);
-        assert!(is_rate(&[(direct, &[0]), (state, &[1, 2])]), "u = ddt(x)");
-        assert!(!is_rate(&[(direct, &[1]), (state, &[0])]), "an inductor: v = ddt(l i)");
-        assert!(!is_rate(&[(direct, &[0, 1]), (state, &[2])]), "a branch: v = r i + ddt(x)");
-        assert!(!is_rate(&[(direct, &[0]), (state, &[0])]), "a shorted inductor with resistance: r i + ddt(l i) = 0");
-        assert!(!is_rate(&[(direct, &[1])]), "a source: v = e");
-        assert!(!is_rate(&[(direct, &[0]), (state, &[1]), (TermOperator::Delay, &[2])]), "a row with a delayed term");
+        assert!(defines(&[(direct, &[0]), (state, &[1, 2])]), "u = ddt(x)");
+        assert!(!defines(&[(direct, &[1]), (state, &[0])]), "an inductor: v = ddt(l i)");
+        assert!(!defines(&[(direct, &[0, 1]), (state, &[2])]), "a branch: v = r i + ddt(x)");
+        assert!(!defines(&[(direct, &[0]), (state, &[0])]), "a shorted inductor with resistance: r i + ddt(l i) = 0");
+        assert!(!defines(&[(direct, &[1])]), "a source: v = e");
+        assert!(defines(&[(direct, &[0]), (TermOperator::Delay, &[1])]), "u = delay(x)");
+        assert!(defines(&[(direct, &[0]), (TermOperator::LastAccepted, &[1])]), "u = last_accepted(x)");
+        assert!(defines(&[(direct, &[0]), (TermOperator::Convolution, &[1])]), "u = convolve(x)");
+        assert!(defines(&[(direct, &[0]), (state, &[1]), (TermOperator::Delay, &[2])]), "u = ddt(x) + delay(y)");
+        assert!(!defines(&[(TermOperator::Delay, &[1]), (direct, &[2, 3])]), "a source: v = delay(x)");
+        // the flow of a switch branch in its flow kind, as `idt` writes it: f = ddt(y) - x reads x beside itself
+        assert!(!defines(&[(direct, &[0, 1]), (state, &[2])]), "a flow that reads another unknown is held");
     }
 
     #[test]

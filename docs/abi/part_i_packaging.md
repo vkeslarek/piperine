@@ -16,7 +16,7 @@ group is 1. Flags start at bit 0. A zero where an enumeration is expected is nev
 **1.4 Absence.** There are two encodings, chosen by the type of the field and by nothing else.
 
 - *A field that holds an index* is absent when it holds a named value that no index can equal: `GROUND`
-  or `SESSION_DEFAULT` (section 6).
+  or `SESSION_DEFAULT` (section 6), or `NO_LEAST_DELAY` (section 7.5).
 - *A field that holds a value* is absent when its bit of `present` is clear. Two structs have such
   fields, `ContinuousPin` and `DiscretePin`. Their optional fields are marked *optional 0*, *optional 1*
   and so on in the listing; bit *n* of `present: u32` set means that optional field *n* holds a value.
@@ -47,7 +47,6 @@ A field of leaf `TEXT` holds UTF-8 text: one byte per element, `count` the capac
 text zero. A reader stops at the first zero byte, and a writer ends the text at the first zero inside the text it is given; a field with no zero byte holds text of its whole capacity. A
 writer cuts the text at a character boundary to fit the capacity. Bytes up to the first zero that are not UTF-8
 are an error for the reader, never a guess. The crate reads and writes such a field with `TextLeaf`.
-*(PARA REVISÃO, pending user review)*
 
 **1.7 Record layouts.** A **record layout** is the `Layout` of a pin flagged `RECORD_STREAM` or of a
 trace. Its fields are the leaves of the record, each named by its path in the value (`st.Data.n`,

@@ -34,10 +34,10 @@ impl Shape {
             let x = Shape::expression_builder(b).probe(Terminal::Node(0), Terminal::Node(1));
             let table: Vec<(IrReal, IrReal)> = samples.iter().map(|(a, v)| (IrReal::new(*a), IrReal::new(*v))).collect();
             let control = TableControl { degree: TableDegree::Linear, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
-            let value = b.expression(Expression::Table { abscissa: x, table: table.clone(), control }, ValueType::F64, Shape::origin());
+            let value = b.expression(Expression::Table { abscissa: x, order: 0, table: table.clone(), control }, ValueType::F64, Shape::origin());
             let (again, last) = (ExpressionBuilder::copy(b, x), ExpressionBuilder::copy(b, x));
-            let slope = b.expression(Expression::TableSlope { abscissa: again, table: table.clone(), control }, ValueType::F64, Shape::origin());
-            let curvature = b.expression(Expression::TableDerivative { abscissa: last, order: 2, table, control }, ValueType::F64, Shape::origin());
+            let slope = b.expression(Expression::Table { abscissa: again, order: 1, table: table.clone(), control }, ValueType::F64, Shape::origin());
+            let curvature = b.expression(Expression::Table { abscissa: last, order: 2, table, control }, ValueType::F64, Shape::origin());
             let sum = Shape::expression_builder(b).binary(BinaryOp::Add, value, slope);
             let sum = Shape::expression_builder(b).binary(BinaryOp::Add, sum, curvature);
             (vec![], sum)

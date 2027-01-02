@@ -5,6 +5,8 @@
 //! Both read and write through `Store` and call devices only through
 //! `piperine_abi::caller::DeviceHandle`.
 
+use piperine_abi::seconds::Seconds;
+use std::collections::BTreeSet;
 use piperine_abi::caller::{CallError, ElementSource, RequestedCommit, ViewHandle};
 use piperine_abi::device::ReactionOutcome;
 use piperine_abi::raw::{aspect, status};
@@ -376,6 +378,10 @@ impl<'r> CellReader<'r> {
     /// carrier the pin is bound to, at least `length` long, cut to `length`.
     fn in_place(&self, place: ReadPlace, length: usize) -> Option<&'r [u8]> {
         let ReadPlace::Store { pin, previous } = place else { return None };
+        if let DigitalBinding::Field { net, offset } = self.pins[pin] {
+            // no read of a param net is of what it held before its last change
+            return if previous { None } else { self.store.value(net).get(offset as usize..offset as usize + length) };
+        }
         let DigitalBinding::Net(id) = self.pins[pin] else { return None };
         if self.store.array(id).is_some() {
             return None;
@@ -415,7 +421,7 @@ impl<'r> CellReader<'r> {
             DigitalBinding::Net(net) => self.store.under_force(net, self.store.array(net).map(|_| 0)),
             DigitalBinding::ArrayElement { net, element } => self.store.under_force(net, Some(element)),
             DigitalBinding::ArrayWindow { net, first, .. } => self.store.under_force(net, Some(first)),
-            DigitalBinding::Sample(_) | DigitalBinding::Absent => None,
+            DigitalBinding::Sample(_) | DigitalBinding::Absent | DigitalBinding::Field { .. } => None,
         };
         match under {
             Some(under) => {
@@ -448,6 +454,11 @@ impl<'r> CellReader<'r> {
                 DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, aspect, |bytes| fill(&mut *buf, bytes)),
                 DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, aspect, |bytes| fill(&mut *buf, bytes)),
                 DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, aspect, |bytes| fill(&mut *buf, bytes)),
+                DigitalBinding::Field { net, offset } => match aspect {
+                    PinAspect::Value => fill(&mut *buf, &store.value(net)[offset as usize..]),
+                    // a pin whose change is read has a net of its own
+                    PinAspect::Previous | PinAspect::Changed => {}
+                },
                 DigitalBinding::Sample(i) => fill(&mut *buf, &self.samples.get(i as usize).copied().unwrap_or(0.0).to_le_bytes()),
                 DigitalBinding::Absent => {}
             },
@@ -554,14 +565,19 @@ impl<'a> FunctionRun<'a> {
     pub fn write_net(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8], at: Instant) -> bool {
         let slices = self.observer.watches_slices_in(&self.plan.fused, net, self.store.value(net));
         let first = slices && self.store.is_first(net);
+        let block = self.plan.param_blocks().of_net(net).filter(|_| self.observer.watches_block(net));
+        let before = block.map(|block| (block, self.store.value(net).to_vec()));
         let changed = self.store.write(net, offset, bytes);
+        if changed && let Some((block, before)) = &before {
+            self.observer.observe_params(&self.plan.names, block, before, self.store.value(net), at);
+        }
         if changed && slices {
             self.observer.observe_slices(&self.plan.names, net, first, self.store.value(net), at);
         }
         if changed {
             // the pin of a record stream delivers the record (`ObserveObservation::Record`), not a value of a net: it may share its path
             // with a signal of the same size, and a host could not tell the two apart
-            if !self.plan.nets[net.0 as usize].record {
+            if !self.plan.nets[net.0 as usize].record && self.plan.nets[net.0 as usize].block.is_none() {
                 self.observer.observe_change(&self.plan.names, net, None, at, self.store.value(net));
             }
             self.dirty.mark_net(self.plan, net);
@@ -616,7 +632,7 @@ impl<'a> FunctionRun<'a> {
     /// until the order is done (ABI §4.2, §9.1). A fault, or a `RESHAPE` (which a committed
     /// store never produces, P6), is a `Fault`.
     pub fn run(&mut self, at: Instant, ambient: &InstantEnvironment) -> Result<(), DigitalError> {
-        match self.walk(at, ambient, None) {
+        match self.walk(at, ambient, None, &mut BTreeSet::new()) {
             Ok(()) => Ok(()),
             Err(RunStop::Error(e)) => Err(e),
             Err(RunStop::Reshape(instance)) => unreachable!("a walk without a cone filter turns RESHAPE into a fault: {instance}"),
@@ -624,10 +640,11 @@ impl<'a> FunctionRun<'a> {
     }
 
     /// D restricted to the parameter cone, for a shadow of the store (ABI §9.3, §9.4): the path of the instance
-    /// whose function returned `RESHAPE`, if one did.
-    pub fn run_cone(&mut self, at: Instant, ambient: &InstantEnvironment) -> Result<Option<String>, DigitalError> {
+    /// whose function returned `RESHAPE`, if one did. A fault does not end the walk: the nets no function could compute
+    /// are added to `unjudged`, and the first fault is the error.
+    pub fn run_cone(&mut self, at: Instant, ambient: &InstantEnvironment, unjudged: &mut BTreeSet<DigitalNetId>) -> Result<Option<String>, DigitalError> {
         let plan = self.plan;
-        match self.walk(at, ambient, Some(plan.cone())) {
+        match self.walk(at, ambient, Some(plan.cone()), unjudged) {
             Ok(()) => Ok(None),
             Err(RunStop::Error(e)) => Err(e),
             Err(RunStop::Reshape(instance)) => Ok(Some(instance)),
@@ -636,16 +653,23 @@ impl<'a> FunctionRun<'a> {
 
     /// Runs the dirty functions the dag orders, those of `cone` only when it is given: a `RESHAPE` is a `RunStop::Reshape`
     /// inside a cone and a fault outside it.
-    fn walk(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
-        let walked = self.walk_steps(at, ambient, cone);
+    fn walk(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>, unjudged: &mut BTreeSet<DigitalNetId>) -> Result<(), RunStop> {
+        let walked = self.walk_steps(at, ambient, cone, unjudged);
         self.dirty.end_walk();
         walked
     }
 
     /// The steps of `walk`, popped from the dirty order: a step outside `cone` stays dirty for the next walk.
-    fn walk_steps(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
+    fn walk_steps(
+        &mut self,
+        at: Instant,
+        ambient: &InstantEnvironment,
+        cone: Option<&[bool]>,
+        unjudged: &mut BTreeSet<DigitalNetId>,
+    ) -> Result<(), RunStop> {
         let allowed = |f: &usize| cone.is_none_or(|c| c[*f]);
         let plan = self.plan;
+        let mut failed = None;
         while let Some(position) = self.dirty.next_step() {
             let step = &plan.dag().order()[position as usize];
             let runs = match step {
@@ -658,12 +682,36 @@ impl<'a> FunctionRun<'a> {
             }
             self.dirty.clear(position);
             self.dirty.note_run(position);
-            match step {
-                DagStep::Run(f) => self.call_function(at, ambient, *f, cone.is_some(), Landing::Observed)?,
-                DagStep::Relax { functions: fns, nets } => self.relax(at, ambient, fns, nets, cone.is_some())?,
+            let members = match step {
+                DagStep::Run(f) => std::slice::from_ref(f),
+                DagStep::Relax { functions, .. } => functions.as_slice(),
+            };
+            // what reads a net a faulted function writes is not run: it would judge bytes that are not of these params
+            if members.iter().any(|f| plan.dag().function(*f).reads.iter().any(|net| unjudged.contains(net))) {
+                Self::add_written_nets(plan, members, unjudged);
+                continue;
+            }
+            let stepped = match step {
+                DagStep::Run(f) => self.call_function(at, ambient, *f, cone.is_some(), Landing::Observed),
+                DagStep::Relax { functions: fns, nets } => self.relax(at, ambient, fns, nets, cone.is_some()),
+            };
+            match stepped {
+                Ok(()) => {}
+                // a cone goes on past a fault: a `where` that refuses the params the fault came from is computed by a
+                // function of its own, and it is the refusal to report
+                Err(fault @ RunStop::Error(_)) if cone.is_some() => {
+                    Self::add_written_nets(plan, members, unjudged);
+                    failed = failed.or(Some(fault));
+                }
+                Err(stop) => return Err(stop),
             }
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
+    }
+
+    /// Adds to `unjudged` the nets `members` write.
+    fn add_written_nets(plan: &DigitalPlan, members: &[usize], unjudged: &mut BTreeSet<DigitalNetId>) {
+        unjudged.extend(members.iter().flat_map(|f| plan.dag().function(*f).writes.iter().copied()));
     }
 
     /// Calls function `f` of the dag on the store's current bytes and lands what it wrote as `landing` says. The call
@@ -1204,7 +1252,7 @@ impl Job {
 }
 
 /// The commits of one call of a reaction as the engine checks them (statement range, `LATER` bound,
-/// `Resolution::due`, the element a pin has, P1 per element), each kept as a `Planned` commit. The first
+/// `TickResolution::due`, the element a pin has, P1 per element), each kept as a `Planned` commit. The first
 /// commit it refuses is the call's failure: every later one is refused too.
 struct CommitCheck<'c> {
     /// The reaction call whose commits are checked.
@@ -1234,6 +1282,8 @@ struct CommitCheck<'c> {
     made: Vec<Planned>,
     /// The first commit refused, if any.
     failure: Option<DigitalError>,
+    /// The store the call reads: a site's promise is read from it.
+    store: &'c Store,
     /// Whether a `LATER` bound is held: not in a call whose reads were moved to take a difference.
     keeps_bounds: bool,
     /// The queue's buffers, which the bytes of a commit too long to be held inline are copied into.
@@ -1329,12 +1379,14 @@ impl CommitCheck<'_> {
                 s.offset as u64 + s.length as u64
             )));
         }
-        let later = self.analysis.later(self.job.instance as u32, reaction as u32, c.commit_site);
-        if later && self.keeps_bounds && c.after < s.minimum_delay {
-            return Err(self.reject(format!(
-                "reaction {reaction} statement {} is LATER with a bound of {} s and committed after {} s",
-                c.commit_site, s.minimum_delay, c.after
-            )));
+        // the promise is the one of the snapshot the call reads
+        let bound = self.analysis.bound(self.job.instance as u32, reaction as u32, c.commit_site).and_then(|bound| bound.kept(self.store, self.resolution));
+        if let Some(seconds) = bound
+            && self.keeps_bounds
+            && c.after < seconds
+        {
+            let [bound, after] = Seconds::apart(seconds, c.after);
+            return Err(self.reject(format!("reaction {reaction} statement {} is LATER with a bound of {bound} and committed after {after}", c.commit_site)));
         }
         Ok(s)
     }
@@ -1593,7 +1645,7 @@ impl ReactionRun<'_> {
         let read = reads.region(call_plan.read_bytes);
         let made = spare.pop().unwrap_or_default();
         let spare_bytes = self.queue.spare_bytes();
-        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, fused, group: 0, made, failure: None, keeps_bounds, spare_bytes };
+        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, fused, group: 0, made, failure: None, store, keeps_bounds, spare_bytes };
         let DeviceCalls { frames, handles } = devices;
         let result = frames.reaction_call(&mut handles[job.instance], call_plan.frame).and_then(|mut call| {
             for (position, cell) in call_plan.reads.iter().enumerate() {

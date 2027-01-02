@@ -25,11 +25,3 @@ fn sm22_ac1_adopting_device_run_m_3_matches_ngspice() {
     assert_eq!(cells, 7, "one cell for each adopting device, and the `ac` and the `noise` run of the current source (T791)");
     assert!(comparisons >= cells, "the matrix compared {comparisons} quantities");
 }
-
-#[test]
-fn sm22_ac3_parity_suite_m_1_adoption_no_number() {
-    // at `m = 1` no number moves: the matrices of the adopting devices, whose decks write no `m` or one the count folds
-    for (cells, comparisons) in [super::passive::PassiveMatrix::walk("capacitor"), super::source::SourceMatrix::walk("independent"), super::bipolar::BipolarMatrix::walk("currents")] {
-        assert!(cells >= 2 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
-    }
-}

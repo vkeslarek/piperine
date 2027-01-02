@@ -21,7 +21,9 @@ streams = ["edges"]
 top = "SampleHold"
 analysis = "transient"
 stop = 51e-6
-max_step = 1e-8
+# A tenth of the 10 ns the switch tracks with: every printed row is held to the closed form, and a row is read on the
+# straight line between two accepted steps.
+max_step = 1e-9
 print_step = 1e-8
 print = ["SampleHold.hold", "SampleHold.code", "SampleHold.done", "SampleHold.clk"]
 

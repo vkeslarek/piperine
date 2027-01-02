@@ -11,8 +11,11 @@ pub struct GradientTable;
 
 impl GradientTable {
     /// An empty line, the line `gradients`, then the columns `record`, `field`, `param` and `value` with one row per entry, in
-    /// the order the run gives them. A run with no record writes the header alone.
+    /// the order the run gives them; nothing for a run with no entry, whose signals' derivatives are columns of its table.
     pub fn write(gradients: &Gradients, out: &mut dyn Write) -> io::Result<()> {
+        if gradients.entries.is_empty() {
+            return Ok(());
+        }
         writeln!(out)?;
         writeln!(out, "gradients")?;
         TextTable::write(&Self::table(gradients), out)
@@ -35,7 +38,7 @@ impl GradientTable {
             .iter()
             .map(|entry| vec![Self::record(entry), TableCell::Text(entry.field.clone()), TableCell::Text(entry.param.clone()), Self::value(entry)])
             .collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// The record of an entry, as a record line begins: `@<stamp> <instance> <stream>`.
@@ -77,7 +80,7 @@ mod tests {
         // GRD-12 AC 2: the four columns; a number as a table writes it, a diagnostic with its code and its event
         let missing = NoGradient::EventAppears { event: "Top.d".into() };
         let entries = vec![SampleGradients::entry("t", Ok(1e-3)), SampleGradients::entry("u", Err(missing))];
-        let text = SampleGradients::laid_out(&Gradients { entries, signal_columns: Vec::new() });
+        let text = SampleGradients::laid_out(&Gradients { entries, signal_columns: Vec::new(), signal_params: Vec::new() });
         let want = [
             "",
             "gradients",
@@ -87,6 +90,6 @@ mod tests {
             "",
         ];
         assert_eq!(text, want.join("\n"));
-        assert_eq!(SampleGradients::laid_out(&Gradients::default()), "\ngradients\nrecord  field  param  value\n");
+        assert_eq!(SampleGradients::laid_out(&Gradients::default()), "");
     }
 }

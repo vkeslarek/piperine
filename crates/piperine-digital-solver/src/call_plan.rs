@@ -4,7 +4,8 @@
 //! whole array, a cell longer than the net) is filled into the scratch. Each write is a place in the scratch,
 //! holding the net's bytes before the call.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use piperine_abi::caller::{BoundFrameId, BoundFrames, CallError, DeviceHandle};
 use piperine_abi::raw::WHOLE_ARRAY;
@@ -61,12 +62,10 @@ impl<P> CallCell<P> {
     }
 }
 
-/// The plan of one function's or reaction's call, as the plans of a design keep it: its cells are a run of the
-/// design's tables of read cells and write cells.
+/// The plan of one function's or reaction's call, as the plans of a design keep it: what the shape says of it, once
+/// for every instance of the shape. Its cells are a run of the design's tables of read cells and write cells.
 #[derive(Clone, Copy, Debug)]
 struct PlanEntry {
-    /// Its frame, bound once on the instance's handle.
-    frame: BoundFrameId,
     /// The first of its reads in the table of read cells, and how many.
     reads: (u32, u32),
     /// The first of its writes in the table of write cells, and how many.
@@ -79,6 +78,24 @@ struct PlanEntry {
     whole: bool,
     /// The partials the function declares.
     partials: usize,
+}
+
+/// Where one shape's plans start in the table of plans: its functions', then its reactions'.
+#[derive(Clone, Copy, Debug)]
+struct ShapePlans {
+    /// The plan of the first function.
+    functions: u32,
+    /// The plan of the first reaction.
+    reactions: u32,
+}
+
+/// What a design keeps of one instance's calls: its shape's plans, and where its own frames start.
+#[derive(Clone, Copy, Debug)]
+struct InstanceCalls {
+    /// The plans of its shape.
+    plans: ShapePlans,
+    /// The first of its frames: its functions', then its reactions'.
+    frames: u32,
 }
 
 /// The plan of one function's call: its cells, lent from the design's tables.
@@ -115,49 +132,62 @@ impl ReadPlacing {
     }
 }
 
-/// The call plans of every function and reaction of a design. Instance after instance, in instance order, the plans
-/// of its functions then of its reactions, in shape order; the cells of every plan live in two tables in the same
-/// order, so the plans an instance's calls read sit together.
+/// The call plans of every function and reaction of a design. The plans and their cells are made once for each shape,
+/// shape after shape in the order its first instance is met; each instance keeps its frames and which shape's plans are
+/// its own.
 #[derive(Debug, Default)]
 pub(crate) struct CallPlans {
     /// Every plan.
     entries: Vec<PlanEntry>,
-    /// Of each instance, the index of its first function plan and of its first reaction plan in `entries`.
-    starts: Vec<(u32, u32)>,
+    /// Of each instance, its shape's plans and its frames.
+    instances: Vec<InstanceCalls>,
+    /// The frame of every function's and reaction's call, instance after instance.
+    frames: Vec<BoundFrameId>,
     /// The read cells of every plan.
     reads: Vec<CallCell<ReadPlace>>,
     /// The write cells of every plan.
     writes: Vec<CallCell<WritePlace>>,
-    /// How many function readings were taken into a plan (a diagnostic): one per function, at bind.
+    /// How many function readings were taken into a plan (a diagnostic): one per function of each shape, at bind.
     readings_taken: usize,
 }
 
 impl CallPlans {
-    /// The plans of the functions and reactions of `readings`, one reading per instance, and their frames, bound on
-    /// the `handles` of the instances in the same order; the refusal is the instance's position and the handle's.
-    pub fn of<'h>(readings: &[InstanceReading], handles: impl Iterator<Item = &'h DeviceHandle>) -> Result<(CallPlans, BoundFrames), (usize, CallError)> {
+    /// The plans of the functions and reactions of `readings`, one reading per instance (instances of one shape share
+    /// it), and their frames, bound on the `handles` of the instances in the same order; the refusal is the instance's
+    /// position and the handle's.
+    pub fn of<'h>(readings: &[Arc<InstanceReading>], handles: impl Iterator<Item = &'h DeviceHandle>) -> Result<(CallPlans, BoundFrames), (usize, CallError)> {
         let mut plans = CallPlans::default();
         let mut frames = BoundFrames::new();
+        let mut shapes: HashMap<*const InstanceReading, ShapePlans> = HashMap::new();
         for (instance, (reading, handle)) in readings.iter().zip(handles).enumerate() {
-            let functions = plans.entries.len() as u32;
-            for (index, function) in reading.functions.iter().enumerate() {
-                let frame = frames.bind_function(handle, index as u32).map_err(|refusal| (instance, refusal))?;
-                plans.push(frame, &function.reads, &function.read_lengths, &function.writes, &function.write_lengths, function.partials);
-                plans.readings_taken += 1;
+            let shape = *shapes.entry(Arc::as_ptr(reading)).or_insert_with(|| plans.add_shape(reading));
+            plans.instances.push(InstanceCalls { plans: shape, frames: plans.frames.len() as u32 });
+            for index in 0..reading.functions.len() {
+                plans.frames.push(frames.bind_function(handle, index as u32).map_err(|refusal| (instance, refusal))?);
             }
-            let reactions = plans.entries.len() as u32;
-            for (index, reaction) in reading.reactions.iter().enumerate() {
-                let frame = frames.bind_reaction(handle, index as u32).map_err(|refusal| (instance, refusal))?;
-                plans.push(frame, &reaction.reads, &reaction.read_lengths, &[], &[], 0);
+            for index in 0..reading.reactions.len() {
+                plans.frames.push(frames.bind_reaction(handle, index as u32).map_err(|refusal| (instance, refusal))?);
             }
-            plans.starts.push((functions, reactions));
         }
         Ok((plans, frames))
     }
 
-    /// Appends the plan of a call through `frame` with `reads` and `writes` of the given lengths and `partials`
-    /// partials.
-    fn push(&mut self, frame: BoundFrameId, reads: &[CellReading], read_lengths: &[usize], writes: &[CellReading], write_lengths: &[usize], partials: usize) {
+    /// The plans of the shape `reading` reads, appended to the table.
+    fn add_shape(&mut self, reading: &InstanceReading) -> ShapePlans {
+        let functions = self.entries.len() as u32;
+        for function in &reading.functions {
+            self.push(&function.reads, &function.read_lengths, &function.writes, &function.write_lengths, function.partials);
+            self.readings_taken += 1;
+        }
+        let reactions = self.entries.len() as u32;
+        for reaction in &reading.reactions {
+            self.push(&reaction.reads, &reaction.read_lengths, &[], &[], 0);
+        }
+        ShapePlans { functions, reactions }
+    }
+
+    /// Appends the plan of a call with `reads` and `writes` of the given lengths and `partials` partials.
+    fn push(&mut self, reads: &[CellReading], read_lengths: &[usize], writes: &[CellReading], write_lengths: &[usize], partials: usize) {
         let (first_read, first_write) = (self.reads.len() as u32, self.writes.len() as u32);
         let whole = reads.iter().any(CellReading::is_whole);
         let mut read_bytes = 0;
@@ -170,7 +200,7 @@ impl CallPlans {
         }
         let reads = (first_read, self.reads.len() as u32 - first_read);
         let writes = (first_write, self.writes.len() as u32 - first_write);
-        self.entries.push(PlanEntry { frame, reads, writes, read_bytes, write_bytes, whole, partials });
+        self.entries.push(PlanEntry { reads, writes, read_bytes, write_bytes, whole, partials });
     }
 
     /// A cell of `length` bytes placed at `end` of the scratch, which it moves past it, to the next multiple of 16.
@@ -180,13 +210,13 @@ impl CallPlans {
         CallCell { place, offset, length, reading }
     }
 
-    /// The plan of entry `at`, its cells lent from the tables.
-    fn entry(&self, at: usize) -> CallPlan<'_> {
+    /// The plan of entry `at` through the frame `frame`, its cells lent from the tables.
+    fn entry(&self, at: usize, frame: usize) -> CallPlan<'_> {
         let entry = &self.entries[at];
         let (read, reads) = (entry.reads.0 as usize, entry.reads.1 as usize);
         let (write, writes) = (entry.writes.0 as usize, entry.writes.1 as usize);
         CallPlan {
-            frame: entry.frame,
+            frame: self.frames[frame],
             reads: &self.reads[read..read + reads],
             writes: &self.writes[write..write + writes],
             read_bytes: entry.read_bytes,
@@ -198,15 +228,18 @@ impl CallPlans {
 
     /// The plan of reaction `reaction` of instance `instance`.
     pub fn reaction_plan(&self, instance: usize, reaction: usize) -> CallPlan<'_> {
-        self.entry(self.starts[instance].1 as usize + reaction)
+        let calls = &self.instances[instance];
+        let functions = (calls.plans.reactions - calls.plans.functions) as usize;
+        self.entry(calls.plans.reactions as usize + reaction, calls.frames as usize + functions + reaction)
     }
 
     /// The plan of function `function` of instance `instance`.
     pub fn plan(&self, instance: usize, function: usize) -> CallPlan<'_> {
-        self.entry(self.starts[instance].0 as usize + function)
+        let calls = &self.instances[instance];
+        self.entry(calls.plans.functions as usize + function, calls.frames as usize + function)
     }
 
-    /// How many function readings were taken into a plan: one per function, at bind, and none after.
+    /// How many function readings were taken into a plan: one per function of each shape, at bind, and none after.
     pub fn readings_taken(&self) -> usize {
         self.readings_taken
     }

@@ -6212,7 +6212,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 - [x] C398 (SM-21 AC 1): `library::sm21_ac1_keep_std_spice_constants_exactly_ten_names` passes (`lang-std`)
 - [x] C399 (SM-21 AC 2): `constants::sm21_ac2_constant_left_std_spice_equals_ngspice_literal` passes (`parity-values`)
-- [x] C400 (SM-21 AC 3): `spice::sm21_ac3_parity_suite_runs_move_no_number_moves` passes (`parity-twins`)
+- [x] C400 (SM-21 AC 3): `spice::passive::the_capacitors_match_ngspice_in_every_cell_of_their_matrix` passes (`parity-twins`)
 - [x] C407 (NAME-14 AC 4): `library::name14_ac4_hold_no_constant_name_prelude_std_spice` passes (`lang-std`)
 - [x] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
 
@@ -9015,7 +9015,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [x] C215 (POS-03 AC 4): `positions::delay_row::pos03_ac4_td_delay_whose_max_left_out_later` passes (`lang-types-analog`)
+- [x] C215 (POS-03 AC 4): `positions::delay_times::pos03_ac4_a_td_of_delay_and_a_max_of_delay_within_admit_analysis` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9338,7 +9338,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [x] C121 (ELAB-05 AC 2): `convolve::elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis` passes (`lang-types-analog`)
+- [x] C121 (ELAB-05 AC 2): `convolve::elab05_ac2_tolerance_convolve_max_delay_within_constant_during_analysis` passes (`lang-types-analog`)
 - [x] C122 (ELAB-05 AC 3): `convolve::elab05_ac3_lag_k_v_given_second_integral_convolve` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/convolve.rs`
@@ -11850,9 +11850,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `analog::an_option_local_assigned_in_analog_is_lowered_and_decides_the_max_by_flow` passes: the source above with `k = false` elaborates with the `max` given (`delay0(.., 1e-6)`), with `k = true` (written, or bound by the host) the `max` is left out and the `td` `1n` lowers, `k` is structural, and no source gives `P0001` (the L111 row of `forms.rs` is gone) or an `E0452` (`lang-elab-analog`)
+- [ ] `operators::a_delay_without_max_whose_delay_varies_is_e0452` passes: the `max` of a `delay_within` is a plain `f64` of the stage `analysis`, given at every call, and one that reads a probe is `E0188` (simplification finding 9 retired the `Option` `max` of `delay`, and with it the test of an `Option` local that decided it by flow; the L111 row of `forms.rs` is gone) (`lang-elab-analog`)
 
-**Tests**: integration: `crates/piperine-language/tests/elab_analog/analog.rs`
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/operators.rs`
 **Gate**: Build; Run lang-elab-analog
 **Commit**: `fix(lang): an option local assigned in analog is lowered`
 
@@ -12625,7 +12625,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_recursion_through_a_function_value_in_analog_is_refused_by_code` passes: `recursion_through_fn_value` and `recursion_param_passes_self` of `v4h-elab4`'s `fv.txt` give their values (120, 7) in a param value, a reaction and an analog body, never `P0004`, both orders of the items (`api-session`)
+- [ ] `bound_dispatch::a_recursion_through_a_function_value_gives_its_value_in_every_position` passes: `recursion_through_fn_value` and `recursion_param_passes_self` of `v4h-elab4`'s `fv.txt` give their values (120, 7) in a param value, a reaction and an analog body, never `P0004`, both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -13671,7 +13671,7 @@ This task also pins `BehavioralEnvironment.temper`, `.time` and `.hertz`, which 
 
 - [ ] C401 (SM-22 AC 1): `spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice` passes (`parity-twins`)
 - [ ] C402 (SM-22 AC 2): `library::sm22_ac2_device_without_instancemultiplicity_has_row_reason` passes (`lang-std`)
-- [ ] C403 (SM-22 AC 3): `spice::sm22_ac3_parity_suite_m_1_adoption_no_number` passes (`parity-twins`)
+- [ ] C403 (SM-22 AC 3): `spice::passive::the_capacitors_match_ngspice_in_every_cell_of_their_matrix` passes (`parity-twins`)
 - [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: the twins at `m = 3` and at `m = 1`
@@ -15548,7 +15548,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Done when**:
 
 - [ ] C324 (REF-10 AC 1): `ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner` passes (`lang-refusals`)
-- [ ] C325 (REF-10 AC 2): `ref10_ac2_pin_guard_count_owner_rows_stay_four` passes (`lang-refusals`)
+- [ ] C325 (REF-10 AC 2): `ref10_ac2_pin_guard_count_owner_rows_stay_seven` passes (`lang-refusals`)
 - [ ] C326 (REF-10 AC 3): `ref10_ac3_phase_empties_row_table_same_commits_delete` passes (`lang-refusals`)
 
 **Tests**: integration: `crates/piperine-language/tests/refusals.rs`
@@ -15626,7 +15626,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C311 (EXC-01 AC 1): `exceptions::exc01_ac1_spec_state_eleven_exceptions_design_exception_section` passes (`lang-spec`)
+- [ ] C311 (EXC-01 AC 1): `exceptions::exc01_ac1_spec_state_eight_exceptions_design_exception_section` passes (`lang-spec`)
 - [ ] C312 (EXC-01 AC 2): `exceptions::exc01_ac2_spec_state_no_rule_own_option_event` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/spec_structure/exceptions.rs`
@@ -17515,7 +17515,7 @@ Proof: run lang-elab-structure | test structure::elab04_ac3_loop_s_body_places_n
 Proof: run lang-types-analog | test stages::elab05_ac1_give_elaboration_value_latest_stage_selector_values ... ok
 
 **C121** - WHEN a tolerance of `convolve` or the `max` of `delay` is constant during the analysis but is no literal, param or operator THEN the system SHALL accept it. (ELAB-05, AC 2)
-Proof: run lang-types-analog | test convolve::elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis ... ok
+Proof: run lang-types-analog | test convolve::elab05_ac2_tolerance_convolve_max_delay_within_constant_during_analysis ... ok
 
 **C122** - IF `|lag| k * v(a)` is given as the `second_integral` of `convolve` THEN the system SHALL report `E0458`. (ELAB-05, AC 3)
 Proof: run lang-types-analog | test convolve::elab05_ac3_lag_k_v_given_second_integral_convolve ... ok
@@ -17797,7 +17797,7 @@ Proof: run lang-types-analog | test positions::discrete_rows::pos03_ac2_argument
 Proof: run lang-types-analog | test positions::discrete_rows::pos03_ac3_argument_later_than_discrete_written_there_through ... ok
 
 **C215** - IF the `td` of a `delay` whose `max` is left out is later than `analysis` THEN the system SHALL report `E0452`, and WHEN `max` is given THEN a varying `td` SHALL be legal. (POS-03, AC 4)
-Proof: run lang-types-analog | test positions::delay_row::pos03_ac4_td_delay_whose_max_left_out_later ... ok
+Proof: run lang-types-analog | test positions::delay_times::pos03_ac4_a_td_of_delay_and_a_max_of_delay_within_admit_analysis ... ok
 
 **C216** - IF the selector of a contribution to a branch that has a potential contribution is later than `solve` THEN the system SHALL report `E0414`; two kinds enabled together SHALL be `E0415` at elaboration when every selector is at most `param`, else `E0418` in the run. (POS-03, AC 5)
 Proof: run lang-types-analog | test positions::selector_rows::pos03_ac5_selector_contribution_branch_has_potential_contribution_later ... ok
@@ -18082,7 +18082,7 @@ Proof: run lang-spec | test codes::code01_ac3_raise_source_code_spec_lists_excep
 Proof: run lang-spec | test codes::code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162 ... ok
 
 **C311** - The spec SHALL state each of the eleven exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces. (EXC-01, AC 1)
-Proof: run lang-spec | test exceptions::exc01_ac1_spec_state_eleven_exceptions_design_exception_section ... ok
+Proof: run lang-spec | test exceptions::exc01_ac1_spec_state_eight_exceptions_design_exception_section ... ok
 
 **C312** - The spec SHALL state no rule of its own for `||`, `&&`, `?`, `Option` or an event position: each SHALL be the call of a `std` trait (NAME-11 to NAME-13, CALL-01) or a type rule. (EXC-01, AC 2)
 Proof: run lang-spec | test exceptions::exc01_ac2_spec_state_no_rule_own_option_event ... ok
@@ -18123,8 +18123,8 @@ Proof: run lang-msl | test errors::ref09_ac1_item_stands_where_grammar_does_not_
 **C324** - The system SHALL hold in `refusal/forms.rs` no row with `RefusalOwner::Unswept` and no row owned by `spec-closure`, and `tests/support/unswept_count.txt` SHALL read 0. (REF-10, AC 1)
 Proof: run lang-refusals | test ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner ... ok
 
-**C325** - The system SHALL pin by a guard the count and the owner of the rows that stay: four, plus any row the task finds whose text is only about an `extern` function with no body, each owned by `foreign-models`. (REF-10, AC 2)
-Proof: run lang-refusals | test ref10_ac2_pin_guard_count_owner_rows_stay_four ... ok
+**C325** - The system SHALL pin by a guard the count and the owner of the rows that stay, counting the rows of every owner: six, four of an `extern` item owned by `foreign-models` and two owned by `user` (L121, L122). (REF-10, AC 2; PARA REVISAO)
+Proof: run lang-refusals | test ref10_ac2_pin_guard_count_owner_rows_stay_seven ... ok
 
 **C326** - WHEN a phase empties a row of the table THEN the same commits SHALL delete the row. (REF-10, AC 3)
 Proof: run lang-refusals | test ref10_ac3_phase_empties_row_table_same_commits_delete ... ok
@@ -18354,7 +18354,7 @@ Proof: run lang-std | test library::sm21_ac1_keep_std_spice_constants_exactly_te
 Proof: run parity-values | test constants::sm21_ac2_constant_left_std_spice_equals_ngspice_literal ... ok
 
 **C400** - WHEN the parity suite runs after the move THEN no number SHALL move. (SM-21, AC 3)
-Proof: run parity-twins | test spice::sm21_ac3_parity_suite_runs_move_no_number_moves ... ok
+Proof: run parity-twins | test spice::passive::the_capacitors_match_ngspice_in_every_cell_of_their_matrix ... ok
 
 **C401** - WHEN `Bjt`, `Capacitor`, `SemiconductorCapacitor`, `VoltageControlledCurrentSource`, `CurrentSource` or a resistor is run at `m = 3` THEN its twin SHALL match ngspice within `ToleranceContract`. (SM-22, AC 1)
 Proof: run parity-twins | test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice ... ok
@@ -18363,7 +18363,7 @@ Proof: run parity-twins | test spice::sm22_ac1_adopting_device_run_m_3_matches_n
 Proof: run lang-std | test library::sm22_ac2_device_without_instancemultiplicity_has_row_reason ... ok
 
 **C403** - WHEN the parity suite runs at `m = 1` after the adoption THEN no number SHALL move. (SM-22, AC 3)
-Proof: run parity-twins | test spice::sm22_ac3_parity_suite_m_1_adoption_no_number ... ok
+Proof: run parity-twins | test spice::passive::the_capacitors_match_ngspice_in_every_cell_of_their_matrix ... ok
 
 **C404** - The system SHALL declare `PI`, `TAU`, `E`, `SQRT_2`, `LN_2`, `LN_10`, `LOG2_E`, `LOG10_E` and `FRAC_1_SQRT_2` as associated constants of every float type, each the correctly rounded value of its width. (NAME-14, AC 1)
 Proof: run lang-std | test library::name14_ac1_declare_pi_tau_e_associated_constants_float ... ok

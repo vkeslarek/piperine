@@ -20,8 +20,8 @@ pub enum ValueForm {
     SiteCallInFunctionValue,
     /// a commit at a run-time index that chooses among `{}` elements of a value
     CommitAmongManyElements,
-    /// `changed()` and `prev()` of a part of a carrier's value an index of the run names
-    HistoryOfRunTimePart,
+    /// a `delay` in an arm the solution chooses, whose time reaches it through a `let` of the code that places its module
+    DelayTimeThroughAnArm,
 }
 
 impl ValueForm {
@@ -33,7 +33,7 @@ impl ValueForm {
         ValueForm::ExternModule,
         ValueForm::SiteCallInFunctionValue,
         ValueForm::CommitAmongManyElements,
-        ValueForm::HistoryOfRunTimePart,
+        ValueForm::DelayTimeThroughAnArm,
     ];
 
     /// The rows of the family, one per form in declaration order.
@@ -44,7 +44,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern {} module`", owner: RefusalOwner::Feature("foreign-models") },
         RefusalRow { form: RefusedForm::Value(ValueForm::SiteCallInFunctionValue), text: "a call of `{}` in a closure that is called through its value", owner: RefusalOwner::Gap("L122") },
         RefusalRow { form: RefusedForm::Value(ValueForm::CommitAmongManyElements), text: "a commit at a run-time index that chooses among {} elements of a value", owner: RefusalOwner::Gap("L121") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::HistoryOfRunTimePart), text: "`changed()` and `prev()` of a part an index of the run names", owner: RefusalOwner::Gap("L127") },
+        RefusalRow { form: RefusedForm::Value(ValueForm::DelayTimeThroughAnArm), text: "a `delay` whose time is a `let` passed to its module in an arm chosen while the analysis runs (GAPS V39)", owner: RefusalOwner::Gap("V39") },
     ];
 
     /// The row of the form: its words and its owner.

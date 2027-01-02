@@ -67,7 +67,12 @@ const NOISE_MINIMUM: f64 = 1e-38;
 /// The transconductance parameter of the model: `kp` when given; else, with an oxide capacitance, the mobility `mobility`
 /// (in cm^2/(V s)) times the oxide capacitance per area times 1e-4 m^2/cm^2; else 2e-5.
 /// From ngspice-47 `src/spicelib/devices/mos1/mos1set.c`, `mos1temp.c`.
-fn model_transconductance(kp: Option<f64>, mobility: f64, oxide_capacitance_factor: f64, oxide_given: bool) -> f64 {
+fn model_transconductance(
+    kp: Option<f64>,
+    mobility: f64,
+    oxide_capacitance_factor: f64,
+    oxide_given: bool,
+) -> f64 {
     match kp {
         Some(value) => value,
         None => if oxide_given {
@@ -150,7 +155,13 @@ fn thermal_density(kelvin: f64, conductance: f64) -> f64 {
 /// The conductance of the channel noise of `nlev` 3: `2/3 beta vgst (1 + a + a^2) / (1 + a) gdsnoi`, with `a = 1 - vds /
 /// vdsat` in the linear region and 0 in saturation, and 0 in cutoff. `drain_source` is the drain-source voltage of the
 /// source side. From ngspice-47 `src/spicelib/devices/mos1/mos1noi.c`.
-fn channel_noise_conductance(overdrive: f64, drain_source: f64, saturation: f64, beta: f64, coefficient: f64) -> f64 {
+fn channel_noise_conductance(
+    overdrive: f64,
+    drain_source: f64,
+    saturation: f64,
+    beta: f64,
+    coefficient: f64,
+) -> f64 {
     if overdrive > 0.0 {
         let alpha = if overdrive <= drain_source {
             0.0
@@ -342,7 +353,14 @@ pub module Mos1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
         gamma.unwrap_or(0.0)
     };
     let zero_bias_threshold = if derived && vto.is_none() {
-        flat_band_voltage(polarity_sign, tpg, gap_nominal, surface_potential, nss, oxide_capacitance_factor) + polarity_sign * (body_coefficient * surface_potential.sqrt() + surface_potential)
+        flat_band_voltage(
+            polarity_sign,
+            tpg,
+            gap_nominal,
+            surface_potential,
+            nss,
+            oxide_capacitance_factor,
+        ) + polarity_sign * (body_coefficient * surface_potential.sqrt() + surface_potential)
     } else {
         vto.unwrap_or(0.0)
     };
@@ -480,7 +498,11 @@ pub module Mos1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
         limited_gate_drain + drain_source
     };
     let bulk_source = if drain_source >= 0.0 {
-        limit(unlimited_bulk_source, |new, old| pnjlim(new, old, thermal, source_critical), seed_bulk_source)
+        limit(
+            unlimited_bulk_source,
+            |new, old| pnjlim(new, old, thermal, source_critical),
+            seed_bulk_source,
+        )
     } else {
         limit(
             unlimited_bulk_drain,
@@ -519,14 +541,42 @@ pub module Mos1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
 
     // mos1load.c, DEVqmeyer: the halves of the Meyer capacitances, with drain and source interchanged in the reverse mode
     let gate_source_half = if forward {
-        meyer_gate_source_capacitance(gate_source, gate_drain, threshold_voltage, saturation_voltage, phi_temperature, oxide_capacitance)
+        meyer_gate_source_capacitance(
+            gate_source,
+            gate_drain,
+            threshold_voltage,
+            saturation_voltage,
+            phi_temperature,
+            oxide_capacitance,
+        )
     } else {
-        meyer_gate_drain_capacitance(gate_drain, gate_source, threshold_voltage, saturation_voltage, phi_temperature, oxide_capacitance)
+        meyer_gate_drain_capacitance(
+            gate_drain,
+            gate_source,
+            threshold_voltage,
+            saturation_voltage,
+            phi_temperature,
+            oxide_capacitance,
+        )
     };
     let gate_drain_half = if forward {
-        meyer_gate_drain_capacitance(gate_source, gate_drain, threshold_voltage, saturation_voltage, phi_temperature, oxide_capacitance)
+        meyer_gate_drain_capacitance(
+            gate_source,
+            gate_drain,
+            threshold_voltage,
+            saturation_voltage,
+            phi_temperature,
+            oxide_capacitance,
+        )
     } else {
-        meyer_gate_source_capacitance(gate_drain, gate_source, threshold_voltage, saturation_voltage, phi_temperature, oxide_capacitance)
+        meyer_gate_source_capacitance(
+            gate_drain,
+            gate_source,
+            threshold_voltage,
+            saturation_voltage,
+            phi_temperature,
+            oxide_capacitance,
+        )
     };
     let gate_bulk_half = meyer_gate_bulk_capacitance(oriented_gate, threshold_voltage, phi_temperature, oxide_capacitance);
 }
@@ -543,19 +593,31 @@ analog for Mos1 {
     // the last accepted point, plus the overlap; at the operating point the charge is the voltage times the capacitance
     potential(gate_source_history) +> gate_source;
     potential(gate_source_half_history) +> gate_source_half;
-    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history), last_accepted(gate_source_half_history)) {
+    charge(gate_source_charge) +> match (
+        last_accepted(gate_source_charge),
+        last_accepted(gate_source_history),
+        last_accepted(gate_source_half_history),
+    ) {
         (Some(charge), Some(voltage), Some(half)) => charge + (gate_source - voltage) * (gate_source_half + half + gate_source_overlap),
         _ => gate_source * (2.0 * gate_source_half + gate_source_overlap),
     };
     potential(gate_drain_history) +> gate_drain;
     potential(gate_drain_half_history) +> gate_drain_half;
-    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history), last_accepted(gate_drain_half_history)) {
+    charge(gate_drain_charge) +> match (
+        last_accepted(gate_drain_charge),
+        last_accepted(gate_drain_history),
+        last_accepted(gate_drain_half_history),
+    ) {
         (Some(charge), Some(voltage), Some(half)) => charge + (gate_drain - voltage) * (gate_drain_half + half + gate_drain_overlap),
         _ => gate_drain * (2.0 * gate_drain_half + gate_drain_overlap),
     };
     potential(gate_bulk_history) +> gate_bulk;
     potential(gate_bulk_half_history) +> gate_bulk_half;
-    charge(gate_bulk_charge) +> match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk_history), last_accepted(gate_bulk_half_history)) {
+    charge(gate_bulk_charge) +> match (
+        last_accepted(gate_bulk_charge),
+        last_accepted(gate_bulk_history),
+        last_accepted(gate_bulk_half_history),
+    ) {
         (Some(charge), Some(voltage), Some(half)) => charge + (gate_bulk - voltage) * (gate_bulk_half + half + gate_bulk_overlap),
         _ => gate_bulk * (2.0 * gate_bulk_half + gate_bulk_overlap),
     };

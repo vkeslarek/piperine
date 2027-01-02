@@ -927,6 +927,9 @@ The single lossy transmission line of ngspice (`Y`, `.model ... txl`): the chara
 | `fn lossless_line_approximation(l: f64, c: f64, length: f64) -> LossyLineApproximation` | The lossless line of `L` and `C`: `Y = sqrt(C/L)`, `H2 = 1` and the delay, no pole. |
 | `fn lossy_line_poles(r: f64, l: f64, g: f64, c: f64, length: f64) -> (PoleTerm, PoleTerm)` | The admittance's and the propagation's Padé terms of a line as `txlsetup.c` finds them, for any loss (the lossless rule not applied), `L` raised to 1e-12 H/m, the residues not yet scaled: `CoupledTransmissionLines` takes their poles as the fixed poles of the terms it fits where the loss couples its modes (std::spice::line::coupled). A distortionless line has no Padé form; it gives the poles of `distortionless_poles`. A pole of a heavily lossy line may lie in the right half plane. |
 | `fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64, setup: LineSetup) -> LossyLineApproximation` | The approximation of a line as `ReadTxL` and `main_pade` of `txlsetup.c` set it up: `L` raised to 1e-12 H/m; a line with `R/L` below 5e5 and `G` below 1e-2 is lossless; a distortionless mode of `cpl` is its closed form (`distortionless_approximation`); else the Padé forms of `Y` and `H2` and their product `H3`, without the poles in the right half plane that a zero cancels, and refused where another pole of theirs is not in the left half plane (deviation TXL-4). A refusal names `setup`'s device. From ngspice-47 `src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`. |
+| `fn txl_loss_has_an_admittance_form(r: f64, l: f64, g: f64) -> bool` | Whether a line is lossless by `ReadTxL`, or has the resistance above 0 and the conductance of 0 or above the admittance's Padé form needs. |
+| `fn txl_line_is_distortionless(r: f64, l: f64, g: f64, c: f64) -> bool` | Whether a lossy line has `g / c` equal to `r / l`. |
+| `fn txl_pade_form_decays(r: f64, l: f64, g: f64, c: f64, length: f64) -> bool` | Whether the Padé forms of a lossy line, its poles cancelled by a zero left out, have their poles in the left half plane. A line an earlier condition refuses, and a lossless one, has no form to judge. |
 | `fn single_lossy_admittance_pole(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64` | The pole `index` (0 to 2) of the admittance `Y(s)` of a line [1/s], as `txlsetup.c` leaves `h1_term[index].x`. |
 | `fn single_lossy_admittance_residue(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64` | The residue `index` of the admittance `Y(s)` of a line, scaled as `txlsetup.c` leaves `h1_term[index].c`. |
 | `fn single_lossy_propagation_pole(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64` | The pole `index` of the propagation `H2(s)` of a line, as `txlsetup.c` leaves `h2_term[index].x` (for a complex pair, index 1 the real part and 2 the imaginary part). |
@@ -961,9 +964,9 @@ A single lossy line with each end referred to ground (ngspice `Y`, `txl`). Each 
 | --- | --- | --- | --- | --- |
 | `r` | `f64` | required | — | Resistance per length [Ω/m] (ngspice: model `r`). |
 | `l` | `f64` | required | — | Inductance per length [H/m] (ngspice: model `l`); raised to 1e-12, as `txlsetup.c` 262 does. |
-| `g` | `f64` | required | — | Conductance per length [S/m] (ngspice: model `g`). |
-| `c` | `f64` | required | `c > 0.0` | Capacitance per length [F/m] (ngspice: model `c`). Zero is refused: ngspice-47 takes it and aborts the run (measured on `step_matched` with `C=0`), and the characteristic admittance `sqrt(C / L)` is then 0. |
-| `length` | `f64` | required | `length > 0.0` | Length of the line [m] (ngspice: model `length`, or the instance's `length`, which wins); zero is fatal in `txlsetup.c`, and a negative length crashes ngspice-47 (measured: a segmentation fault), so it is refused too. |
+| `g` | `f64` | required | `txl_loss_has_an_admittance_form(r, l, g)` | Conductance per length [S/m] (ngspice: model `g`). A lossy line needs a resistance above 0 and a `g` of 0 or above: the admittance's Padé form of `txlsetup.c` does not exist otherwise (deviations CPL-6, TXL-2). |
+| `c` | `f64` | required | `c > 0.0 && !txl_line_is_distortionless(r, l, g, c)` | Capacitance per length [F/m] (ngspice: model `c`). Zero is refused: ngspice-47 takes it and aborts the run (measured on `step_matched` with `C=0`), and the characteristic admittance `sqrt(C / L)` is then 0. A distortionless lossy line (`g / c = r / l`) is refused: it has no Padé form of its admittance (deviation TXL-2). |
+| `length` | `f64` | required | `length > 0.0 && txl_pade_form_decays(r, l, g, c, length)` | Length of the line [m] (ngspice: model `length`, or the instance's `length`, which wins); zero is fatal in `txlsetup.c`, and a negative length crashes ngspice-47 (measured: a segmentation fault), so it is refused too. A line whose Padé form grows, its loss too heavy or `g / c` close to `r / l`, is refused (deviation TXL-4). |
 
 ## I.29 `std::spice::line::coupled`
 
@@ -2500,6 +2503,7 @@ The parts every MOS transistor of `std::spice` shares: the Meyer gate capacitanc
 | `fn meyer_gate_drain_capacitance(vgs: f64, vgd: f64, von: f64, vdsat: f64, phi: f64, cox: f64) -> f64` | Half of the gate-drain capacitance of the Meyer model; the arguments are those of `meyer_gate_source_capacitance`. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVqmeyer`); see `std/spice/NOTICE`. |
 | `fn meyer_gate_bulk_capacitance(vgs: f64, von: f64, phi: f64, cox: f64) -> f64` | Half of the gate-bulk capacitance of the Meyer model; the arguments are those of `meyer_gate_source_capacitance`. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVqmeyer`); see `std/spice/NOTICE`. |
 | `fn limit_drain_source_voltage(new: f64, old: f64) -> f64` | The per-iteration limiting of the drain-source voltage: above 3.5 V it may rise to three times `old` plus 2 and fall to 2, below it rise to 4 and fall to -0.5. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVlimvds`); see `std/spice/NOTICE`. |
+| `fn limit_signed_drain_source_voltage(new: f64, old: f64) -> f64` | The per-iteration limiting of a drain-source voltage of either sign: `limit_drain_source_voltage` while the last one is at or above zero, and the same limiting of the reversed voltage below it. A voltage that can be negative takes this one: `limit_drain_source_voltage` alone holds it at -0.5 V. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`, which every MOS model of ngspice writes alike; see `std/spice/NOTICE`. |
 | `fn limit_gate_source_voltage(new: f64, old: f64, threshold: f64) -> f64` | The per-iteration limiting of the gate voltage against the threshold `threshold` (`vto`): the change is bounded in each region of the device. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVfetlim`); see `std/spice/NOTICE`. |
 | `fn bulk_junction_current(voltage: f64, saturation: f64, thermal: f64, gmin: f64) -> f64` | The current of a bulk junction at `voltage`, with the thermal voltage `thermal`, the saturation current `saturation` and the shunt `gmin`: the reverse form `gmin v - is` below `-3 vt` and the exponential cut at `MAX_EXP_ARG` above. From ngspice-47 `src/spicelib/devices/mos1/mos1load.c`; see `std/spice/NOTICE`. |
 | `fn bulk_junction_charge(voltage: f64, bottom: f64, side: f64, potential: f64, bottom_grading: f64, side_grading: f64, coefficient: f64) -> f64` | The depletion charge of a bulk junction at `voltage`: its bottom part of zero-bias capacitance `bottom` and grading `bottom_grading` and its sidewall part of `side` and `side_grading`, both of potential `potential` and linearized above `coefficient * potential`. From ngspice-47 `src/spicelib/devices/mos1/mos1load.c`, `mos1temp.c`; see `std/spice/NOTICE`. |
@@ -2699,7 +2703,6 @@ The level-3 MOS transistor of ngspice (`M`, `level=3`): the semi-empirical short
 | `fn mos3_flat_band_voltage(polarity_sign: f64, tpg: i32, phi: f64, gap: f64, nss: f64, oxide_capacitance_per_area: f64) -> f64` | The flat-band voltage of the process: the difference of the work functions of the gate of type `tpg` and of the substrate at the surface potential `phi` and the band gap `gap`, less the charge of the surface states `nss` [1/cm^2] over the oxide capacitance per area. From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`. |
 | `fn mos3_narrow_width_factor(delta: f64, oxide_capacitance_per_area: f64) -> f64` | The narrow-width factor of the threshold, `delta π εsi / (2 cox)` [m] (`MOS3narrowFactor` of `mos3temp.c`). From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`. |
 | `fn mos3_bulk_diode_current(voltage: f64, saturation: f64, thermal: f64) -> f64` | The current of a bulk junction at `voltage` with the saturation current `saturation` at the thermal voltage `thermal`, without the shunt `gmin`: the cubic reverse form at and below `-3 vt`, and above it the exponential cut at `MAX_EXP_ARG`. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`. |
-| `fn mos3_limit_drain_source_step(new: f64, old: f64) -> f64` | The per-iteration limiting of the drain-source voltage of `mos3load.c`: `DEVlimvds` when the previous value is at or above zero, and the same limiting of the reversed voltage below it. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`, `src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`. |
 | `fn mos3_thermal_noise_density(kelvin: f64, conductance: f64) -> f64` | The thermal noise density `4 k T g` of the conductance `conductance` at `kelvin` [A^2/Hz]. From ngspice-47 `src/spicelib/analysis/nevalsrc.c`; see `std/spice/NOTICE`. |
 | `fn mos3_square_root_term(vbs: f64, phi: f64) -> (f64, f64)` | The square root term of `moseq3`: `phi - vbs` and its root below zero bulk voltage, and above it the root that approaches zero smoothly, returned as `(phibs, sqphbs)`. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`. |
 | `fn mos3_short_channel_factor(sqphbs: f64, oneoverxl: f64, parameters: Mos3ChannelParameters) -> f64` | The short-channel factor `fshort` of `moseq3`: the share of the depletion charge the gate controls, from the depletion width at `sqphbs`, the junction depth and the lateral diffusion over the inverse length `oneoverxl`; 1 when `xj` or the depletion width coefficient is zero. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`. |
@@ -3750,8 +3753,8 @@ The BSIM3v3.3.0 MOSFET. The size- and temperature-dependent parameters are body 
 | `cf` | `Option<f64>` | required | — | Fringe capacitance parameter [F/m]. |
 | `clc` | `f64` | `1e-7` | — | Vdsat parameter for C-V model [m]. |
 | `cle` | `f64` | `0.6` | — | Vdsat parameter for C-V model. |
-| `dwc` | `Option<f64>` | required | `effective_width(l, w, xw, dwc.unwrap_or(wint), wlc.unwrap_or(wl), wwc.unwrap_or(ww), wwlc.unwrap_or(wwl), wln, wwn) > 0.0` | Delta W for C-V model [m]. |
-| `dlc` | `Option<f64>` | required | `effective_length(l, w, xl, dlc.unwrap_or(lint), llc.unwrap_or(ll), lwc.unwrap_or(lw), lwlc.unwrap_or(lwl), lln, lwn) > 0.0` | Delta L for C-V model [m]. |
+| `dwc` | `Option<f64>` | required | `effective_width( l, w, xw, dwc.unwrap_or(wint), wlc.unwrap_or(wl), wwc.unwrap_or(ww), wwlc.unwrap_or(wwl), wln, wwn, ) > 0.0` | Delta W for C-V model [m]. |
+| `dlc` | `Option<f64>` | required | `effective_length( l, w, xl, dlc.unwrap_or(lint), llc.unwrap_or(ll), lwc.unwrap_or(lw), lwlc.unwrap_or(lwl), lln, lwn, ) > 0.0` | Delta L for C-V model [m]. |
 | `hdif` | `f64` | `0.0` | — | ACM Parameter: Distance Gate - contact [m]. |
 | `ldif` | `f64` | `0.0` | — | ACM Parameter: Length of LDD Gate-Source/Drain [m]. |
 | `ld` | `f64` | `0.0` | — | ACM Parameter: Length of LDD under Gate [m]. |
@@ -3935,7 +3938,7 @@ The BSIM3v3.3.0 MOSFET. The size- and temperature-dependent parameters are body 
 | `pcdscd` | `f64` | `0.0` | — | Cross-term dependence of cdscd: adds this over `leff weff` to `cdscd` [(F/(V m^2)) µm^2]. |
 | `pcit` | `f64` | `0.0` | — | Cross-term dependence of cit: adds this over `leff weff` to `cit` [(F/m^2) µm^2]. |
 | `pnfactor` | `f64` | `0.0` | — | Cross-term dependence of nfactor: adds this over `leff weff` to `nfactor` [µm^2]. |
-| `pxj` | `f64` | `0.0` | `binned(xj, lxj, wxj, pxj, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0` | Cross-term dependence of xj: adds this over `leff weff` to `xj` [(m) µm^2]. |
+| `pxj` | `f64` | `0.0` | `binned( xj, lxj, wxj, pxj, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) > 0.0` | Cross-term dependence of xj: adds this over `leff weff` to `xj` [(m) µm^2]. |
 | `pvsat` | `f64` | `0.0` | — | Cross-term dependence of vsat: adds this over `leff weff` to `vsat` [(m/s) µm^2]. |
 | `pat` | `f64` | `0.0` | — | Cross-term dependence of at: adds this over `leff weff` to `at` [(m/s) µm^2]. |
 | `pa0` | `f64` | `0.0` | — | Cross-term dependence of a0: adds this over `leff weff` to `a0` [µm^2]. |
@@ -3943,9 +3946,9 @@ The BSIM3v3.3.0 MOSFET. The size- and temperature-dependent parameters are body 
 | `pa1` | `f64` | `0.0` | — | Cross-term dependence of a1: adds this over `leff weff` to `a1` [(1/V) µm^2]. |
 | `pa2` | `f64` | `0.0` | — | Cross-term dependence of a2: adds this over `leff weff` to `a2` [µm^2]. |
 | `pketa` | `f64` | `0.0` | — | Cross-term dependence of keta: adds this over `leff weff` to `keta` [(1/V) µm^2]. |
-| `pnsub` | `f64` | `0.0` | `binned(nsub, lnsub, wnsub, pnsub, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0` | Cross-term dependence of nsub: adds this over `leff weff` to `nsub` [(cm^-3) µm^2]. |
-| `pnch` | `f64` | `0.0` | `binned(doping_per_cubic_centimetre(nch.unwrap_or(1.7e17), 1.0e20), doping_per_cubic_centimetre(lnch, 1.0e20), doping_per_cubic_centimetre(wnch, 1.0e20), doping_per_cubic_centimetre(pnch, 1.0e20), effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0` | Cross-term dependence of nch: adds this over `leff weff` to `nch` [(cm^-3) µm^2]; a value above 1e20 is read in m^-3. |
-| `pngate` | `f64` | `0.0` | `is_within(binned(doping_per_cubic_centimetre(ngate, 1.000001e24), doping_per_cubic_centimetre(lngate, 1.0e23), doping_per_cubic_centimetre(wngate, 1.0e23), doping_per_cubic_centimetre(pngate, 1.0e23), effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit), 0.0, 1e25)` | Cross-term dependence of ngate: adds this over `leff weff` to `ngate` [(cm^-3) µm^2]; a value above 1e23 is read in m^-3. |
+| `pnsub` | `f64` | `0.0` | `binned( nsub, lnsub, wnsub, pnsub, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) > 0.0` | Cross-term dependence of nsub: adds this over `leff weff` to `nsub` [(cm^-3) µm^2]. |
+| `pnch` | `f64` | `0.0` | `binned( doping_per_cubic_centimetre(nch.unwrap_or(1.7e17), 1.0e20), doping_per_cubic_centimetre(lnch, 1.0e20), doping_per_cubic_centimetre(wnch, 1.0e20), doping_per_cubic_centimetre(pnch, 1.0e20), effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) > 0.0` | Cross-term dependence of nch: adds this over `leff weff` to `nch` [(cm^-3) µm^2]; a value above 1e20 is read in m^-3. |
+| `pngate` | `f64` | `0.0` | `is_within( binned( doping_per_cubic_centimetre(ngate, 1.000001e24), doping_per_cubic_centimetre(lngate, 1.0e23), doping_per_cubic_centimetre(wngate, 1.0e23), doping_per_cubic_centimetre(pngate, 1.0e23), effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ), 0.0, 1e25, )` | Cross-term dependence of ngate: adds this over `leff weff` to `ngate` [(cm^-3) µm^2]; a value above 1e23 is read in m^-3. |
 | `pgamma1` | `f64` | `0.0` | — | Cross-term dependence of gamma1: adds this over `leff weff` to `gamma1` [(V^0.5) µm^2]. |
 | `pgamma2` | `f64` | `0.0` | — | Cross-term dependence of gamma2: adds this over `leff weff` to `gamma2` [(V^0.5) µm^2]. |
 | `pvbx` | `f64` | `0.0` | — | Cross-term dependence of vbx: adds this over `leff weff` to `vbx` [(V) µm^2]. |
@@ -3958,16 +3961,16 @@ The BSIM3v3.3.0 MOSFET. The size- and temperature-dependent parameters are body 
 | `pk2` | `f64` | `0.0` | — | Cross-term dependence of k2: adds this over `leff weff` to `k2` [µm^2]. |
 | `pk3` | `f64` | `0.0` | — | Cross-term dependence of k3: adds this over `leff weff` to `k3` [µm^2]. |
 | `pk3b` | `f64` | `0.0` | — | Cross-term dependence of k3b: adds this over `leff weff` to `k3b` [(1/V) µm^2]. |
-| `pw0` | `f64` | `0.0` | `binned(w0, lw0, ww0, pw0, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) != -effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn)` | Cross-term dependence of w0: adds this over `leff weff` to `w0` [(m) µm^2]. |
-| `pnlx` | `f64` | `0.0` | `binned(nlx, lnlx, wnlx, pnlx, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= -effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn)` | Cross-term dependence of nlx: adds this over `leff weff` to `nlx` [(m) µm^2]. |
+| `pw0` | `f64` | `0.0` | `binned( w0, lw0, ww0, pw0, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) != -effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn)` | Cross-term dependence of w0: adds this over `leff weff` to `w0` [(m) µm^2]. |
+| `pnlx` | `f64` | `0.0` | `binned( nlx, lnlx, wnlx, pnlx, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) >= -effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn)` | Cross-term dependence of nlx: adds this over `leff weff` to `nlx` [(m) µm^2]. |
 | `pdvt0` | `f64` | `0.0` | — | Cross-term dependence of dvt0: adds this over `leff weff` to `dvt0` [µm^2]. |
-| `pdvt1` | `f64` | `0.0` | `binned(dvt1, ldvt1, wdvt1, pdvt1, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0` | Cross-term dependence of dvt1: adds this over `leff weff` to `dvt1` [µm^2]. |
+| `pdvt1` | `f64` | `0.0` | `binned( dvt1, ldvt1, wdvt1, pdvt1, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) >= 0.0` | Cross-term dependence of dvt1: adds this over `leff weff` to `dvt1` [µm^2]. |
 | `pdvt2` | `f64` | `0.0` | — | Cross-term dependence of dvt2: adds this over `leff weff` to `dvt2` [(1/V) µm^2]. |
 | `pdvt0w` | `f64` | `0.0` | — | Cross-term dependence of dvt0w: adds this over `leff weff` to `dvt0w` [(1/m) µm^2]. |
-| `pdvt1w` | `f64` | `0.0` | `binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0` | Cross-term dependence of dvt1w: adds this over `leff weff` to `dvt1w` [(1/m) µm^2]. |
+| `pdvt1w` | `f64` | `0.0` | `binned( dvt1w, ldvt1w, wdvt1w, pdvt1w, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) >= 0.0` | Cross-term dependence of dvt1w: adds this over `leff weff` to `dvt1w` [(1/m) µm^2]. |
 | `pdvt2w` | `f64` | `0.0` | — | Cross-term dependence of dvt2w: adds this over `leff weff` to `dvt2w` [(1/V) µm^2]. |
-| `pdrout` | `f64` | `0.0` | `binned(drout, ldrout, wdrout, pdrout, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0` | Cross-term dependence of drout: adds this over `leff weff` to `drout` [µm^2]. |
-| `pdsub` | `f64` | `0.0` | `binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0` | Cross-term dependence of dsub: adds this over `leff weff` to `dsub` [µm^2]. |
+| `pdrout` | `f64` | `0.0` | `binned( drout, ldrout, wdrout, pdrout, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) >= 0.0` | Cross-term dependence of drout: adds this over `leff weff` to `drout` [µm^2]. |
+| `pdsub` | `f64` | `0.0` | `binned( dsub.unwrap_or(drout), ldsub, wdsub, pdsub, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) >= 0.0` | Cross-term dependence of dsub: adds this over `leff weff` to `dsub` [µm^2]. |
 | `pvth0` | `f64` | `0.0` | — | Cross-term dependence of vth0: adds this over `leff weff` to `vth0` [(V) µm^2]. |
 | `pua` | `f64` | `0.0` | — | Cross-term dependence of ua: adds this over `leff weff` to `ua` [(m/V) µm^2]. |
 | `pua1` | `f64` | `0.0` | — | Cross-term dependence of ua1: adds this over `leff weff` to `ua1` [(m/V) µm^2]. |
@@ -3979,14 +3982,14 @@ The BSIM3v3.3.0 MOSFET. The size- and temperature-dependent parameters are body 
 | `pute` | `f64` | `0.0` | — | Cross-term dependence of ute: adds this over `leff weff` to `ute` [µm^2]. |
 | `pvoff` | `f64` | `0.0` | — | Cross-term dependence of voff: adds this over `leff weff` to `voff` [(V) µm^2]. |
 | `pelm` | `f64` | `0.0` | — | Cross-term dependence of elm: adds this over `leff weff` to `elm` [µm^2]. |
-| `pdelta` | `f64` | `0.0` | `binned(delta, ldelta, wdelta, pdelta, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0` | Cross-term dependence of delta: adds this over `leff weff` to `delta` [(V) µm^2]. |
+| `pdelta` | `f64` | `0.0` | `binned( delta, ldelta, wdelta, pdelta, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) >= 0.0` | Cross-term dependence of delta: adds this over `leff weff` to `delta` [(V) µm^2]. |
 | `prdsw` | `f64` | `0.0` | — | Cross-term dependence of rdsw: adds this over `leff weff` to `rdsw` [(Ω µm^wr) µm^2]. |
 | `pprwg` | `f64` | `0.0` | — | Cross-term dependence of prwg: adds this over `leff weff` to `prwg` [(1/V) µm^2]. |
 | `pprwb` | `f64` | `0.0` | — | Cross-term dependence of prwb: adds this over `leff weff` to `prwb` [(V^-0.5) µm^2]. |
 | `pprt` | `f64` | `0.0` | — | Cross-term dependence of prt: adds this over `leff weff` to `prt` [(Ω µm^wr) µm^2]. |
 | `peta0` | `f64` | `0.0` | — | Cross-term dependence of eta0: adds this over `leff weff` to `eta0` [µm^2]. |
 | `petab` | `f64` | `0.0` | — | Cross-term dependence of etab: adds this over `leff weff` to `etab` [(1/V) µm^2]. |
-| `ppclm` | `f64` | `0.0` | `binned(pclm, lpclm, wpclm, ppclm, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0` | Cross-term dependence of pclm: adds this over `leff weff` to `pclm` [µm^2]. |
+| `ppclm` | `f64` | `0.0` | `binned( pclm, lpclm, wpclm, ppclm, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) > 0.0` | Cross-term dependence of pclm: adds this over `leff weff` to `pclm` [µm^2]. |
 | `ppdiblc1` | `f64` | `0.0` | — | Cross-term dependence of pdiblc1: adds this over `leff weff` to `pdiblc1` [µm^2]. |
 | `ppdiblc2` | `f64` | `0.0` | — | Cross-term dependence of pdiblc2: adds this over `leff weff` to `pdiblc2` [µm^2]. |
 | `ppdiblcb` | `f64` | `0.0` | — | Cross-term dependence of pdiblcb: adds this over `leff weff` to `pdiblcb` [(1/V) µm^2]. |
@@ -3997,12 +4000,12 @@ The BSIM3v3.3.0 MOSFET. The size- and temperature-dependent parameters are body 
 | `pdwg` | `f64` | `0.0` | — | Cross-term dependence of dwg: adds this over `leff weff` to `dwg` [(m/V) µm^2]. |
 | `pdwb` | `f64` | `0.0` | — | Cross-term dependence of dwb: adds this over `leff weff` to `dwb` [(m/V^0.5) µm^2]. |
 | `pb0` | `f64` | `0.0` | — | Cross-term dependence of b0: adds this over `leff weff` to `b0` [(m) µm^2]. |
-| `pb1` | `f64` | `0.0` | `binned(b1, lb1, wb1, pb1, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) != -effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn)` | Cross-term dependence of b1: adds this over `leff weff` to `b1` [(m) µm^2]. |
+| `pb1` | `f64` | `0.0` | `binned( b1, lb1, wb1, pb1, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) != -effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn)` | Cross-term dependence of b1: adds this over `leff weff` to `b1` [(m) µm^2]. |
 | `pcgsl` | `f64` | `0.0` | — | Cross-term dependence of cgsl: adds this over `leff weff` to `cgsl` [(F/m) µm^2]. |
 | `pcgdl` | `f64` | `0.0` | — | Cross-term dependence of cgdl: adds this over `leff weff` to `cgdl` [(F/m) µm^2]. |
 | `pckappa` | `f64` | `0.0` | — | Cross-term dependence of ckappa: adds this over `leff weff` to `ckappa` [(V) µm^2]. |
 | `pcf` | `f64` | `0.0` | — | Cross-term dependence of cf: adds this over `leff weff` to `cf` [(F/m) µm^2]. |
-| `pclc` | `f64` | `0.0` | `binned(clc, lclc, wclc, pclc, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0` | Cross-term dependence of clc: adds this over `leff weff` to `clc` [(m) µm^2]. |
+| `pclc` | `f64` | `0.0` | `binned( clc, lclc, wclc, pclc, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit, ) >= 0.0` | Cross-term dependence of clc: adds this over `leff weff` to `clc` [(m) µm^2]. |
 | `pcle` | `f64` | `0.0` | — | Cross-term dependence of cle: adds this over `leff weff` to `cle` [µm^2]. |
 | `palpha0` | `f64` | `0.0` | — | Cross-term dependence of alpha0: adds this over `leff weff` to `alpha0` [(m/V) µm^2]. |
 | `palpha1` | `f64` | `0.0` | — | Cross-term dependence of alpha1: adds this over `leff weff` to `alpha1` [(1/V) µm^2]. |
@@ -4088,7 +4091,7 @@ A BSIM3v3.2 transistor with drain `d`, gate `g`, source `s` and bulk `b` (ngspic
 | `dwc` | `Option<f64>` | required | — | Delta W for the C-V model [m]; left out, `wint`. |
 | `wlc` | `Option<f64>` | required | — | Width reduction parameter for C-V [m^wln]; left out, `wl`. |
 | `wwc` | `Option<f64>` | required | — | Width reduction parameter for C-V [m^wwn]; left out, `ww`. |
-| `wwlc` | `Option<f64>` | required | `effective_length(l, w, lmlt, xl, lint, ll, lln, lw, lwn, lwl) > 0.0 && effective_width(l, w, lmlt, xw, wint, wl, wln, ww, wwn, wwl) > 0.0 && effective_length(l, w, lmlt, xl, dlc.unwrap_or(lint), llc.unwrap_or(ll), lln, lwc.unwrap_or(lw), lwn, lwlc.unwrap_or(lwl)) > 0.0 && effective_width(l, w, lmlt, xw, dwc.unwrap_or(wint), wlc.unwrap_or(wl), wln, wwc.unwrap_or(ww), wwn, wwlc.unwrap_or(wwl)) > 0.0` | Width reduction parameter for C-V [m^(wln+wwn)]; left out, `wwl`. The four effective sizes (length and width, of the I-V and of the C-V model) must be positive, as `b3v32temp.c` requires. |
+| `wwlc` | `Option<f64>` | required | `effective_length(l, w, lmlt, xl, lint, ll, lln, lw, lwn, lwl) > 0.0 && effective_width(l, w, lmlt, xw, wint, wl, wln, ww, wwn, wwl) > 0.0 && effective_length( l, w, lmlt, xl, dlc.unwrap_or(lint), llc.unwrap_or(ll), lln, lwc.unwrap_or(lw), lwn, lwlc.unwrap_or(lwl), ) > 0.0 && effective_width( l, w, lmlt, xw, dwc.unwrap_or(wint), wlc.unwrap_or(wl), wln, wwc.unwrap_or(ww), wwn, wwlc.unwrap_or(wwl), ) > 0.0` | Width reduction parameter for C-V [m^(wln+wwn)]; left out, `wwl`. The four effective sizes (length and width, of the I-V and of the C-V model) must be positive, as `b3v32temp.c` requires. |
 | `capmod` | `i32` | `3` | `capmod == 0 \|\| capmod == 1 \|\| capmod == 2 \|\| capmod == 3` | Capacitance model selector: 0 the piecewise charge with `vfbcv`, 1 and 2 the smooth single-equation charges, 3 the charge-thickness model. |
 | `mobmod` | `i32` | `1` | — | Mobility model selector: 1, 2 or 3, the three forms of the vertical-field degradation of `b3v32ld.c`; any value other than 1 or 2 runs the third form, as `b3v32ld.c` does, and only 3 gives `uc` and `uc1` their `mobmod` 3 defaults (`b3v32set.c`). |
 | `noimod` | `i32` | `1` | `noimod == 1 \|\| noimod == 2 \|\| noimod == 3 \|\| noimod == 4` | Noise model selector: 1 SPICE2 thermal and flicker noise, 2 BSIM3 thermal and flicker noise, 3 SPICE2 thermal and BSIM3 flicker noise, 4 BSIM3 thermal and SPICE2 flicker noise. |
@@ -4430,7 +4433,7 @@ A BSIM3v3.2 transistor with drain `d`, gate `g`, source `s` and bulk `b` (ngspic
 | `pub1` | `f64` | `0.0` | — | Cross-term dependence of `ub1` [the unit of `ub1` times µm^2, or m^2 when `binunit` is 0]. |
 | `puc` | `f64` | `0.0` | — | Cross-term dependence of `uc` [the unit of `uc` times µm^2, or m^2 when `binunit` is 0]. |
 | `puc1` | `f64` | `0.0` | — | Cross-term dependence of `uc1` [the unit of `uc1` times µm^2, or m^2 when `binunit` is 0]. |
-| `pu0` | `f64` | `0.0` | `binned( u0.unwrap_or(match polarity { MosfetPolarity::Nmos => 0.067, MosfetPolarity::Pmos => 0.025 }), lu0, wu0, pu0, effective_length(l, w, lmlt, xl, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, lmlt, xw, wint, wl, wln, ww, wwn, wwl), binunit, ) > 0.0` | Cross-term dependence of `u0` [the unit of `u0` times µm^2, or m^2 when `binunit` is 0]. |
+| `pu0` | `f64` | `0.0` | `binned( u0.unwrap_or( match polarity { MosfetPolarity::Nmos => 0.067, MosfetPolarity::Pmos => 0.025, }, ), lu0, wu0, pu0, effective_length(l, w, lmlt, xl, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, lmlt, xw, wint, wl, wln, ww, wwn, wwl), binunit, ) > 0.0` | Cross-term dependence of `u0` [the unit of `u0` times µm^2, or m^2 when `binunit` is 0]. |
 | `pute` | `f64` | `0.0` | — | Cross-term dependence of `ute` [the unit of `ute` times µm^2, or m^2 when `binunit` is 0]. |
 | `pvoff` | `f64` | `0.0` | — | Cross-term dependence of `voff` [the unit of `voff` times µm^2, or m^2 when `binunit` is 0]. |
 | `pelm` | `f64` | `0.0` | — | Cross-term dependence of `elm` [the unit of `elm` times µm^2, or m^2 when `binunit` is 0]. |
@@ -4804,7 +4807,7 @@ The BSIM3 MOSFET of version 3.1 (`M`, ngspice's level 8 or 49 with `version=3.1`
 | `pcdscd` | `f64` | `0.0` | — | Cross-term dependence of cdscd [F/(V m^2) µm^2, or F/(V m^2) m^2 when `binunit` is not 1]. |
 | `pcit` | `f64` | `0.0` | — | Cross-term dependence of cit [F/m^2 µm^2, or F/m^2 m^2 when `binunit` is not 1]. |
 | `pnfactor` | `f64` | `0.0` | — | Cross-term dependence of nfactor [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
-| `pxj` | `f64` | `0.0` | `binned(xj, lxj, wxj, pxj, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) > 0.0` | Cross-term dependence of xj [m µm^2, or m m^2 when `binunit` is not 1]. |
+| `pxj` | `f64` | `0.0` | `binned( xj, lxj, wxj, pxj, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) > 0.0` | Cross-term dependence of xj [m µm^2, or m m^2 when `binunit` is not 1]. |
 | `pvsat` | `f64` | `0.0` | — | Cross-term dependence of vsat [m/s µm^2, or m/s m^2 when `binunit` is not 1]. |
 | `pat` | `f64` | `0.0` | — | Cross-term dependence of at [m/s µm^2, or m/s m^2 when `binunit` is not 1]. |
 | `pa0` | `f64` | `0.0` | — | Cross-term dependence of a0 [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
@@ -4812,9 +4815,9 @@ The BSIM3 MOSFET of version 3.1 (`M`, ngspice's level 8 or 49 with `version=3.1`
 | `pa1` | `f64` | `0.0` | — | Cross-term dependence of a1 [1/V µm^2, or 1/V m^2 when `binunit` is not 1]. |
 | `pa2` | `f64` | `0.0` | — | Cross-term dependence of a2 [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `pketa` | `f64` | `0.0` | — | Cross-term dependence of keta [1/V µm^2, or 1/V m^2 when `binunit` is not 1]. |
-| `pnsub` | `f64` | `0.0` | `binned(nsub, lnsub, wnsub, pnsub, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) > 0.0` | Cross-term dependence of nsub [cm^-3 µm^2, or cm^-3 m^2 when `binunit` is not 1]. |
-| `pnch` | `f64` | `0.0` | `binned(doping_per_cubic_centimetre(nch.unwrap_or(1.7e17), 1.0e20), doping_per_cubic_centimetre(lnch, 1.0e20), doping_per_cubic_centimetre(wnch, 1.0e20), doping_per_cubic_centimetre(pnch, 1.0e20), effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) > 0.0` | Cross-term dependence of nch [cm^-3 µm^2, or cm^-3 m^2 when `binunit` is not 1]; a value above 1e20 is read in m^-3. |
-| `pngate` | `f64` | `0.0` | `gate_doping_allowed(binned(doping_per_cubic_centimetre(ngate, 1.000001e24), doping_per_cubic_centimetre(lngate, 1.0e23), doping_per_cubic_centimetre(wngate, 1.0e23), doping_per_cubic_centimetre(pngate, 1.0e23), effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit))` | Cross-term dependence of ngate [cm^-3 µm^2, or cm^-3 m^2 when `binunit` is not 1]; a value above 1e23 is read in m^-3. |
+| `pnsub` | `f64` | `0.0` | `binned( nsub, lnsub, wnsub, pnsub, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) > 0.0` | Cross-term dependence of nsub [cm^-3 µm^2, or cm^-3 m^2 when `binunit` is not 1]. |
+| `pnch` | `f64` | `0.0` | `binned( doping_per_cubic_centimetre(nch.unwrap_or(1.7e17), 1.0e20), doping_per_cubic_centimetre(lnch, 1.0e20), doping_per_cubic_centimetre(wnch, 1.0e20), doping_per_cubic_centimetre(pnch, 1.0e20), effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) > 0.0` | Cross-term dependence of nch [cm^-3 µm^2, or cm^-3 m^2 when `binunit` is not 1]; a value above 1e20 is read in m^-3. |
+| `pngate` | `f64` | `0.0` | `gate_doping_allowed( binned( doping_per_cubic_centimetre(ngate, 1.000001e24), doping_per_cubic_centimetre(lngate, 1.0e23), doping_per_cubic_centimetre(wngate, 1.0e23), doping_per_cubic_centimetre(pngate, 1.0e23), effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ), )` | Cross-term dependence of ngate [cm^-3 µm^2, or cm^-3 m^2 when `binunit` is not 1]; a value above 1e23 is read in m^-3. |
 | `pgamma1` | `f64` | `0.0` | — | Cross-term dependence of gamma1 [V^0.5 µm^2, or V^0.5 m^2 when `binunit` is not 1]. |
 | `pgamma2` | `f64` | `0.0` | — | Cross-term dependence of gamma2 [V^0.5 µm^2, or V^0.5 m^2 when `binunit` is not 1]. |
 | `pvbx` | `f64` | `0.0` | — | Cross-term dependence of vbx [V µm^2, or V m^2 when `binunit` is not 1]. |
@@ -4827,16 +4830,16 @@ The BSIM3 MOSFET of version 3.1 (`M`, ngspice's level 8 or 49 with `version=3.1`
 | `pk2` | `f64` | `0.0` | — | Cross-term dependence of k2 [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `pk3` | `f64` | `0.0` | — | Cross-term dependence of k3 [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `pk3b` | `f64` | `0.0` | — | Cross-term dependence of k3b [1/V µm^2, or 1/V m^2 when `binunit` is not 1]. |
-| `pw0` | `f64` | `0.0` | `binned(w0, lw0, ww0, pw0, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) != -effective_width(l, w, wint, wl, wln, ww, wwn, wwl)` | Cross-term dependence of w0 [m µm^2, or m m^2 when `binunit` is not 1]. |
-| `pnlx` | `f64` | `0.0` | `binned(nlx, lnlx, wnlx, pnlx, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) >= -effective_length(l, w, lint, ll, lln, lw, lwn, lwl)` | Cross-term dependence of nlx [m µm^2, or m m^2 when `binunit` is not 1]. |
+| `pw0` | `f64` | `0.0` | `binned( w0, lw0, ww0, pw0, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) != -effective_width(l, w, wint, wl, wln, ww, wwn, wwl)` | Cross-term dependence of w0 [m µm^2, or m m^2 when `binunit` is not 1]. |
+| `pnlx` | `f64` | `0.0` | `binned( nlx, lnlx, wnlx, pnlx, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) >= -effective_length(l, w, lint, ll, lln, lw, lwn, lwl)` | Cross-term dependence of nlx [m µm^2, or m m^2 when `binunit` is not 1]. |
 | `pdvt0` | `f64` | `0.0` | — | Cross-term dependence of dvt0 [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
-| `pdvt1` | `f64` | `0.0` | `binned(dvt1, ldvt1, wdvt1, pdvt1, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) >= 0.0` | Cross-term dependence of dvt1 [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
+| `pdvt1` | `f64` | `0.0` | `binned( dvt1, ldvt1, wdvt1, pdvt1, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) >= 0.0` | Cross-term dependence of dvt1 [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `pdvt2` | `f64` | `0.0` | — | Cross-term dependence of dvt2 [1/V µm^2, or 1/V m^2 when `binunit` is not 1]. |
 | `pdvt0w` | `f64` | `0.0` | — | Cross-term dependence of dvt0w [1/m µm^2, or 1/m m^2 when `binunit` is not 1]. |
-| `pdvt1w` | `f64` | `0.0` | `binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) >= 0.0` | Cross-term dependence of dvt1w [1/m µm^2, or 1/m m^2 when `binunit` is not 1]. |
+| `pdvt1w` | `f64` | `0.0` | `binned( dvt1w, ldvt1w, wdvt1w, pdvt1w, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) >= 0.0` | Cross-term dependence of dvt1w [1/m µm^2, or 1/m m^2 when `binunit` is not 1]. |
 | `pdvt2w` | `f64` | `0.0` | — | Cross-term dependence of dvt2w [1/V µm^2, or 1/V m^2 when `binunit` is not 1]. |
-| `pdrout` | `f64` | `0.0` | `binned(drout, ldrout, wdrout, pdrout, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) >= 0.0` | Cross-term dependence of drout [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
-| `pdsub` | `f64` | `0.0` | `binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) >= 0.0` | Cross-term dependence of dsub [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
+| `pdrout` | `f64` | `0.0` | `binned( drout, ldrout, wdrout, pdrout, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) >= 0.0` | Cross-term dependence of drout [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
+| `pdsub` | `f64` | `0.0` | `binned( dsub.unwrap_or(drout), ldsub, wdsub, pdsub, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) >= 0.0` | Cross-term dependence of dsub [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `pvth0` | `f64` | `0.0` | — | Cross-term dependence of vth0 [V µm^2, or V m^2 when `binunit` is not 1]. |
 | `pua` | `f64` | `0.0` | — | Cross-term dependence of ua [m/V µm^2, or m/V m^2 when `binunit` is not 1]. |
 | `pua1` | `f64` | `0.0` | — | Cross-term dependence of ua1 [m/V µm^2, or m/V m^2 when `binunit` is not 1]. |
@@ -4844,18 +4847,18 @@ The BSIM3 MOSFET of version 3.1 (`M`, ngspice's level 8 or 49 with `version=3.1`
 | `pub1` | `f64` | `0.0` | — | Cross-term dependence of ub1 [(m/V)^2 µm^2, or (m/V)^2 m^2 when `binunit` is not 1]. |
 | `puc` | `f64` | `0.0` | — | Cross-term dependence of uc [m/V^2, 1/V when mobmod is 3 µm^2, or m/V^2, 1/V when mobmod is 3 m^2 when `binunit` is not 1]. |
 | `puc1` | `f64` | `0.0` | — | Cross-term dependence of uc1 [m/V^2, 1/V when mobmod is 3 µm^2, or m/V^2, 1/V when mobmod is 3 m^2 when `binunit` is not 1]. |
-| `pu0` | `f64` | `0.0` | `binned(u0.unwrap_or(default_mobility(polarity)), lu0, wu0, pu0, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) > 0.0` | Cross-term dependence of u0 [m^2/(V s) µm^2, or m^2/(V s) m^2 when `binunit` is not 1; a binned u0 above 1 is read in cm^2/(V s)]. The binned u0 must be positive: ngspice stops on a `u0temp` that is not positive (`b3v1check.c` 119-123), and `u0temp` is the binned u0 times `(T / tnom)^ute`, which is positive at every temperature. |
+| `pu0` | `f64` | `0.0` | `binned( u0.unwrap_or(default_mobility(polarity)), lu0, wu0, pu0, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) > 0.0` | Cross-term dependence of u0 [m^2/(V s) µm^2, or m^2/(V s) m^2 when `binunit` is not 1; a binned u0 above 1 is read in cm^2/(V s)]. The binned u0 must be positive: ngspice stops on a `u0temp` that is not positive (`b3v1check.c` 119-123), and `u0temp` is the binned u0 times `(T / tnom)^ute`, which is positive at every temperature. |
 | `pute` | `f64` | `0.0` | — | Cross-term dependence of ute [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `pvoff` | `f64` | `0.0` | — | Cross-term dependence of voff [V µm^2, or V m^2 when `binunit` is not 1]. |
 | `pelm` | `f64` | `0.0` | — | Cross-term dependence of elm [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
-| `pdelta` | `f64` | `0.0` | `binned(delta, ldelta, wdelta, pdelta, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) >= 0.0` | Cross-term dependence of delta [V µm^2, or V m^2 when `binunit` is not 1]. |
+| `pdelta` | `f64` | `0.0` | `binned( delta, ldelta, wdelta, pdelta, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) >= 0.0` | Cross-term dependence of delta [V µm^2, or V m^2 when `binunit` is not 1]. |
 | `prdsw` | `f64` | `0.0` | — | Cross-term dependence of rdsw [Ω µm^wr µm^2, or Ω µm^wr m^2 when `binunit` is not 1]. |
 | `pprwg` | `f64` | `0.0` | — | Cross-term dependence of prwg [1/V µm^2, or 1/V m^2 when `binunit` is not 1]. |
 | `pprwb` | `f64` | `0.0` | — | Cross-term dependence of prwb [V^-0.5 µm^2, or V^-0.5 m^2 when `binunit` is not 1]. |
 | `pprt` | `f64` | `0.0` | — | Cross-term dependence of prt [Ω µm^wr µm^2, or Ω µm^wr m^2 when `binunit` is not 1]. |
 | `peta0` | `f64` | `0.0` | — | Cross-term dependence of eta0 [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `petab` | `f64` | `0.0` | — | Cross-term dependence of etab [1/V µm^2, or 1/V m^2 when `binunit` is not 1]. |
-| `ppclm` | `f64` | `0.0` | `binned(pclm, lpclm, wpclm, ppclm, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) > 0.0` | Cross-term dependence of pclm [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
+| `ppclm` | `f64` | `0.0` | `binned( pclm, lpclm, wpclm, ppclm, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) > 0.0` | Cross-term dependence of pclm [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `ppdiblc1` | `f64` | `0.0` | — | Cross-term dependence of pdiblc1 [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `ppdiblc2` | `f64` | `0.0` | — | Cross-term dependence of pdiblc2 [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `ppdiblcb` | `f64` | `0.0` | — | Cross-term dependence of pdiblcb [1/V µm^2, or 1/V m^2 when `binunit` is not 1]. |
@@ -4866,12 +4869,12 @@ The BSIM3 MOSFET of version 3.1 (`M`, ngspice's level 8 or 49 with `version=3.1`
 | `pdwg` | `f64` | `0.0` | — | Cross-term dependence of dwg [m/V µm^2, or m/V m^2 when `binunit` is not 1]. |
 | `pdwb` | `f64` | `0.0` | — | Cross-term dependence of dwb [m/V^0.5 µm^2, or m/V^0.5 m^2 when `binunit` is not 1]. |
 | `pb0` | `f64` | `0.0` | — | Cross-term dependence of b0 [m µm^2, or m m^2 when `binunit` is not 1]. |
-| `pb1` | `f64` | `0.0` | `binned(b1, lb1, wb1, pb1, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) != -effective_width(l, w, wint, wl, wln, ww, wwn, wwl)` | Cross-term dependence of b1 [m µm^2, or m m^2 when `binunit` is not 1]. |
+| `pb1` | `f64` | `0.0` | `binned( b1, lb1, wb1, pb1, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) != -effective_width(l, w, wint, wl, wln, ww, wwn, wwl)` | Cross-term dependence of b1 [m µm^2, or m m^2 when `binunit` is not 1]. |
 | `pcgsl` | `f64` | `0.0` | — | Cross-term dependence of cgsl [F/m µm^2, or F/m m^2 when `binunit` is not 1]. |
 | `pcgdl` | `f64` | `0.0` | — | Cross-term dependence of cgdl [F/m µm^2, or F/m m^2 when `binunit` is not 1]. |
 | `pckappa` | `f64` | `0.0` | — | Cross-term dependence of ckappa [V µm^2, or V m^2 when `binunit` is not 1]. |
 | `pcf` | `f64` | `0.0` | — | Cross-term dependence of cf [F/m µm^2, or F/m m^2 when `binunit` is not 1]. |
-| `pclc` | `f64` | `0.0` | `binned(clc, lclc, wclc, pclc, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) >= 0.0` | Cross-term dependence of clc [m µm^2, or m m^2 when `binunit` is not 1]. |
+| `pclc` | `f64` | `0.0` | `binned( clc, lclc, wclc, pclc, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit, ) >= 0.0` | Cross-term dependence of clc [m µm^2, or m m^2 when `binunit` is not 1]. |
 | `pcle` | `f64` | `0.0` | — | Cross-term dependence of cle [1 µm^2, or 1 m^2 when `binunit` is not 1]. |
 | `palpha0` | `f64` | `0.0` | — | Cross-term dependence of alpha0 [m/V µm^2, or m/V m^2 when `binunit` is not 1]. |
 | `pbeta0` | `f64` | `0.0` | — | Cross-term dependence of beta0 [V µm^2, or V m^2 when `binunit` is not 1]. |
@@ -6427,7 +6430,7 @@ A BSIM4 transistor with drain `d`, gate `g`, source `s` and bulk `b` (ngspice le
 | `vgdr_max` | `Option<f64>` | required | — | Maximum voltage G-D branch [V]. |
 | `vgbr_max` | `Option<f64>` | required | — | Maximum voltage G-B branch [V]. |
 | `vbsr_max` | `Option<f64>` | required | — | Maximum voltage B-S branch [V]. |
-| `vbdr_max` | `Option<f64>` | required | `bsim4_size_checks_pass(Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit }, oxide: oxide_thicknesses(toxe, toxp, dtox, toxm, eot, epsrox, if mtrlmod == 1 { 1 } else { 0 }, if mtrlcompatmod == 1 { 1 } else { 0 }), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod: if mtrlmod == 1 { 1 } else { 0 }, tnom, ni0sub, bg0sub, tbgasub, tbgbsub, epsrox, ndep: if ndep.is_some() { Some(doping_per_cubic_centimetre(ndep.unwrap(), 1.0e20)) } else { None }, ndep_bin: Bin { base: 0.0, length: doping_per_cubic_centimetre(lndep, 1.0e20), width: doping_per_cubic_centimetre(wndep, 1.0e20), area: doping_per_cubic_centimetre(pndep, 1.0e20) }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: doping_per_cubic_centimetre(ngate, 1.0e23), length: doping_per_cubic_centimetre(lngate, 1.0e23), width: doping_per_cubic_centimetre(wngate, 1.0e23), area: doping_per_cubic_centimetre(pngate, 1.0e23) }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd } })` | Maximum voltage B-D branch [V]. |
+| `vbdr_max` | `Option<f64>` | required | `bsim4_size_checks_pass( Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit, }, oxide: oxide_thicknesses( toxe, toxp, dtox, toxm, eot, epsrox, if mtrlmod == 1 { 1 } else { 0 }, if mtrlcompatmod == 1 { 1 } else { 0 }, ), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod: if mtrlmod == 1 { 1 } else { 0 }, tnom, ni0sub, bg0sub, tbgasub, tbgbsub, epsrox, ndep: if ndep.is_some() { Some(doping_per_cubic_centimetre(ndep.unwrap(), 1.0e20)) } else { None }, ndep_bin: Bin { base: 0.0, length: doping_per_cubic_centimetre(lndep, 1.0e20), width: doping_per_cubic_centimetre(wndep, 1.0e20), area: doping_per_cubic_centimetre(pndep, 1.0e20), }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: doping_per_cubic_centimetre(ngate, 1.0e23), length: doping_per_cubic_centimetre(lngate, 1.0e23), width: doping_per_cubic_centimetre(wngate, 1.0e23), area: doping_per_cubic_centimetre(pngate, 1.0e23), }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd }, }, )` | Maximum voltage B-D branch [V]. |
 
 ## I.62 `std::spice::bsim::bsim4_v7`
 
@@ -7357,7 +7360,7 @@ A BSIM4 transistor of version 4.7.0 with drain `d`, gate `g`, source `s` and bul
 | `vgdr_max` | `Option<f64>` | required | — | Maximum voltage G-D branch [V]. |
 | `vgbr_max` | `Option<f64>` | required | — | Maximum voltage G-B branch [V]. |
 | `vbsr_max` | `Option<f64>` | required | — | Maximum voltage B-S branch [V]. |
-| `vbdr_max` | `Option<f64>` | required | `bsim4_size_checks_pass(Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit }, oxide: oxide_thicknesses(toxe, toxp, dtox, toxm, eot, epsrox, if mtrlmod == 1 { 1 } else { 0 }, if mtrlcompatmod == 1 { 1 } else { 0 }), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod: if mtrlmod == 1 { 1 } else { 0 }, tnom, ni0sub, bg0sub, tbgasub, tbgbsub, epsrox, ndep: if ndep.is_some() { Some(doping_per_cubic_centimetre(ndep.unwrap(), 1.0e20)) } else { None }, ndep_bin: Bin { base: 0.0, length: doping_per_cubic_centimetre(lndep, 1.0e20), width: doping_per_cubic_centimetre(wndep, 1.0e20), area: doping_per_cubic_centimetre(pndep, 1.0e20) }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: doping_per_cubic_centimetre(ngate, 1.000001e24), length: doping_per_cubic_centimetre(lngate, 1.0e23), width: doping_per_cubic_centimetre(wngate, 1.0e23), area: doping_per_cubic_centimetre(pngate, 1.0e23) }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd } })` | Maximum voltage B-D branch [V]. |
+| `vbdr_max` | `Option<f64>` | required | `bsim4_size_checks_pass( Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit, }, oxide: oxide_thicknesses( toxe, toxp, dtox, toxm, eot, epsrox, if mtrlmod == 1 { 1 } else { 0 }, if mtrlcompatmod == 1 { 1 } else { 0 }, ), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod: if mtrlmod == 1 { 1 } else { 0 }, tnom, ni0sub, bg0sub, tbgasub, tbgbsub, epsrox, ndep: if ndep.is_some() { Some(doping_per_cubic_centimetre(ndep.unwrap(), 1.0e20)) } else { None }, ndep_bin: Bin { base: 0.0, length: doping_per_cubic_centimetre(lndep, 1.0e20), width: doping_per_cubic_centimetre(wndep, 1.0e20), area: doping_per_cubic_centimetre(pndep, 1.0e20), }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: doping_per_cubic_centimetre(ngate, 1.000001e24), length: doping_per_cubic_centimetre(lngate, 1.0e23), width: doping_per_cubic_centimetre(wngate, 1.0e23), area: doping_per_cubic_centimetre(pngate, 1.0e23), }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd }, }, )` | Maximum voltage B-D branch [V]. |
 
 ## I.63 `std::spice::bsim::bsim4_v6`
 
@@ -8230,7 +8233,7 @@ A BSIM4 transistor of version 4.6.5 with drain `d`, gate `g`, source `s` and bul
 | `vgdr_max` | `Option<f64>` | required | — | Maximum voltage G-D branch [V]. |
 | `vgbr_max` | `Option<f64>` | required | — | Maximum voltage G-B branch [V]. |
 | `vbsr_max` | `Option<f64>` | required | — | Maximum voltage B-S branch [V]. |
-| `vbdr_max` | `Option<f64>` | required | `bsim4_size_checks_pass(Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit }, oxide: oxide_thicknesses(toxe, toxp, dtox, toxm, eot, epsrox, mtrlmod, 0), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod, tnom, ni0sub, bg0sub, tbgasub, tbgbsub, epsrox, ndep: if ndep.is_some() { Some(doping_per_cubic_centimetre(ndep.unwrap(), 1.0e20)) } else { None }, ndep_bin: Bin { base: 0.0, length: doping_per_cubic_centimetre(lndep, 1.0e20), width: doping_per_cubic_centimetre(wndep, 1.0e20), area: doping_per_cubic_centimetre(pndep, 1.0e20) }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: doping_per_cubic_centimetre(ngate, 1.000001e24), length: doping_per_cubic_centimetre(lngate, 1.0e23), width: doping_per_cubic_centimetre(wngate, 1.0e23), area: doping_per_cubic_centimetre(pngate, 1.0e23) }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd } })` | Maximum voltage B-D branch [V]. |
+| `vbdr_max` | `Option<f64>` | required | `bsim4_size_checks_pass( Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit, }, oxide: oxide_thicknesses(toxe, toxp, dtox, toxm, eot, epsrox, mtrlmod, 0), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod, tnom, ni0sub, bg0sub, tbgasub, tbgbsub, epsrox, ndep: if ndep.is_some() { Some(doping_per_cubic_centimetre(ndep.unwrap(), 1.0e20)) } else { None }, ndep_bin: Bin { base: 0.0, length: doping_per_cubic_centimetre(lndep, 1.0e20), width: doping_per_cubic_centimetre(wndep, 1.0e20), area: doping_per_cubic_centimetre(pndep, 1.0e20), }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: doping_per_cubic_centimetre(ngate, 1.000001e24), length: doping_per_cubic_centimetre(lngate, 1.0e23), width: doping_per_cubic_centimetre(wngate, 1.0e23), area: doping_per_cubic_centimetre(pngate, 1.0e23), }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd }, }, )` | Maximum voltage B-D branch [V]. |
 
 ## I.64 `std::spice::bsim::bsim4_v5`
 
@@ -9025,7 +9028,7 @@ A BSIM4 transistor of version 4.5.0 with drain `d`, gate `g`, source `s` and bul
 | `vgdr_max` | `Option<f64>` | required | — | Maximum voltage G-D branch [V]. |
 | `vgbr_max` | `Option<f64>` | required | — | Maximum voltage G-B branch [V]. |
 | `vbsr_max` | `Option<f64>` | required | — | Maximum voltage B-S branch [V]. |
-| `vbdr_max` | `Option<f64>` | required | `bsim4_size_checks_pass(Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit }, oxide: oxide_thicknesses(toxe, toxp, dtox, toxm, None, epsrox, 0, 0), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod: 0, tnom, ni0sub: 1.45e10, bg0sub: 1.16, tbgasub: 7.02e-4, tbgbsub: 1108.0, epsrox, ndep: if ndep.is_some() { Some(doping_per_cubic_centimetre(ndep.unwrap(), 1.0e20)) } else { None }, ndep_bin: Bin { base: 0.0, length: doping_per_cubic_centimetre(lndep, 1.0e20), width: doping_per_cubic_centimetre(wndep, 1.0e20), area: doping_per_cubic_centimetre(pndep, 1.0e20) }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: doping_per_cubic_centimetre(ngate, 1.000001e24), length: doping_per_cubic_centimetre(lngate, 1.0e23), width: doping_per_cubic_centimetre(wngate, 1.0e23), area: doping_per_cubic_centimetre(pngate, 1.0e23) }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd } })` | Maximum voltage B-D branch [V]. |
+| `vbdr_max` | `Option<f64>` | required | `bsim4_size_checks_pass( Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit, }, oxide: oxide_thicknesses(toxe, toxp, dtox, toxm, None, epsrox, 0, 0), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod: 0, tnom, ni0sub: 1.45e10, bg0sub: 1.16, tbgasub: 7.02e-4, tbgbsub: 1108.0, epsrox, ndep: if ndep.is_some() { Some(doping_per_cubic_centimetre(ndep.unwrap(), 1.0e20)) } else { None }, ndep_bin: Bin { base: 0.0, length: doping_per_cubic_centimetre(lndep, 1.0e20), width: doping_per_cubic_centimetre(wndep, 1.0e20), area: doping_per_cubic_centimetre(pndep, 1.0e20), }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: doping_per_cubic_centimetre(ngate, 1.000001e24), length: doping_per_cubic_centimetre(lngate, 1.0e23), width: doping_per_cubic_centimetre(wngate, 1.0e23), area: doping_per_cubic_centimetre(pngate, 1.0e23), }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd }, }, )` | Maximum voltage B-D branch [V]. |
 
 ## I.65 `std::spice::soi`
 
@@ -15289,9 +15292,9 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `wkbjt1` | `f64` | `0.0` | — | Width dependence of kbjt1 [m/V·µm]. |
 | `wvsdfb` | `f64` | `0.0` | — | Width dependence of vsdfb [V·µm]. |
 | `wvsdth` | `f64` | `0.0` | — | Width dependence of vsdth [V·µm]. |
-| `pnch` | `f64` | `0.0` | `instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
+| `pnch` | `f64` | `0.0` | `instance_npeak( nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
 | `pnsub` | `f64` | `0.0` | — | Cross-term dependence of nsub [1/cm^3·µm^2]. |
-| `pngate` | `f64` | `0.0` | `instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0 && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
+| `pngate` | `f64` | `0.0` | `instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0 && instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
 | `pvth0` | `f64` | `0.0` | — | Cross-term dependence of vth0 [V·µm^2]. |
 | `pk1` | `f64` | `0.0` | — | Cross-term dependence of k1 [V^0.5·µm^2]. |
 | `pk2` | `f64` | `0.0` | — | Cross-term dependence of k2 [µm^2]. |
@@ -15303,15 +15306,15 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pkb3` | `f64` | `1.0` | — | Cross-term dependence of kb3 [µm^2]. |
 | `pdvbd0` | `f64` | `1.0` | — | Cross-term dependence of dvbd0 [µm^2]. |
 | `pdvbd1` | `f64` | `1.0` | — | Cross-term dependence of dvbd1 [µm^2]. |
-| `pw0` | `f64` | `0.0` | `instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
-| `pnlx` | `f64` | `0.0` | `instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
+| `pw0` | `f64` | `0.0` | `instance_binned( w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
+| `pnlx` | `f64` | `0.0` | `instance_binned( nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
 | `pdvt0` | `f64` | `0.0` | — | Cross-term dependence of dvt0 [µm^2]. |
-| `pdvt1` | `f64` | `0.0` | `instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
+| `pdvt1` | `f64` | `0.0` | `instance_binned( dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
 | `pdvt2` | `f64` | `0.0` | — | Cross-term dependence of dvt2 [1/V·µm^2]. |
 | `pdvt0w` | `f64` | `0.0` | — | Cross-term dependence of dvt0w [µm^2]. |
-| `pdvt1w` | `f64` | `0.0` | `instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
+| `pdvt1w` | `f64` | `0.0` | `instance_binned( dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
 | `pdvt2w` | `f64` | `0.0` | — | Cross-term dependence of dvt2w [1/V·µm^2]. |
-| `pu0` | `f64` | `0.0` | `instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
+| `pu0` | `f64` | `0.0` | `instance_binned( default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
 | `pua` | `f64` | `0.0` | — | Cross-term dependence of ua [m/V·µm^2]. |
 | `pub_` | `f64` | `0.0` | — | Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2]. |
 | `puc` | `f64` | `0.0` | — | Cross-term dependence of uc [m/V^2·µm^2]. |
@@ -15319,7 +15322,7 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pa0` | `f64` | `0.0` | — | Cross-term dependence of a0 [µm^2]. |
 | `pags` | `f64` | `0.0` | — | Cross-term dependence of ags [1/V·µm^2]. |
 | `pb0` | `f64` | `0.0` | — | Cross-term dependence of b0 [m·µm^2]. |
-| `pb1` | `f64` | `0.0` | `instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
+| `pb1` | `f64` | `0.0` | `instance_binned( b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
 | `pketa` | `f64` | `0.0` | — | Cross-term dependence of keta [1/V·µm^2]. |
 | `pabp` | `f64` | `0.0` | — | Cross-term dependence of abp [µm^2]. |
 | `pmxc` | `f64` | `0.0` | — | Cross-term dependence of mxc [µm^2]. |
@@ -15336,18 +15339,18 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pvoff` | `f64` | `0.0` | — | Cross-term dependence of voff [V·µm^2]. |
 | `peta0` | `f64` | `0.0` | — | Cross-term dependence of eta0 [µm^2]. |
 | `petab` | `f64` | `0.0` | — | Cross-term dependence of etab [1/V·µm^2]. |
-| `pdsub` | `f64` | `0.0` | `instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
+| `pdsub` | `f64` | `0.0` | `instance_binned( dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
 | `pcit` | `f64` | `0.0` | — | Cross-term dependence of cit [F/m^2·µm^2]. |
 | `pcdsc` | `f64` | `0.0` | — | Cross-term dependence of cdsc [F/m^2·µm^2]. |
 | `pcdscb` | `f64` | `0.0` | — | Cross-term dependence of cdscb [F/(V·m^2)·µm^2]. |
 | `pcdscd` | `f64` | `0.0` | — | Cross-term dependence of cdscd [F/(V·m^2)·µm^2]. |
-| `ppclm` | `f64` | `0.0` | `instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of pclm [µm^2]. |
+| `ppclm` | `f64` | `0.0` | `instance_binned( pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of pclm [µm^2]. |
 | `ppdiblc1` | `f64` | `0.0` | — | Cross-term dependence of pdiblc1 [µm^2]. |
 | `ppdiblc2` | `f64` | `0.0` | — | Cross-term dependence of pdiblc2 [µm^2]. |
 | `ppdiblcb` | `f64` | `0.0` | — | Cross-term dependence of pdiblcb [1/V·µm^2]. |
-| `pdrout` | `f64` | `0.0` | `instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of drout [µm^2]. |
+| `pdrout` | `f64` | `0.0` | `instance_binned( drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of drout [µm^2]. |
 | `ppvag` | `f64` | `0.0` | — | Cross-term dependence of pvag [µm^2]. |
-| `pdelta` | `f64` | `0.0` | `instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
+| `pdelta` | `f64` | `0.0` | `instance_binned( delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
 | `paii` | `f64` | `0.0` | — | Cross-term dependence of aii [1/V·µm^2]. |
 | `pbii` | `f64` | `0.0` | — | Cross-term dependence of bii [m/V·µm^2]. |
 | `pcii` | `f64` | `0.0` | — | Cross-term dependence of cii [µm^2]. |
@@ -15707,9 +15710,9 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `wkbjt1` | `f64` | `0.0` | — | Width dependence of kbjt1 [m/V·µm]. |
 | `wvsdfb` | `f64` | `0.0` | — | Width dependence of vsdfb [V·µm]. |
 | `wvsdth` | `f64` | `0.0` | — | Width dependence of vsdth [V·µm]. |
-| `pnch` | `f64` | `0.0` | `instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
+| `pnch` | `f64` | `0.0` | `instance_npeak( nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
 | `pnsub` | `f64` | `0.0` | — | Cross-term dependence of nsub [1/cm^3·µm^2]. |
-| `pngate` | `f64` | `0.0` | `instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0 && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
+| `pngate` | `f64` | `0.0` | `instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0 && instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
 | `pvth0` | `f64` | `0.0` | — | Cross-term dependence of vth0 [V·µm^2]. |
 | `pk1` | `f64` | `0.0` | — | Cross-term dependence of k1 [V^0.5·µm^2]. |
 | `pk2` | `f64` | `0.0` | — | Cross-term dependence of k2 [µm^2]. |
@@ -15721,15 +15724,15 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pkb3` | `f64` | `1.0` | — | Cross-term dependence of kb3 [µm^2]. |
 | `pdvbd0` | `f64` | `1.0` | — | Cross-term dependence of dvbd0 [µm^2]. |
 | `pdvbd1` | `f64` | `1.0` | — | Cross-term dependence of dvbd1 [µm^2]. |
-| `pw0` | `f64` | `0.0` | `instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
-| `pnlx` | `f64` | `0.0` | `instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
+| `pw0` | `f64` | `0.0` | `instance_binned( w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
+| `pnlx` | `f64` | `0.0` | `instance_binned( nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
 | `pdvt0` | `f64` | `0.0` | — | Cross-term dependence of dvt0 [µm^2]. |
-| `pdvt1` | `f64` | `0.0` | `instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
+| `pdvt1` | `f64` | `0.0` | `instance_binned( dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
 | `pdvt2` | `f64` | `0.0` | — | Cross-term dependence of dvt2 [1/V·µm^2]. |
 | `pdvt0w` | `f64` | `0.0` | — | Cross-term dependence of dvt0w [µm^2]. |
-| `pdvt1w` | `f64` | `0.0` | `instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
+| `pdvt1w` | `f64` | `0.0` | `instance_binned( dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
 | `pdvt2w` | `f64` | `0.0` | — | Cross-term dependence of dvt2w [1/V·µm^2]. |
-| `pu0` | `f64` | `0.0` | `instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
+| `pu0` | `f64` | `0.0` | `instance_binned( default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
 | `pua` | `f64` | `0.0` | — | Cross-term dependence of ua [m/V·µm^2]. |
 | `pub_` | `f64` | `0.0` | — | Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2]. |
 | `puc` | `f64` | `0.0` | — | Cross-term dependence of uc [m/V^2·µm^2]. |
@@ -15737,7 +15740,7 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pa0` | `f64` | `0.0` | — | Cross-term dependence of a0 [µm^2]. |
 | `pags` | `f64` | `0.0` | — | Cross-term dependence of ags [1/V·µm^2]. |
 | `pb0` | `f64` | `0.0` | — | Cross-term dependence of b0 [m·µm^2]. |
-| `pb1` | `f64` | `0.0` | `instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
+| `pb1` | `f64` | `0.0` | `instance_binned( b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
 | `pketa` | `f64` | `0.0` | — | Cross-term dependence of keta [1/V·µm^2]. |
 | `pabp` | `f64` | `0.0` | — | Cross-term dependence of abp [µm^2]. |
 | `pmxc` | `f64` | `0.0` | — | Cross-term dependence of mxc [µm^2]. |
@@ -15754,18 +15757,18 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pvoff` | `f64` | `0.0` | — | Cross-term dependence of voff [V·µm^2]. |
 | `peta0` | `f64` | `0.0` | — | Cross-term dependence of eta0 [µm^2]. |
 | `petab` | `f64` | `0.0` | — | Cross-term dependence of etab [1/V·µm^2]. |
-| `pdsub` | `f64` | `0.0` | `instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
+| `pdsub` | `f64` | `0.0` | `instance_binned( dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
 | `pcit` | `f64` | `0.0` | — | Cross-term dependence of cit [F/m^2·µm^2]. |
 | `pcdsc` | `f64` | `0.0` | — | Cross-term dependence of cdsc [F/m^2·µm^2]. |
 | `pcdscb` | `f64` | `0.0` | — | Cross-term dependence of cdscb [F/(V·m^2)·µm^2]. |
 | `pcdscd` | `f64` | `0.0` | — | Cross-term dependence of cdscd [F/(V·m^2)·µm^2]. |
-| `ppclm` | `f64` | `0.0` | `instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of pclm [µm^2]. |
+| `ppclm` | `f64` | `0.0` | `instance_binned( pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of pclm [µm^2]. |
 | `ppdiblc1` | `f64` | `0.0` | — | Cross-term dependence of pdiblc1 [µm^2]. |
 | `ppdiblc2` | `f64` | `0.0` | — | Cross-term dependence of pdiblc2 [µm^2]. |
 | `ppdiblcb` | `f64` | `0.0` | — | Cross-term dependence of pdiblcb [1/V·µm^2]. |
-| `pdrout` | `f64` | `0.0` | `instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of drout [µm^2]. |
+| `pdrout` | `f64` | `0.0` | `instance_binned( drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of drout [µm^2]. |
 | `ppvag` | `f64` | `0.0` | — | Cross-term dependence of pvag [µm^2]. |
-| `pdelta` | `f64` | `0.0` | `instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
+| `pdelta` | `f64` | `0.0` | `instance_binned( delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
 | `paii` | `f64` | `0.0` | — | Cross-term dependence of aii [1/V·µm^2]. |
 | `pbii` | `f64` | `0.0` | — | Cross-term dependence of bii [m/V·µm^2]. |
 | `pcii` | `f64` | `0.0` | — | Cross-term dependence of cii [µm^2]. |
@@ -16126,9 +16129,9 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `wkbjt1` | `f64` | `0.0` | — | Width dependence of kbjt1 [m/V·µm]. |
 | `wvsdfb` | `f64` | `0.0` | — | Width dependence of vsdfb [V·µm]. |
 | `wvsdth` | `f64` | `0.0` | — | Width dependence of vsdth [V·µm]. |
-| `pnch` | `f64` | `0.0` | `instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
+| `pnch` | `f64` | `0.0` | `instance_npeak( nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
 | `pnsub` | `f64` | `0.0` | — | Cross-term dependence of nsub [1/cm^3·µm^2]. |
-| `pngate` | `f64` | `0.0` | `instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0 && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
+| `pngate` | `f64` | `0.0` | `instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0 && instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
 | `pvth0` | `f64` | `0.0` | — | Cross-term dependence of vth0 [V·µm^2]. |
 | `pk1` | `f64` | `0.0` | — | Cross-term dependence of k1 [V^0.5·µm^2]. |
 | `pk2` | `f64` | `0.0` | — | Cross-term dependence of k2 [µm^2]. |
@@ -16140,15 +16143,15 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pkb3` | `f64` | `1.0` | — | Cross-term dependence of kb3 [µm^2]. |
 | `pdvbd0` | `f64` | `1.0` | — | Cross-term dependence of dvbd0 [µm^2]. |
 | `pdvbd1` | `f64` | `1.0` | — | Cross-term dependence of dvbd1 [µm^2]. |
-| `pw0` | `f64` | `0.0` | `instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
-| `pnlx` | `f64` | `0.0` | `instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
+| `pw0` | `f64` | `0.0` | `instance_binned( w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
+| `pnlx` | `f64` | `0.0` | `instance_binned( nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
 | `pdvt0` | `f64` | `0.0` | — | Cross-term dependence of dvt0 [µm^2]. |
-| `pdvt1` | `f64` | `0.0` | `instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
+| `pdvt1` | `f64` | `0.0` | `instance_binned( dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
 | `pdvt2` | `f64` | `0.0` | — | Cross-term dependence of dvt2 [1/V·µm^2]. |
 | `pdvt0w` | `f64` | `0.0` | — | Cross-term dependence of dvt0w [µm^2]. |
-| `pdvt1w` | `f64` | `0.0` | `instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
+| `pdvt1w` | `f64` | `0.0` | `instance_binned( dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
 | `pdvt2w` | `f64` | `0.0` | — | Cross-term dependence of dvt2w [1/V·µm^2]. |
-| `pu0` | `f64` | `0.0` | `instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
+| `pu0` | `f64` | `0.0` | `instance_binned( default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
 | `pua` | `f64` | `0.0` | — | Cross-term dependence of ua [m/V·µm^2]. |
 | `pub_` | `f64` | `0.0` | — | Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2]. |
 | `puc` | `f64` | `0.0` | — | Cross-term dependence of uc [m/V^2·µm^2]. |
@@ -16156,7 +16159,7 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pa0` | `f64` | `0.0` | — | Cross-term dependence of a0 [µm^2]. |
 | `pags` | `f64` | `0.0` | — | Cross-term dependence of ags [1/V·µm^2]. |
 | `pb0` | `f64` | `0.0` | — | Cross-term dependence of b0 [m·µm^2]. |
-| `pb1` | `f64` | `0.0` | `instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
+| `pb1` | `f64` | `0.0` | `instance_binned( b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
 | `pketa` | `f64` | `0.0` | — | Cross-term dependence of keta [1/V·µm^2]. |
 | `pabp` | `f64` | `0.0` | — | Cross-term dependence of abp [µm^2]. |
 | `pmxc` | `f64` | `0.0` | — | Cross-term dependence of mxc [µm^2]. |
@@ -16173,18 +16176,18 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pvoff` | `f64` | `0.0` | — | Cross-term dependence of voff [V·µm^2]. |
 | `peta0` | `f64` | `0.0` | — | Cross-term dependence of eta0 [µm^2]. |
 | `petab` | `f64` | `0.0` | — | Cross-term dependence of etab [1/V·µm^2]. |
-| `pdsub` | `f64` | `0.0` | `instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
+| `pdsub` | `f64` | `0.0` | `instance_binned( dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
 | `pcit` | `f64` | `0.0` | — | Cross-term dependence of cit [F/m^2·µm^2]. |
 | `pcdsc` | `f64` | `0.0` | — | Cross-term dependence of cdsc [F/m^2·µm^2]. |
 | `pcdscb` | `f64` | `0.0` | — | Cross-term dependence of cdscb [F/(V·m^2)·µm^2]. |
 | `pcdscd` | `f64` | `0.0` | — | Cross-term dependence of cdscd [F/(V·m^2)·µm^2]. |
-| `ppclm` | `f64` | `0.0` | `instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of pclm [µm^2]. |
+| `ppclm` | `f64` | `0.0` | `instance_binned( pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of pclm [µm^2]. |
 | `ppdiblc1` | `f64` | `0.0` | — | Cross-term dependence of pdiblc1 [µm^2]. |
 | `ppdiblc2` | `f64` | `0.0` | — | Cross-term dependence of pdiblc2 [µm^2]. |
 | `ppdiblcb` | `f64` | `0.0` | — | Cross-term dependence of pdiblcb [1/V·µm^2]. |
-| `pdrout` | `f64` | `0.0` | `instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of drout [µm^2]. |
+| `pdrout` | `f64` | `0.0` | `instance_binned( drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of drout [µm^2]. |
 | `ppvag` | `f64` | `0.0` | — | Cross-term dependence of pvag [µm^2]. |
-| `pdelta` | `f64` | `0.0` | `instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
+| `pdelta` | `f64` | `0.0` | `instance_binned( delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
 | `paii` | `f64` | `0.0` | — | Cross-term dependence of aii [1/V·µm^2]. |
 | `pbii` | `f64` | `0.0` | — | Cross-term dependence of bii [m/V·µm^2]. |
 | `pcii` | `f64` | `0.0` | — | Cross-term dependence of cii [µm^2]. |
@@ -16544,9 +16547,9 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `wkbjt1` | `f64` | `0.0` | — | Width dependence of kbjt1 [m/V·µm]. |
 | `wvsdfb` | `f64` | `0.0` | — | Width dependence of vsdfb [V·µm]. |
 | `wvsdth` | `f64` | `0.0` | — | Width dependence of vsdth [V·µm]. |
-| `pnch` | `f64` | `0.0` | `instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
+| `pnch` | `f64` | `0.0` | `instance_npeak( nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
 | `pnsub` | `f64` | `0.0` | — | Cross-term dependence of nsub [1/cm^3·µm^2]. |
-| `pngate` | `f64` | `0.0` | `instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0 && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
+| `pngate` | `f64` | `0.0` | `instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0 && instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
 | `pvth0` | `f64` | `0.0` | — | Cross-term dependence of vth0 [V·µm^2]. |
 | `pk1` | `f64` | `0.0` | — | Cross-term dependence of k1 [V^0.5·µm^2]. |
 | `pk2` | `f64` | `0.0` | — | Cross-term dependence of k2 [µm^2]. |
@@ -16558,15 +16561,15 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pkb3` | `f64` | `1.0` | — | Cross-term dependence of kb3 [µm^2]. |
 | `pdvbd0` | `f64` | `1.0` | — | Cross-term dependence of dvbd0 [µm^2]. |
 | `pdvbd1` | `f64` | `1.0` | — | Cross-term dependence of dvbd1 [µm^2]. |
-| `pw0` | `f64` | `0.0` | `instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
-| `pnlx` | `f64` | `0.0` | `instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
+| `pw0` | `f64` | `0.0` | `instance_binned( w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
+| `pnlx` | `f64` | `0.0` | `instance_binned( nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
 | `pdvt0` | `f64` | `0.0` | — | Cross-term dependence of dvt0 [µm^2]. |
-| `pdvt1` | `f64` | `0.0` | `instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
+| `pdvt1` | `f64` | `0.0` | `instance_binned( dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
 | `pdvt2` | `f64` | `0.0` | — | Cross-term dependence of dvt2 [1/V·µm^2]. |
 | `pdvt0w` | `f64` | `0.0` | — | Cross-term dependence of dvt0w [µm^2]. |
-| `pdvt1w` | `f64` | `0.0` | `instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
+| `pdvt1w` | `f64` | `0.0` | `instance_binned( dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
 | `pdvt2w` | `f64` | `0.0` | — | Cross-term dependence of dvt2w [1/V·µm^2]. |
-| `pu0` | `f64` | `0.0` | `instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
+| `pu0` | `f64` | `0.0` | `instance_binned( default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
 | `pua` | `f64` | `0.0` | — | Cross-term dependence of ua [m/V·µm^2]. |
 | `pub_` | `f64` | `0.0` | — | Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2]. |
 | `puc` | `f64` | `0.0` | — | Cross-term dependence of uc [m/V^2·µm^2]. |
@@ -16574,7 +16577,7 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pa0` | `f64` | `0.0` | — | Cross-term dependence of a0 [µm^2]. |
 | `pags` | `f64` | `0.0` | — | Cross-term dependence of ags [1/V·µm^2]. |
 | `pb0` | `f64` | `0.0` | — | Cross-term dependence of b0 [m·µm^2]. |
-| `pb1` | `f64` | `0.0` | `instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
+| `pb1` | `f64` | `0.0` | `instance_binned( b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
 | `pketa` | `f64` | `0.0` | — | Cross-term dependence of keta [1/V·µm^2]. |
 | `pabp` | `f64` | `0.0` | — | Cross-term dependence of abp [µm^2]. |
 | `pmxc` | `f64` | `0.0` | — | Cross-term dependence of mxc [µm^2]. |
@@ -16591,18 +16594,18 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pvoff` | `f64` | `0.0` | — | Cross-term dependence of voff [V·µm^2]. |
 | `peta0` | `f64` | `0.0` | — | Cross-term dependence of eta0 [µm^2]. |
 | `petab` | `f64` | `0.0` | — | Cross-term dependence of etab [1/V·µm^2]. |
-| `pdsub` | `f64` | `0.0` | `instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
+| `pdsub` | `f64` | `0.0` | `instance_binned( dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
 | `pcit` | `f64` | `0.0` | — | Cross-term dependence of cit [F/m^2·µm^2]. |
 | `pcdsc` | `f64` | `0.0` | — | Cross-term dependence of cdsc [F/m^2·µm^2]. |
 | `pcdscb` | `f64` | `0.0` | — | Cross-term dependence of cdscb [F/(V·m^2)·µm^2]. |
 | `pcdscd` | `f64` | `0.0` | — | Cross-term dependence of cdscd [F/(V·m^2)·µm^2]. |
-| `ppclm` | `f64` | `0.0` | `instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of pclm [µm^2]. |
+| `ppclm` | `f64` | `0.0` | `instance_binned( pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of pclm [µm^2]. |
 | `ppdiblc1` | `f64` | `0.0` | — | Cross-term dependence of pdiblc1 [µm^2]. |
 | `ppdiblc2` | `f64` | `0.0` | — | Cross-term dependence of pdiblc2 [µm^2]. |
 | `ppdiblcb` | `f64` | `0.0` | — | Cross-term dependence of pdiblcb [1/V·µm^2]. |
-| `pdrout` | `f64` | `0.0` | `instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of drout [µm^2]. |
+| `pdrout` | `f64` | `0.0` | `instance_binned( drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of drout [µm^2]. |
 | `ppvag` | `f64` | `0.0` | — | Cross-term dependence of pvag [µm^2]. |
-| `pdelta` | `f64` | `0.0` | `instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
+| `pdelta` | `f64` | `0.0` | `instance_binned( delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
 | `paii` | `f64` | `0.0` | — | Cross-term dependence of aii [1/V·µm^2]. |
 | `pbii` | `f64` | `0.0` | — | Cross-term dependence of bii [m/V·µm^2]. |
 | `pcii` | `f64` | `0.0` | — | Cross-term dependence of cii [µm^2]. |
@@ -16963,9 +16966,9 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `wkbjt1` | `f64` | `0.0` | — | Width dependence of kbjt1 [m/V·µm]. |
 | `wvsdfb` | `f64` | `0.0` | — | Width dependence of vsdfb [V·µm]. |
 | `wvsdth` | `f64` | `0.0` | — | Width dependence of vsdth [V·µm]. |
-| `pnch` | `f64` | `0.0` | `instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
+| `pnch` | `f64` | `0.0` | `instance_npeak( nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
 | `pnsub` | `f64` | `0.0` | — | Cross-term dependence of nsub [1/cm^3·µm^2]. |
-| `pngate` | `f64` | `0.0` | `instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0 && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
+| `pngate` | `f64` | `0.0` | `instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0 && instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
 | `pvth0` | `f64` | `0.0` | — | Cross-term dependence of vth0 [V·µm^2]. |
 | `pk1` | `f64` | `0.0` | — | Cross-term dependence of k1 [V^0.5·µm^2]. |
 | `pk2` | `f64` | `0.0` | — | Cross-term dependence of k2 [µm^2]. |
@@ -16977,15 +16980,15 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pkb3` | `f64` | `1.0` | — | Cross-term dependence of kb3 [µm^2]. |
 | `pdvbd0` | `f64` | `1.0` | — | Cross-term dependence of dvbd0 [µm^2]. |
 | `pdvbd1` | `f64` | `1.0` | — | Cross-term dependence of dvbd1 [µm^2]. |
-| `pw0` | `f64` | `0.0` | `instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
-| `pnlx` | `f64` | `0.0` | `instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
+| `pw0` | `f64` | `0.0` | `instance_binned( w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
+| `pnlx` | `f64` | `0.0` | `instance_binned( nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
 | `pdvt0` | `f64` | `0.0` | — | Cross-term dependence of dvt0 [µm^2]. |
-| `pdvt1` | `f64` | `0.0` | `instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
+| `pdvt1` | `f64` | `0.0` | `instance_binned( dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
 | `pdvt2` | `f64` | `0.0` | — | Cross-term dependence of dvt2 [1/V·µm^2]. |
 | `pdvt0w` | `f64` | `0.0` | — | Cross-term dependence of dvt0w [µm^2]. |
-| `pdvt1w` | `f64` | `0.0` | `instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
+| `pdvt1w` | `f64` | `0.0` | `instance_binned( dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
 | `pdvt2w` | `f64` | `0.0` | — | Cross-term dependence of dvt2w [1/V·µm^2]. |
-| `pu0` | `f64` | `0.0` | `instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
+| `pu0` | `f64` | `0.0` | `instance_binned( default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
 | `pua` | `f64` | `0.0` | — | Cross-term dependence of ua [m/V·µm^2]. |
 | `pub_` | `f64` | `0.0` | — | Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2]. |
 | `puc` | `f64` | `0.0` | — | Cross-term dependence of uc [m/V^2·µm^2]. |
@@ -16993,7 +16996,7 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pa0` | `f64` | `0.0` | — | Cross-term dependence of a0 [µm^2]. |
 | `pags` | `f64` | `0.0` | — | Cross-term dependence of ags [1/V·µm^2]. |
 | `pb0` | `f64` | `0.0` | — | Cross-term dependence of b0 [m·µm^2]. |
-| `pb1` | `f64` | `0.0` | `instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
+| `pb1` | `f64` | `0.0` | `instance_binned( b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
 | `pketa` | `f64` | `0.0` | — | Cross-term dependence of keta [1/V·µm^2]. |
 | `pabp` | `f64` | `0.0` | — | Cross-term dependence of abp [µm^2]. |
 | `pmxc` | `f64` | `0.0` | — | Cross-term dependence of mxc [µm^2]. |
@@ -17010,18 +17013,18 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pvoff` | `f64` | `0.0` | — | Cross-term dependence of voff [V·µm^2]. |
 | `peta0` | `f64` | `0.0` | — | Cross-term dependence of eta0 [µm^2]. |
 | `petab` | `f64` | `0.0` | — | Cross-term dependence of etab [1/V·µm^2]. |
-| `pdsub` | `f64` | `0.0` | `instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
+| `pdsub` | `f64` | `0.0` | `instance_binned( dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
 | `pcit` | `f64` | `0.0` | — | Cross-term dependence of cit [F/m^2·µm^2]. |
 | `pcdsc` | `f64` | `0.0` | — | Cross-term dependence of cdsc [F/m^2·µm^2]. |
 | `pcdscb` | `f64` | `0.0` | — | Cross-term dependence of cdscb [F/(V·m^2)·µm^2]. |
 | `pcdscd` | `f64` | `0.0` | — | Cross-term dependence of cdscd [F/(V·m^2)·µm^2]. |
-| `ppclm` | `f64` | `0.0` | `instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of pclm [µm^2]. |
+| `ppclm` | `f64` | `0.0` | `instance_binned( pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of pclm [µm^2]. |
 | `ppdiblc1` | `f64` | `0.0` | — | Cross-term dependence of pdiblc1 [µm^2]. |
 | `ppdiblc2` | `f64` | `0.0` | — | Cross-term dependence of pdiblc2 [µm^2]. |
 | `ppdiblcb` | `f64` | `0.0` | — | Cross-term dependence of pdiblcb [1/V·µm^2]. |
-| `pdrout` | `f64` | `0.0` | `instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of drout [µm^2]. |
+| `pdrout` | `f64` | `0.0` | `instance_binned( drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of drout [µm^2]. |
 | `ppvag` | `f64` | `0.0` | — | Cross-term dependence of pvag [µm^2]. |
-| `pdelta` | `f64` | `0.0` | `instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
+| `pdelta` | `f64` | `0.0` | `instance_binned( delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
 | `paii` | `f64` | `0.0` | — | Cross-term dependence of aii [1/V·µm^2]. |
 | `pbii` | `f64` | `0.0` | — | Cross-term dependence of bii [m/V·µm^2]. |
 | `pcii` | `f64` | `0.0` | — | Cross-term dependence of cii [µm^2]. |
@@ -17383,9 +17386,9 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `wkbjt1` | `f64` | `0.0` | — | Width dependence of kbjt1 [m/V·µm]. |
 | `wvsdfb` | `f64` | `0.0` | — | Width dependence of vsdfb [V·µm]. |
 | `wvsdth` | `f64` | `0.0` | — | Width dependence of vsdth [V·µm]. |
-| `pnch` | `f64` | `0.0` | `instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
+| `pnch` | `f64` | `0.0` | `instance_npeak( nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of nch [1/cm^3·µm^2]. |
 | `pnsub` | `f64` | `0.0` | — | Cross-term dependence of nsub [1/cm^3·µm^2]. |
-| `pngate` | `f64` | `0.0` | `instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0 && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
+| `pngate` | `f64` | `0.0` | `instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0 && instance_binned( ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) <= 1.0e25` | Cross-term dependence of ngate [1/cm^3·µm^2]. |
 | `pvth0` | `f64` | `0.0` | — | Cross-term dependence of vth0 [V·µm^2]. |
 | `pk1` | `f64` | `0.0` | — | Cross-term dependence of k1 [V^0.5·µm^2]. |
 | `pk2` | `f64` | `0.0` | — | Cross-term dependence of k2 [µm^2]. |
@@ -17397,15 +17400,15 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pkb3` | `f64` | `1.0` | — | Cross-term dependence of kb3 [µm^2]. |
 | `pdvbd0` | `f64` | `1.0` | — | Cross-term dependence of dvbd0 [µm^2]. |
 | `pdvbd1` | `f64` | `1.0` | — | Cross-term dependence of dvbd1 [µm^2]. |
-| `pw0` | `f64` | `0.0` | `instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
-| `pnlx` | `f64` | `0.0` | `instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
+| `pw0` | `f64` | `0.0` | `instance_binned( w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of w0 [m·µm^2]. |
+| `pnlx` | `f64` | `0.0` | `instance_binned( nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` | Cross-term dependence of nlx [m·µm^2]. |
 | `pdvt0` | `f64` | `0.0` | — | Cross-term dependence of dvt0 [µm^2]. |
-| `pdvt1` | `f64` | `0.0` | `instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
+| `pdvt1` | `f64` | `0.0` | `instance_binned( dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1 [µm^2]. |
 | `pdvt2` | `f64` | `0.0` | — | Cross-term dependence of dvt2 [1/V·µm^2]. |
 | `pdvt0w` | `f64` | `0.0` | — | Cross-term dependence of dvt0w [µm^2]. |
-| `pdvt1w` | `f64` | `0.0` | `instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
+| `pdvt1w` | `f64` | `0.0` | `instance_binned( dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dvt1w [1/m·µm^2]. |
 | `pdvt2w` | `f64` | `0.0` | — | Cross-term dependence of dvt2w [1/V·µm^2]. |
-| `pu0` | `f64` | `0.0` | `instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
+| `pu0` | `f64` | `0.0` | `instance_binned( default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of u0 [m^2/(V·s)·µm^2]. |
 | `pua` | `f64` | `0.0` | — | Cross-term dependence of ua [m/V·µm^2]. |
 | `pub_` | `f64` | `0.0` | — | Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2]. |
 | `puc` | `f64` | `0.0` | — | Cross-term dependence of uc [m/V^2·µm^2]. |
@@ -17413,7 +17416,7 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pa0` | `f64` | `0.0` | — | Cross-term dependence of a0 [µm^2]. |
 | `pags` | `f64` | `0.0` | — | Cross-term dependence of ags [1/V·µm^2]. |
 | `pb0` | `f64` | `0.0` | — | Cross-term dependence of b0 [m·µm^2]. |
-| `pb1` | `f64` | `0.0` | `instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
+| `pb1` | `f64` | `0.0` | `instance_binned( b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` | Cross-term dependence of b1 [m·µm^2]. |
 | `pketa` | `f64` | `0.0` | — | Cross-term dependence of keta [1/V·µm^2]. |
 | `pabp` | `f64` | `0.0` | — | Cross-term dependence of abp [µm^2]. |
 | `pmxc` | `f64` | `0.0` | — | Cross-term dependence of mxc [µm^2]. |
@@ -17430,18 +17433,18 @@ The dynamically depleted BSIM3SOI transistor of ngspice (`M`, level 56, BSIMDD 2
 | `pvoff` | `f64` | `0.0` | — | Cross-term dependence of voff [V·µm^2]. |
 | `peta0` | `f64` | `0.0` | — | Cross-term dependence of eta0 [µm^2]. |
 | `petab` | `f64` | `0.0` | — | Cross-term dependence of etab [1/V·µm^2]. |
-| `pdsub` | `f64` | `0.0` | `instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
+| `pdsub` | `f64` | `0.0` | `instance_binned( dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of dsub [µm^2]. |
 | `pcit` | `f64` | `0.0` | — | Cross-term dependence of cit [F/m^2·µm^2]. |
 | `pcdsc` | `f64` | `0.0` | — | Cross-term dependence of cdsc [F/m^2·µm^2]. |
 | `pcdscb` | `f64` | `0.0` | — | Cross-term dependence of cdscb [F/(V·m^2)·µm^2]. |
 | `pcdscd` | `f64` | `0.0` | — | Cross-term dependence of cdscd [F/(V·m^2)·µm^2]. |
-| `ppclm` | `f64` | `0.0` | `instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` | Cross-term dependence of pclm [µm^2]. |
+| `ppclm` | `f64` | `0.0` | `instance_binned( pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) > 0.0` | Cross-term dependence of pclm [µm^2]. |
 | `ppdiblc1` | `f64` | `0.0` | — | Cross-term dependence of pdiblc1 [µm^2]. |
 | `ppdiblc2` | `f64` | `0.0` | — | Cross-term dependence of pdiblc2 [µm^2]. |
 | `ppdiblcb` | `f64` | `0.0` | — | Cross-term dependence of pdiblcb [1/V·µm^2]. |
-| `pdrout` | `f64` | `0.0` | `instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of drout [µm^2]. |
+| `pdrout` | `f64` | `0.0` | `instance_binned( drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of drout [µm^2]. |
 | `ppvag` | `f64` | `0.0` | — | Cross-term dependence of pvag [µm^2]. |
-| `pdelta` | `f64` | `0.0` | `instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
+| `pdelta` | `f64` | `0.0` | `instance_binned( delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit, ) >= 0.0` | Cross-term dependence of delta [V·µm^2]. |
 | `paii` | `f64` | `0.0` | — | Cross-term dependence of aii [1/V·µm^2]. |
 | `pbii` | `f64` | `0.0` | — | Cross-term dependence of bii [m/V·µm^2]. |
 | `pcii` | `f64` | `0.0` | — | Cross-term dependence of cii [µm^2]. |

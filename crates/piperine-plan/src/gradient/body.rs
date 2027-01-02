@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use piperine_ir::{Body, Statement};
+use piperine_ir::{Body, HistoryRole, HistorySiteId, Statement};
 
 use super::ParamWay;
 use super::flow::{ReadFlow, SourceBits};
@@ -21,16 +21,8 @@ pub(super) struct BodyFlow {
     pub(super) charges: Vec<ReadFlow>,
     /// Per `limit` site, its input.
     pub(super) limits: Vec<ReadFlow>,
-    /// Per derivative site, its state.
-    pub(super) derivatives: Vec<ReadFlow>,
-    /// Per delay site, its input.
-    pub(super) delays: Vec<ReadFlow>,
-    /// Per delay site, its delay, `min(td, max)`.
-    pub(super) delay_times: Vec<ReadFlow>,
-    /// Per convolution site, its input.
-    pub(super) convolutions: Vec<ReadFlow>,
-    /// Per last-accepted site, its input.
-    pub(super) last_accepted: Vec<ReadFlow>,
+    /// Per history site, its input, and the time of a delay, `min(td, max)`.
+    pub(super) histories: BTreeMap<(HistorySiteId, HistoryRole), ReadFlow>,
     /// Per event, the crossed expression; nothing for an event that is no `cross`.
     pub(super) crossings: Vec<ReadFlow>,
     /// Everything that reaches a contribution, a commit, a definition, a record or the time of an event.
@@ -60,8 +52,8 @@ pub(super) enum RoundedValue {
     DriveAfter(u32),
     /// The time of the event at this index.
     At(u32),
-    /// The kernel of the convolution site at this index.
-    Kernel(u32),
+    /// The kernel of this convolution site.
+    Kernel(HistorySiteId),
     /// The operating-point variable at this index.
     Observable(u32),
 }
@@ -112,11 +104,8 @@ impl BodyFlow {
         let (list, at) = match target {
             PlanTarget::Term(PlanTerm::Flow(b) | PlanTerm::Eq(b)) => (&self.flows, b),
             PlanTarget::Term(PlanTerm::Charge(b)) => (&self.charges, b),
-            PlanTarget::Term(PlanTerm::DerivativeState(k)) => (&self.derivatives, k),
-            PlanTarget::Term(PlanTerm::DelayHistory(k)) => (&self.delays, k),
-            PlanTarget::Term(PlanTerm::ConvolutionHistory(k)) => (&self.convolutions, k),
-            PlanTarget::Term(PlanTerm::LastAcceptedHistory(k)) => (&self.last_accepted, k),
-            PlanTarget::DelayTime(k) => (&self.delay_times, k),
+            PlanTarget::Term(PlanTerm::History(site)) => return self.histories.get(&(site, HistoryRole::Input)),
+            PlanTarget::HistoryArgument(site, role) => return self.histories.get(&(site, role)),
             PlanTarget::Proposed(k) => (&self.limits, k),
             PlanTarget::Watch(k) => (&self.crossings, k),
             _ => return None,
@@ -140,8 +129,8 @@ impl BodyFlow {
     /// Every read, in whatever way, of the terms, the limits' inputs and the crossings of the body.
     pub(super) fn read_by_an_analog_function(&self) -> SourceBits {
         let mut all = SourceBits::default();
-        let lists = [&self.flows, &self.charges, &self.limits, &self.derivatives, &self.delays, &self.delay_times, &self.convolutions, &self.last_accepted, &self.crossings];
-        for value in lists.into_iter().flatten() {
+        let lists = [&self.flows, &self.charges, &self.limits, &self.crossings];
+        for value in lists.into_iter().flatten().chain(self.histories.values()) {
             all.join(&value.all());
         }
         all
@@ -175,7 +164,7 @@ impl RoundedValue {
             RoundedValue::Drive(index) => format!("the definition of `{}`", defined(index)),
             RoundedValue::DriveAfter(index) => format!("the delay of the definition of `{}`", defined(index)),
             RoundedValue::At(index) => format!("the time of event {index}"),
-            RoundedValue::Kernel(index) => format!("the kernel of convolution {index}"),
+            RoundedValue::Kernel(site) => format!("the kernel of {} {}", site.operator.name(), site.index),
             RoundedValue::Observable(index) => format!("the value `{}`", Self::observable(body, index)),
         }
     }

@@ -1,7 +1,8 @@
 //! The cache (checks C18, C19, C22): racing
 //! builds of one key leave one complete entry and no staging, through `Cache::build` and through
 //! `Transpiler::compile` itself; a directory that cannot be used is named; the key changes with
-//! any part; a new cache directory is private; the table file is a part of the key and its hash is in the manifest
+//! any part; a new cache directory is private; the key is known without writing the design, so a design the cache
+//! holds is neither derived nor printed; the hash of the table file is in the manifest
 //! (C28). Entries here hold stand-in files and no compiler runs, except in the race of `Transpiler::compile` and the
 //! tests of the table file, which build the resistor with `rustc`.
 
@@ -9,10 +10,15 @@ use std::path::Path;
 use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
-use piperine_ir::{Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, IrBuilder, IrOrigin, NodeRole, Operator, QuantityRole, Statement, Terminal};
-use piperine_transpile::{AbiSource, Cache, CacheEntry, CacheLimit, TranspileError, Key, Settings, Transpiler};
+use piperine_ir::{Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, IrOrigin, NodeRole, Operator, QuantityRole, Statement, Terminal};
+use piperine_transpile::print::PrintOptions;
+use piperine_transpile::print::fused::FusedUnits;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
+use piperine_transpile::{AbiSource, Cache, CacheEntry, Compiled, CacheLimit, DesignDigest, TranspileError, Key, Settings, Transpiler};
 
 use piperine_ir_fixtures::devices;
+use piperine_plan::GradientReads;
 
 use devices::{Devices, ExpressionBuilder};
 
@@ -28,6 +34,7 @@ impl CacheStaging {
             (entry.tables(), "PIPT"),
             (entry.runtime(), "// rt"),
             (entry.library(), tag),
+            (entry.units(), "[]"),
         ] {
             std::fs::write(&path, text).map_err(|e| TranspileError::Cache { directory: staging.to_path_buf(), cause: e.to_string() })?;
         }
@@ -39,6 +46,16 @@ impl CacheStaging {
             std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         v.sort();
         v
+    }
+}
+
+/// The digest `compile` keys a transpiler's design by.
+struct KeyedDesign;
+
+impl KeyedDesign {
+    /// The digest of the design of `transpiler`, by this code, printed by default.
+    fn of(transpiler: &Transpiler) -> DesignDigest {
+        DesignDigest::of(DesignDigest::VERSION, transpiler.given_ir(), transpiler.gradient_reads(), PrintOptions::default()).unwrap_or_else(|e| panic!("{e}"))
     }
 }
 
@@ -68,7 +85,7 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
     let lock = format!("{}.lock", key.as_str());
     assert_eq!(CacheStaging::names(cache.rust_directory()), vec![key.as_str().to_string(), lock], "one entry and its lock file, no staging directory");
     let entry = cache.entry(&key).expect("the entry is complete");
-    assert_eq!(CacheStaging::names(entry.directory()).len(), 5, "design.rs, tables.bin, runtime.rs, library, manifest");
+    assert_eq!(CacheStaging::names(entry.directory()).len(), 6, "design.rs, tables.bin, runtime.rs, library, manifest, units");
     // the manifest belongs to the library that stayed (RS-04 AC 5)
     let library = std::fs::read(entry.library()).unwrap();
     let manifest = entry.manifest().unwrap();
@@ -101,8 +118,10 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
         h.join().unwrap().unwrap_or_else(|e| panic!("compile {i} of 8 completes and loads: {e}"));
     }
     let rust = Cache::at(root.path()).unwrap();
-    let left: Vec<String> = CacheStaging::names(rust.rust_directory()).into_iter().filter(|n| !n.starts_with("abi-") && !n.ends_with(".lock")).collect();
+    let left: Vec<String> = CacheStaging::names(rust.rust_directory()).into_iter().filter(|n| !n.starts_with("abi-") && !n.starts_with("runtime-") && !n.ends_with(".lock")).collect();
+    let (aliases, left): (Vec<String>, Vec<String>) = left.into_iter().partition(|name| name.starts_with("alias-"));
     assert_eq!(left.len(), 1, "one design entry (its lock file aside), no staging directory: {left:?}");
+    assert_eq!(aliases.len(), 1, "one file names the entry by the design's text: {aliases:?}");
     assert!(CacheStaging::names(rust.rust_directory()).iter().all(|n| !n.starts_with('.')), "no staging directory left");
 }
 
@@ -173,8 +192,7 @@ fn an_entry_of_the_earlier_contract_is_rebuilt() {
     let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
     assert!(!compiled.report().cache_hit, "the first compile builds");
 
-    let source = transpiler.source().expect("the design prints");
-    let tables = transpiler.printed().expect("the design prints").tables;
+    let digest = KeyedDesign::of(&transpiler);
     let runtime = piperine_transpile::runtime::Runtime::files();
     let version = piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string();
     let current: Vec<(&str, &str)> = AbiSource::FILES.to_vec();
@@ -186,8 +204,8 @@ fn an_entry_of_the_earlier_contract_is_rebuilt() {
     assert_ne!(current, earlier, "the earlier contract's `Field` is found in `raw/shape.rs` to be replaced");
 
     let cache = Cache::at(root.path()).unwrap();
-    let (current_key, _) = Transpiler::cache_keys(&source, &tables, &runtime, &version, &current);
-    let (earlier_key, _) = Transpiler::cache_keys(&source, &tables, &runtime, &version, &earlier);
+    let (current_key, _) = Transpiler::cache_keys(&digest, &runtime, &version, &current);
+    let (earlier_key, _) = Transpiler::cache_keys(&digest, &runtime, &version, &earlier);
     assert_ne!(current_key, earlier_key, "a changed contract is a changed key");
     assert!(cache.entry(&current_key).is_some(), "`compile` placed its entry under the key that holds the ABI source");
     assert!(cache.entry(&earlier_key).is_none(), "an entry of the earlier contract is not there: the library is rebuilt, never loaded");
@@ -234,8 +252,7 @@ fn a_library_compiled_before_the_layout_changed_has_another_key() {
     let body = Devices::resistor(&mut b);
     let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
     let transpiler = Transpiler::new(Arc::new(b.finish(top))).unwrap_or_else(|e| panic!("{e}"));
-    let source = transpiler.source().expect("the design prints");
-    let tables = transpiler.printed().expect("the design prints").tables;
+    let digest = KeyedDesign::of(&transpiler);
     let runtime = piperine_transpile::runtime::Runtime::files();
     let version = piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string();
 
@@ -243,8 +260,8 @@ fn a_library_compiled_before_the_layout_changed_has_another_key() {
     assert!(base.iter().any(|(_, text)| text.contains("CallModule")), "the base tag holds the previous layout");
     assert!(AbiSource::FILES.iter().all(|(_, text)| !text.contains("CallModule")), "the present sources hold the layout of the specification");
     let before: Vec<(&str, &str)> = base.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
-    let (present_key, present_abi_key) = Transpiler::cache_keys(&source, &tables, &runtime, &version, AbiSource::FILES);
-    let (before_key, before_abi_key) = Transpiler::cache_keys(&source, &tables, &runtime, &version, &before);
+    let (present_key, present_abi_key) = Transpiler::cache_keys(&digest, &runtime, &version, AbiSource::FILES);
+    let (before_key, before_abi_key) = Transpiler::cache_keys(&digest, &runtime, &version, &before);
     assert_ne!(before_key, present_key, "a library of the previous layout is keyed apart");
     assert_ne!(before_abi_key, present_abi_key, "and so is the ABI rlib it linked");
     let cache = Cache::at(root.path()).unwrap();
@@ -330,31 +347,95 @@ impl CachedResistor {
     }
 }
 
-// FS-P4 AC 5 (C28): the table bytes are a part of the key. The code of a design unchanged and one byte of its tables
-// changed is another key, for the design and not for the ABI library; the entry `compile` placed is found under the key
-// of the tables it printed and under no other.
+// Each input of the text is an input of the key: the IR, the reads of a gradient request, how the design is asked to be
+// printed, the version of the code that prints it, the runtime, the ABI and the compiler. The tables of a design are
+// written from the first three by the fourth, so a changed table is a changed key (FS-P4 AC 5) with no table written.
 #[test]
-fn a_changed_table_is_another_cache_entry() {
+fn each_input_of_the_text_changes_the_key() {
+    let design = |resistance: f64| {
+        let mut b = IrBuilder::new();
+        let body = Devices::resistor(&mut b);
+        let top = Devices::alone(&mut b, body, "R", 1, vec![resistance]);
+        Arc::new(b.finish(top))
+    };
+    let ir = design(1000.0);
+    let none = GradientReads::default();
+    let asked = GradientReads::of(&ir, &[(ir.top().id(), 0)]);
+    assert_ne!(asked, none, "the request reads something");
+    let plain = PrintOptions::default();
+    let split = PrintOptions { block_bound: 1, ..plain };
+    let dual = PrintOptions { dual_partials: true, ..plain };
+    let digest = |version: &str, ir: &Ir, reads: &GradientReads, options: PrintOptions| DesignDigest::of(version, ir, reads, options).unwrap_or_else(|e| panic!("{e}"));
+    let base = digest("v", &ir, &none, plain);
+    assert_eq!(base, digest("v", &design(1000.0), &none, plain), "the same design has the same digest");
+    for (other, input) in [
+        (digest("w", &ir, &none, plain), "the version of the printer"),
+        (digest("v", &design(2000.0), &none, plain), "the IR"),
+        (digest("v", &ir, &asked, plain), "the gradient reads"),
+        (digest("v", &ir, &none, split), "the block bound"),
+        (digest("v", &ir, &none, dual), "the oracle's partials"),
+    ] {
+        assert_ne!(base, other, "{input} changes the digest");
+    }
+    let files = [("lib.rs", "// abi")];
+    let runtime = [("runtime.rs", "// runtime")];
+    let (key, abi_key) = Transpiler::cache_keys(&base, &runtime, "rustc 1", &files);
+    for (parts, input) in [
+        (Transpiler::cache_keys(&digest("w", &ir, &none, plain), &runtime, "rustc 1", &files), "the design"),
+        (Transpiler::cache_keys(&base, &[("runtime.rs", "// changed")], "rustc 1", &files), "the runtime"),
+        (Transpiler::cache_keys(&base, &runtime, "rustc 2", &files), "the compiler"),
+        (Transpiler::cache_keys(&base, &runtime, "rustc 1", &[("lib.rs", "// changed")]), "the ABI"),
+    ] {
+        assert_ne!(key, parts.0, "{input} changes the key");
+        assert_eq!(abi_key == parts.1, input == "the design" || input == "the runtime", "{input} and the ABI library's key");
+    }
+}
+
+// The key is made without writing the design: a design the cache holds derives no partial and prints nothing.
+#[test]
+fn a_design_the_cache_holds_is_neither_derived_nor_printed() {
     let root = tempfile::tempdir().unwrap();
     let settings = Settings::new(None, root.path().to_path_buf());
-    let transpiler = CachedResistor::transpiler();
-    let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
-    assert!(!compiled.report().cache_hit, "the first compile builds");
-    let printed = transpiler.printed().expect("the design prints");
-    let runtime = piperine_transpile::runtime::Runtime::files();
-    let version = piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string();
-    let mut changed = printed.tables.clone();
-    let last = changed.len() - 1;
-    changed[last] ^= 1;
-    let (key, abi_key) = Transpiler::cache_keys(&printed.source, &printed.tables, &runtime, &version, AbiSource::FILES);
-    let (changed_key, changed_abi_key) = Transpiler::cache_keys(&printed.source, &changed, &runtime, &version, AbiSource::FILES);
-    let (shorter_key, _) = Transpiler::cache_keys(&printed.source, &printed.tables[..last], &runtime, &version, AbiSource::FILES);
-    assert_ne!(key, changed_key, "a changed table is a changed key");
-    assert_ne!(key, shorter_key, "a shorter table is a changed key");
-    assert_eq!(abi_key, changed_abi_key, "the ABI library does not depend on a design's tables");
-    let cache = Cache::at(root.path()).unwrap();
-    assert_eq!(cache.entry(&key).map(|entry| entry.directory().to_path_buf()), Some(compiled.entry().directory().to_path_buf()), "`compile` placed its entry under the key of its tables");
-    assert!(cache.entry(&changed_key).is_none(), "no entry answers for the changed tables: they are built, never loaded");
+    let first = CachedResistor::transpiler();
+    let built = first.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!built.report().cache_hit, "the first compile builds");
+    assert_eq!((first.derivation_count(), first.prints()), (1, 1), "a miss derives and prints once");
+    let second = CachedResistor::transpiler();
+    let found = second.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    assert!(found.report().cache_hit, "the second compile finds the first one's library");
+    assert_eq!((second.derivation_count(), second.prints()), (0, 0), "a hit derives and prints nothing");
+    assert_eq!(found.entry(), built.entry());
+    assert!(found.circuit().is_ok(), "the library found binds");
+    let (key, _) = Transpiler::cache_keys(&KeyedDesign::of(&second), &piperine_transpile::runtime::Runtime::files(), &piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string(), AbiSource::FILES);
+    assert_eq!(found.entry().directory().file_name().and_then(|name| name.to_str()), Some(key.as_str()), "`compile` keys its entry by the design's digest");
+}
+
+// The version in the key is the hash of the sources that write the text: every crate of the workspace that the printing
+// crates depend on is hashed, is a part of the key by itself (the ABI) or writes no text (the solver, which only the
+// files that bind a built design name).
+#[test]
+fn the_version_of_the_printer_covers_every_crate_that_writes_the_text() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let build = std::fs::read_to_string(crates.join("piperine-transpile/build.rs")).expect("build.rs");
+    let hashed: Vec<&str> = build.lines().find(|line| line.contains("const CRATES")).expect("the list of crates").split('"').skip(1).step_by(2).collect();
+    for name in ["piperine-transpile", "piperine-plan"] {
+        assert!(hashed.contains(&name), "{name} writes the text");
+        let manifest = std::fs::read_to_string(crates.join(name).join("Cargo.toml")).expect("a manifest");
+        let dependencies = manifest.split("\n[").find(|section| section.starts_with("dependencies]")).expect("dependencies");
+        for dependency in dependencies.lines().filter_map(|line| line.split_once("path = \"../").and_then(|(_, rest)| rest.split('"').next())) {
+            assert!(hashed.contains(&dependency) || ["piperine-abi", "piperine-solver"].contains(&dependency), "{name} depends on {dependency}, which the version does not hash");
+        }
+    }
+    // the files of the two crates that name the solver bind a built design, and write none of its text
+    let binding = ["piperine-plan/src/net_change.rs", "piperine-plan/src/netlist.rs", "piperine-plan/src/placement.rs", "piperine-transpile/src/compiled.rs"];
+    let mut open = vec![crates.join("piperine-plan/src"), crates.join("piperine-transpile/src")];
+    while let Some(path) = open.pop() {
+        if path.is_dir() {
+            open.extend(std::fs::read_dir(&path).expect("a directory").map(|entry| entry.expect("an entry").path()));
+        } else if std::fs::read_to_string(&path).expect("a source").contains("piperine_solver::") {
+            assert!(binding.iter().any(|file| path.ends_with(file)), "{} names the solver: hash the solver in the printer's version or keep its names out of the text", path.display());
+        }
+    }
 }
 
 // FS-P4 AC 5 (C28): the entry holds the table file the library was built with, and its manifest records that file's
@@ -376,25 +457,26 @@ fn the_manifest_records_the_hash_of_the_table_file() {
     assert!(text.lines().any(|line| line == format!("tables-sha256: {}", manifest.tables_sha256)), "{text}");
 }
 
-// FS-24 (T24): a design with no row (its body has no discrete pin) writes a table file of a header and no section; its
+// FS-24 (T24): a design with no discrete pin writes a table file that holds the rows of its shape and no pin section; its
 // source brings the file in by `include_bytes!` and opens it once, and the library built from both loads and binds.
 #[test]
-fn a_design_without_rows_loads_with_an_empty_table() {
+fn a_design_without_discrete_pins_loads_with_its_shape_rows_alone() {
     let root = tempfile::tempdir().unwrap();
     let settings = Settings::new(None, root.path().to_path_buf());
     let transpiler = CachedResistor::fixed();
     let printed = transpiler.printed().expect("the design prints");
     let tables = piperine_transpile::runtime::tables::LibraryTables::open(&printed.tables).unwrap_or_else(|f| panic!("{}", f.message));
-    assert!(tables.sections().is_empty(), "no section yet");
+    let shape = piperine_transpile::runtime::tables::TableSection::new(0, piperine_transpile::runtime::tables::TableSection::SHAPE);
+    assert_eq!(tables.sections(), [shape], "the shape and no pin section");
     assert_eq!(&printed.tables[..4], b"PIPT");
     assert!(printed.source.contains("include_bytes!(\"tables.bin\")"), "the source brings the file in");
     assert_eq!(printed.source.matches("runtime::LibraryTables::open(").count(), 1, "the source opens the file once");
     let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
-    assert!(compiled.circuit().is_ok(), "the library built with the empty table loads and binds");
+    assert!(compiled.circuit().is_ok(), "the library built with the table loads and binds");
 }
 
-// FS-P7 AC 13 (T46): a cold open prints the design once: the print that keys the cache is the text `rustc` builds, and
-// the compile prints nothing again; the text the build wrote is the text the first print gave
+// FS-P7 AC 13 (T46): a cold open prints the design once: a text already printed is the one `rustc` builds, and the
+// compile prints nothing again; the text the build wrote is the text the first print gave
 #[test]
 fn a_cold_open_prints_the_design_once() {
     let root = tempfile::tempdir().unwrap();
@@ -410,10 +492,38 @@ fn a_cold_open_prints_the_design_once() {
     assert!(!compiled.report().cache_hit, "a cold open builds");
     assert_eq!(transpiler.prints(), 1, "the build takes the text the open printed");
     assert_eq!(std::fs::read_to_string(compiled.source_path()).unwrap(), source, "rustc built the printed text");
-    // a transpiler whose first act is the compile prints once too
-    let fresh = Transpiler::new(Arc::new(transpiler.ir().clone())).unwrap_or_else(|e| panic!("{e}"));
-    fresh.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    // a transpiler whose first act is the compile of a design the cache has not prints once too
+    let empty = tempfile::tempdir().unwrap();
+    let fresh = Transpiler::new(Arc::new(transpiler.given_ir().clone())).unwrap_or_else(|e| panic!("{e}"));
+    fresh.compile(&Settings::new(None, empty.path().to_path_buf())).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(fresh.prints(), 1, "the compile's own print");
+}
+
+// Refused domains leave the fused units in one round, however many there are, also with an instance on their nets that
+// a rule of the grouping holds back (one whose `never` is written by nothing): a round each made the planning of a
+// design grow with the square of its refused domains.
+#[test]
+fn refused_domains_leave_in_the_same_round() {
+    let rounds = |buses: usize| {
+        let declared: String = (0..buses).map(|i| format!("signal bus{i}: [Wire; 2]; let a{i} = Drive(bus{i}, high); let b{i} = Drive(bus{i}, high);\n")).collect();
+        let source = format!(
+            "use std::nets::{{Driven, Tribuf}};
+pub nature Wire;
+impl Discrete<Driven> for Wire {{}}
+impl Resolve<Driven> for Wire {{
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {{ Driven::strongest(drives) }}
+}}
+module Drive(y: [Wire; 2], in a: Bit) {{ for k in 0..2 {{ y[k] = Driven::strong(a); }} }}
+module Idle(in a: Bit, out q: Bit = false, out never: Bit = true) {{}}
+digital for Idle {{ on a.rise() {{ q <- a; }} }}
+pub module Top() {{ signal high: Bit = true; signal q: Bit; signal never: Bit; let idle = Idle(high, q, never); {declared} }}"
+        );
+        let transpiler = Transpiler::new(Arc::new(SourceElaboration::ir(&source, "Top"))).unwrap_or_else(|e| panic!("{e}"));
+        FusedUnits::of(transpiler.ir(), transpiler.plans()).rounds
+    };
+    let one = rounds(1);
+    assert!(one > 1, "a unit of one bus is refused and its domain left: {one}");
+    assert_eq!(rounds(6), one);
 }
 
 /// A cache of stand-in entries bounded by a number of bytes.
@@ -679,4 +789,115 @@ fn an_external_copy_is_an_entry_of_the_bound_and_its_stale_staging_is_swept() {
     std::fs::write(bounded.root.path().join("rust").join(&stale).join("partial.so"), b"half").unwrap();
     drop(bounded.store_external(5));
     assert!(!bounded.names().contains(&stale), "the staging a failed copy left is swept");
+}
+
+/// A divider of 10 V whose lower resistor is the one value in which two of its designs differ.
+struct Divider {
+    /// The file it is written in.
+    file: &'static str,
+    /// What the author wrote above the top.
+    above: &'static str,
+    /// The top's name.
+    top: &'static str,
+    /// The lower resistance.
+    resistance: f64,
+}
+
+impl Divider {
+    /// The lower resistance of the design one process of two compiles, and the cache both share.
+    const PROCESS: (&'static str, &'static str) = ("PIPERINE_TEST_DIVIDER_OHMS", "PIPERINE_TEST_DIVIDER_CACHE");
+
+    /// The divider as `Top` of `top.msl`.
+    fn of(resistance: f64) -> Divider {
+        Divider { file: "top.msl", above: "", top: "Top", resistance }
+    }
+
+    /// The elaborated divider.
+    fn ir(&self) -> Ir {
+        let Divider { file, above, top, resistance } = self;
+        let source = format!("use std::spice::passive::Resistor;\nuse std::spice::source::VoltageSource;\n{above}module {top}() {{ signal vin: Electrical; signal mid: Electrical; let v1 = VoltageSource {{ dc: Some(10.0) }}(vin, gnd); let r1 = Resistor {{ r: 1000.0 }}(vin, mid); let r2 = Resistor {{ r: {resistance:?} }}(mid, gnd); }}\n");
+        SourceElaboration::ir_of(file, &source, top)
+    }
+
+    /// Compiles the divider into the cache at `root`, holds its operating point to its own resistance, and returns it.
+    fn held(&self, root: &Path) -> Compiled {
+        let (ir, resistance) = (self.ir(), self.resistance);
+        let mid = NodeIdentifier::Anonymous(ir.node_at(&format!("{}.mid", self.top)).expect("mid").id().index());
+        let compiled = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{e}")).compile(&Settings::new(None, root.to_path_buf())).unwrap_or_else(|e| panic!("{e}"));
+        let mut circuit = compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
+        let voltage = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
+        let wanted = 10.0 * resistance / (1000.0 + resistance);
+        assert!((voltage - wanted).abs() < 1e-6, "v(mid) of {resistance} ohm is {voltage}, not {wanted}");
+        compiled
+    }
+}
+
+// A comment line above the top, another value, another file name and another top name change no code of a design whose
+// top declares no body that runs: one library, built once, each design bound with its own value and names while the
+// others are loaded.
+#[test]
+fn a_comment_a_value_and_the_names_of_the_file_and_the_top_build_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let built = Divider::of(1000.0).held(root.path());
+    assert!(!built.report().cache_hit);
+    let edited = [
+        Divider { above: "// the lower resistor is heavier now\n", ..Divider::of(2000.0) },
+        Divider { file: "other.msl", top: "Bench", ..Divider::of(3000.0) },
+    ];
+    let held: Vec<Compiled> = edited.iter().map(|divider| divider.held(root.path())).collect();
+    for found in &held {
+        assert!(found.report().cache_hit && found.report().rustc_invocations == 0, "{:?}", found.report());
+        assert_eq!(found.entry(), built.entry(), "one library");
+    }
+    assert!(built.ir().instance_at("Top.r2").is_some() && held[1].ir().instance_at("Bench.r2").is_some(), "each keeps its own names");
+}
+
+// Two designs that differ in one value print one text: they are one library, built once, whichever comes first, and
+// each is bound with its own value.
+#[test]
+fn designs_of_one_text_are_one_library_bound_with_their_own_values() {
+    for [first, second] in [[1000.0, 3000.0], [3000.0, 1000.0]] {
+        let root = tempfile::tempdir().unwrap();
+        let built = Divider::of(first).held(root.path());
+        assert!(!built.report().cache_hit, "the first of the two builds");
+        let found = Divider::of(second).held(root.path());
+        assert!(found.report().cache_hit, "the second finds the first one's library");
+        assert_eq!(found.report().rustc_invocations, 0, "and invokes no compiler");
+        assert_eq!(found.entry(), built.entry(), "one library");
+        let again = Divider::of(second).held(root.path());
+        assert!(again.report().cache_hit && again.report().transpile.is_zero(), "the digest's key now names the library: nothing is printed");
+        let entries = CacheStaging::names(Cache::at(root.path()).unwrap().rust_directory()).into_iter().filter(|name| name.len() == 32).count();
+        assert_eq!(entries, 1, "one library is stored, and counted by the bound once");
+    }
+}
+
+// The same two designs compiled at the same time by two processes: each is bound with its own value.
+#[test]
+fn designs_of_one_text_compiled_by_two_processes_at_once_keep_their_own_values() {
+    let (ohms, cache) = Divider::PROCESS;
+    if let (Ok(value), Ok(root)) = (std::env::var(ohms), std::env::var(cache)) {
+        Divider::of(value.parse().expect("a resistance")).held(Path::new(&root));
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let executable = std::env::current_exe().expect("the test program");
+    let children: Vec<_> = ["1000", "3000"]
+        .map(|value| {
+            std::process::Command::new(&executable)
+                .args(["--exact", "cache::designs_of_one_text_compiled_by_two_processes_at_once_keep_their_own_values"])
+                .env(ohms, value)
+                .env(cache, root.path())
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .expect("a child")
+        })
+        .into_iter()
+        .collect();
+    for child in children {
+        let output = child.wait_with_output().expect("the child ends");
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && text.contains("1 passed"), "{text}");
+    }
+    let found = Divider::of(2000.0).held(root.path());
+    assert!(found.report().cache_hit, "a third value finds the library the two left");
 }

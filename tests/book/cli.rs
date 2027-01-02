@@ -134,13 +134,14 @@ fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response(
 }
 
 #[test]
-fn the_records_of_one_instant_come_in_the_order_the_solver_delivers_them() {
-    // cli~18bf4b5d "At one instant the records come in the order the solver delivers them, not necessarily
-    // the order of the statements: here the check, written second, prints first." (cli#20's listing)
+fn the_records_of_one_instant_come_in_the_order_the_instance_writes_them() {
+    // cli~7daa6475 "At one instant the records of one instance come in the order it writes them, whatever their streams:
+    // here the check, written second, prints second." (cli#20's listing; §19 rule 8). The row pinned the order by
+    // stream name until `sc-host-defects` delivered the records of an instant as written
     let chapter = Chapter::read();
     let step = RcProject::ran(&chapter, "step", RequestOverrides::default());
     let streams: Vec<&str> = step.records.iter().map(|record| record.stream.as_str()).collect();
-    assert_eq!(streams, ["checks", "trip"], "the `require`, written second, is delivered first: {:?}", step.records);
+    assert_eq!(streams, ["trip", "checks"], "the `require`, written second, is delivered second: {:?}", step.records);
     assert_eq!(step.records[0].time.expect("a time"), step.records[1].time.expect("a time"), "at the same instant");
 }
 
@@ -161,8 +162,8 @@ fn from_trims_the_table_and_leaves_the_solver_and_the_records_alone() {
 
 #[test]
 fn a_node_gives_its_voltage_a_digital_signal_its_value_and_an_instance_its_current() {
-    // cli~22d81a5c "A node gives its voltage, a digital signal its value, and i(<instance>) the current
-    // through an instance such as a source.": `vout` is `Step.vout`, a column is headed by the full path
+    // cli~49a92a5e "A node gives its voltage, a digital signal its value, and i(<instance>) the current of an instance: for
+    // one with two analog terminals, what enters the first": `vout` is `Step.vout`, a column is headed by the full path
     let chapter = Chapter::read();
     let step = RcProject::ran(&chapter, "step", RequestOverrides { print: vec!["vout".to_string(), "i(v1)".to_string()], ..RequestOverrides::default() });
     assert_eq!(step.table.columns, ["time", "Step.vout", "i(Step.v1)"], "full paths, in the order printed");
@@ -227,7 +228,7 @@ fn a_path_that_names_nothing_is_e0801_before_any_analysis() {
     assert!(print.1.starts_with("`vuot` names nothing in the design"), "{}", print.1);
     let stream = Codes::single(RcProject::run(&chapter, "step", RequestOverrides { streams: vec!["tripp".to_string()], ..RequestOverrides::default() }), "cli~b47893cf");
     assert_eq!(stream, ("E0801".to_string(), "`tripp` names no record stream of the design: the streams are Step.mon.checks, Step.mon.trip".to_string()));
-    let param = Codes::single(RcProject::run(&chapter, "step", RequestOverrides { params: vec![("r9.r".to_string(), 1000.0)], ..RequestOverrides::default() }), "cli~b47893cf");
+    let param = Codes::single(RcProject::run(&chapter, "step", RequestOverrides { params: vec![("r9.r".to_string(), piperine::HostValue::Real(1000.0))], ..RequestOverrides::default() }), "cli~b47893cf");
     assert_eq!(param, ("E0801".to_string(), "`r9.r` names no param of the design: no instance of that path".to_string()));
 }
 
@@ -237,7 +238,7 @@ fn a_value_the_design_refuses_is_e0802_and_no_analysis_runs() {
     // analysis runs."; cli~771ae41d "E0802"; cli~a6b80de0 "The design refuses the value: the param's where
     // r > 0.0 fails.": `--param r1.r=-5`
     let chapter = Chapter::read();
-    let (code, message) = Codes::single(RcProject::run(&chapter, "step", RequestOverrides { params: vec![("r1.r".to_string(), -5.0)], ..RequestOverrides::default() }), "cli~771ae41d");
+    let (code, message) = Codes::single(RcProject::run(&chapter, "step", RequestOverrides { params: vec![("r1.r".to_string(), piperine::HostValue::Real(-5.0))], ..RequestOverrides::default() }), "cli~771ae41d");
     assert_eq!(code, "E0802");
     assert!(message.starts_with("`Step.r1.r` refuses the value -5") && message.contains("where condition Step.r1.r is false"), "the where of r fails: {message}");
 }

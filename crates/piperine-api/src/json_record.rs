@@ -57,7 +57,7 @@ impl JsonRecord {
             TableCell::Integer(v) => v.to_string(),
             TableCell::Float(v) => JsonRecord::float(v),
             TableCell::Wide(v) => v.text(),
-            TableCell::Text(v) => JsonRecord::string(v),
+            TableCell::Text(v) | TableCell::Logic(v) => JsonRecord::string(v),
             TableCell::Composite(_) | TableCell::Absent => "null".to_string(),
         }
     }
@@ -154,7 +154,7 @@ mod tests {
                 ("n".into(), RecordField::Integer(-7)),
                 ("big".into(), RecordField::Integer(u64::MAX as i128)),
                 ("kind".into(), RecordField::Text("require".into())),
-                ("absent".into(), RecordField::Composite(Box::new(CompositeCell::Option(None)))),
+                ("absent".into(), RecordField::Composite(Box::new(CompositeCell::Variant { enum_name: "Option".into(), variant: "None".into(), form: piperine_ir::TypeFieldsForm::Unit, optional: true, fields: vec![] }))),
             ],
             iteration: None,
             analysis: None,

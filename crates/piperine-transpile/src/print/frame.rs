@@ -11,6 +11,11 @@ impl FrameAccess {
         format!("{cx}.read::<f64>(ReadPosition::at({i}))?")
     }
 
+    /// The `I64` the read at `i` holds.
+    pub fn integer(cx: &str, i: usize) -> String {
+        format!("{cx}.read::<i64>(ReadPosition::at({i}))?")
+    }
+
     /// The `BOOL` the read at `i` holds: any byte but 0 is true. Printed as the initializer of a `let`.
     pub fn flag(cx: &str, i: usize) -> String {
         format!("{cx}.read::<u8>(ReadPosition::at({i}))? != 0")
@@ -41,12 +46,14 @@ impl FrameAccess {
         format!("{cx}.array(ReadPosition::at({i}))?")
     }
 
-    /// The statement that writes `value` to the write at `j`: a value of more than one token is borrowed in
-    /// parentheses, so `&` takes the whole of it; a name or an array literal is borrowed as it is.
+    /// The statement that writes the place, the call or the array literal `value` to the write at `j`.
     pub fn write(j: usize, value: &str) -> String {
-        let whole = !value.contains(' ') || (value.starts_with('[') && value.ends_with(']'));
-        let borrowed = if whole { format!("&{value}") } else { format!("&({value})") };
-        format!("cx_.write(WritePosition::at({j}), {borrowed})?;")
+        format!("cx_.write(WritePosition::at({j}), &{value})?;")
+    }
+
+    /// The statement that writes what the operation `value` gives to the write at `j`: `&` takes the whole of it.
+    pub fn write_operation(j: usize, value: &str) -> String {
+        Self::write(j, &format!("({value})"))
     }
 
     /// The statement that lends the bytes of the write at `j` to `encode`, a closure body over the bytes `out_`.
@@ -78,6 +85,11 @@ impl SlotAccess {
     /// The real the read at `i` holds: eight bytes, little-endian.
     pub fn real(&self, i: usize) -> String {
         format!("runtime::FlatState::real(work_, {})", self.at(i))
+    }
+
+    /// The `I64` the read at `i` holds.
+    pub fn integer(&self, i: usize) -> String {
+        format!("runtime::FlatState::integer(work_, {})", self.at(i))
     }
 
     /// The `BOOL` the read at `i` holds: any byte but 0 is true.
@@ -117,6 +129,14 @@ impl ReadAccess<'_> {
         match self {
             ReadAccess::Frame(cx) => FrameAccess::real(cx, i),
             ReadAccess::Slots(slots) => slots.real(i),
+        }
+    }
+
+    /// The `I64` the read at `i` holds.
+    pub fn integer(&self, i: usize) -> String {
+        match self {
+            ReadAccess::Frame(cx) => FrameAccess::integer(cx, i),
+            ReadAccess::Slots(slots) => slots.integer(i),
         }
     }
 

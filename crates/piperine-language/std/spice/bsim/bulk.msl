@@ -54,13 +54,17 @@ pub fn bulk_current(voltage: f64, saturation: f64, gmin: f64) -> f64 {
 /// The depletion charge of a bulk junction at `voltage` (`b1ld.c`, "Source Bulk Junction"): its bottom part of zero-bias
 /// capacitance `bottom`, potential `potential`, grading `grading`, and its sidewall part of `side`, `side_potential`,
 /// `side_grading`; below 0 the depletion form, at or above 0 its second-order continuation.
-pub fn bulk_charge(voltage: f64, bottom: f64, side: f64, potential: f64, side_potential: f64, grading: f64, side_grading: f64) -> f64 {
+pub fn bulk_charge(
+    voltage: f64,
+    bottom: f64,
+    side: f64,
+    potential: f64,
+    side_potential: f64,
+    grading: f64,
+    side_grading: f64,
+) -> f64 {
     if voltage < 0.0 {
-        let argument = 1.0 - voltage / potential;
-        let side_argument = 1.0 - voltage / side_potential;
-        let factor = (-grading * argument.ln()).exp();
-        let side_factor = (-side_grading * side_argument.ln()).exp();
-        potential * bottom * (1.0 - argument * factor) / (1.0 - grading) + side_potential * side * (1.0 - side_argument * side_factor) / (1.0 - side_grading)
+        potential * bottom * -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() / (1.0 - grading) + side_potential * side * -((1.0 - side_grading) * (-voltage / side_potential).ln_1p()).exp_m1() / (1.0 - side_grading)
     } else {
         voltage * (bottom + side) + voltage * voltage * (bottom * grading * 0.5 / potential + side * side_grading * 0.5 / side_potential)
     }
@@ -70,7 +74,17 @@ pub fn bulk_charge(voltage: f64, bottom: f64, side: f64, potential: f64, side_po
 /// the side that acts as the source (`far`): the intrinsic charges `gate`, `bulk`, `near_charge` of the evaluation plus
 /// `near_overlap v_gate_near`, `far_overlap v_gate_far`, `bulk_overlap v_gate_bulk` on the gate, less their share on the
 /// bulk and the near side; the far side's charge closes the sum.
-pub fn overlap_charges(gate: f64, bulk: f64, near_charge: f64, gate_near: f64, gate_far: f64, gate_bulk: f64, near_overlap: f64, far_overlap: f64, bulk_overlap: f64) -> (f64, f64, f64, f64) {
+pub fn overlap_charges(
+    gate: f64,
+    bulk: f64,
+    near_charge: f64,
+    gate_near: f64,
+    gate_far: f64,
+    gate_bulk: f64,
+    near_overlap: f64,
+    far_overlap: f64,
+    bulk_overlap: f64,
+) -> (f64, f64, f64, f64) {
     let near_part = near_overlap * gate_near;
     let far_part = far_overlap * gate_far;
     let bulk_part = bulk_overlap * gate_bulk;
@@ -84,12 +98,43 @@ pub fn overlap_charges(gate: f64, bulk: f64, near_charge: f64, gate_near: f64, g
 /// the mode `forward` (`b1ld.c`, `line755`): forward, the evaluation's third charge is the drain's and `B1mosCap` is
 /// called with the gate-drain voltage first; reversed, it is the source's and the call takes the gate-source voltage
 /// first.
-pub fn oriented_charges(forward: bool, gate: f64, bulk: f64, channel: f64, gate_source: f64, gate_drain: f64, gate_bulk: f64, source_overlap: f64, drain_overlap: f64, bulk_overlap: f64) -> TerminalCharges {
+pub fn oriented_charges(
+    forward: bool,
+    gate: f64,
+    bulk: f64,
+    channel: f64,
+    gate_source: f64,
+    gate_drain: f64,
+    gate_bulk: f64,
+    source_overlap: f64,
+    drain_overlap: f64,
+    bulk_overlap: f64,
+) -> TerminalCharges {
     if forward {
-        let (total_gate, total_bulk, drain, source) = overlap_charges(gate, bulk, channel, gate_drain, gate_source, gate_bulk, drain_overlap, source_overlap, bulk_overlap);
+        let (total_gate, total_bulk, drain, source) = overlap_charges(
+            gate,
+            bulk,
+            channel,
+            gate_drain,
+            gate_source,
+            gate_bulk,
+            drain_overlap,
+            source_overlap,
+            bulk_overlap,
+        );
         TerminalCharges { gate: total_gate, bulk: total_bulk, drain: drain, source: source }
     } else {
-        let (total_gate, total_bulk, source, drain) = overlap_charges(gate, bulk, channel, gate_source, gate_drain, gate_bulk, source_overlap, drain_overlap, bulk_overlap);
+        let (total_gate, total_bulk, source, drain) = overlap_charges(
+            gate,
+            bulk,
+            channel,
+            gate_source,
+            gate_drain,
+            gate_bulk,
+            source_overlap,
+            drain_overlap,
+            bulk_overlap,
+        );
         TerminalCharges { gate: total_gate, bulk: total_bulk, drain: drain, source: source }
     }
 }

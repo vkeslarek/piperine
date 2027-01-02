@@ -16,16 +16,20 @@
 //! any variant stays its tag (§2 rule 5), as everywhere else in this evaluator.
 
 
+pub(in crate::elaboration) mod nodes;
+
 use piperine_ir::{AggregateId, TypeConstant};
 
 use super::control::{ControlArgument};
 use super::kept_region::KeptRegion;
 use super::{Bindings, ConstEval, ConstFault};
-use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::elaboration::constants::HeldVariant;
+use crate::elaboration::value::compound::EnumLayout;
+use crate::pom::{BodyExpressionId, DeclarationId, Design, LanguageItem};
 use crate::types::CheckedType;
 
 /// What a composite value is made of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CompositeKind {
     /// A tuple: one part per component.
     Tuple,
@@ -56,9 +60,11 @@ pub enum CompositeKind {
 }
 
 impl CompositeKind {
-    /// The variant of the library's enum `Option` (`std/option.msl`) a value is: `None` is its first, `Some` its second.
-    pub fn optional(is_present: bool) -> CompositeKind {
-        CompositeKind::Variant(u32::from(is_present))
+    /// The variant of the library's enum `Option` (`std/option.msl`) a value is, `Some` when it holds a payload, at the position
+    /// the declaration gives it.
+    pub fn optional(design: &Design, is_present: bool) -> CompositeKind {
+        let item = if is_present { LanguageItem::OptionSome } else { LanguageItem::OptionNone };
+        CompositeKind::Variant(EnumLayout::item_tag(design, item).expect("every design reads `std::option`, which declares `Some` and `None`"))
     }
 }
 
@@ -72,7 +78,7 @@ pub(super) struct Composite {
 }
 
 /// A folded value with its composites taken apart, for the elaborator to turn into IR constants.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub enum ConstTree {
     /// A scalar.
     Scalar(TypeConstant),
@@ -96,8 +102,8 @@ impl ConstTree {
     }
 
     /// The value of the library's enum `Option` that holds `payload`: `Some` of it, `None` of none.
-    pub fn optional(payload: Option<ConstTree>) -> ConstTree {
-        ConstTree::Composite { kind: CompositeKind::optional(payload.is_some()), parts: payload.into_iter().collect() }
+    pub fn optional(design: &Design, payload: Option<ConstTree>) -> ConstTree {
+        ConstTree::Composite { kind: CompositeKind::optional(design, payload.is_some()), parts: payload.into_iter().collect() }
     }
 }
 
@@ -178,6 +184,19 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::without_row(expr, "this form in a const expression"));
         }
         Ok(self.export(value))
+    }
+
+    /// Which variant of an enum with fields `expr` gives over `bindings`, whatever the variant carries; `None` when the
+    /// bindings do not decide it.
+    pub(in crate::elaboration) fn held_variant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<HeldVariant> {
+        self.past_unbound(|constants| {
+            let value = constants.fold(expr, bindings).ok()?;
+            let composite = constants.composite_of(value)?;
+            match composite.kind {
+                CompositeKind::Variant(position) => Some(HeldVariant { position, fields: composite.parts.len() }),
+                _ => None,
+            }
+        })
     }
 
     /// The tree of the value the function `function` of no parameter returns, called as at `at`, the expression a fault names.

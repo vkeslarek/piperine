@@ -1,5 +1,5 @@
 //! The table file of a device library (`tables.bin`, design.md §6.2): the rows of a design that grow with it, kept
-//! out of the Rust source and read here by safe code. Little-endian, every word a `u32`:
+//! out of the Rust source and read here and in `runtime/shape_table.rs` by safe code. Little-endian, every word a `u32`:
 //!
 //! ```text
 //! header     magic "PIPT", format version, section count
@@ -91,6 +91,9 @@ impl TableSection {
     pub const LATER_INPUTS: u32 = 21;
     /// Each boundary output of a closed domain (`OutputPlace`).
     pub const LATER_OUTPUTS: u32 = 22;
+
+    /// The rows that build the shape of a body or a unit (`runtime/shape_table.rs`), one word each.
+    pub const SHAPE: u32 = 23;
 
     /// The kind of the section of the `index`-th run of `kind` (`DEFINITIONS`, `EVENTS`, `REACTIONS` or `GUARDS`):
     /// the kind in the high byte, the run's index below it.
@@ -435,7 +438,7 @@ impl<'a> PinRows<'a> {
 
     /// The linkage of `kind` (a `linkage_kind::*` value), at `port` when it is a port; `None` for a kind the contract
     /// does not have.
-    fn linkage(kind: u32, port: u32, optional: bool) -> Option<Linkage> {
+    pub(super) fn linkage(kind: u32, port: u32, optional: bool) -> Option<Linkage> {
         let made = match kind {
             1 => Linkage::private(),
             2 => Linkage::port(port),

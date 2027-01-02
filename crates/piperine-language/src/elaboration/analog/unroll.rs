@@ -24,6 +24,7 @@ use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr, IrOrigin, Statement
 
 use crate::elaboration::constants::{Bindings, ConstFault, CountedRange};
 use super::core_sites::CoreSite;
+use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::digital::emitting_callables::{CapturedNames, InlinedArgument};
 use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -111,7 +112,7 @@ impl AnalogLowering<'_, '_, '_> {
             return true;
         }
         let node_element = |expr: &BodyExpressionId| matches!(self.state.design.expression_node(*expr).kind, BodyExpressionKind::Index { expression: base, .. } if self.indexes_nodes(base));
-        inside.iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some()) || inside.iter().any(|expr| self.functions().gives_event(*expr))
+        inside.iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some_and(CoreSite::has_a_copy_per_iteration)) || inside.iter().any(|expr| self.functions().gives_event(*expr))
     }
 
     /// Whether an element of `base` is a node, however the array is written: a signal or a port array, one of a child or of a
@@ -286,11 +287,7 @@ impl AnalogLowering<'_, '_, '_> {
                 scope.values.loop_ordinals.pop();
                 break;
             };
-            let frame = &mut self.state.structure.frames[scope.values.frame];
-            frame.placements.retain(|key, _| !placements.contains(&key.call));
-            frame.failed.retain(|key| !placements.contains(&key.call));
-            frame.block_placements.retain(|call| !inside.contains(call));
-            frame.forget_sites_of(&inside);
+            self.forget_placements_of_an_iteration(scope, &placements, &inside);
             let lowered = self.values().lower_statements(scope, &body.statements);
             scope.values.loop_ordinals.pop();
             let Some((mut stmts, tail)) = lowered else {
@@ -332,6 +329,15 @@ impl AnalogLowering<'_, '_, '_> {
         ok
     }
 
+    /// Drops what the frame holds of the placements and sites inside a loop body, which each iteration places anew.
+    fn forget_placements_of_an_iteration(&mut self, scope: &ElaboratorScope, placements: &[BodyExpressionId], inside: &[BodyExpressionId]) {
+        let frame = &mut self.state.structure.frames[scope.values.frame];
+        frame.placements.retain(|key, _| !placements.contains(&key.call));
+        frame.failed.retain(|key| !placements.contains(&key.call));
+        frame.block_placements.retain(|call| !inside.contains(call));
+        frame.forget_sites_of(inside);
+    }
+
     /// Each name of `variables` is `value` in the iteration about to be lowered: a constant or, when the body assigns it (§1.5.12), a
     /// local of the iteration, whose `let`s are returned. `None` after a diagnostic.
     fn enter_iteration(&mut self, scope: &mut ElaboratorScope, variables: &[DeclarationId], value: TypeConstant, span: Span) -> Option<Vec<LoweredStmt>> {
@@ -360,29 +366,17 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(holds);
         }
         let bindings = self.unrolled_bindings(scope)?;
-        match self.state.constants.value(cond, &bindings) {
-            Ok(TypeConstant::Bool(holds)) => Some(holds),
-            _ => None,
-        }
+        self.structure().condition_over(&bindings, cond)
     }
 
     /// The arm a `match` on `scrutinee` selects at elaboration, by the same two rules.
-    pub(in crate::elaboration) fn folded_selection(&mut self, scope: &ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<usize> {
+    pub(in crate::elaboration) fn folded_selection(&mut self, scope: &ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<ReducedArm> {
         let chain = self.structure().placement_chain(scope.values.frame);
         if let Some(selected) = self.structure().folded_arm(&scope.values.keys.clone(), &chain, scrutinee, arms) {
             return Some(selected);
         }
         let bindings = self.unrolled_bindings(scope)?;
-        let subject = self.state.constants.value(scrutinee, &bindings).ok()?;
-        for (position, arm) in arms.iter().enumerate() {
-            if arm.guard.is_some() {
-                return None;
-            }
-            if self.structure().constant_pattern_holds(&bindings, arm.pattern, subject)? {
-                return Some(position);
-            }
-        }
-        None
+        self.structure().constant_arm(&bindings, scrutinee, arms)
     }
 
     /// What a fold reads in `scope` when an unrolling has bound something: the frame's params and
@@ -392,7 +386,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The assignments of `module` to a `let` or to a part of it, each with the `let`.
-    pub(super) fn assignments_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
+    pub(in crate::elaboration) fn assignments_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
         self.module_expressions(module).into_iter().filter_map(|expression| self.assigned_root(expression).map(|binding| (binding, expression))).collect()
     }
 

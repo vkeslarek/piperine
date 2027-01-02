@@ -32,7 +32,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::RequestOverrides;
+use piperine_api::{HostValue, RequestOverrides};
 use piperine_language::msl::lexer::NumberLiteral;
 
 use crate::ledger::CitedCase;
@@ -115,7 +115,7 @@ impl CaseRun {
         let mut request = RequestOverrides { analysis: Some(self.analysis.clone()), ..RequestOverrides::default() };
         for (key, value) in &self.keys {
             if let Some(path) = key.strip_prefix("set:") {
-                request.param_texts.push((path.to_string(), value.clone()));
+                request.params.push((path.to_string(), HostValue::Text(value.clone())));
                 continue;
             }
             match key.as_str() {
@@ -364,7 +364,7 @@ mod tests {
         assert_eq!((request.sweep.as_deref(), request.from, request.to, request.step), (Some("Top.x"), Some(-1.0), Some(1e-3), Some(0.5)));
         let CaseExpectation::Fail { run, code } = Header::expectation("//! items: 15/I3\n//! expect: fail transient stop=20n set:Top.n=0x10 E0501") else { panic!("a failure") };
         let request = run.overrides().expect("the request");
-        assert_eq!((code.as_str(), request.stop, request.param_texts), ("E0501", Some(20e-9), vec![("Top.n".to_string(), "0x10".to_string())]));
+        assert_eq!((code.as_str(), request.stop, request.params), ("E0501", Some(20e-9), vec![("Top.n".to_string(), HostValue::Text("0x10".to_string()))]));
     }
 
     #[test]

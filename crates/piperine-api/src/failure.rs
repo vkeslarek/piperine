@@ -5,15 +5,19 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use piperine_digital_solver::tick::TickResolution;
 use piperine_ir::Ir;
 use piperine_language::msl::Diagnostic;
 use piperine_language::pom::{Design, DesignDiagnostic};
 use piperine_language::types::PatternFault;
 use piperine_project::PackageError;
-use piperine_solver::prelude::AnalogError;
+use piperine_solver::prelude::{AnalogError, Seconds};
 
 use crate::host_value::HostValue;
 
+mod located;
+
+pub(crate) use located::SourceTexts;
 mod report;
 
 /// A diagnostic code (`E0801`, `P0010`).
@@ -29,9 +33,11 @@ impl Code {
     /// The codes a fault of a run begins its text with, which no field of the solver's error holds: those of the phase `run` of the
     /// specification, `E0317`, judged again when a run starts, and the `P0010` of a derivative a solver refuses (§23.3). A
     /// unit test holds it to the specification and to the texts of the engines, so a new code is a row here.
-    const WRITTEN: [&'static str; 21] = [
+    const WRITTEN: [&'static str; 23] = [
         "E0105", "E0231", "E0317", "E0418", "E0435", "E0453", "E0454", "E0501", "E0502", "E0503", "E0504", "E0505", "E0506", "E0507", "E0508", "E0509",
-        "E0510", "E0511", "E0512", "E0705", "P0010",
+        "E0510", "E0511", "E0512", "E0513", "E0514",
+        "E0705",
+        "P0010",
     ];
 
     /// The code `text` begins with (`E0506: the operating point ..`); one written further in is part of a message.
@@ -128,6 +134,14 @@ pub enum Failure {
         analysis: &'static str,
         /// Failure reported by the solver.
         error: piperine_solver::prelude::AnalogError,
+        /// The frame of the placements the fault names, when it names some.
+        frame: Option<String>,
+    },
+    /// The circuit has no single solution whatever its values (`E0503`), found before a solve: an island with no path to
+    /// `gnd`, or a loop of potential contributions.
+    Circuit {
+        /// Each fault, by its instances and nodes.
+        faults: Vec<piperine_plan::CircuitFault>,
     },
     /// A file could not be read or written.
     Io {
@@ -176,6 +190,19 @@ impl Failure {
         Failure::Host { code: "E0702", message }
     }
 
+    /// The innermost of the errors that caused the solver to fail this analysis, or the point whose design did not build for
+    /// it; `None` for a failure with no error under it.
+    pub fn root_cause(&self) -> Option<String> {
+        let error: &dyn std::error::Error = match self {
+            // the failed point of a scattering sweep holds its error in a field its `source` does not give
+            Failure::Solver { error: piperine_solver::prelude::AnalogError::Scattering { cause, .. }, .. } => &**cause,
+            Failure::Solver { error, .. } => error,
+            Failure::Structure { cause, .. } => return cause.root_cause(),
+            _ => return None,
+        };
+        std::iter::successors(error.source(), |under| under.source()).last().map(ToString::to_string)
+    }
+
     /// The same failure, naming the record field `field` whose bytes could not be read (ABI §1.7). Only a backend fault
     /// carries a message of its own to name it in.
     pub(crate) fn in_field(self, field: &str) -> Failure {
@@ -197,6 +224,7 @@ impl Failure {
             Failure::Backend(message) => Code::heading(message),
             Failure::Solver { error, .. } => Code::of_solver(error),
             Failure::Structure { cause, .. } => cause.code(),
+            Failure::Circuit { .. } => Some(Code("E0503")),
             Failure::NoRun { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::MarginNotFinite { .. } | Failure::Infeasible { .. } => None,
         }
     }
@@ -211,6 +239,7 @@ impl Failure {
             Failure::Backend(_) => "backend",
             Failure::Solver { .. } => "solver",
             Failure::Io { .. } => "io",
+            Failure::Circuit { .. } => "circuit",
             Failure::Cancelled => "cancelled",
             Failure::Structure { cause, .. } => cause.stage(),
             Failure::MarginNotFinite { .. } | Failure::Infeasible { .. } => "optimize",
@@ -243,7 +272,8 @@ impl Failure {
             Failure::NoRun { asked, runs } => Failure::NoRun { asked: asked.clone(), runs: runs.clone() },
             Failure::Host { code, message } => Failure::Host { code: *code, message: message.clone() },
             Failure::Backend(message) => Failure::Backend(message.clone()),
-            Failure::Solver { analysis, error } => Failure::Solver { analysis: *analysis, error: Failure::duplicate_fault(error) },
+            Failure::Solver { analysis, error, frame } => Failure::Solver { analysis: *analysis, error: Failure::duplicate_fault(error), frame: frame.clone() },
+            Failure::Circuit { faults } => Failure::Circuit { faults: faults.clone() },
             Failure::Io { path, error } => Failure::Io { path: path.clone(), error: std::io::Error::new(error.kind(), error.to_string()) },
             Failure::Cancelled => Failure::Cancelled,
             Failure::Structure { values, cause } => Failure::Structure { values: values.clone(), cause: Arc::clone(cause) },
@@ -353,30 +383,38 @@ impl Failure {
     /// model panic under known control is `E0105` naming the operation, the instance and the time;
     /// a panic whose message starts with a spec code keeps that code (design D19). `time` is the
     /// simulated time the run had reached, when the analysis has one; a digital fault gives its
-    /// own tick. A loop that did not settle is `E0511` naming its drives by their holders (`ir` knows them). A run its
+    /// own tick, told as a time at `resolution`. A loop that did not settle is `E0511` naming its drives by their holders (`ir` knows them). A run its
     /// `CancelToken` stopped is `Failure::Cancelled`. Any other error is the solver's, as it was.
-    pub fn from_fault(analysis: &'static str, error: piperine_solver::prelude::AnalogError, time: Option<f64>, ir: &Ir) -> Failure {
+    pub fn from_fault(analysis: &'static str, error: piperine_solver::prelude::AnalogError, time: Option<f64>, ir: &Ir, resolution: TickResolution) -> Failure {
         if matches!(error, piperine_solver::prelude::AnalogError::Cancelled { .. }) {
             return Failure::Cancelled;
         }
         if let Some(unsettled) = LoopDrives::of(ir).failure(&error) {
             return unsettled;
         }
-        let Some(panic) = PanicFault::read(&error.to_string()) else { return Failure::Solver { analysis, error } };
+        let Some(panic) = PanicFault::read(&error.to_string()) else { return Failure::Solver { analysis, error, frame: None } };
         let (code, operation) = panic.leading_code().unwrap_or(("E0105", panic.operation.as_str()));
         let at = match (&panic.tick, time) {
-            (Some(tick), _) => format!("tick {tick}"),
-            (None, Some(seconds)) => format!("t = {seconds:e} s"),
+            (Some(tick), _) => tick.parse().map_or_else(|_| format!("tick {tick}"), |tick| format!("t = {}", Seconds(resolution.seconds_of(tick)))),
+            (None, Some(seconds)) => format!("t = {}", Seconds(seconds)),
             (None, None) => format!("the {analysis} analysis"),
         };
-        Failure::Host { code, message: format!("a model panicked under known control in `{}` at {at}: {operation}", panic.instance) }
+        Failure::Host { code, message: format!("a model panicked in `{}` at {at}: {operation}", panic.instance) }
     }
 }
 
 impl Failure {
+    /// The failure of the load of `design`, which has diagnostics: of the stage `parse` when the grammar refuses a file, and
+    /// `resolve` when every file parses and something in them names nothing.
+    pub(crate) fn from_load(design: Design) -> Failure {
+        let stage = if design.syntax_refused() { "parse" } else { "resolve" };
+        let found = design.diagnostics().to_vec();
+        Failure::Diagnostics { stage, design: Box::new(design), found }
+    }
+
     /// The failure of the read of the `let` at `path`, whose evaluation for the host panicked with `message` at `time` (§21 rule 6).
     pub(crate) fn from_let(path: &str, message: &str, time: f64) -> Failure {
-        Failure::Host { code: "E0105", message: format!("the `let` `{path}` panicked when it was evaluated for the host at t = {time:e} s: {message}") }
+        Failure::Host { code: "E0105", message: format!("the `let` `{path}` panicked when it was evaluated for the host at t = {}: {message}", Seconds(time)) }
     }
 }
 
@@ -399,8 +437,12 @@ impl std::fmt::Display for Failure {
             }
             Failure::Host { code, message } => write!(f, "{code}: {message}"),
             Failure::Backend(message) => f.write_str(message),
-            Failure::Solver { analysis, error } => write!(f, "the {analysis} analysis failed: {error}"),
+            Failure::Solver { analysis, error, .. } => write!(f, "the {analysis} analysis failed: {error}"),
             Failure::Io { path, error } => write!(f, "{}: {error}", path.display()),
+            Failure::Circuit { faults } => {
+                let told: Vec<String> = faults.iter().map(|fault| format!("E0503: {}", crate::circuit_report::CircuitFaultText(fault))).collect();
+                f.write_str(&told.join("\n"))
+            }
             Failure::Cancelled => f.write_str("the run was cancelled"),
             Failure::Structure { values, cause } => write!(f, "the design for {values} did not build: {cause}"),
             Failure::MarginNotFinite { target, margin } => write!(f, "the margin of `{target}` is {margin}"),
@@ -485,6 +527,16 @@ mod tests {
             let missing: Vec<&String> = found.iter().filter(|code| !Code::WRITTEN.contains(&code.as_str())).collect();
             assert!(missing.is_empty(), "`Code::WRITTEN` has no row for {missing:?} of {place}: `Failure::code` would lose them");
         }
+    }
+
+    #[test]
+    fn the_root_cause_is_the_innermost_error_under_a_failure() {
+        use super::Failure;
+        use piperine_solver::device_authoring::{AnalogError, SolverDomain};
+        let under = |detail: &str, cause: Box<dyn std::error::Error + Send + Sync>| AnalogError::WithCause { domain: SolverDomain::Transient, detail: detail.into(), cause };
+        let failure = Failure::Solver { analysis: "transient", error: under("outer", Box::new(under("middle", "inner".into()))), frame: None };
+        assert_eq!(failure.root_cause().as_deref(), Some("inner"));
+        assert_eq!(Failure::Backend("no cause".into()).root_cause(), None);
     }
 
     #[test]

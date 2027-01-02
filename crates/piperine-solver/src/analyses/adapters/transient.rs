@@ -8,10 +8,10 @@ use piperine_digital_solver::engine::EngineCheckpoint;
 use super::digital::Settled;
 use crate::analyses::transient::{DeviceMark, DeviceRun, TransientSolver};
 use crate::circuit::result::{ReentryState, TransientStep};
-use crate::protocol::{
+use crate::protocol::{RejectionCause, 
     VariableReading,
     AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, EventNetId, HostCrossing, InstantMotion, Motion, PointMotions, ProposalBound,
-    Restart, SideObservation, SideOrigin, SlotMotion, TangentSolve,
+    Restart, SideObservation, SideOrigin, SlotMotion, StepBudget, TangentSolve,
 };
 
 /// The analog side of a transient: the transient driver and the assembly.
@@ -94,6 +94,14 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_attempt(&mut self.run, to, landing)
     }
 
+    fn rejection_cause(&self) -> RejectionCause {
+        self.run.rejection_cause()
+    }
+
+    fn exhausted_budget(&self) -> Option<StepBudget> {
+        self.tran.device_exhausted_budget(&self.run)
+    }
+
     fn accept(&mut self) -> Result<AcceptedSolution> {
         self.tran.device_accept(&mut self.run)
     }
@@ -121,8 +129,12 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.gradients().map(|gradients| gradients.point().clone())
     }
 
-    fn mark(&self) -> DeviceMark {
+    fn mark(&mut self) -> DeviceMark {
         self.tran.device_mark()
+    }
+
+    fn release(&mut self, mark: DeviceMark) {
+        self.tran.device_release(mark);
     }
 
     fn restore(&mut self, mark: &DeviceMark) {

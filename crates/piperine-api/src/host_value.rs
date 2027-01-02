@@ -1,6 +1,7 @@
 //! `HostValue`: a value a host gives a param or a port, of any kind the language has. A batch carries the values of its points
 //! as these: `JointParams::value` reads the ones a session opens with, and `Session::set` and `Session::drive` take one later.
 
+use piperine_language::msl::lexer::NumberLiteral;
 use crate::failure::Failure;
 use crate::table::TableCell;
 
@@ -13,10 +14,8 @@ pub enum HostValue {
     Integer(i128),
     /// A flag.
     Bool(bool),
-    /// A text the param's type reads: the name of a variant (`Fast`), `None`, `Some(4)`.
+    /// A text the param's type reads: the name of a variant (`Fast`), `None`, `Some(4)`, the pattern of a `Logic<N>` (`10xz`).
     Text(String),
-    /// The levels of a `Logic<N>`, one character of `0`, `1`, `x`, `z` each (`10xz`).
-    Pattern(String),
 }
 
 impl HostValue {
@@ -26,8 +25,10 @@ impl HostValue {
     /// The number `text` writes, for a key that is read as an `f64`. `None` for a text that is no number; `E0802` for a whole number written
     /// digit by digit that no `f64` is: it would become another one.
     pub fn number(text: &str) -> Option<Result<f64, Failure>> {
-        let number = text.parse::<f64>().ok()?;
-        if HostValue::holds_digits(text, number) {
+        let plain = NumberLiteral::plain_host_text(text, "f64");
+        let digits = plain.as_deref().unwrap_or(text);
+        let number = digits.parse::<f64>().ok()?;
+        if HostValue::holds_digits(digits, number) {
             return Some(Ok(number));
         }
         let message = format!("`{text}` is a whole number an `f64` does not hold, and it is read as one: the nearest is {number:.0}. An axis that lists its values holds every digit");
@@ -54,7 +55,23 @@ impl HostValue {
             }
             HostValue::Integer(value) => value.to_string(),
             HostValue::Bool(value) => value.to_string(),
-            HostValue::Text(text) | HostValue::Pattern(text) => text.clone(),
+            HostValue::Text(text) => text.clone(),
+        }
+    }
+
+    /// The text the elaborator reads it from: that of [`Self::shown`], a real with every digit, so a whole one is an integer literal.
+    pub(crate) fn written(&self) -> String {
+        match self {
+            HostValue::Real(value) => value.to_string(),
+            other => other.shown(),
+        }
+    }
+
+    /// The value as the refusal of a write shows it: a real bare, any other value in backticks, as the host wrote it.
+    pub(crate) fn refused_as(&self) -> String {
+        match self {
+            HostValue::Real(_) => self.written(),
+            other => format!("`{}`", other.shown().trim()),
         }
     }
 
@@ -64,7 +81,7 @@ impl HostValue {
             HostValue::Real(value) => TableCell::Real(*value),
             HostValue::Integer(value) => TableCell::Integer(*value),
             HostValue::Bool(value) => TableCell::Bool(*value),
-            HostValue::Text(text) | HostValue::Pattern(text) => TableCell::Text(text.clone()),
+            HostValue::Text(text) => TableCell::Text(text.clone()),
         }
     }
 }
@@ -114,7 +131,6 @@ mod tests {
             (HostValue::Integer(-3), "-3"),
             (HostValue::Bool(true), "true"),
             (HostValue::Text("Fast".into()), "Fast"),
-            (HostValue::Pattern("10xz".into()), "10xz"),
         ];
         for (value, text) in cases {
             assert_eq!(value.shown(), text, "{value:?}");
@@ -127,7 +143,6 @@ mod tests {
         assert_eq!(HostValue::Integer(-3).cell(), TableCell::Integer(-3));
         assert_eq!(HostValue::Bool(true).cell(), TableCell::Bool(true));
         assert_eq!(HostValue::Text("Fast".into()).cell(), TableCell::Text("Fast".into()));
-        assert_eq!(HostValue::Pattern("10xz".into()).cell(), TableCell::Text("10xz".into()));
     }
 
     #[test]
@@ -138,15 +153,6 @@ mod tests {
         assert_eq!(BoundedParams::held(&session, "Top.t.v_pick"), TableCell::Real(4.0));
         match BoundedParams::at(&[("t.x", HostValue::Real(-1.0))]) {
             Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("`Top.t.x` refuses the value -1"), "{message}"),
-            other => panic!("E0802, found {:?}", other.map(|_| "a session")),
-        }
-    }
-
-    #[test]
-    fn a_pattern_a_point_gives_a_number_is_refused_as_a_set_refuses_it() {
-        // `1` would read as the number 1: a pattern is a value of `Logic<N>` alone
-        match BoundedParams::at(&[("t.x", HostValue::Pattern("1".into()))]) {
-            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("a four-state pattern is a value of `Logic<N>`"), "{message}"),
             other => panic!("E0802, found {:?}", other.map(|_| "a session")),
         }
     }
@@ -163,7 +169,7 @@ mod tests {
         }
         // the `where` that fails is the release's: with no release given, the refusal names the value that made it false
         match BoundedParams::at(&[pick, ("t.x", HostValue::Real(-0.0))]) {
-            Err(Failure::Host { code: "E0802", message }) => assert_eq!(message, "`Top.t.v_pick` refuses the value 1: where condition Top.t.v_release is false"),
+            Err(Failure::Host { code: "E0802", message }) => assert_eq!(message, "`Top.t.v_pick` refuses the value 1: where condition Top.t.v_release is false: `v_release < v_pick` does not hold for v_pick = 1, v_release = 1.2"),
             other => panic!("E0802, found {:?}", other.map(|_| "a session")),
         }
     }

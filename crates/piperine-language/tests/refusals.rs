@@ -317,9 +317,8 @@ impl RefusalLedger {
     /// family, the record that reads a flow a statement with a later record adds to: the records leave their statements (`record_order.rs`).
     /// Plus the two `GAPS.md` L121 and L122 own: a call of a site in a closure called through its value, and a commit that chooses among
     /// too many elements. Two more, a call of a site in a loop of no known count and a `let` that holds one read in such a loop, went
-    /// when an `ac_stim` there became `E0416` and a `bound_step` came to run (§11 rule 12, question 58).
-    /// Plus the one `GAPS.md` L127 owns: the history of a part an index of the run names, refused when a part of a composite
-    /// carrier came to have a `changed()` and a `prev()` (§5.1.7).
+    /// when an `ac_stim` there became `E0416` and a `bound_step` came to run (§11 rule 12, question 58). Plus the one of V39: a
+    /// `delay` in an arm the solution chooses whose time is a `let` passed to its module.
     fn family_sums() -> [(&'static str, usize); 1] {
         [("Value", 7)]
     }
@@ -434,11 +433,19 @@ fn ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner() {
 }
 
 #[test]
-fn ref10_ac2_pin_guard_count_owner_rows_stay_four() {
-    // REF-10 AC 2: the rows a feature owns are four, all of one feature
-    let features = EndState::owned_by(|owner| matches!(owner, RefusalOwner::Feature(_)));
-    assert_eq!(features.len(), 4, "{features:?}");
-    assert_eq!(features, EndState::owned_by(|owner| owner == RefusalOwner::Feature("foreign-models")));
+fn ref10_ac2_pin_guard_count_owner_rows_stay_seven() {
+    // REF-10 AC 2: the rows of every owner are seven: the four of `extern`, of `foreign-models`, two of `user`, each with
+    // its row of GAPS, then one of V39
+    let user = ["Value::SiteCallInFunctionValue", "Value::CommitAmongManyElements", "Value::DelayTimeThroughAnArm"];
+    assert_eq!(EndState::owned_by(|_| true), [EndState::EXTERN.as_slice(), &user].concat());
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Feature("foreign-models")), EndState::EXTERN);
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Gap("L122")), [user[0]]);
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Gap("L121")), [user[1]]);
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Gap("V39")), [user[2]]);
+    let gaps = RefusalTable::gaps();
+    for id in ["L121", "L122"] {
+        assert!(gaps.lines().any(|line| line.starts_with(&format!("| {id} |")) && line.contains("owner `user`")), "GAPS.md has no row {id} of the user");
+    }
 }
 
 #[test]

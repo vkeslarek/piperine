@@ -6,6 +6,7 @@ mod analog_operators;
 mod closure_params;
 mod convolve;
 mod derivatives;
+mod discarded_values;
 mod events;
 mod history;
 mod natures;

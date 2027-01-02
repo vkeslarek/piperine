@@ -8,7 +8,7 @@ use piperine_ir_fixtures::devices;
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Dependencies, ValueEnvironment, ExpressionId,
-    BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole,
+    BuildFunctionSpec, Ir, IrBuilder, Local, ValueMethod, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole,
     AnalogSite, Statement, DependencyTarget, Terminal, UnaryOp, ValueType, Expression, Place,
 };
 
@@ -35,9 +35,7 @@ impl Want {
             environment: environment.to_vec(),
             limits: limits.to_vec(),
             stimuli: stimuli.to_vec(),
-            delays: Vec::new(),
-            convolutions: Vec::new(),
-            last_accepted: Vec::new(),
+            histories: Vec::new(),
             noise_sources: Vec::new(),
             session_parameters: Vec::new(),
         }
@@ -122,7 +120,7 @@ impl Row {
             default: None,
             check: None,
             check_label: None,
-            structural: false,
+            structure: Default::default(),
             source: Default::default(),
             origin: Self::origin(),
         };
@@ -308,7 +306,7 @@ fn affine_means_probes_meet_only_linear_operators() {
     assert!(!Row::affine(|b| {
         let mut e = Row::expression_builder(b);
         let v = Row::value(&mut e);
-        (vec![], e.math(MathFn::Exp, v))
+        (vec![], e.math(ValueMethod::Exp, v))
     }));
     // an `if` on a constant: if k0 > 0.0 { v } else { -v }
     assert!(Row::affine(|b| {
@@ -404,7 +402,7 @@ fn a_limit_read_and_a_constant_if_keep_the_class() {
         let (k, z) = (e.param(0), e.real(0.0));
         let cond = e.binary(BinaryOp::GreaterThan, k, z);
         let v = Row::value(&mut e);
-        let then = e.math(MathFn::Exp, v);
+        let then = e.math(ValueMethod::Exp, v);
         let other = Row::value(&mut e);
         (vec![], e.if_f64(cond, then, other))
     }));
@@ -598,7 +596,7 @@ impl LetChain {
         }
         let last = ExpressionBuilder::new(&mut b, Self::FILE, 1, 1).local(links - 1);
         statements.push(b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value: last }] }));
-        let params = (0..links).map(|link| BodyParam { name: format!("k{link}"), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, source: Default::default(), origin: Self::origin() }).collect();
+        let params = (0..links).map(|link| BodyParam { name: format!("k{link}"), value_type: ValueType::F64, default: None, check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: Self::origin() }).collect();
         let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Self::origin() };
         let body = b.body(BodySpec {
             name: "Chain".into(),
@@ -681,4 +679,14 @@ fn the_dependencies_of_a_long_let_chain_are_those_of_the_scan() {
     assert_eq!(params.len(), links as usize, "the scan reads every param");
     let walked = ir.body(BodyId(0)).dependencies(DependencyTarget::Flow(0));
     assert_eq!(walked, Want::dependencies(&nodes.into_iter().collect::<Vec<_>>(), &params.into_iter().collect::<Vec<_>>(), &[], &[], &[]));
+}
+
+#[test]
+fn the_locals_an_expression_writes_are_walked_for_once() {
+    // a printer asks it of the same expressions once for each site whose inputs it writes
+    let ir = piperine_ir_fixtures::circuits::HandCircuits::diode();
+    assert_eq!(ir.written_local_walks(), 0);
+    let first = ir.written_locals(piperine_ir::ExpressionId(0));
+    assert_eq!(ir.written_locals(piperine_ir::ExpressionId(0)), first);
+    assert_eq!(ir.written_local_walks(), 1);
 }

@@ -1,7 +1,7 @@
 //! The types the inventory of code-clarity found written in two crates (findings.md A4 and A6),
 //! each with the one crate that owns it: a type of that name anywhere else is a finding.
 
-use piperine_repository_guards::{CodeOrigin, Findings, ItemScan, ScannedKind, SourceTree};
+use piperine_repository_guards::{CodeOrigin, Findings, ItemScan, ScannedKind};
 
 /// Each type name of the inventory and the crate that owns it.
 const OWNERS: [(&str, &str); 3] = [
@@ -29,6 +29,6 @@ impl InventoryTypes {
 
 #[test]
 fn no_type_of_the_inventory_is_defined_in_two_crates() {
-    let scan = ItemScan::of(&SourceTree::of_workspace());
+    let scan = ItemScan::of_workspace();
     InventoryTypes::outside_their_owner(&scan).judge("inventory_types_in_two_crates").assert_clean("inventory_types_in_two_crates");
 }

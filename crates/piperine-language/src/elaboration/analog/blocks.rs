@@ -4,9 +4,11 @@
 use super::AnalogLowering;
 use super::site_shadow::MarkedSite;
 use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
-use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, TypeConstant, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::constants::ConstTree;
+use crate::elaboration::value::compound::EnumLayout;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
 use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, PathId};
 
@@ -27,29 +29,7 @@ impl AnalogLowering<'_, '_, '_> {
         // the body `let`s the `analog` blocks read are bound once for all of them (`bound_lets.rs`)
         scope.values.named.open_root(scope.values.locals.len());
         for block in blocks {
-            let decl = self.state.design.declaration_data(block).clone();
-            let DeclarationKind::Behavior(behavior) = &decl.kind else { continue };
-            // A `digital` block is lowered as reactions (`events.rs`).
-            if behavior.kind != BehaviorKind::Analog {
-                continue;
-            }
-            // After a diagnostic the block is empty: no `Ir` is built anyway.
-            scope.analog.top_level_initializers = self.top_level_initializers(&behavior.body);
-            scope.analog.in_analog_code = true;
-            scope.analog.in_analog_block = true;
-            let outer = std::mem::replace(&mut scope.values.position, crate::types::PositionRow::numbered(23));
-            let (mut lowered, value) = self.values().lower_statements(scope, &behavior.body).unwrap_or_default();
-            scope.values.position = outer;
-            scope.analog.in_analog_block = false;
-            scope.analog.in_analog_code = false;
-            // At the top of the block a trailing expression without `;` is a statement like any other.
-            if let Some(value) = value {
-                lowered.push(self.statement(piperine_ir::Statement::Expression(value)));
-            }
-            let all = stmts.get_or_insert_with(Vec::new);
-            all.extend(scope.values.named.take_statements());
-            all.extend(lowered);
-            all.extend(self.contribute_published_lets(scope, block));
+            self.lower_analog_block(scope, block, &mut stmts);
         }
         if let Some(all) = &mut stmts {
             self.bind_unread_explicit_nodes(scope);
@@ -75,6 +55,33 @@ impl AnalogLowering<'_, '_, '_> {
             stmts.get_or_insert_with(Vec::new).splice(0..0, prelude);
         }
         stmts
+    }
+
+    /// Lowers one behavior block of a module when it is an `analog` one, adding its statements to `stmts`.
+    fn lower_analog_block(&mut self, scope: &mut ElaboratorScope, block: DeclarationId, stmts: &mut Option<Vec<LoweredStmt>>) {
+        let decl = self.state.design.declaration_data(block).clone();
+        let DeclarationKind::Behavior(behavior) = &decl.kind else { return };
+        // A `digital` block is lowered as reactions (`events.rs`).
+        if behavior.kind != BehaviorKind::Analog {
+            return;
+        }
+        // After a diagnostic the block is empty: no `Ir` is built anyway.
+        scope.analog.top_level_initializers = self.top_level_initializers(&behavior.body);
+        scope.analog.in_analog_code = true;
+        scope.analog.in_analog_block = true;
+        let outer = std::mem::replace(&mut scope.values.position, crate::types::PositionRow::numbered(23));
+        let (mut lowered, value) = self.values().lower_statements(scope, &behavior.body).unwrap_or_default();
+        scope.values.position = outer;
+        scope.analog.in_analog_block = false;
+        scope.analog.in_analog_code = false;
+        // At the top of the block a trailing expression without `;` is a statement like any other.
+        if let Some(value) = value {
+            lowered.push(self.statement(piperine_ir::Statement::Expression(value)));
+        }
+        let all = stmts.get_or_insert_with(Vec::new);
+        all.extend(scope.values.named.take_statements());
+        all.extend(lowered);
+        all.extend(self.contribute_published_lets(scope, block));
     }
 
     /// A probe: a potential one is a `Probe` over the terminals of its nodes (one node is a probe against ground), dispatched
@@ -254,9 +261,8 @@ impl AnalogLowering<'_, '_, '_> {
             LanguageItem::Frequency => Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ty, origin)),
             LanguageItem::IsStatic => Some(self.emit(Expression::Environment(ValueEnvironment::Static), ty, origin)),
             LanguageItem::IsOperatingPoint => Some(self.lower_is_operating_point(ty, origin)),
-            // The checker lets `analysis` take a variant of `Analysis` alone.
             LanguageItem::AnalysisFunction => {
-                let kind = args.first().and_then(|argument| self.analysis_kind(*argument))?;
+                let kind = args.first().and_then(|argument| self.analysis_kind(scope, *argument))?;
                 Some(self.emit(Expression::Environment(ValueEnvironment::Analysis(kind)), ty, origin))
             }
             LanguageItem::AcStim => self.lower_stimulus(scope, expr, args, ty, origin),
@@ -275,17 +281,40 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// The kind of analysis the argument `expr` of `analysis` names: a variant of `Analysis`.
-    fn analysis_kind(&self, expr: BodyExpressionId) -> Option<ValueAnalysisKind> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(expr)).kind else { return None };
-        let resolution = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)?;
-        match self.state.design.language_items().resolved(resolution)? {
-            LanguageItem::AnalysisDc => Some(ValueAnalysisKind::Dc),
-            LanguageItem::AnalysisTransient => Some(ValueAnalysisKind::Transient),
-            LanguageItem::AnalysisAc => Some(ValueAnalysisKind::Ac),
-            LanguageItem::AnalysisNoise => Some(ValueAnalysisKind::Noise),
-            _ => None,
+    /// The kind of analysis the argument `expr` of `analysis` folds to. The argument is `#[stage(const)]`, so it folds over the
+    /// frame's key params and, beneath a placement, over the values the placement gives. `None` after a diagnostic.
+    fn analysis_kind(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<ValueAnalysisKind> {
+        let chain = self.structure().placement_chain(scope.values.frame);
+        let keys = scope.values.keys.clone();
+        let folded = match self.structure().folded_tree(&keys, &chain, expr) {
+            Some(tree) => Ok(tree),
+            None => {
+                let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+                self.state.constants.tree(expr, &bindings)
+            }
+        };
+        let tag = match folded {
+            Ok(ConstTree::Scalar(TypeConstant::Integer(tag))) => Some(tag),
+            Ok(_) => None,
+            Err(fault) => {
+                self.const_fault(&fault, "the kind of an `analysis`");
+                return None;
+            }
+        };
+        let items = self.state.design.language_items();
+        let named = [
+            (LanguageItem::AnalysisDc, ValueAnalysisKind::Dc),
+            (LanguageItem::AnalysisTransient, ValueAnalysisKind::Transient),
+            (LanguageItem::AnalysisAc, ValueAnalysisKind::Ac),
+            (LanguageItem::AnalysisNoise, ValueAnalysisKind::Noise),
+        ]
+        .into_iter()
+        .find(|(item, _)| items.declaration(*item).and_then(|variant| EnumLayout::variant_tag(self.state.design, variant)) == tag)
+        .map(|(_, kind)| kind);
+        if named.is_none() {
+            self.internal_error("the kind of an `analysis` folded to no variant of `Analysis`");
         }
+        named
     }
 
     /// A `limit` read as a value: its node where the call stands, over the potential of the branch it names. Below the top of the

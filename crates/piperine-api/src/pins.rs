@@ -20,7 +20,7 @@ pub(crate) trait PinPins {
 
 impl PinPins for CircuitInstance {
     fn holds(&self, instance: &str, param: &str) -> bool {
-        self.bound().names.params.contains_key(&(instance.to_string(), param.to_string()))
+        self.bound().names.param(instance, param).is_some()
     }
 
     fn check_together(&self, writes: &[ParamWrite]) -> Result<(), WriteRefusal> {

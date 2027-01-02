@@ -77,7 +77,7 @@ The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 18 | named arguments | `BodyArgument::name`; `ReflectedArgument::name`, `ReflectedExpression::arguments` |
 | 19 | SI suffixes | `LiteralKind::Float`; `Literal::suffix` |
 | 20 | `Event` | `LanguageItem::Event`, the intrinsic struct of `std::core`; `LanguageItems::primitive` (`PrimitiveType::Event`) |
-| 21 | `Analysis` | `LanguageItem::Analysis`, the enum of `std::core`; `LanguageItems::names` |
+| 21 | `Analysis` | `LanguageItem::AnalysisDc`, `LanguageItem::AnalysisTransient`, `LanguageItem::AnalysisAc`, `LanguageItem::AnalysisNoise`, the variants of the enum of `std::core`; `LanguageItems::names` |
 | 22 | `uN` / `iN` / `fN` | `PomResolution::PreludeFamily`; `LanguageItems::primitive` (`PrimitiveType::Number`), `NumberFamily::of_name` |
 | 23 | `Repr` | `LanguageItem::Repr`, the trait of `std::traits`; `LanguageItems::names` |
 | 24 | `Nature` | `LanguageItem::NatureBound`, the intrinsic trait of `std::core`; `LanguageItems::names`, `Design::bound_gives_nature` |
@@ -129,7 +129,7 @@ The specification's B.1.2 no longer lists the contextual keyword `resolve`, the 
 
 | Construct | Source form | Storage node | Handle | Query |
 | --- | --- | --- | --- | --- |
-| file | one source text | `SourceFileData` and its root `NamespaceData` | `SourceFile`, `Namespace` | `design.files()`, `SourceFile::to_ast` |
+| file | one source text | `SourceFileData` and its root `NamespaceData` | `SourceFile`, `Namespace` | `design.files()` |
 | `mod` | `mod a { .. }` or `mod a;` | `NamespaceData` with a `NamespaceOrigin` | `Namespace` | `design.namespaces()`, `Namespace::origin`, `source_file` |
 | `use` | `use a::{b, c as d, e::*};` | `UseData` (the tree and its `Import` leaves) | `Use` | `Use::tree`, `Use::imports` |
 | `const` | `const K: T = v;` | `ConstData` | `Const` | `Declaration::as_const` |

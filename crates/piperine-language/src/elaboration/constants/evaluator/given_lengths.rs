@@ -5,7 +5,7 @@ use super::{Bindings, ConstEval, PlacedLength};
 use crate::elaboration::constants::PlacedLengths;
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyFieldInitializer, DeclarationId, DeclarationKind, FileId, PomResolution};
-use crate::types::{ConstTerm, Length, LengthMeasure, LengthMeeting, Obligation, Substitution};
+use crate::types::{CheckedType, ConstTerm, GenericValue, Length, LengthMeasure, LengthMeeting, Obligation, Substitution};
 
 /// A length of a value given to a param or a port of a placed module, with the one the module declares there.
 #[derive(Debug, Clone, PartialEq)]
@@ -124,10 +124,32 @@ impl ConstEval<'_, '_> {
     }
 
     /// `term` with each argument it is given that has a value here replaced by it: another body reads none of its names.
+    ///
+    /// The walk recurses by calls the compiler sees, never through a closure lent as `dyn Fn`: a release build inlines a
+    /// cycle hidden that way into its caller without end.
     fn settled_here(&self, term: &ConstTerm) -> ConstTerm {
-        match term {
-            ConstTerm::Given(given) => ConstTerm::Given(Box::new(given.with_arguments(&|argument| argument.replacing_terms(&|held| Some(self.number_of(held).map_or_else(|| self.settled_here(held), ConstTerm::Value)))))),
-            _ => term.clone(),
+        let ConstTerm::Given(given) = term else { return term.clone() };
+        let arguments = given.arguments().map(|argument| self.settled_argument(argument)).collect();
+        ConstTerm::Given(Box::new(given.taking(arguments)))
+    }
+
+    /// The generic argument `argument` with each const term it is or holds settled here.
+    fn settled_argument(&self, argument: &GenericValue) -> GenericValue {
+        match argument {
+            GenericValue::Const(term) => GenericValue::Const(self.settled_term(term)),
+            GenericValue::Type(held) => GenericValue::Type(self.settled_within(held)),
+            GenericValue::Function(_) | GenericValue::Closure(_) => argument.clone(),
         }
+    }
+
+    /// The type `held` with each const term it holds settled here: the terms are settled first, then put in their places.
+    fn settled_within(&self, held: &CheckedType) -> CheckedType {
+        let settled: Vec<(ConstTerm, ConstTerm)> = held.const_terms().into_iter().map(|written| (self.settled_term(&written), written)).collect();
+        held.replacing_terms(&|term| settled.iter().find(|(_, written)| written == term).map(|(settled, _)| settled.clone()))
+    }
+
+    /// The const term `held` as its number here, else with its own arguments settled.
+    fn settled_term(&self, held: &ConstTerm) -> ConstTerm {
+        self.number_of(held).map_or_else(|| self.settled_here(held), ConstTerm::Value)
     }
 }

@@ -6,6 +6,7 @@
 use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId, Local, Place, Projection, QuantityRole, Statement, StatementId, ModelTypeKind, ValueType};
 
 use crate::TranspileError;
+use crate::print::analog::written::WrittenBlock;
 use crate::print::expression::{ExpressionPiece, Precedence};
 use crate::print::text::Text;
 use crate::print::{ContributionSums, ExpressionPrinter};
@@ -116,6 +117,11 @@ impl StatementPrinter {
         Ok(format!("{keyword} {name}{annotation} = {init};"))
     }
 
+    /// Whether the `let` of `local` says already that nothing may read it.
+    pub(crate) fn allows_unread(&self, local: u32) -> bool {
+        [&self.mutable, &self.synthesized].iter().any(|marked| marked.get(local as usize).copied().unwrap_or(false))
+    }
+
     /// Whether the value of `e` is the value of a `loop`: the loop itself, or a block whose result ends in one.
     fn ends_in_loop(ir: &piperine_ir::Ir, e: ExpressionId) -> bool {
         match ir.expression(e) {
@@ -141,10 +147,15 @@ impl StatementPrinter {
         if let Some(first) = addends.first() {
             lines.push(sums.comment(branch, quantity, expressions.ir.expression_origin(first.value)));
         }
-        for addend in addends {
+        for addend in addends.iter().filter(|addend| expressions.takes(addend)) {
             let sum = sums.sum(branch, quantity, addend.operator);
             let value = if addend.negated { expressions.negated(addend.value)? } else { expressions.right_of_add(addend.value)? };
             lines.push(format!("{sum} = {sum} + {value};"));
+            for (column, tangent) in expressions.written.iter().flat_map(|written| written.tangents_of(addend.value)) {
+                let name = WrittenBlock::variable(&sum, *column);
+                let value = if addend.negated { expressions.negated(*tangent)? } else { expressions.right_of_add(*tangent)? };
+                lines.push(format!("{name} = {name} + {value};"));
+            }
         }
         lines.extend(sums.flag(branch, quantity).map(|flag| format!("{flag} = true;")));
         Ok(lines.join("\n"))

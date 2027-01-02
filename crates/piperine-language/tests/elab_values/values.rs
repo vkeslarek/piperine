@@ -4,7 +4,7 @@
 //! compared with the compiled code's own integers (`piperine_transpile::runtime`).
 
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId, Ir, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId, Ir, ValueMethod, ValueType, HistoryOperator};
 use piperine_transpile::runtime::integer::{Integer, UnsignedInteger};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
@@ -32,7 +32,7 @@ impl<'a> Read<'a> {
                 Expression::Unwrap { expression, .. } => stack.push(*expression),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack.extend(args.iter().copied()),
+                Expression::Call { arguments: args, .. } => stack.extend(args.iter().copied()),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {
                         if let piperine_ir::Statement::Let { initial_value: init, .. } | piperine_ir::Statement::Expression(init) = self.ir.statement(*s) {
@@ -462,8 +462,8 @@ fn a_tuple_let_is_one_local_per_component() {
 fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
     // CAT-01, CAT-02 (design C6): every f64 and integer row of Appendix H lowers to one
     // `Expr::Method` of its own, with the type H gives (`bool` for `is_nan`, `is_finite`,
-    // `is_infinite`, the receiver's otherwise); `exp`, `ln`, `sqrt`, `abs` of an `f64` stay
-    // `Math` (the twins' text does not move). `checked_op(a, b)` is `Some(a op b)` when `!op_overflows(a, b)`, else `None`:
+    // `is_infinite`, the receiver's otherwise); `exp`, `ln`, `sqrt`, `abs` of an `f64` are methods
+    // too. `checked_op(a, b)` is `Some(a op b)` when `!op_overflows(a, b)`, else `None`:
     // re-pinned by T250 (C148), the `Option` is the arena enum, no pair (the name is kept as the plans cite it).
     let items = "fn real(x: f64, y: f64) -> f64 {\n\
                    let a = x.sin() + x.cos() + x.tan() + x.asin() + x.acos() + x.atan() + x.atan2(y) + x.sinh() + x.cosh() + x.tanh();\n\
@@ -489,7 +489,7 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
     };
     use ValueMethod::*;
     let real: Vec<ValueMethod> = methods("real").into_iter().map(|(m, _)| m).collect();
-    let mut want: Vec<ValueMethod> = vec![Sin, Cos, Tan, Asin, Acos, Atan, Atan2, Sinh, Cosh, Tanh, Powf, Powi, Log10, Log2, Ceil, Round, Trunc, Fract, Signum, RemEuclid, Hypot, Floor, IsNan, IsFinite, IsInfinite];
+    let mut want: Vec<ValueMethod> = vec![Sin, Cos, Tan, Asin, Acos, Atan, Atan2, Sinh, Cosh, Tanh, Powf, Powi, Log10, Log2, Ceil, Round, Trunc, Fract, Signum, RemEuclid, Hypot, Floor, IsNan, IsFinite, IsInfinite, Exp, Ln, Sqrt, Abs];
     want.sort_by_key(|m| m.name());
     assert_eq!(real, want);
     for (method, ty) in methods("real") {
@@ -500,10 +500,11 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
     for call in ["x.sin()", "x.atan2(y)", "x.powi(3i32)", "x.rem_euclid(y)", "x.is_nan()"] {
         assert!(real_text.contains(call), "`{call}` in:\n{real_text}");
     }
-    assert!(read.reach(read.body_of("real")).iter().any(|e| matches!(ir.expression(*e), Expression::Math { function: piperine_ir::MathFn::Exp, .. })), "`exp` stays `Math`");
+    assert!(read.reach(read.body_of("real")).iter().any(|e| matches!(ir.expression(*e), Expression::Method { method: ValueMethod::Exp, .. })), "`exp` is a method");
+    assert!(real_text.contains("x.exp()"), "`exp` prints as a method:\n{real_text}");
 
     let whole: Vec<ValueMethod> = methods("whole").into_iter().map(|(m, _)| m).collect();
-    let mut want: Vec<ValueMethod> = vec![IntegerAbs, Signum, Pow, RemEuclid, SaturatingAdd, SaturatingSub, SaturatingMul, Pow, RemEuclid, SaturatingAdd];
+    let mut want: Vec<ValueMethod> = vec![Abs, Signum, Pow, RemEuclid, SaturatingAdd, SaturatingSub, SaturatingMul, Pow, RemEuclid, SaturatingAdd];
     want.sort_by_key(|m| m.name());
     assert_eq!(whole, want);
     let whole_text = read.function_text("whole");
@@ -805,7 +806,7 @@ fn the_least_and_the_greatest_value_of_a_signed_type_exist_at_every_width() {
 
 #[test]
 fn name09_a_type_without_the_constant_is_refused_by_name() {
-    // §1.1.9 Resolution: `T::NAME` where `T` has no such constant is `E0161`, never a zero.
+    // §1.1.9 Resolution: a constant read through `T` that `T` does not have is `E0161`, never a zero.
     let src = ElaborationForms::reaching("fn f() -> u8 { u8::NOPE }", &["f()"]);
     let err = SourceElaboration::run(&src, "Top").expect_err("no such constant");
     assert_eq!(SourceElaboration::codes(&err), ["E0161"], "{src}");
@@ -1187,7 +1188,7 @@ fn the_shadow_of_an_arm_makes_no_site_of_its_own() {
                  i(a, gnd) +> 1.0e-12 * ddt(h0) + noise(y * y * 1.0e-20, \"second\"); }";
     let ir = SourceElaboration::ir(&SiteGrowth::top("", block), "Top");
     let body = ir.bodies().find(|body| body.name() == "Top").expect("the body of `Top`");
-    assert_eq!((body.limits().len(), body.noise_sources().len(), body.derivatives().len(), body.traces().len()), (1, 2, 1, 1));
+    assert_eq!((body.limits().len(), body.noise_sources().len(), body.history_sites().of(HistoryOperator::Derivative).len(), body.traces().len()), (1, 2, 1, 1));
     let written = SiteGrowth::statements(&ir).into_iter().filter(|at| matches!(ir.statement(*at), piperine_ir::Statement::Trace { .. })).count();
     assert_eq!(written, 1, "one statement writes the record");
 }

@@ -8,7 +8,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 
 1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std` but `std::spice` (§22.13) and `std::mcu` (§22.15). No `use` is needed for those.
 2. A standard-library item has no semantics beyond its definition. Its behavior in each analysis follows from §16.2 applied to that definition.
-3. A project **MAY** replace any item of this section by declaring an item of the same name in scope: a prelude name is shadowed like any imported item (§3.4.8), `Nature`, `str`, `bool` and `u8` included. The replacement is an ordinary item, with no privilege of the item it replaces, and the compiler never finds a `std` item by its spelling: it finds it by the identity of its declaration (rule 7), so a replacement is never taken for the item it hides. `gnd` is not an item: it is a contextual keyword (Appendix A) and no item or binding of a value takes the name (`E0457`).
+3. A project **MAY** replace any item of this section by declaring an item of the same name in scope: a prelude name is shadowed like any imported item (§3.4.8), `Nature`, `str`, `bool` and `u8` included. The replacement is an ordinary item, with no privilege of the item it replaces, and the compiler never finds a `std` item by its spelling: it finds it by the identity of its declaration (rule 7), so a replacement is never taken for the item it hides. `gnd` is not an item: it is a keyword (Appendix A.1).
 4. Where this part gives a definition, the definition is normative. Where it gives only a signature and a contract, the item is declared `extern "intrinsic"` (§3 rule 10) and the contract is normative; the contract of an intrinsic item is its signature, with the stage attributes `#[stage(S)]` (§22.8). A `#[stage]` stands on an intrinsic item, on a parameter of one, and on a trait of `std` (rule 6 of §22.8); `extern "intrinsic"` and `#[stage]` outside `std` are `E0125`.
 5. The per-analysis tables in this part are derived from the definitions. If a table and a definition disagree, the definition governs.
 6. A file of `std` is read when a design reaches its namespace (§3.6.2): the prelude names every namespace it re-exports, so those files are read in every design, and a namespace the prelude does not reach (`std::spice`, `std::mcu`) is read only by a design that names it. The errors of a file no design reads are found by the library's own tests, which read every file.
@@ -69,6 +69,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `bound_step` | §22.8.3 | a step only the simulator takes (§14) |
 | `ddt` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
 | `delay` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `delay_within` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
 | `limit` | §22.8.2 | the last iterate of a carrier, which only the solver keeps (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
 | `convolve` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
@@ -154,7 +155,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
 | `check`, `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
 | `include_str`, `parse_table`, `parse_hex` | `fn` | §22.6.4 | — |
-| `TableRow`, `Integer` | trait | §22.6.4 | `parse_table`, `parse_hex` |
+| `TableRow`, `Integer` | intrinsic trait | §22.6.4 | `parse_table`, `parse_hex` |
 | `Repr` | trait | §22.7 | §2 |
 | `PartialEq`, `Eq`, `PartialOrd`, `Ord` | trait | §22.7 | H.8 |
 | `Default`, `Debug`, `Hash`, `From` | trait | §22.7 | H.8 |
@@ -184,18 +185,18 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
 | `now`, `freq`, `gmin`, `source_scale`, `is_static`, `is_operating_point` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
-| `ddt`, `delay`, `convolve` | `fn` over a carrier, result `f64` | §22.8.2 | §14.5, §14.6, §14.14 |
+| `ddt`, `delay`, `delay_within`, `convolve` | `fn` over a carrier, result `f64` | §22.8.2 | §14.5, §14.6, §14.14 |
 | `limit` | `fn` over a carrier, result `f64` | §22.8.2 | §14.7 |
 | `cross` | `fn` over a carrier, result `Event` | §22.8.1 | §13, §14.9 |
 | `noise` | core module, result `f64` | §22.8.4 | §14.8 |
 | `last_accepted` | `fn` over a carrier, result `Option<f64>` | §22.8.2, §22.8.5 | §14.15 |
-| `RecordValue` | trait | §22.9.1 | — |
+| `RecordValue` | intrinsic trait | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
 | `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
 | the methods of arrays, ranges and iterators (`Range::contains`, `Iterator::map`, `Iterator::fold`, …) | `extern "intrinsic"` methods | §22.10 | H.5 to H.7 |
 | `Option` | value type | §22.11 | §1.2.8, §3.3, H.4 |
 | the methods of the optional value (`Option::unwrap_or`, `Option::map`, …) | `extern "intrinsic"` methods | §22.11 | H.4 |
-| the methods of the numbers and the booleans (`Float::sqrt`, `UInt::checked_add`, `Int::abs`, `bool::then`, …) | `extern "intrinsic"` methods | §22.12 | H.1 to H.3 |
+| the methods of the numbers and the booleans (`Float::sqrt`, `UInt::checked_add`, `Int::abs`, …) | `extern "intrinsic"` methods | §22.12 | H.1 to H.3 |
 | `Complex` | value type, with `Add`, `Sub`, `Mul`, `Div`, `Neg` | §22.14 | §22.7 |
 | `matrix_product`, `matrix_inverse`, `matrix_square_root`, `matrix_exponential` | `fn` | §22.14 | `Complex` |
 
@@ -682,7 +683,7 @@ The rule of `at` (§13 rule 4) arms the next time only when it lies after the cu
 | --- | --- | --- | --- |
 | `every(t0, period)` | never | at each `t0 + n · period` that is zero or later | none |
 
-> **Amendment.** (questions 5 and 60, decided 2026-12-24 by delegation) §22.1.7: with `t0 < 0` the firings not yet past are kept, where the instance never fired; a positive period under one tick is `E0105`, where it fired once. The session parameter `resolution` (§14.4) gives the tick. *(PARA REVISÃO)*
+> **Amendment.** (questions 5 and 60, decided 2026-12-24 by delegation) §22.1.7: with `t0 < 0` the firings not yet past are kept, where the instance never fired; a positive period under one tick is `E0105`, where it fired once. The session parameter `resolution` (§14.4) gives the tick.
 
 #### 22.1.8 `since`
 
@@ -1181,7 +1182,7 @@ Static semantics:
 5. An instance **MAY** read its own result in `x`: `let y = idt(f(y));` is `y' = f(y)` (§8.3.5).
 6. `S` selects the tolerances: the potential `abstol` of `S` tests the state and its row (§17.1 rule 2).
 
-> **Amendment.** (question 50, decided 2026-12-24 by delegation) §22.2.1 rule 2 and §22.2.8 rule 6: the row of a state is the row of its node, so the potential `abstol` applies, not the flow `abstol`. *(PARA REVISÃO)*
+> **Amendment.** (question 50, decided 2026-12-24 by delegation) §22.2.1 rule 2 and §22.2.8 rule 6: the row of a state is the row of its node, so the potential `abstol` applies, not the flow `abstol`.
 
 Dynamic semantics:
 
@@ -1216,7 +1217,12 @@ pub module idtmod<S: Conservative = State>(x: f64, ic: Option<f64>, modulus: f64
     let lo = offset.unwrap_or(0.0);
     let start = lo + (ic.unwrap_or(0.0) - lo).rem_euclid(modulus);
     let acc = idt::<S>(x, base.unwrap_or(start), reset: seat);
-    acc
+    // `acc` rests on the excluded top until the crossing of `over` passes it: both ends are one value of the range
+    if acc >= lo + modulus {
+        acc - modulus
+    } else {
+        acc
+    }
 }
 
 analog<S> for idtmod<S> {
@@ -1289,8 +1295,16 @@ pub module slew(x: f64, rise: Option<f64>, fall: Option<f64>) -> f64 {
 
 analog for slew {
     potential(xin) +> x;
-    potential(climb) +> dx - r;
-    potential(fall_away) +> -dx - f;
+    potential(climb) +> if rise.is_some() {
+        dx - r
+    } else {
+        -1.0
+    };
+    potential(fall_away) +> if fall.is_some() {
+        -dx - f
+    } else {
+        -1.0
+    };
     potential(gap) +> pos(y) - x;
     potential(gap_back) +> x - pos(y);
     match mode {
@@ -1474,7 +1488,7 @@ analog<N, D> for zi_nd<N, D> {
 
 > **Resolution.** The sample carrier is named `vout` here. The design names it `out`, which is a reserved word (Appendix A.1).
 
-> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and `delay` without `max` (§14.6.2) require it, per instance, after operands are substituted.
+> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and the `td` of `delay` (§14.6.2) require it, per instance, after operands are substituted.
 
 1. The transfer function is `H(z) = Σ num[k]·z^−k / (1 + Σ den[k]·z^−(k+1))`. The leading denominator coefficient is 1 and is not written.
 2. `num` and `den` are params, given in a param block: `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`.
@@ -1494,7 +1508,7 @@ analog<N, D> for zi_nd<N, D> {
 
 In an analysis run at a transient's last instant rule 7 holds and rule 8 does not: §16.4 rule 2.
 
-> **Amendment.** (question 8, decided 2026-12-24 by delegation) §22.2.12: a filter with no pole, `den: []`, is legal: the printed definition writes `ys[0]` only when `D > 0`. *(PARA REVISÃO)*
+> **Amendment.** (question 8, decided 2026-12-24 by delegation) §22.2.12: a filter with no pole, `den: []`, is legal: the printed definition writes `ys[0]` only when `D > 0`.
 
 #### 22.2.13 `zi_np`, `zi_zd`, `zi_zp`
 
@@ -1676,6 +1690,7 @@ Interpolates a table of samples.
 ```rust
 pub extern "intrinsic" fn table_model<const N: usize>(
     x: f64,
+    #[stage(const)]
     table: [(f64, f64); N],
     #[stage(const)]
     control: str,
@@ -2408,7 +2423,7 @@ pub fn log(severity: Severity, msg: str) {
 4. A message with values in it is a record: `emit("log", msg: "overrange", vin: v(inp));`. There is no format-string syntax.
 5. The simulator's own records go to the stream `sim`, not to `log` (§19 rule 2).
 
-> **Amendment.** (question 21, decided 2026-12-24 by delegation) §22.6.1 rule 5: the simulator writes `sim`. *(PARA REVISÃO)*
+> **Amendment.** (question 21, decided 2026-12-24 by delegation) §22.6.1 rule 5: the simulator writes `sim`.
 
 #### 22.6.2 `finish`, `fatal`
 
@@ -2463,7 +2478,7 @@ pub fn target(name: str, margin: f64) {
 6. In a small-signal sweep no reaction runs, so no check is written (§16.2).
 7. A margin that is not finite (`NaN` or an infinity) meets nothing. In a search of §23.2 the candidate fails, and the failure names the target.
 
-> **Amendment.** (question 6, decided 2026-12-24 by delegation) §22.6.3 rule 7: a margin that is not finite meets nothing, so a division by zero is never an optimum. *(PARA REVISÃO)*
+> **Amendment.** (question 6, decided 2026-12-24 by delegation) §22.6.3 rule 7: a margin that is not finite meets nothing, so a division by zero is never an optimum.
 
 #### 22.6.4 `include_str`, `parse_table`, `parse_hex`
 
@@ -2476,10 +2491,10 @@ pub extern "intrinsic" fn include_str(
 
 /// The rows `parse_table` reads: the number types, `bool` and `Option<T>` by the impls below, and structurally (P1.12) a
 /// tuple, an array and a struct whose every part has it.
-pub trait TableRow {}
+pub extern "intrinsic" trait TableRow {}
 
 /// The elements `parse_hex` reads: the integer types, by the impls below.
-pub trait Integer {}
+pub extern "intrinsic" trait Integer {}
 
 /// An unsigned integer cell of a table row.
 impl<const N: usize> TableRow for UInt<N> {}
@@ -2818,7 +2833,7 @@ pub trait Lift<U> {
 }
 ```
 
-`Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for Option<T>` is the one `std` impl of `Lift`. `Lift` is consulted only at the argument of a call, a connection and a param-block value, after unification fails, one step, never at a bare type parameter; two impls that accept one argument are `E0181`; it does not enter method lookup. A model may implement either trait.
+`Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for Option<T>` is the one `std` impl of `Lift`. `Lift` is consulted only at the argument of a call, a connection, a param-block value and a param's default, after unification fails, one step, never at a bare type parameter; two impls that accept one argument are `E0181`; it does not enter method lookup. A model may implement either trait.
 
 ### 22.8 Core primitives
 
@@ -2990,7 +3005,10 @@ pub extern "intrinsic" fn simparam(
 
 /// Whether the analysis is of the kind `kind` (§11.1.1).
 #[stage(analysis)]
-pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
+pub extern "intrinsic" fn analysis(
+    #[stage(const)]
+    kind: Analysis,
+) -> bool;
 
 /// The located event: fires when the potential of the branch from `a` to `b`, `b` left out the reference, goes from `<= 0` to
 /// `> 0` between two successive solutions, `ttol` and `etol` its tolerances (§13, §14.9). `etol` left out is the `ABSTOL` of the
@@ -3112,13 +3130,25 @@ pub mod solve {
     #[stage(continuous)]
     pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: Option<N>) -> f64;
 
-    /// The potential of the branch as it was `td` ago, `td` at most `max` when `max` is given, its history read between
-    /// accepted points by `order`, `Linear` when left out (§14.6).
+    /// The potential of the branch as it was `td` ago, its history read between accepted points by `order`, `Linear` when
+    /// left out; the line kept is as long as `td` (§14.6).
     #[stage(continuous)]
     pub extern "intrinsic" fn delay<N: Continuous>(
         a: N,
+        #[stage(analysis)]
         td: f64,
-        max: Option<f64>,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch as it was `td` ago, `td` limited to `max`, which is the length of the line kept (§14.6).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn delay_within<N: Continuous>(
+        a: N,
+        td: f64,
+        #[stage(analysis)]
+        max: f64,
         #[stage(const)]
         order: Option<DelayInterpolation>,
         b: Option<N>,
@@ -3230,10 +3260,10 @@ The traits of the named variadic (§3.2.11 to §3.2.15), with which a function t
 
 `RecordFields` is declared in `std::core` (§22.8.1); `RecordValue` is declared here.
 
-```rust,complete
+```rust
 /// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: `std` implements it for every type
 /// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
-pub trait RecordValue {}
+pub extern "intrinsic" trait RecordValue {}
 
 /// An unsigned integer is a record field (§3.2.13).
 impl<const N: usize> RecordValue for UInt<N> {}
@@ -3268,7 +3298,7 @@ pub extern "intrinsic" fn emit<F: RecordFields>(
 ```
 
 1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
-2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0602` (Appendix B.2.1, row 5), one that is not identifiers joined by `.` is `E0607` (§19 rule 16). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
+2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0188` (Appendix B.2.1, row 5), one that is not identifiers joined by `.` is `E0607` (§19 rule 16). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
 3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15). The streams are global: a name is one stream for the design (§19).
 
 ### 22.10 Arrays, ranges and iterators
@@ -3834,10 +3864,22 @@ impl<const N: usize> Int<N> {
 /// `bool` (H.3): an `Option` made from a condition.
 impl bool {
     /// `Some(f())` when true, `None` otherwise; `f` is called only when true.
-    pub extern "intrinsic" fn then<T, F: Fn() -> T>(self, f: F) -> Option<T>;
+    pub fn then<T, F: Fn() -> T>(self, f: F) -> Option<T> {
+        if self {
+            Some(f())
+        } else {
+            None
+        }
+    }
 
     /// `Some(v)` when true, `None` otherwise.
-    pub extern "intrinsic" fn then_some<T>(self, v: T) -> Option<T>;
+    pub fn then_some<T>(self, v: T) -> Option<T> {
+        if self {
+            Some(v)
+        } else {
+            None
+        }
+    }
 }
 ```
 
@@ -4280,7 +4322,7 @@ impl<const N: usize> Repr for Float<N> {
 }
 ```
 
-> **Amendment.** (question 37, decided 2026-12-24 by delegation) H.1: `Int<N>::MIN` is `-1 << (N - 1)`, which holds at `N = 1`. *(PARA REVISÃO)*
+> **Amendment.** (question 37, decided 2026-12-24 by delegation) H.1: `Int<N>::MIN` is `-1 << (N - 1)`, which holds at `N = 1`.
 
 ### 22.13 The SPICE model library
 
@@ -4291,11 +4333,11 @@ impl<const N: usize> Repr for Float<N> {
 3. **What the library is.** Each module is a module like any other: it has an `analog` block, and a `digital` block where the device has events; it is elaborated, planned and run by the ordinary pipeline. The library holds no `extern` module, no intrinsic and no construct a design's own package could not use (§22 rule 3 applies: a design may replace any item).
 4. **The behavior.** A module of `std::spice` computes what the model of the same name computes in ngspice-47: its currents, charges, temperature update and noise, from the same equations, in the same order, with `std::spice::constants`. Where ngspice's source and its manual differ, the source is the reference. The equations are not restated here; the proof is the library's parity matrix against ngspice-47.
 5. **Constants.** `std::spice::constants` holds the ten physical constants whose ngspice-47 digits differ from `std::constants` in the last places (`CHARGE = 1.6021766208e-19`, `BOLTZMANN = 1.38064852e-23`, `PLANCK`, `VACUUM_PERMEABILITY`, `VACUUM_PERMITTIVITY`, the two silicon dioxide constants, `REFERENCE_TEMPERATURE`, `BOLTZMANN_OVER_CHARGE` and `VT0`). The constants that equal the prelude's to the bit (`PI`, `EULER_NUMBER`, `SPEED_OF_LIGHT`, `CELSIUS_TO_KELVIN`) are read from `std::constants`, so no name is in both the prelude and `std::spice::constants`; a model of the library reads these ten and never the prelude's `ELEMENTARY_CHARGE` or `BOLTZMANN_CONSTANT`.
-6. **Names.** A param is named as the first entry of ngspice's table for that quantity, in lower case; a keyword takes a trailing `_` (`as_`). The renames are a closed table: `ic-vds` and `ic-vgs` are `icvds` and `icvgs`, the diode's and the VDMOS's model `m` is `mj`, the MESA's and the HFETs' is `m_knee`, the level-6 MOS model's `ps` is `ps_sat`, the VBIC model's `dtemp` is `dtemp_model` (the instance has a `dtemp` of another meaning), the MESA's model `d` (the depth, which would take the name of its port `d`) is `d_active` *(PARA REVISÃO, pending user review)*, the switches' `on` and `off` are `initial`, and a transistor's type keyword is the param `polarity`. Module, port, namespace, enum, variant and function names are full words.
+6. **Names.** A param is named as the first entry of ngspice's table for that quantity, in lower case; a keyword takes a trailing `_` (`as_`). The renames are a closed table: `ic-vds` and `ic-vgs` are `icvds` and `icvgs`, the diode's and the VDMOS's model `m` is `mj`, the MESA's and the HFETs' is `m_knee`, the level-6 MOS model's `ps` is `ps_sat`, the VBIC model's `dtemp` is `dtemp_model` (the instance has a `dtemp` of another meaning), the MESA's model `d` (the depth, which would take the name of its port `d`) is `d_active`, the switches' `on` and `off` are `initial`, and a transistor's type keyword is the param `polarity`. Module, port, namespace, enum, variant and function names are full words.
 7. **Modules, not levels.** A device whose `level` or `version` selects a separate parameter table is a module per table; `level` and `version` are not params, except a `version` that selects among releases sharing one table, which is an enum param of the module (`Bsim3V32`'s `version`, the releases 3.2 to 3.2.4). A device that accepts two sets of required params is two modules. A list of terminals the device accepts is a module (`DiodeSelfHeating`), because a port is never optional (§8.1.8).
 8. **Types and defaults.** A real is `f64`, or `Option<f64>` where ngspice reads whether it was given or computes its default from other params. A count is `u32`; a selector is `i32` with a `where` listing the values the model accepts; a flag is `bool`; a group of exclusive flags is an enum. A `where` is written where ngspice's setup refuses the value. Every param has a `///` text: the meaning, the unit in brackets and, where the name differs, ngspice's.
 9. **Polarity.** The type of a transistor is the param `polarity`, an enum of ngspice's keywords with ngspice's default (`BjtPolarity::Npn`, `MosfetPolarity::Nmos`).
-10. **Temperature.** A device has those of `temp`, `dtemp` that its ngspice model has, and `tnom` where its model has it or reads the circuit's nominal temperature (the option's built-in 27 °C is the default). A device that reads a temperature and has no instance temperature (the Statz MESFET's noise) reads `device_kelvin(None, 0.0)`. A model that reads a temperature calls `device_kelvin` and never `temperature()`. *(PARA REVISÃO, pending user review)* The params are `temp` (`Option<f64>`, degrees Celsius), `dtemp` (`f64 = 0.0`, kelvin) and `tnom` (`f64 = 27.0`, degrees Celsius). `std::spice::temperature::device_kelvin(temp, dtemp)` is the device's temperature in kelvin: `temp + CELSIUS_TO_KELVIN` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. Two models add the offset to a given `temp` too, as ngspice does: VBIC (`vbictemp.c` 39-41), so `Vbic` reads `device_kelvin(temp, dtemp)` plus `dtemp` when `temp` is given; and HICUM, whose instance param is `dt`, ngspice's name (`hicumL2temp.cpp` 129-131), so `Hicum2` reads `device_kelvin(temp, 0.0) + dt`.
+10. **Temperature.** A device has those of `temp`, `dtemp` that its ngspice model has, and `tnom` where its model has it or reads the circuit's nominal temperature (the option's built-in 27 °C is the default). A device that reads a temperature and has no instance temperature (the Statz MESFET's noise) reads `device_kelvin(None, 0.0)`. A model that reads a temperature calls `device_kelvin` and never `temperature()`. The params are `temp` (`Option<f64>`, degrees Celsius), `dtemp` (`f64 = 0.0`, kelvin) and `tnom` (`f64 = 27.0`, degrees Celsius). `std::spice::temperature::device_kelvin(temp, dtemp)` is the device's temperature in kelvin: `temp + CELSIUS_TO_KELVIN` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. Two models add the offset to a given `temp` too, as ngspice does: VBIC (`vbictemp.c` 39-41), so `Vbic` reads `device_kelvin(temp, dtemp)` plus `dtemp` when `temp` is given; and HICUM, whose instance param is `dt`, ngspice's name (`hicumL2temp.cpp` 129-131), so `Hicum2` reads `device_kelvin(temp, 0.0) + dt`.
 11. **Multiplicity.** The effective multiplicity of a device is its `m` param, else `multiplicity()`, else `DEFAULT_MULTIPLICITY` (§8.5.5): `std::spice::multiplicity::parallel_count(m)`. A device that implements `InstanceMultiplicity` with that count writes one copy, and the simulator applies the copies (§8.5.6); any other scales its currents, charges and noise itself. A device that adopts it reports the quantities of ngspice's instance table for all of its copies, as ngspice does.
 
     | Device | Adopts `InstanceMultiplicity` | Why |
@@ -4305,17 +4347,15 @@ impl<const N: usize> Repr for Float<N> {
     | `Inductor`, `GeometricInductor` | no | `L / m` with the mutual term unscaled is ngspice's own rule |
     | `BehavioralVoltageSource`, `BehavioralCurrentSource`, `SensingBehavioralVoltageSource`, `SensingBehavioralCurrentSource` | no | `m` scales the expression, a voltage too, and `reciprocm` divides |
     | `CurrentControlledCurrentSource` | no | its sensing branch is its own, and the parallel rule would read one copy's share of the control |
-    | `Bsim1`, `Bsim2`, `Bsim3`, `Bsim3SoiDd`, `Bsim3SoiDdBodyContact`, `Bsim3SoiDdBodyContactSelfHeating`, `Bsim3SoiDdBodyNode`, `Bsim3SoiDdBodyNodeSelfHeating`, `Bsim3SoiDdSelfHeating`, `Bsim3SoiFd`, `Bsim3SoiFdBodyContact`, `Bsim3SoiFdBodyContactSelfHeating`, `Bsim3SoiFdBodyNode`, `Bsim3SoiFdBodyNodeSelfHeating`, `Bsim3SoiFdSelfHeating`, `Bsim3SoiPd`, `Bsim3SoiPdBodyContact`, `Bsim3SoiPdBodyContactSelfHeating`, `Bsim3SoiPdBodyNode`, `Bsim3SoiPdBodyNodeSelfHeating`, `Bsim3SoiPdSelfHeating`, `Bsim3V0`, `Bsim3V1`, `Bsim3V32`, `Bsim4`, `Bsim4Soi`, `Bsim4SoiBodyContact`, `Bsim4SoiBodyContactSelfHeating`, `Bsim4SoiBodyNode`, `Bsim4SoiBodyNodeSelfHeating`, `Bsim4SoiSelfHeating`, `Bsim4V5`, `Bsim4V6`, `Bsim4V7`, `Hfet1`, `Hfet2`, `Hicum2`, `Hicum2SelfHeating`, `Hisim2`, `HisimHv1`, `HisimHv1SelfHeating`, `HisimHv1Substrate`, `HisimHv1SubstrateSelfHeating`, `HisimHv2`, `HisimHv2SelfHeating`, `HisimHv2Substrate`, `HisimHv2SubstrateSelfHeating`, `Jfet`, `Jfet2`, `Mesa`, `Mesfet`, `Mos1`, `Mos2`, `Mos3`, `Mos6`, `Mos9`, `Soi3`, `Soi3Body`, `Soi3BodySelfHeating`, `Vbic`, `VbicSelfHeating`, `Vdmos`, `VdmosSelfHeating` | no | the model folds `m` into its own equations and its reported quantities, in ngspice's order (rule 4) *(PARA REVISÃO, spec-closure: each may adopt it when its twins at `m` other than 1 hold)* |
+    | `Bsim1`, `Bsim2`, `Bsim3`, `Bsim3SoiDd`, `Bsim3SoiDdBodyContact`, `Bsim3SoiDdBodyContactSelfHeating`, `Bsim3SoiDdBodyNode`, `Bsim3SoiDdBodyNodeSelfHeating`, `Bsim3SoiDdSelfHeating`, `Bsim3SoiFd`, `Bsim3SoiFdBodyContact`, `Bsim3SoiFdBodyContactSelfHeating`, `Bsim3SoiFdBodyNode`, `Bsim3SoiFdBodyNodeSelfHeating`, `Bsim3SoiFdSelfHeating`, `Bsim3SoiPd`, `Bsim3SoiPdBodyContact`, `Bsim3SoiPdBodyContactSelfHeating`, `Bsim3SoiPdBodyNode`, `Bsim3SoiPdBodyNodeSelfHeating`, `Bsim3SoiPdSelfHeating`, `Bsim3V0`, `Bsim3V1`, `Bsim3V32`, `Bsim4`, `Bsim4Soi`, `Bsim4SoiBodyContact`, `Bsim4SoiBodyContactSelfHeating`, `Bsim4SoiBodyNode`, `Bsim4SoiBodyNodeSelfHeating`, `Bsim4SoiSelfHeating`, `Bsim4V5`, `Bsim4V6`, `Bsim4V7`, `Hfet1`, `Hfet2`, `Hicum2`, `Hicum2SelfHeating`, `Hisim2`, `HisimHv1`, `HisimHv1SelfHeating`, `HisimHv1Substrate`, `HisimHv1SubstrateSelfHeating`, `HisimHv2`, `HisimHv2SelfHeating`, `HisimHv2Substrate`, `HisimHv2SubstrateSelfHeating`, `Jfet`, `Jfet2`, `Mesa`, `Mesfet`, `Mos1`, `Mos2`, `Mos3`, `Mos6`, `Mos9`, `Soi3`, `Soi3Body`, `Soi3BodySelfHeating`, `Vbic`, `VbicSelfHeating`, `Vdmos`, `VdmosSelfHeating` | no | the model folds `m` into its own equations and its reported quantities, in ngspice's order (rule 4) |
 12. **Initial conditions.** `off` starts the Newton iteration with a device's junctions at 0 V and changes the path to the operating point, never the answer. A param `ic…` is `Option<f64>`, and where ngspice's table has only the vector `ic`, the param is `ic: [Option<f64>; N] = [None, …]` in ngspice's order, a card that gives k values giving the first k: each given value holds its branch at the value in the operating point of a transient (§16), released at the first step.
 13. **Notice.** The files that restate ngspice carry ngspice's notice (`std/spice/NOTICE`), and each module's description names the ngspice files it derives from.
 14. **An expression is a closure param over the control ports.** A device that takes an expression takes a param of closure type, `F: Fn(..) -> f64`, and calls it in its `analog` block with its own ports (§8.4). The behavioural sources are `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p, n, controls)` and `BehavioralCurrentSource`, written `BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) }`; `BehavioralEnvironment { time, temper, hertz }` carries what ngspice's expression reads besides the controls, as an argument, because a closure may not read `now()` or `temperature()` (`E0323`). `temper` is the run's temperature in degrees Celsius, not the instance's. A device that reads a current owns a sensing branch, a short between two ports, and is a module of its own, `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` with `sense_p` and `sense_n` (rule 7: a port is never optional), whose closure takes `[Electrical; I], [Electrical; I]` and reads `i(sp, sn)`.
 15. **A waveform is a template param.** A thing with state and events is not a closure: the independent sources `VoltageSource` and `CurrentSource` take a template param `waveform: W` with `W: Waveform + Fn() -> f64`, defaulting to `no_waveform`, placed in the `analog` block. `Waveform` is a trait of `std::spice::source` with the constant `GIVEN: bool`, so the source knows whether to fall back to `dc`. The waveform is written `VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } }`, and a source with no waveform is written `VoltageSource(a, gnd) { dc: Some(1.0) }`; `dc`, `acmag` and `acphase` are params as before.
 
-> **Amendment.** (question 11, decided 2026-12-24 by delegation) §22.13 rule 14: the closure that may not read `now()` or `temperature()` is one given as a param value, judged at the param stage: `now()` is `E0321` there and `temperature()` `E0323`. A closure of an `analog` block reads what its call site admits (Appendix B.2.1, row 24). *(PARA REVISÃO)*
+> **Amendment.** (question 11, decided 2026-12-24 by delegation) §22.13 rule 14: the closure that may not read `now()` or `temperature()` is one given as a param value, judged at the param stage: `now()` is `E0321` there and `temperature()` `E0323`. A closure of an `analog` block reads what its call site admits (Appendix B.2.1, row 24).
 
 ### 22.14 Complex numbers
-
-> PARA REVISÃO (SC27, 2026-12-22): the namespace, the names of its items and the choice to leave the `(f64, f64)` pairs of `convolve`'s `response` and of the roots of `laplace_zp` and its family as they are.
 
 `std::complex`, file `complex.msl`, declares the complex number `Complex { re: f64, im: f64 }` and the functions of square complex matrices `[[Complex; N]; N]`; the prelude re-exports them, and its file is read only when a file names it or one of its items (`#[on_demand]`, §3.6.2). Everything in it is ordinary MSL, with no intrinsic and no privilege (§22 rule 3).
 
@@ -4323,7 +4363,7 @@ impl<const N: usize> Repr for Float<N> {
 2. **The methods.** `new(re, im)` and `from_polar(modulus, argument)` make one; `conj`, `abs` (the modulus), `arg` (the argument, in `[-pi, pi]`), `exp`, `ln` and `sqrt` are the principal values: `ln` is the logarithm of the modulus and the argument, `sqrt` has a real part at least 0 and an imaginary part of the sign of `im`, and neither part loses its digits to a cancellation. A quotient takes no square of a part (Smith's algorithm), so it is in range where the result is; a quotient by zero is the quotient of each part of the dividend by the real part of the zero divisor, as for `f64` (§1.4).
 3. **The matrices.** `matrix_product(a, b)` is `a b`. `matrix_inverse(a)` is the inverse by Gauss-Jordan elimination with partial pivoting of the matrix equilibrated by powers of 2, so entries near either end of the range of `f64` invert where the inverse is in range; `None` where a pivot's modulus, of the equilibrated matrix, is under `1e-300`, and where an entry of the matrix or of the inverse is not finite. `matrix_square_root(a)` is the **principal** square root, from the Schur decomposition of `a`: each eigenvalue takes the root `sqrt` of rule 2 gives it, and one on the negative real axis, within the rounding of its computation, takes the root of its limit from above, `+j` times the root of its modulus, equal eigenvalues the same; `None` where `a` has no square root (a defective eigenvalue 0), where an entry of `a` or of the root is not finite, and where the decomposition does not settle. `matrix_exponential(a)` is the exponential by scaling and squaring over a Taylor series of 18 terms. They are evaluated where they are called, as every `fn` (§3): folded when their arguments are constant, run otherwise.
 
-> PARA REVISÃO (SC27, sub-phase 6i, the coordinator's ruling of 2026-12-23): the root on the negative real axis. The `Z Y` of a lossless line has every eigenvalue there, and the function exists for lines, so it gives a root rather than `None`; the limit from above makes scalar and matrix agree. An imaginary part of `-0.0` or of the size of the rounding is on the axis too, so the matrix root takes `+j` where the scalar `sqrt` of a `-0.0` gives `-j`.
+> The root on the negative real axis. The `Z Y` of a lossless line has every eigenvalue there, and the function exists for lines, so it gives a root rather than `None`; the limit from above makes scalar and matrix agree. An imaginary part of `-0.0` or of the size of the rounding is on the axis too, so the matrix root takes `+j` where the scalar `sqrt` of a `-0.0` gives `-j`.
 
 4. **The pairs of the core.** The response of `convolve` (§14.14) and the roots of `laplace_zp`, `laplace_np`, `laplace_zd`, `zi_zp`, `zi_np` and `zi_zd` (§22.2.13, §22.2.14) stay `(f64, f64)`, the real and the imaginary part: they are a signature the elaborator and the transpiler read by position, and the corpora of the twins write them.
 
@@ -4950,8 +4990,6 @@ pub fn matrix_exponential<const N: usize>(matrix: [[Complex; N]; N]) -> [[Comple
 ```
 
 ### 22.15 The generic MCU
-
-*(PARA REVISÃO, pending user review)*
 
 `std::mcu` is the namespace of a microcontroller with no architecture of its own, whose firmware runs outside the language: a library of one device type (an `extern "cosim"` module, §8.5.9) speaks to the design through one bundle, `McuIo`, and `GenericMcu` turns that bundle into pins. It is outside the prelude: no item of it is visible without its path (`use std::mcu::GenericMcu;`), and its file is read only when a design names `std::mcu` (§22 rule 6). Every item is an ordinary item of the language: the module of the firmware is a template param, and the pads, the ADC and the DACs are built from `Bidir` (§22.4.3), `transition` (§22.2.11) and branch contributions.
 

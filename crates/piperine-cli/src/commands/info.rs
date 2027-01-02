@@ -5,7 +5,7 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Resolution, TableCell, Failure, Metadata, RequestOverrides, Project, Session, Table};
+use piperine_api::{Resolution, TableCell, Failure, Metadata, ParamStructure, RequestOverrides, Project, Session, Table};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -88,16 +88,16 @@ impl InfoCommand {
         let rows = metadata
             .params
             .iter()
-            .map(|p| vec![TableCell::Text(p.path.clone()), TableCell::Text(p.value_type.clone()), p.value.clone(), Self::text(p.check.as_deref().unwrap_or("")), TableCell::Text(p.origin.to_string()), TableCell::Bool(p.structural), TableCell::Text(p.gradient.to_string())])
+            .map(|p| vec![TableCell::Text(p.path.clone()), TableCell::Text(p.value_type.clone()), p.value.clone(), Self::text(p.check.as_deref().unwrap_or("")), TableCell::Text(p.origin.to_string()), TableCell::Bool(p.structure == ParamStructure::Whole), TableCell::Text(p.gradient.to_string())])
             .collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// Builds the table of port names, directions and types.
     fn ports(metadata: &Metadata) -> Table {
         let columns = ["name", "direction", "type"].map(String::from).to_vec();
         let rows = metadata.ports.iter().map(|p| vec![TableCell::Text(p.name.clone()), TableCell::Text(p.direction.into()), TableCell::Text(p.value_type.clone())]).collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// The fields of a stream or of a site, each `name: type`.
@@ -109,14 +109,14 @@ impl InfoCommand {
     fn items(metadata: &Metadata) -> Table {
         let columns = ["item", "kind", "type"].map(String::from).to_vec();
         let rows = metadata.items.iter().map(|item| vec![TableCell::Text(item.path.clone()), TableCell::Text(item.kind.into()), Self::text(item.value_type.as_deref().unwrap_or(""))]).collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// Builds the table of the `emit` sites: each with the stream it writes and the fields it gives.
     fn sites(metadata: &Metadata) -> Table {
         let columns = ["site", "fields"].map(String::from).to_vec();
         let rows = metadata.sites.iter().map(|site| vec![TableCell::Text(site.stream.clone()), Self::fields(&site.fields)]).collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// Builds the table of record stream paths and their fields.
@@ -127,14 +127,14 @@ impl InfoCommand {
             .iter()
             .map(|s| vec![TableCell::Text(s.path.clone()), Self::fields(&s.fields)])
             .collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// Builds the table of operating-point variables: the path a `print` names each by, and its type.
     fn operating_point_variables(metadata: &Metadata) -> Table {
         let columns = ["path", "type"].map(String::from).to_vec();
         let rows = metadata.operating_point_variables.iter().map(|v| vec![TableCell::Text(v.path.clone()), TableCell::Text(v.value_type.clone())]).collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// Builds the table of aliases: each with its target, its bindings as written and the instances placed through it.
@@ -148,6 +148,6 @@ impl InfoCommand {
                 vec![TableCell::Text(a.path.clone()), TableCell::Text(a.target.clone()), Self::text(&bindings.join(", ")), Self::text(&a.instances.join(", "))]
             })
             .collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 }

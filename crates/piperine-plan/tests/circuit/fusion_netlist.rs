@@ -127,9 +127,9 @@ fn the_pass_limit_is_the_microstep_bound() {
     let supplier = ShapeOnlyUnits::of(&design, &[]);
     for bound in [37usize, 1000] {
         let circuit = supplier.circuit(PlanNetlist::new(&design.ir).with_fusion(FusionChoice::Units(FusionModeRequest::Chosen)).with_microsteps(bound));
-        let nets = &circuit.bound().digital.plan().nets;
-        let limit = nets.iter().find(|net| net.name == format!("fused:0.{}", FusedUnitPlan::PASS_LIMIT)).expect("the unit's pass_limit");
-        assert_eq!(limit.initial_value, (bound as u32).to_le_bytes().to_vec());
+        // `pass_limit` is a param of the unit, so it lies in the unit's param net and is named as every param is
+        let limit = circuit.bound().names.param("fused:0", FusedUnitPlan::PASS_LIMIT).expect("the unit's pass_limit");
+        assert_eq!(circuit.bound().digital.plan().initial_value(limit), (bound as u32).to_le_bytes().to_vec());
     }
 }
 

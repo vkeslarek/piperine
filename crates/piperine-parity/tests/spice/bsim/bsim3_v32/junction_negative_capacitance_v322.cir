@@ -1,5 +1,5 @@
-* a bottom junction capacitance that is not positive, with tcj (T - tnom) below -1 at 150 C, release 3.2.2: 3.2 and 3.2.2 keep cj in place, 3.2.3 and 3.2.4 read 0 (b3v32temp.c 104-131); the drain junction at zero bias
-VIN a 0 DC 0.0 AC 1.0
+* a bottom junction capacitance that is not positive, with tcj (T - tnom) below -1 at 150 C, release 3.2.2: 3.2 and 3.2.2 keep cj in place, 3.2.3 and 3.2.4 read 0 (b3v32temp.c 104-131); the drain junction at -1 mV, beside the step of its capacitance at 0 V
+VIN a 0 DC -0.001 AC 1.0
 RIN a d 1000.0
 VG g 0 DC 0.0
 M1 d g 0 0 qa_nmos_negative_cj_v322 l=1.0e-05 w=1.0e-05 ad=1.0e-09 pd=2.0e-05

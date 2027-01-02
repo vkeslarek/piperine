@@ -275,10 +275,10 @@ impl Streams {
         self.kept.as_ref().is_none_or(|kept| kept.contains(path))
     }
 
-    /// Whether the host is shown `record`, of the stream at `path`: one of a stream it keeps, and a `fatal` whatever streams it
-    /// keeps, as a warning is (§22.6.2 rule 3).
+    /// Whether the host is shown `record`, of the stream at `path`: one of a stream it keeps, and one that fails the verdict
+    /// ([`Verdict::fails`]) whatever streams it keeps, as a warning is (§22.6.2 rule 3).
     pub(crate) fn shows(&self, path: &str, record: &Record) -> bool {
-        self.keeps(path) || Verdict::is_fatal(record)
+        self.keeps(path) || Verdict::fails(record)
     }
 
     /// Whether `name` is a stream a run reads whatever its host keeps: `sim` ends it, and `sim` and `checks` judge it.
@@ -623,7 +623,7 @@ impl RecordField {
             TableCell::Integer(v) => RecordField::Integer(v),
             TableCell::Float(v) => RecordField::Float(v),
             TableCell::Wide(v) => RecordField::Wide(v),
-            TableCell::Text(v) => RecordField::Variant(v),
+            TableCell::Text(v) | TableCell::Logic(v) => RecordField::Variant(v),
             TableCell::Composite(v) => RecordField::Composite(v),
             TableCell::Absent => return Err(Failure::Backend("a record field decoded from its bytes is a value, never the absent cell".into())),
         })

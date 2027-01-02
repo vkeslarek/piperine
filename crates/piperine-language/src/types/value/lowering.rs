@@ -125,49 +125,7 @@ impl ExpressionTyping<'_, '_> {
         match &node.kind {
             // an alias stands in a type position only as the head of an `impl` (§8.6.11): the type it names, with the generic
             // arguments it fixes
-            BodyTypeKind::Path(path) if let Some(alias) = self.state.design.alias_at(*path) => self.generics().alias_module_type(alias, *path, file, node.span),
-            BodyTypeKind::Path(path) => match self.state.design.type_resolution(ty) {
-                resolution if let Some(primitive) = self.state.design.language_items().primitive(resolution) => self.lower_primitive_type(primitive, *path, file, node.span),
-                // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
-                PomResolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, file, node.span),
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) => Some(CheckedType::Node(d)),
-                // §3.8.5: a generic struct or enum is written with its arguments; its fields are typed where it is used
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_nominal(*path, d, file, node.span),
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && !self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span) => None,
-                // §3.8.2: a type or nature parameter is a type of the generic body, opaque
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { .. })) => Some(CheckedType::Param(d)),
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_)) => self.enum_type(d, file, node.span),
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Struct(_)) => self.struct_type(d, file, node.span),
-                // A module named as a type is the type of a param (§8.1.1, PI-04): a template of it; a generic one's names its
-                // arguments, `G<2>` (§8.4.3)
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_module_type(*path, d, file, node.span),
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) => self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span).then(|| CheckedType::module(d)),
-                // §3.7.1: inside a trait, `Self` is the type the trait is implemented for, a parameter of its items and of
-                // its generic defaults (`trait BitAnd<Rhs = Self>`); an `impl` substitutes it
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(CheckedType::Param(d)),
-                // §3.7.10: a trait is not a type
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) => {
-                    let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-                    self.coded(file, "E0189", node.span, format!("`{name}` is a trait, not a type (§3.7.10): bound a generic parameter by it, `<T: {name}>`"), "a trait used as a type");
-                    None
-                }
-                PomResolution::Declaration(d) => {
-                    let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
-                    let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-                    self.coded(file, "E0161", node.span, format!("`{name}` names no type: it is a {what} (§3.4.1)"), "names no type");
-                    None
-                }
-                PomResolution::Unresolved => {
-                    self.broken_invariant(file, node.span, "a type the resolver left unresolved reached the checker with no diagnostic");
-                    None
-                }
-                PomResolution::Ground | PomResolution::PreludeFamily { .. } | PomResolution::Deferred(_) => {
-                    let written = self.state.design.path_node(*path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::");
-                    self.coded(file, "E0161", node.span, format!("`{written}` names no type (§3.4.1)"), "names no type");
-                    None
-                }
-            },
+            BodyTypeKind::Path(path) => self.lower_named_type(ty, *path),
             // §1.2.15: `T?` is the enum `std` declares for it, applied to `T`
             BodyTypeKind::Optional(inner) => self.optional_type(*inner),
             BodyTypeKind::Tuple(items) if items.is_empty() => Some(CheckedType::Unit),
@@ -180,6 +138,57 @@ impl ExpressionTyping<'_, '_> {
                 None
             }
             BodyTypeKind::FnPointer { params, return_type } => self.pointer_type(params, *return_type),
+        }
+    }
+
+    /// The type the path `path` of the type node `ty` names.
+    fn lower_named_type(&mut self, ty: BodyTypeId, path: crate::pom::PathId) -> Option<CheckedType> {
+        let node = self.state.design.type_node(ty).clone();
+        let file = self.state.design.declaration_data(node.owner).file;
+        if let Some(alias) = self.state.design.alias_at(path) {
+            return self.generics().alias_module_type(alias, path, file, node.span);
+        }
+        match self.state.design.type_resolution(ty) {
+            resolution if let Some(primitive) = self.state.design.language_items().primitive(resolution) => self.lower_primitive_type(primitive, path, file, node.span),
+            // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
+            PomResolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, path, file, node.span),
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, path),
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) => Some(CheckedType::Node(d)),
+            // §3.8.5: a generic struct or enum is written with its arguments; its fields are typed where it is used
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_nominal(path, d, file, node.span),
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && !self.writes_no_arguments_to_a_plain_type(path, d, file, node.span) => None,
+            // §3.8.2: a type or nature parameter is a type of the generic body, opaque
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { .. })) => Some(CheckedType::Param(d)),
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_)) => self.enum_type(d, file, node.span),
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Struct(_)) => self.struct_type(d, file, node.span),
+            // A module named as a type is the type of a param (§8.1.1, PI-04): a template of it; a generic one's names its
+            // arguments, `G<2>` (§8.4.3)
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_module_type(path, d, file, node.span),
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) => self.writes_no_arguments_to_a_plain_type(path, d, file, node.span).then(|| CheckedType::module(d)),
+            // §3.7.1: inside a trait, `Self` is the type the trait is implemented for, a parameter of its items and of
+            // its generic defaults (`trait BitAnd<Rhs = Self>`); an `impl` substitutes it
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(CheckedType::Param(d)),
+            // §3.7.10: a trait is not a type
+            PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) => {
+                let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                self.coded(file, "E0189", node.span, format!("`{name}` is a trait, not a type (§3.7.10): bound a generic parameter by it, `<T: {name}>`"), "a trait used as a type");
+                None
+            }
+            PomResolution::Declaration(d) => {
+                let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
+                let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                self.coded(file, "E0161", node.span, format!("`{name}` names no type: it is a {what} (§3.4.1)"), "names no type");
+                None
+            }
+            PomResolution::Unresolved => {
+                self.broken_invariant(file, node.span, "a type the resolver left unresolved reached the checker with no diagnostic");
+                None
+            }
+            PomResolution::Ground | PomResolution::PreludeFamily { .. } | PomResolution::Deferred(_) => {
+                let written = self.state.design.path_node(path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::");
+                self.coded(file, "E0161", node.span, format!("`{written}` names no type (§3.4.1)"), "names no type");
+                None
+            }
         }
     }
 

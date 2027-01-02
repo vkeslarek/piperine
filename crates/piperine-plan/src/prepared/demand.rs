@@ -238,6 +238,8 @@ struct DemandWalk<'c, 'ir> {
     places: BTreeMap<PlaceValue, u32>,
     /// The operations each expression costs, two standing for more than one.
     efforts: BTreeMap<ExpressionId, u32>,
+    /// Whether a block of each expression looked at binds a costly value.
+    binding: BTreeMap<ExpressionId, bool>,
     /// Where the walk is.
     here: SourcePosition,
     /// The locals read as they are and not yet looked at.
@@ -277,6 +279,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
             demand: Demand::default(),
             places: BTreeMap::new(),
             efforts: BTreeMap::new(),
+            binding: BTreeMap::new(),
             here: SourcePosition(vec![0]),
             read: Vec::new(),
             settled: BTreeSet::new(),
@@ -542,6 +545,10 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
             self.demand.expressions.insert(e, index);
             return true;
         }
+        // one that binds a value of its own is walked into, so that the value is the one computed for it elsewhere (§1 rule 4)
+        if self.binds_a_costly_value(e) {
+            return false;
+        }
         let long = self.lengths.is_long(e);
         if long && !self.is_sure() {
             return false;
@@ -549,6 +556,24 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
         let position = self.here.advance();
         self.store(e, width, position, |walk| walk.conditions(walk.moved_can_fault(e), long));
         true
+    }
+
+    /// Whether a block of `e` binds by a `let` a value that costs more than one operation: the value may be one other code reads
+    /// too. A loop and a closure are not looked into: what they bind is computed as often as they run.
+    fn binds_a_costly_value(&mut self, e: ExpressionId) -> bool {
+        if let Some(binds) = self.binding.get(&e) {
+            return *binds;
+        }
+        let kind = self.ir.expression(e);
+        let binds = match kind {
+            Expression::Closure { .. } | Expression::Dispatch { .. } | Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => false,
+            _ => {
+                kind.statements().iter().any(|statement| self.costly_let(*statement).is_some())
+                    || kind.operands().into_iter().any(|operand| self.binds_a_costly_value(operand))
+            }
+        };
+        self.binding.insert(e, binds);
+        binds
     }
 
     /// The item expression `e`, of `width` bytes, reads its value from, evaluated at `position`: the one of the place it names, else
@@ -647,7 +672,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Param(_) | Expression::Environment(_) | Expression::SessionParameter { .. } => 0,
             Expression::Field { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Length(_) | Expression::Cast { .. } => 0,
             Expression::Block { statements, .. } if statements.is_empty() => 0,
-            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::LevelCast { .. } | Expression::If { .. } | Expression::Index { .. } | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => 1,
+            Expression::Unary { .. } | Expression::Binary { .. } | Expression::LevelCast { .. } | Expression::If { .. } | Expression::Index { .. } | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => 1,
             _ => 2,
         };
         let mut effort: u32 = own;

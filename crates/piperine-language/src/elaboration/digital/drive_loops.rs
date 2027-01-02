@@ -63,7 +63,7 @@ enum LoopPoint {
 }
 
 /// The undelayed drives of a body, by the value they write.
-struct WrittenValues<'drives> {
+struct UndelayedDrivesByValue<'drives> {
     /// The drives.
     drives: &'drives [UndelayedDrive],
     /// The drives that write each carrier or element, or a part of it, in order.
@@ -72,10 +72,10 @@ struct WrittenValues<'drives> {
     of_carrier: BTreeMap<u32, Vec<usize>>,
 }
 
-impl<'drives> WrittenValues<'drives> {
+impl<'drives> UndelayedDrivesByValue<'drives> {
     /// The values `drives` write.
-    fn new(drives: &'drives [UndelayedDrive]) -> WrittenValues<'drives> {
-        let mut values = WrittenValues { drives, of_value: BTreeMap::new(), of_carrier: BTreeMap::new() };
+    fn new(drives: &'drives [UndelayedDrive]) -> UndelayedDrivesByValue<'drives> {
+        let mut values = UndelayedDrivesByValue { drives, of_value: BTreeMap::new(), of_carrier: BTreeMap::new() };
         for (place, drive) in drives.iter().enumerate() {
             values.of_value.entry((drive.written.carrier, drive.written.element)).or_default().push(place);
             values.of_carrier.entry(drive.written.carrier).or_default().push(place);
@@ -133,7 +133,7 @@ impl DigitalLowering<'_, '_, '_> {
                 UndelayedDrive { written: CarrierPart { carrier: drive.carrier, element: drive.element, levels }, reads: self.parts_read(drive.value, &one_driver) }
             })
             .collect();
-        let written = WrittenValues::new(&drives);
+        let written = UndelayedDrivesByValue::new(&drives);
         let (loops, visits) = written.loops(CarrierPart::feeds);
         self.state.statistics.loop_steps += visits;
         for cycle in loops {

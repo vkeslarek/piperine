@@ -4,7 +4,7 @@
 //! `accept`, and a rejection restores the kept real with the other histories. A transient stage adds the kept real as a
 //! constant of the solve, with no partial; an equilibrium solve, and a stage before any accepted solution, add `0`.
 
-use crate::math::linear::Stamp;
+use crate::math::linear::StampList;
 use crate::netlist::AnalogReference;
 
 use crate::device::flow::{FlowStamp, Linear};
@@ -50,7 +50,7 @@ impl LastAcceptedStamp<'_> {
     /// The rows of the term: its contribution on the right side of `plus` (and its negative on `minus`), and a `0` at
     /// the position of every partial its function declares, which the solver ignores (ABI §6.1.2) while the pattern
     /// built at bind stays the same in every solve.
-    pub fn stamp(&self, out: &mut Vec<Stamp<AnalogReference, f64>>) {
+    pub fn stamp(&self, out: &mut StampList<AnalogReference, f64>) {
         FlowStamp::new(self.term, self.linear).rows(0.0, -self.kept.contribution(self.transient), out);
     }
 }

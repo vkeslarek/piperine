@@ -11,7 +11,7 @@ use crate::types::CheckedType;
 impl CarrierTyping<'_, '_> {
     /// Types the `where` `condition` of the signal `decl` of type `ty`, `generated` when the signal is written in a
     /// generation `for`. `E0318` for a signal that may carry none, and for a condition that is not `bool`; what the
-    /// condition reads later than `param` is the judge's (`stage/rows/param_rows.rs`).
+    /// condition reads later than `param` is the judge's (`stage/judge.rs`).
     pub(in crate::types) fn signal_where(&mut self, decl: DeclarationId, ty: Option<&CheckedType>, generated: bool, condition: BodyExpressionId) {
         if generated || !ty.is_some_and(|ty| self.takes_a_where(ty)) {
             self.where_on_another_signal(condition, "a `where` stands on a signal that is one discrete carrier of one driver holding a `bool`, an integer or an `f64`, outside generation (§5.1.11)");

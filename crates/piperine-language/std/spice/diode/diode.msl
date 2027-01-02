@@ -176,7 +176,6 @@ fn junction_limit(
     }
 }
 
-
 /// The least magnitude ngspice takes the logarithm of in a noise density (`N_MINLOG` of `noisedef.h`).
 const NOISE_FLOOR: f64 = 1e-38;
 
@@ -367,7 +366,14 @@ fn knee_current(given: Option<f64>, scale: f64) -> f64 {
 /// series conductances. `ambient` is the temperature of the instance without a self-heating rise (the temperature of
 /// `vtesw` and `vterec` in `dioload.c`); `scale` is the area times the multiplier and `sidewall_scale` the perimeter times it.
 /// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/dio/dioload.c`.
-fn diode_temperature(card: DiodeCard, kelvin: f64, ambient: f64, scale: f64, sidewall_scale: f64, matched_current: f64) -> DiodeTemperature {
+fn diode_temperature(
+    card: DiodeCard,
+    kelvin: f64,
+    ambient: f64,
+    scale: f64,
+    sidewall_scale: f64,
+    matched_current: f64,
+) -> DiodeTemperature {
     let nominal = card.tnom + CELSIUS_TO_KELVIN;
     let delta = kelvin - nominal;
     let thermal = thermal_voltage(kelvin);
@@ -408,17 +414,80 @@ fn diode_temperature(card: DiodeCard, kelvin: f64, ambient: f64, scale: f64, sid
         linear_potential(card.php, card.tphp, kelvin)
     };
     let sidewall_capacitance = if card.tlevc == 0 {
-        capacitance_at_temperature(card.cjp * sidewall_scale, card.mjsw, card.php, nominal, kelvin, gap_nominal, gap)
+        capacitance_at_temperature(
+            card.cjp * sidewall_scale,
+            card.mjsw,
+            card.php,
+            nominal,
+            kelvin,
+            gap_nominal,
+            gap,
+        )
     } else {
         linear_capacitance(card.cjp * sidewall_scale, card.ctp, kelvin)
     };
-    let csat = temperature_saturation(card.is.max(MINIMUM_CURRENT), scale, kelvin, nominal, card.tlev, activation, gap_nominal, gap, card.n, card.xti);
-    let csatsw = temperature_saturation(card.jsw, sidewall_scale, kelvin, nominal, card.tlev, activation, gap_nominal, gap, sidewall_emission, card.xti);
-    let csattun = temperature_saturation(card.jtun, scale, kelvin, nominal, card.tlev, card.keg * activation, card.keg * gap_nominal, card.keg * gap, card.ntun, card.xtitun);
-    let csattunsw = temperature_saturation(card.jtunsw, sidewall_scale, kelvin, nominal, card.tlev, card.keg * activation, card.keg * gap_nominal, card.keg * gap, card.ntun, card.xtitun);
-    let csatrec = temperature_saturation(card.isr, scale, kelvin, nominal, card.tlev, activation, gap_nominal, gap, card.nr, card.xti);
-    let xfc = (1.0 - card.fc).ln();
-    let bottom_offset = junction_potential * (1.0 - ((1.0 - grading) * xfc).exp()) / (1.0 - grading);
+    let csat = temperature_saturation(
+        card.is.max(MINIMUM_CURRENT),
+        scale,
+        kelvin,
+        nominal,
+        card.tlev,
+        activation,
+        gap_nominal,
+        gap,
+        card.n,
+        card.xti,
+    );
+    let csatsw = temperature_saturation(
+        card.jsw,
+        sidewall_scale,
+        kelvin,
+        nominal,
+        card.tlev,
+        activation,
+        gap_nominal,
+        gap,
+        sidewall_emission,
+        card.xti,
+    );
+    let csattun = temperature_saturation(
+        card.jtun,
+        scale,
+        kelvin,
+        nominal,
+        card.tlev,
+        card.keg * activation,
+        card.keg * gap_nominal,
+        card.keg * gap,
+        card.ntun,
+        card.xtitun,
+    );
+    let csattunsw = temperature_saturation(
+        card.jtunsw,
+        sidewall_scale,
+        kelvin,
+        nominal,
+        card.tlev,
+        card.keg * activation,
+        card.keg * gap_nominal,
+        card.keg * gap,
+        card.ntun,
+        card.xtitun,
+    );
+    let csatrec = temperature_saturation(
+        card.isr,
+        scale,
+        kelvin,
+        nominal,
+        card.tlev,
+        activation,
+        gap_nominal,
+        gap,
+        card.nr,
+        card.xti,
+    );
+    // `F1`: the charge of a unit capacitance where the linearization starts
+    let bottom_offset = depletion_charge(card.fc * junction_potential, 1.0, junction_potential, grading, card.fc);
     let separate = card.rsw.is_some();
     let critical = critical_voltage(
         vte,
@@ -440,7 +509,13 @@ fn diode_temperature(card: DiodeCard, kelvin: f64, ambient: f64, scale: f64, sid
         card.bv.unwrap_or(0.0) * (1.0 - card.tcv * delta)
     };
     let breakdown = if card.bv.is_some() {
-        matched_breakdown_voltage(breakdown_temperature, matched_current, csat + csatsw, thermal, card.nbv.unwrap_or(card.n))
+        matched_breakdown_voltage(
+            breakdown_temperature,
+            matched_current,
+            csat + csatsw,
+            thermal,
+            card.nbv.unwrap_or(card.n),
+        )
     } else {
         0.0
     };
@@ -490,7 +565,13 @@ fn diode_temperature(card: DiodeCard, kelvin: f64, ambient: f64, scale: f64, sid
 fn bottom_dc_current(vd: f64, card: DiodeCard, state: DiodeTemperature) -> f64 {
     let has_breakdown = card.bv.is_some();
     let edge = if card.isr != 0.0 {
-        recombination_edge(state.csatrec, state.vte, state.vterec, state.junction_potential, state.grading)
+        recombination_edge(
+            state.csatrec,
+            state.vte,
+            state.vterec,
+            state.junction_potential,
+            state.grading,
+        )
     } else {
         0.0
     };
@@ -523,7 +604,18 @@ fn bottom_dc_current(vd: f64, card: DiodeCard, state: DiodeTemperature) -> f64 {
 /// From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
 fn sidewall_dc_current(vd: f64, vdsw: f64, card: DiodeCard, state: DiodeTemperature) -> f64 {
     let base = if card.jsw != 0.0 {
-        sidewall_current(vd, vdsw, state.csatsw, state.vte, state.vtesw, state.vtebrk, card.ns.is_some(), card.rsw.is_some(), card.bv.is_some(), state.breakdown)
+        sidewall_current(
+            vd,
+            vdsw,
+            state.csatsw,
+            state.vte,
+            state.vtesw,
+            state.vtebrk,
+            card.ns.is_some(),
+            card.rsw.is_some(),
+            card.bv.is_some(),
+            state.breakdown,
+        )
     } else {
         0.0
     };
@@ -539,7 +631,14 @@ fn sidewall_dc_current(vd: f64, vdsw: f64, card: DiodeCard, state: DiodeTemperat
 /// it, the linearization whose constant term is the zero-bias capacitance times the `F1` of the bottom junction
 /// (`czeroSW*here->DIOtF1`), which ngspice uses for the sidewall too.
 /// From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
-fn sidewall_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64, coefficient: f64, bottom_offset: f64) -> f64 {
+fn sidewall_depletion_charge(
+    voltage: f64,
+    capacitance: f64,
+    potential: f64,
+    grading: f64,
+    coefficient: f64,
+    bottom_offset: f64,
+) -> f64 {
     let boundary = coefficient * potential;
     if voltage < boundary {
         depletion_charge(voltage, capacitance, potential, grading, coefficient)
@@ -556,9 +655,29 @@ fn sidewall_depletion_charge(voltage: f64, capacitance: f64, potential: f64, gra
 /// recovery), the charge of `metal_poly` farads at `vd`, and the diffusion charge `tt · current` when the diode has no soft
 /// recovery. `vdsw` is the sidewall's voltage, `vd` when it has no node of its own.
 /// From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
-fn junction_charge(vd: f64, vdsw: f64, current: f64, card: DiodeCard, state: DiodeTemperature, metal_poly: f64) -> f64 {
-    let bottom = depletion_charge(vd, state.junction_capacitance, state.junction_potential, state.grading, card.fc);
-    let sidewall = sidewall_depletion_charge(vdsw, state.sidewall_capacitance, state.sidewall_potential, card.mjsw, card.fcs, state.bottom_offset);
+fn junction_charge(
+    vd: f64,
+    vdsw: f64,
+    current: f64,
+    card: DiodeCard,
+    state: DiodeTemperature,
+    metal_poly: f64,
+) -> f64 {
+    let bottom = depletion_charge(
+        vd,
+        state.junction_capacitance,
+        state.junction_potential,
+        state.grading,
+        card.fc,
+    );
+    let sidewall = sidewall_depletion_charge(
+        vdsw,
+        state.sidewall_capacitance,
+        state.sidewall_potential,
+        card.mjsw,
+        card.fcs,
+        state.bottom_offset,
+    );
     let recovery = soft_recovery(card);
     if recovery {
         bottom + sidewall + metal_poly * vd
@@ -574,7 +693,14 @@ fn junction_charge(vd: f64, vdsw: f64, current: f64, card: DiodeCard, state: Dio
 /// From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
 fn separate_sidewall_charge(vdsw: f64, card: DiodeCard, state: DiodeTemperature) -> f64 {
     if card.rsw.is_some() && !soft_recovery(card) {
-        sidewall_depletion_charge(vdsw, state.sidewall_capacitance, state.sidewall_potential, card.mjsw, card.fcs, state.bottom_offset)
+        sidewall_depletion_charge(
+            vdsw,
+            state.sidewall_capacitance,
+            state.sidewall_potential,
+            card.mjsw,
+            card.fcs,
+            state.bottom_offset,
+        )
     } else {
         0.0
     }
@@ -861,9 +987,35 @@ analog for Diode {
     } else {
         state.critical_sidewall
     };
-    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
+    let vd = limit(
+        ai,
+        |new, old| junction_limit(
+            new,
+            old,
+            state.vte,
+            state.vtebrk,
+            state.critical,
+            bv.is_some(),
+            state.breakdown,
+        ),
+        seed,
+        b: k,
+    );
     let vdsw = if separate {
-        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
+        limit(
+            asw,
+            |new, old| junction_limit(
+                new,
+                old,
+                state.vtesw,
+                state.vtebrk,
+                state.critical_sidewall,
+                bv.is_some(),
+                state.breakdown,
+            ),
+            seed_sidewall,
+            b: k,
+        )
     } else {
         vd
     };
@@ -954,7 +1106,12 @@ digital for Diode {
         let junction_voltage = v(ai, k);
         let current = i(ai, k);
         if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
-            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
+            emit(
+                "diode_current",
+                current: current.abs(),
+                voltage: voltage,
+                limit: id_max.unwrap(),
+            );
         }
         let kelvin = device_kelvin(temp, dtemp);
         let power = dissipated_power(current, junction_voltage, series_conductance(card, kelvin, scale)).abs();
@@ -965,7 +1122,13 @@ digital for Diode {
                 pd_max.unwrap()
             };
             if power > limit {
-                emit("diode_power", power: power, voltage: voltage, temperature: kelvin - CELSIUS_TO_KELVIN, limit: limit);
+                emit(
+                    "diode_power",
+                    power: power,
+                    voltage: voltage,
+                    temperature: kelvin - CELSIUS_TO_KELVIN,
+                    limit: limit,
+                );
             }
         }
     }
@@ -1228,9 +1391,35 @@ analog for GeometricDiode {
     } else {
         state.critical_sidewall
     };
-    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
+    let vd = limit(
+        ai,
+        |new, old| junction_limit(
+            new,
+            old,
+            state.vte,
+            state.vtebrk,
+            state.critical,
+            bv.is_some(),
+            state.breakdown,
+        ),
+        seed,
+        b: k,
+    );
     let vdsw = if separate {
-        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
+        limit(
+            asw,
+            |new, old| junction_limit(
+                new,
+                old,
+                state.vtesw,
+                state.vtebrk,
+                state.critical_sidewall,
+                bv.is_some(),
+                state.breakdown,
+            ),
+            seed_sidewall,
+            b: k,
+        )
     } else {
         vd
     };
@@ -1321,7 +1510,12 @@ digital for GeometricDiode {
         let junction_voltage = v(ai, k);
         let current = i(ai, k);
         if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
-            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
+            emit(
+                "diode_current",
+                current: current.abs(),
+                voltage: voltage,
+                limit: id_max.unwrap(),
+            );
         }
         let kelvin = device_kelvin(temp, dtemp);
         let power = dissipated_power(current, junction_voltage, series_conductance(card, kelvin, scale)).abs();
@@ -1332,7 +1526,13 @@ digital for GeometricDiode {
                 pd_max.unwrap()
             };
             if power > limit {
-                emit("diode_power", power: power, voltage: voltage, temperature: kelvin - CELSIUS_TO_KELVIN, limit: limit);
+                emit(
+                    "diode_power",
+                    power: power,
+                    voltage: voltage,
+                    temperature: kelvin - CELSIUS_TO_KELVIN,
+                    limit: limit,
+                );
             }
         }
     }
@@ -1571,9 +1771,35 @@ analog for DiodeSelfHeating {
     } else {
         state.critical_sidewall
     };
-    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
+    let vd = limit(
+        ai,
+        |new, old| junction_limit(
+            new,
+            old,
+            state.vte,
+            state.vtebrk,
+            state.critical,
+            bv.is_some(),
+            state.breakdown,
+        ),
+        seed,
+        b: k,
+    );
     let vdsw = if separate {
-        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
+        limit(
+            asw,
+            |new, old| junction_limit(
+                new,
+                old,
+                state.vtesw,
+                state.vtebrk,
+                state.critical_sidewall,
+                bv.is_some(),
+                state.breakdown,
+            ),
+            seed_sidewall,
+            b: k,
+        )
     } else {
         vd
     };
@@ -1677,14 +1903,23 @@ digital for DiodeSelfHeating {
         let junction_voltage = v(ai, k);
         let current = i(ai, k);
         if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
-            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
+            emit(
+                "diode_current",
+                current: current.abs(),
+                voltage: voltage,
+                limit: id_max.unwrap(),
+            );
         }
         let rise = if rth0.is_some() {
             potential(tj, gnd)
         } else {
             0.0
         };
-        let power = dissipated_power(current, junction_voltage, series_conductance(card, device_kelvin(temp, dtemp) + rise, scale)).abs();
+        let power = dissipated_power(
+            current,
+            junction_voltage,
+            series_conductance(card, device_kelvin(temp, dtemp) + rise, scale),
+        ).abs();
         let derating = rth0.is_some() && pd_max.is_some() && te_max.is_some() && tnom.is_some();
         if derating {
             let limit = derated_power(pd_max.unwrap(), rise, tnom.unwrap() + CELSIUS_TO_KELVIN, rth0.unwrap());
@@ -1692,7 +1927,12 @@ digital for DiodeSelfHeating {
                 emit("diode_power", power: power, voltage: voltage, temperature: rise, limit: limit);
             }
             if rise > te_max.unwrap() {
-                emit("diode_temperature", temperature: rise, voltage: voltage, limit: te_max.unwrap());
+                emit(
+                    "diode_temperature",
+                    temperature: rise,
+                    voltage: voltage,
+                    limit: te_max.unwrap(),
+                );
             }
         } else if pd_max.is_some() && power > pd_max.unwrap() {
             emit("diode_power", power: power, voltage: voltage, limit: pd_max.unwrap());
@@ -1966,9 +2206,35 @@ analog for GeometricDiodeSelfHeating {
     } else {
         state.critical_sidewall
     };
-    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
+    let vd = limit(
+        ai,
+        |new, old| junction_limit(
+            new,
+            old,
+            state.vte,
+            state.vtebrk,
+            state.critical,
+            bv.is_some(),
+            state.breakdown,
+        ),
+        seed,
+        b: k,
+    );
     let vdsw = if separate {
-        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
+        limit(
+            asw,
+            |new, old| junction_limit(
+                new,
+                old,
+                state.vtesw,
+                state.vtebrk,
+                state.critical_sidewall,
+                bv.is_some(),
+                state.breakdown,
+            ),
+            seed_sidewall,
+            b: k,
+        )
     } else {
         vd
     };
@@ -2072,14 +2338,23 @@ digital for GeometricDiodeSelfHeating {
         let junction_voltage = v(ai, k);
         let current = i(ai, k);
         if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
-            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
+            emit(
+                "diode_current",
+                current: current.abs(),
+                voltage: voltage,
+                limit: id_max.unwrap(),
+            );
         }
         let rise = if rth0.is_some() {
             potential(tj, gnd)
         } else {
             0.0
         };
-        let power = dissipated_power(current, junction_voltage, series_conductance(card, device_kelvin(temp, dtemp) + rise, scale)).abs();
+        let power = dissipated_power(
+            current,
+            junction_voltage,
+            series_conductance(card, device_kelvin(temp, dtemp) + rise, scale),
+        ).abs();
         let derating = rth0.is_some() && pd_max.is_some() && te_max.is_some() && tnom.is_some();
         if derating {
             let limit = derated_power(pd_max.unwrap(), rise, tnom.unwrap() + CELSIUS_TO_KELVIN, rth0.unwrap());
@@ -2087,7 +2362,12 @@ digital for GeometricDiodeSelfHeating {
                 emit("diode_power", power: power, voltage: voltage, temperature: rise, limit: limit);
             }
             if rise > te_max.unwrap() {
-                emit("diode_temperature", temperature: rise, voltage: voltage, limit: te_max.unwrap());
+                emit(
+                    "diode_temperature",
+                    temperature: rise,
+                    voltage: voltage,
+                    limit: te_max.unwrap(),
+                );
             }
         } else if pd_max.is_some() && power > pd_max.unwrap() {
             emit("diode_power", power: power, voltage: voltage, limit: pd_max.unwrap());

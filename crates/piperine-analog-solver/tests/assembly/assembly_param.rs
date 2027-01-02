@@ -21,10 +21,10 @@ use std::sync::OnceLock;
 #[test]
 fn a_flow_term_has_its_declared_derivative_against_a_param() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(2, &[]);
+    let (mut net, n) = Circuits::netlist(2, &[]);
     let r = 2.0e3;
     let res = Circuits::instance("r1", m.resistor, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![res], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![res], &mut net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(r));
     let x = [0.7, 0.2];
 
@@ -41,9 +41,9 @@ fn a_flow_term_has_its_declared_derivative_against_a_param() {
 #[test]
 fn a_ddt_term_has_no_equilibrium_derivative() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(2, &[]);
+    let (mut net, n) = Circuits::netlist(2, &[]);
     let cap = Circuits::instance("c1", m.capacitor, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![cap], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![cap], &mut net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1e-6));
     assert_eq!(ParamCircuits::moved(&mut assembly, &[0.4, 0.1], 1.0), [0.0, 0.0]);
 }
@@ -52,10 +52,10 @@ fn a_ddt_term_has_no_equilibrium_derivative() {
 fn a_delay_term_has_the_derivative_of_its_present_value_at_an_equilibrium() {
     // At an equilibrium a delayed value is the present one: F = g*v + g*v, so dF/dg = 2*v, one half from the `DELAY` term.
     static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let module = ShapeParts::module_of::<DelayedConductance>(&MODULE, "DelayedConductance");
     let device = Circuits::instance("x1", module, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![device], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![device], &mut net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1.0e-3));
     AssemblySolves::close(ParamCircuits::moved(&mut assembly, &[0.7], 1.0)[0], 1.4, 1e-14, "both terms");
 }

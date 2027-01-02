@@ -1,6 +1,6 @@
 //! The pinned compiler Piperine downloads on first use when neither `PIPERINE_RUSTC` nor `rustc`
 //! on `PATH` gives a usable one: `rustc` and `rust-std` of one release for the host target (and
-//! `rust-mingw` on Windows, the self-contained linker), fetched from the Rust distribution server
+//! `rust-mingw` on Windows, the import libraries and start objects a link needs), fetched from the Rust distribution server
 //! or a mirror, checked against the SHA-256 written here and unpacked by Piperine itself; no
 //! downloaded script is ever run.
 
@@ -49,9 +49,10 @@ impl Toolchain {
         ("aarch64-apple-darwin", "rust-std", "49dc82ff5b6fb033baa6e85635ed9cf07a27e5297a22314808ab4cf65a81335a"),
         ("x86_64-apple-darwin", "rustc", "a0cf817df78615a10f4d0d29dbaafd657027e1a3665be728d0f19e341c8671bb"),
         ("x86_64-apple-darwin", "rust-std", "57a2c40ea919c06c4cd9ff4fc8b26e309c00c112538ea522227251e8ccc1f931"),
-        ("x86_64-pc-windows-gnu", "rustc", "c97a98af7a8c84cee611a9a8a5bba6a804f82b09899a2e451a33b5934d684542"),
-        ("x86_64-pc-windows-gnu", "rust-std", "47bceabaceabc4de97e20f7470d9973fb20e844986da01b3a31cf28e24596660"),
-        ("x86_64-pc-windows-gnu", "rust-mingw", "14fc86abb02d7d0575eb38a738161dcd87aa4032e091cce3424e78321b145e5e"),
+        // The LLVM flavour of MinGW: none of it is GCC's, so whoever packs it hands out no GPL object code.
+        ("x86_64-pc-windows-gnullvm", "rustc", "83512f35f96d874acee08d7f3a7f36063cbc4c17e19b6cf1b10391e88fad4492"),
+        ("x86_64-pc-windows-gnullvm", "rust-std", "b3af25904ddbd12d60f88ebda1c335e74eaaa207b83de3236d9eeaafcf1fd53c"),
+        ("x86_64-pc-windows-gnullvm", "rust-mingw", "25f854e887f1d227fd179efbfe6d7077013b913577a1b4edc28c6c1fbdb4e82a"),
     ];
 
     /// The toolchain of `release` for `target`, made of `components`.
@@ -85,7 +86,7 @@ impl Toolchain {
             ("linux", "aarch64") => Some("aarch64-unknown-linux-gnu"),
             ("macos", "aarch64") => Some("aarch64-apple-darwin"),
             ("macos", "x86_64") => Some("x86_64-apple-darwin"),
-            ("windows", "x86_64") => Some("x86_64-pc-windows-gnu"),
+            ("windows", "x86_64") => Some("x86_64-pc-windows-gnullvm"),
             _ => None,
         }
     }
@@ -120,8 +121,8 @@ impl Toolchain {
     /// there. One process provisions at a time (a lock file beside the toolchain); every
     /// archive is checked against its SHA-256 before it is unpacked; the toolchain appears
     /// complete or not at all (one rename), and what a failed or interrupted attempt left is
-    /// removed.
-    pub fn provision(&self, root: &Path, mirror: &Mirror) -> Result<PathBuf, TranspileError> {
+    /// removed. `passed_over` says why a compiler that is there is not used, told with the download.
+    pub fn provision(&self, root: &Path, mirror: &Mirror, passed_over: Option<&str>) -> Result<PathBuf, TranspileError> {
         let home = self.home(root);
         if home.is_dir() {
             return Ok(self.rustc(root));
@@ -135,7 +136,7 @@ impl Toolchain {
         }
         let staging = root.join(format!("{name}.partial"));
         let downloads = root.join(format!("{name}.download"));
-        let attempt = self.assemble(&staging, &downloads, mirror);
+        let attempt = self.assemble(&staging, &downloads, mirror, passed_over);
         let _ = std::fs::remove_dir_all(&downloads);
         match attempt.and_then(|()| std::fs::rename(&staging, &home).map_err(|e| failure(e.to_string()))) {
             Ok(()) => Ok(self.rustc(root)),
@@ -148,7 +149,7 @@ impl Toolchain {
 
     /// Downloads every component into `downloads` and unpacks it into `staging`, both emptied
     /// first, so the caller can move a complete `staging` into place.
-    fn assemble(&self, staging: &Path, downloads: &Path, mirror: &Mirror) -> Result<(), TranspileError> {
+    fn assemble(&self, staging: &Path, downloads: &Path, mirror: &Mirror, passed_over: Option<&str>) -> Result<(), TranspileError> {
         for leftover in [staging, downloads] {
             if leftover.exists() {
                 std::fs::remove_dir_all(leftover)
@@ -159,7 +160,8 @@ impl Toolchain {
             std::fs::create_dir_all(dir).map_err(|e| TranspileError::Toolchain { directory: dir.to_path_buf(), cause: e.to_string() })?;
         }
         eprintln!(
-            "piperine: Piperine needs `rustc` and none is usable; downloading Rust {} for {} once into {}",
+            "piperine: Piperine needs `rustc` and none is usable{}; downloading Rust {} for {} once into {}",
+            passed_over.map_or_else(String::new, |why| format!(" ({why})")),
             self.release,
             self.target,
             staging.parent().unwrap_or(staging).display()
@@ -182,7 +184,7 @@ mod tests {
     #[test]
     fn every_supported_host_has_a_compiler_and_its_standard_library() {
         for target in
-            ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-gnu"]
+            ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-gnullvm"]
         {
             let toolchain = Toolchain::pinned(target).expect(target);
             let files: Vec<&str> = toolchain.components().iter().map(|c| c.file.as_str()).collect();
@@ -190,8 +192,8 @@ mod tests {
             assert!(files.contains(&format!("rust-std-1.98.0-{target}.tar.gz").as_str()), "{files:?}");
             assert!(toolchain.components().iter().all(|c| c.sha256.len() == 64), "{target}");
         }
-        let windows = Toolchain::pinned("x86_64-pc-windows-gnu").unwrap();
-        assert!(windows.components().iter().any(|c| c.file.starts_with("rust-mingw-")), "the self-contained linker");
+        let windows = Toolchain::pinned("x86_64-pc-windows-gnullvm").unwrap();
+        assert!(windows.components().iter().any(|c| c.file.starts_with("rust-mingw-")), "the import libraries");
         assert!(windows.rustc(std::path::Path::new("/c")).ends_with("bin/rustc.exe"));
         assert!(Toolchain::pinned("riscv64gc-unknown-linux-gnu").is_none());
     }

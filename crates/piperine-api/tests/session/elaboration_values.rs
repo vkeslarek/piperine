@@ -851,7 +851,7 @@ fn a_node_of_an_array_is_named_by_a_let_of_the_iteration_and_a_repeat_nests_in_a
     // §1.4.7, §11 rule 12: `other` is 1 and then 0, a constant of each iteration. `x[e][m]` is 1 + 10 e + m, so with 100 times the second
     // the row 1 gives 11 + 100 * 12 = 1211 and the row 0 gives 1 + 100 * 2 = 201; at the operating point `delay` gives the value it reads.
     // §1.2.3: `sums` adds the diagonal of the 2 by 2 matrix through a repeat of a repeat over `N`, 1 + 4 = 5.
-    for read in ["v(x[other][k])", "delay(x[other][k], 1n, None)", "v(x[again][k])", "delay(w[other][k], 1n, None)"] {
+    for read in ["v(x[other][k])", "delay(x[other][k], 1n)", "v(x[again][k])", "delay(w[other][k], 1n)"] {
         let design = format!(
             "fn sums<const N: usize>(m: [[f64; N]; N]) -> f64 {{ let a = [[0.0; N]; N]; for i in 0..N {{ a[i][i] = 1.0; }} let t = 0.0; for i in 0..N {{ for j in 0..N {{ t += a[i][j] * m[i][j]; }} }} t }}\n\
              module Rows<const N: usize>(y: [Electrical; 2], z: Electrical) {{ m: [[f64; N]; N]; let s = sums(m); signal x: [[Electrical; 2]; 2]; signal w: [[VSignal; 2]; 2]; }}\n\

@@ -12,7 +12,7 @@ use super::array_places::ElementRun;
 use super::carrier_arrays::ArrayShape;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, PomResolution, BundlePlace};
 
 /// One element of an array carrier a source form names, lowered.
 #[derive(Clone, Copy, Debug)]
@@ -132,41 +132,23 @@ impl DigitalLowering<'_, '_, '_> {
         if self.names_a_range(&indexes) {
             return ElementLookup::No;
         }
+        // a part of a value that has a history of its own is an element where the run picks it (`part_histories.rs`)
+        let written = self.state.design.inside_parentheses(expr);
+        if self.state.types.is_part_history(written) {
+            return self.history_element(scope, written);
+        }
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = self.generated_carrier_levels(scope, at);
         // a field of an element of an array of bundles (`rx[k].valid`) is that element of its leaf (struct of arrays, `bundles.rs`)
         let bundled = self.structure().bundle_leaf(scope, at);
         // a handle bound to an element is that element
         if indexes.is_empty() && generated.is_empty() && !self.structure().is_bundle_element_field(scope, at) {
-            let bound = match &self.state.design.expression_node(at).kind {
-                BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                    Some(PomResolution::Declaration(decl)) => scope.digital.handles.get(&decl).copied(),
-                    _ => None,
-                },
-                _ => None,
-            };
-            return match bound {
-                Some(bound) if bound != at => self.element_lookup(scope, bound),
-                _ => ElementLookup::No,
-            };
+            return self.element_of_a_handle(scope, at);
         }
         let span = self.state.design.expression_node(expr).span;
-        let (frame, decl) = match bundled {
-            Some(place) => {
-                indexes.splice(0..0, place.elements);
-                (scope.values.frame, place.declaration)
-            }
-            // an array of carriers of a placed child (`c.q[1]`, §8.2.8)
-            None if self.structure().names_child_item(at) => {
-                let Some((frame, item, elements)) = self.structure().reached_place(scope, at) else { return ElementLookup::Failed };
-                indexes.splice(0..0, elements);
-                (frame, item)
-            }
-            None => {
-                let BodyExpressionKind::Path(path) = self.state.design.expression_node(at).kind.clone() else { return ElementLookup::No };
-                let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else { return ElementLookup::No };
-                (scope.values.frame, decl)
-            }
+        let (frame, decl) = match self.element_place(scope, at, bundled, &mut indexes) {
+            Ok(place) => place,
+            Err(lookup) => return lookup,
         };
         if self.state.types.carrier_array(decl).is_none() {
             return ElementLookup::No;
@@ -189,6 +171,43 @@ impl DigitalLowering<'_, '_, '_> {
             return ElementLookup::Failed;
         };
         self.element_among(scope, (ArrayBase::of_carrier(carrier), &shape), (&generated, &indexes), span)
+    }
+
+    /// The element a name with no index reads: that of the handle it is bound to, when it is bound to one.
+    fn element_of_a_handle(&mut self, scope: &mut ElaboratorScope, at: BodyExpressionId) -> ElementLookup {
+        let bound = match &self.state.design.expression_node(at).kind {
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(PomResolution::Declaration(decl)) => scope.digital.handles.get(&decl).copied(),
+                _ => None,
+            },
+            _ => None,
+        };
+        match bound {
+            Some(bound) if bound != at => self.element_lookup(scope, bound),
+            _ => ElementLookup::No,
+        }
+    }
+
+    /// The frame and declaration of the array an indexed name reads, `indexes` gaining the elements the path to it
+    /// chooses; `Err` with the answer where the name reaches no declaration.
+    fn element_place(&mut self, scope: &mut ElaboratorScope, at: BodyExpressionId, bundled: Option<BundlePlace>, indexes: &mut Vec<BodyExpressionId>) -> Result<(usize, DeclarationId), ElementLookup> {
+        Ok(match bundled {
+            Some(place) => {
+                indexes.splice(0..0, place.elements);
+                (scope.values.frame, place.declaration)
+            }
+            // an array of carriers of a placed child (`c.q[1]`, §8.2.8)
+            None if self.structure().names_child_item(at) => {
+                let Some((frame, item, elements)) = self.structure().reached_place(scope, at) else { return Err(ElementLookup::Failed) };
+                indexes.splice(0..0, elements);
+                (frame, item)
+            }
+            None => {
+                let BodyExpressionKind::Path(path) = self.state.design.expression_node(at).kind.clone() else { return Err(ElementLookup::No) };
+                let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else { return Err(ElementLookup::No) };
+                (scope.values.frame, decl)
+            }
+        })
     }
 
     /// What `(fixed, indexes)` name of the array at `base` of shape `shape`: an element, or a sub-array for fewer indexes than

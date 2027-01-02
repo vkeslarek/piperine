@@ -23,7 +23,7 @@ impl GapRun {
         let file = directory.path().join("gap.msl");
         std::fs::write(&file, DESIGN).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let params = param.map(|path| (path.to_string(), 2000.0)).into_iter().collect();
+        let params = param.map(|path| (path.to_string(), piperine_api::HostValue::Real(2000.0))).into_iter().collect();
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: print.iter().map(|name| name.to_string()).collect(), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;

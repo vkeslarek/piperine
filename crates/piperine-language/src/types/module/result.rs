@@ -4,7 +4,7 @@
 //! directly on its input (§8.3.5).
 
 use crate::msl::Span;
-use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, ModuleData, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, ModuleData, PomResolution};
 
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
@@ -76,12 +76,12 @@ impl ModuleTyping<'_, '_> {
     /// position. Returns false for any other expression.
     pub(in crate::types) fn event_result_out_of_place(&mut self, expr: BodyExpressionId) -> bool {
         let node = self.state.design.expression_node(expr).clone();
-        let BodyExpressionKind::Call { class: CallClass::Instance { module: Some(module), .. }, .. } = &node.kind else { return false };
+        let Some(Callee::Module(module)) = self.state.result.callees.get(&expr).copied() else { return false };
         // a placement already refused where it stands (a reaction body, a function body) is reported there, by the judge
         if self.state.positions.holds_misplaced(expr) {
             return true;
         }
-        let name = self.state.design.declaration_data(*module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+        let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let file = self.file_of_expression(expr);
         let message = format!("the `Event` result of `{name}` is read outside an event position, where an event could not be written (§8.3.10)");
         self.coded(file, "E0354", node.span, message, "an `Event` result outside an event position");

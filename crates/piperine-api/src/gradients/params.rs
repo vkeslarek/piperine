@@ -6,7 +6,7 @@ use piperine_plan::{GradientReach, GradientReads};
 
 use super::{GradientAvailability, NoGradientReason};
 use crate::failure::Failure;
-use crate::request::{RequestAnalysis, RunSpec};
+use crate::request::RunSpec;
 use crate::session::{ParamPath, ParamTarget};
 
 /// The params a request differentiates by, those of `gradients` or of the `wrt` of a `sens` run, and those it gives no gradient.
@@ -48,7 +48,7 @@ impl GradientParams {
 
     /// The param `entry` names, whole or by one of its leaves; `None` for one that is fixed at elaboration.
     fn named(ir: &Ir, entry: &str) -> Result<Option<ParamPath>, Failure> {
-        match ParamTarget::resolve_text(ir, ir.top().path(), entry) {
+        match ParamTarget::resolve(ir, ir.top().path(), entry, None) {
             Ok(target) => Ok(Some(target.param)),
             Err(Failure::Host { code: "E0803", .. }) => Ok(None),
             Err(refusal) => Err(refusal),
@@ -79,7 +79,7 @@ impl GradientParams {
     /// `P0010` for an analysis that computes no gradient. The rules of the keys refuse it first in a request read from a manifest
     /// or a command line; a host may write its request itself.
     fn refuse_analysis(spec: &RunSpec) -> Result<(), Failure> {
-        if spec.gradients.is_empty() || matches!(spec.analysis, RequestAnalysis::Op | RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. }) {
+        if spec.gradients.is_empty() || spec.analysis.gives_gradients() {
             return Ok(());
         }
         let message = format!("run `{}`: `gradients` is not read by a `{}` run: `op`, `dc` and `transient` give gradients", spec.name, spec.analysis.name());

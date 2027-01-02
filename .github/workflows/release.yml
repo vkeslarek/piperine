@@ -3,9 +3,10 @@
 # downloads the pinned compiler (crates/piperine-transpile/src/toolchain), which is the
 # path a user without Rust takes.
 #
-# Run it by hand with a version (`0.3.0`); the release is tagged `v0.3.0` at the commit the
-# run was started on. Pushing a `v*` tag runs it too. The version must equal the workspace
-# version in Cargo.toml.
+# Run it by hand with a version (`0.3.0`): the run builds, tests and keeps the five archives as
+# artifacts of the run, and publishes nothing. With `publish` checked it also publishes them: the
+# release is tagged `v0.3.0` at the commit the run was started on. Pushing a `v*` tag publishes
+# too. The version must equal the workspace version in Cargo.toml.
 name: Release
 
 on:
@@ -14,11 +15,15 @@ on:
       version:
         description: 'Version to release, without the v (e.g. 0.3.0)'
         required: true
+      publish:
+        description: 'Publish the GitHub release (off: build the archives only)'
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -84,6 +89,17 @@ jobs:
           CARGO_PROFILE_RELEASE_STRIP: 'true'
         run: cargo build --release --locked -p piperine-cli --target ${{ matrix.target }}
 
+      # The C library of the machine that builds sets the oldest system the binary runs on: 2.35.
+      - name: The binary asks for no newer C library than 2.35
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          asked=$(objdump -T "target/${{ matrix.target }}/release/piperine" | grep '\*UND\*' | grep -o 'GLIBC_[0-9][0-9.]*' | sort -Vu | tail -1)
+          echo "the newest the binary asks for: $asked"
+          if [ "$(printf '%s\n' GLIBC_2.35 "$asked" | sort -V | tail -1)" != GLIBC_2.35 ]; then
+            echo "::error::the binary asks for $asked, newer than GLIBC_2.35"; exit 1
+          fi
+
       - name: Smoke test with no Rust on PATH
         shell: bash
         run: |
@@ -137,7 +153,10 @@ jobs:
   release:
     name: Publish
     needs: [version, build]
+    if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -161,7 +180,7 @@ jobs:
           body: |
             Prebuilt `piperine` for Linux (x86_64, aarch64), macOS (Apple silicon, Intel) and Windows (x86_64).
             No Rust installation is needed: the first compiled run downloads a pinned Rust compiler once into the
-            user cache. Linux needs a C linker (`sudo apt install build-essential` or `sudo dnf install gcc`); macOS
+            user cache. Linux and Windows need nothing more: that compiler links by itself. macOS
             needs the Xcode Command Line Tools (`xcode-select --install`). Verify downloads against `SHA256SUMS`.
           files: |
             artifacts/piperine-*

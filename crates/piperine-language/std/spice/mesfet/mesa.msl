@@ -1,5 +1,5 @@
 // Derived from ngspice-47: src/spicelib/devices/mesa/mesaload.c, src/spicelib/devices/mesa/mesasetup.c, src/spicelib/devices/mesa/mesatemp.c, src/spicelib/devices/mesa/mesaacl.c, src/spicelib/devices/mesa/mesaask.c.
-// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+// Copyright 1993: T. Ytterdal, K. Lee, M. Shur and T. A. Fjeldly. All rights reserved. Modified BSD licence of ngspice; see `std/spice/NOTICE`.
 
 //! The MESA model of a GaAs MESFET of ngspice (`Z`, levels 2, 3 and 4, Ytterdal): the channel current with its knee and
 //! its subthreshold tail, the two gate junctions with their reverse leakage, the gate charges of the three levels, the
@@ -378,9 +378,7 @@ fn level_four_channel(channel: MesaChannel, vgs: f64, vds: f64, von: f64, lambda
         let knee_ratio = (vds / vsate).powf(channel.m_knee);
         let knee_root = (1.0 + knee_ratio).powf(1.0 / channel.m_knee);
         let current = gch * (vds * (1.0 + lambda * vds) / knee_root);
-        let cgcm = 1.0
-            / (1.0 / channel.cas * channel.d / channel.epsi
-                + 1.0 / channel.cbs * etavth / CHARGE / channel.density * (-vgt / etavth).exp());
+        let cgcm = 1.0 / (1.0 / channel.cas * channel.d / channel.epsi + 1.0 / channel.cbs * etavth / CHARGE / channel.density * (-vgt / etavth).exp());
         let cgc = channel.width * channel.length * cgcm / (1.0 + saturation_ratio).powf(1.0 + 1.0 / channel.gamma);
         channel_operation(current, channel.fringing_capacitance, cgc, vsate, vdse)
     }
@@ -600,9 +598,18 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
         _ => CHARGE * w / l * mobility,
     };
     let width_beta = 2.0 * GALLIUM_ARSENIDE_PERMITTIVITY * vs * zeta * w / d_active;
-    let eta_at_temperature = eta * (1.0 + source_kelvin / match teta0 { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => LARGEST_VALUE }) + (teta1 + CELSIUS_TO_KELVIN) / source_kelvin;
-    let lambda_at_temperature = lambda * (1.0 - source_kelvin / match tlambda { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => LARGEST_VALUE });
-    let lambda_high_frequency_at_temperature = lambda_high_frequency * (1.0 - source_kelvin / match tlambda { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => LARGEST_VALUE });
+    let eta_at_temperature = eta * (1.0 + source_kelvin / match teta0 {
+        Some(celsius) => celsius + CELSIUS_TO_KELVIN,
+        None => LARGEST_VALUE,
+    }) + (teta1 + CELSIUS_TO_KELVIN) / source_kelvin;
+    let lambda_at_temperature = lambda * (1.0 - source_kelvin / match tlambda {
+        Some(celsius) => celsius + CELSIUS_TO_KELVIN,
+        None => LARGEST_VALUE,
+    });
+    let lambda_high_frequency_at_temperature = lambda_high_frequency * (1.0 - source_kelvin / match tlambda {
+        Some(celsius) => celsius + CELSIUS_TO_KELVIN,
+        None => LARGEST_VALUE,
+    });
     let density_depth = match level {
         MesaLevel::Level3 => du,
         _ => d_active,
@@ -697,10 +704,7 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
     // mesaacl.c: in a small-signal sweep the output conductance moves to lambdahf around the frequency fl
     let small_signal_sweep = (analysis(Analysis::Ac) || analysis(Analysis::Noise)) && !is_static();
     let channel_lambda = if transition_width != 0.0 && small_signal_sweep {
-        lambda_at_temperature
-            + 0.5
-                * (lambda_high_frequency_at_temperature - lambda_at_temperature)
-                * (1.0 + ((freq() - transition_frequency) / transition_width).tanh())
+        lambda_at_temperature + 0.5 * (lambda_high_frequency_at_temperature - lambda_at_temperature) * (1.0 + ((freq() - transition_frequency) / transition_width).tanh())
     } else {
         lambda_at_temperature
     };

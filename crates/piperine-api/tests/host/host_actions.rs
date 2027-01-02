@@ -132,7 +132,7 @@ fn a_drive_of_the_wrong_type_is_e0802() {
     // HII-12 AC 4: `clk` is a bit and `level` a u8: a real, an integer for the bit and 300 for
     // the u8 are not their types; the refusal names the port
     let mut s = ActionSession::transient(1e-6, &[]);
-    for (port, value) in [("clk", HostValue::Real(1.0)), ("clk", HostValue::Integer(1)), ("level", HostValue::Integer(300)), ("level", HostValue::Bool(true)), ("level", HostValue::Pattern("1".into()))] {
+    for (port, value) in [("clk", HostValue::Real(1.0)), ("clk", HostValue::Integer(1)), ("level", HostValue::Integer(300)), ("level", HostValue::Bool(true))] {
         match s.drive(port, value, At::Start).expect_err(port) {
             Failure::Host { code: "E0802", message } => assert!(message.contains(port), "{message}"),
             other => panic!("E0802, found {other}"),
@@ -217,15 +217,17 @@ fn a_timed_set_of_a_structural_param_is_e0803() {
     // is structural, and a set of it at 0.5 us is refused naming it, while a set of a param that is
     // not structural is not
     let s = ActionSession::grid(&["a"]);
-    let marked = serde_json::to_string(Advanced::ir(&s)).expect("serialize").replace("\"structural\":false", "\"structural\":true");
+    let written = serde_json::to_string(Advanced::ir(&s)).expect("serialize");
+    let marked = written.replace("\"structure\":\"Free\"", "\"structure\":\"Whole\"");
+    assert_ne!(marked, written, "the IR holds the params to mark");
     let ir: piperine_ir::Ir = serde_json::from_str(&marked).expect("deserialize");
     let r = ParamPath::resolve(&ir, ir.top().path(), "r1.r").expect("resolves");
-    match r.refuse_structural(&ir, &ExternalStructure::NONE).expect_err("structural") {
+    match r.refuse_structural(&ir, &ExternalStructure::NONE, None, &HostValue::Real(1.0)).expect_err("structural") {
         Failure::Host { code: "E0803", message } => assert!(message.contains("Top.r1.r"), "{message}"),
         other => panic!("E0803, found {other}"),
     }
     let plain = ParamPath::resolve(Advanced::ir(&s), Advanced::ir(&s).top().path(), "r1.r").expect("resolves");
-    plain.refuse_structural(Advanced::ir(&s), &ExternalStructure::NONE).expect("a param the elaborator leaves unmarked is not refused");
+    plain.refuse_structural(Advanced::ir(&s), &ExternalStructure::NONE, None, &HostValue::Real(1.0)).expect("a param the elaborator leaves unmarked is not refused");
 }
 
 #[test]

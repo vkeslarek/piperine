@@ -17,7 +17,7 @@
 
 use super::patterns::PatternSubject;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, FunctionId, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, FunctionId, ExpressionId, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, BodyPatternKind};
@@ -679,8 +679,8 @@ impl ValueLowering<'_, '_, '_> {
                 let zero = self.emit(Expression::Integer(0), ValueType::UnsignedInteger(64), origin.clone());
                 Some(self.emit(Expression::Binary { operator: BinaryOp::Eq, left: length, right: zero }, ValueType::Bool, origin))
             }
-            CalleeMethod::RangeContains => self.lower_range_contains(scope, recv, args[0], origin),
-            CalleeMethod::RangeIsEmpty => self.lower_range_is_empty(scope, recv, origin),
+            CalleeMethod::RangeContains => self.held_range_contains(scope, recv, args[0], origin),
+            CalleeMethod::RangeIsEmpty => self.held_range_is_empty(scope, recv, origin),
             CalleeMethod::ArrayContains => {
                 // the receiver, then the value sought (§1.5.18)
                 let sequence = Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() };
@@ -757,11 +757,28 @@ impl ValueLowering<'_, '_, '_> {
         let j = self.read(scope, counter, &origin);
         let mut body = LoopBody::default();
         let element = self.element(scope, &prepared, prepared.stages.len(), j, &mut body, &origin)?;
+        self.consume_element(scope, consumer, written, (accumulator, element), (&mut body, &origin))?;
+        let guarded = self.guarded(body, &origin);
+        stmts.push(self.loop_over(&prepared, counter, guarded, &origin));
+        let result = self.read(scope, accumulator, &origin);
+        let result_ty = self.type_of(result);
+        Some(self.emit(Expression::Block { statements: stmts, value: Some(result) }, result_ty, origin))
+    }
+
+    /// The statements one element adds to the accumulator of `consumer`, written into the loop `body`.
+    fn consume_element(
+        &mut self,
+        scope: &mut ElaboratorScope,
+        consumer: Consumer,
+        written: Option<WrittenSum>,
+        (accumulator, element): (u32, ExpressionId),
+        (body, origin): (&mut LoopBody, &IrOrigin),
+    ) -> Option<()> {
         let own = Place { local: accumulator, path: Vec::new() };
         match consumer {
             Consumer::Sum(_) => match written {
                 Some(written) => {
-                    let held = self.read(scope, accumulator, &origin);
+                    let held = self.read(scope, accumulator, origin);
                     let next = self.emit(Expression::Call { function: written.add, arguments: vec![held, element] }, written.result, origin.clone());
                     body.statements.push(self.statement(Statement::Assign { place: own, operator: None, value: next }));
                 }
@@ -772,33 +789,29 @@ impl ValueLowering<'_, '_, '_> {
                 body.statements.push(self.statement(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: one }));
             }
             Consumer::Fold(closure) => {
-                let held = self.read(scope, accumulator, &origin);
-                let next = self.call_closure(scope, closure, &[held, element], &mut body)?;
+                let held = self.read(scope, accumulator, origin);
+                let next = self.call_closure(scope, closure, &[held, element], body)?;
                 body.statements.push(self.statement(Statement::Assign { place: own, operator: None, value: next }));
             }
             Consumer::Any(closure) => {
-                let found = self.call_closure(scope, closure, &[element], &mut body)?;
+                let found = self.call_closure(scope, closure, &[element], body)?;
                 let settled = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
-                self.settle_and_leave(&mut body, found, (accumulator, settled), &origin);
+                self.settle_and_leave(body, found, (accumulator, settled), origin);
             }
             Consumer::All(closure) => {
-                let holds = self.call_closure(scope, closure, &[element], &mut body)?;
+                let holds = self.call_closure(scope, closure, &[element], body)?;
                 let fails = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: holds }, ValueType::Bool, origin.clone());
                 let settled = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
-                self.settle_and_leave(&mut body, fails, (accumulator, settled), &origin);
+                self.settle_and_leave(body, fails, (accumulator, settled), origin);
             }
             Consumer::Contains(sought) => {
-                let wanted = self.read(scope, sought.local, &origin);
-                let equal = self.equal_values(scope, sought.call, &sought.element, (element, wanted), &origin)?;
+                let wanted = self.read(scope, sought.local, origin);
+                let equal = self.equal_values(scope, sought.call, &sought.element, (element, wanted), origin)?;
                 let settled = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
-                self.settle_and_leave(&mut body, equal, (accumulator, settled), &origin);
+                self.settle_and_leave(body, equal, (accumulator, settled), origin);
             }
         }
-        let guarded = self.guarded(body, &origin);
-        stmts.push(self.loop_over(&prepared, counter, guarded, &origin));
-        let result = self.read(scope, accumulator, &origin);
-        let result_ty = self.type_of(result);
-        Some(self.emit(Expression::Block { statements: stmts, value: Some(result) }, result_ty, origin))
+        Some(())
     }
 
     /// What the loop of the `sum` call `call` of values of type `ty` adds with: the instance of the element's written `add`,
@@ -841,54 +854,14 @@ impl ValueLowering<'_, '_, '_> {
         self.statement(Statement::Expression(leave))
     }
 
-    /// `r.contains(x)` of a range (H.6 rule 1): each bound the range has is tested.
-    fn lower_range_contains(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, sought: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        let Some((lo, hi, inclusive)) = self.range_parts(scope, recv) else { return self.held_range_contains(scope, recv, sought, origin) };
-        // the bounds and the value sought are evaluated once each, in the order they are written (§1.5.18)
-        let (mut statements, mut tests) = (Vec::new(), Vec::new());
-        let writes = [lo, hi, Some(sought)].into_iter().flatten().any(|operand| self.assigns(operand) || self.has_effect(operand));
-        let low = match lo {
-            Some(lo) => Some(self.held_operand(scope, &mut statements, ("low", lo), writes, &origin)?),
-            None => None,
-        };
-        let high = match hi {
-            Some(hi) => Some(self.held_operand(scope, &mut statements, ("high", hi), writes, &origin)?),
-            None => None,
-        };
-        let sought = self.reread_operand(scope, &mut statements, ("sought", sought), &origin)?;
-        if let Some(low) = low {
-            let value = self.read_again(sought);
-            tests.push(self.emit(Expression::Binary { operator: BinaryOp::LessEqual, left: low, right: value }, ValueType::Bool, origin.clone()));
-        }
-        if let Some(high) = high {
-            let value = self.read_again(sought);
-            let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
-            tests.push(self.emit(Expression::Binary { operator: op, left: value, right: high }, ValueType::Bool, origin.clone()));
-        }
-        let mut result = match tests.pop() {
-            Some(last) => last,
-            None => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
-        };
-        while let Some(earlier) = tests.pop() {
-            result = self.emit(Expression::Binary { operator: BinaryOp::And, left: earlier, right: result }, ValueType::Bool, origin.clone());
-        }
-        Some(self.after(statements, result, &origin))
-    }
-
     /// Whether evaluating `operand` assigns a local.
     pub(super) fn assigns(&self, operand: BodyExpressionId) -> bool {
         !self.state.constants.written_in(operand).is_empty()
     }
 
-    /// The operand `operand`, named after `what`, read where the result needs it: held in `statements` when one of the operands
-    /// beside it assigns a local or has an effect (`writes`) or it may fail, for it is evaluated in its order whatever the others give. A scope that
-    /// holds no locals reads it in place. `None` after a diagnostic.
-    fn held_operand(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, operand): (&str, BodyExpressionId), writes: bool, origin: &IrOrigin) -> Option<LoweredExpr> {
-        let value = self.lower_expression(scope, operand)?;
-        Some(self.held_value(scope, statements, (what, value), writes, origin))
-    }
-
-    /// [`Self::held_operand`] of the operand lowered to `value`.
+    /// `value`, named after `what`, read where the result needs it: held in `statements` when one of the operands beside it
+    /// assigns a local or has an effect (`writes`) or it may fail, for it is evaluated in its order whatever the others give. A
+    /// scope that holds no locals reads it in place.
     fn held_value(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, value): (&str, LoweredExpr), writes: bool, origin: &IrOrigin) -> LoweredExpr {
         let state = &mut self.elaboration.state;
         if scope.digital.no_locals || !writes && !state.builder.expression_can_fault(&mut state.values.fault_free, value) {
@@ -903,28 +876,6 @@ impl ValueLowering<'_, '_, '_> {
     fn reread_operand(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, operand): (&str, BodyExpressionId), origin: &IrOrigin) -> Option<LoweredExpr> {
         let value = self.lower_expression(scope, operand)?;
         Some(if scope.digital.no_locals { value } else { self.read_once(scope, statements, what, value, origin) })
-    }
-
-    /// `r.is_empty()` of a range (H.6 rule 2): `!(lo < hi)`, `!(lo <= hi)` for `..=`, `false` for one that lacks a bound.
-    fn lower_range_is_empty(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        let Some(written) = self.range_parts(scope, recv) else { return self.held_range_is_empty(scope, recv, origin) };
-        let (Some(lo), Some(hi), inclusive) = written else {
-            return Some(self.emit(Expression::Bool(false), ValueType::Bool, origin));
-        };
-        let (low, high) = (self.lower_expression(scope, lo)?, self.lower_expression(scope, hi)?);
-        let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
-        let ordered = self.emit(Expression::Binary { operator: op, left: low, right: high }, ValueType::Bool, origin.clone());
-        Some(self.emit(Expression::Unary { operator: UnaryOp::Not, expression: ordered }, ValueType::Bool, origin))
-    }
-
-    /// The bounds and inclusiveness of the range `expr` stands for: a range expression, or a name that stands for one. `None` for
-    /// a range that is a value.
-    fn range_parts(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<(Option<BodyExpressionId>, Option<BodyExpressionId>, bool)> {
-        let expr = self.state.design.inside_parentheses(expr);
-        match self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Range { low, high, inclusive } => Some((low, high, inclusive)),
-            _ => self.written_source(scope, expr).and_then(|source| self.range_parts(scope, source)),
-        }
     }
 
     /// `a.first()`, `a.last()`, `a.get(i)` of an array as the `T?` `ty` (H.5 rules 4 and 5): `None` when the array has no such

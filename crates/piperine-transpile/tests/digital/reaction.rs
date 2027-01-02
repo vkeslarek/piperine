@@ -5,14 +5,15 @@
 //! the printer's text.
 #![cfg(unix)]
 
+use piperine_solver::prelude::NetKey;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use piperine_abi::caller::{CallError, DeviceHandle, RequestedCommit};
-use piperine_abi::raw::{List, RawCommitSite, RawDeviceType, RawRead, RawShape, aspect, status};
+use piperine_abi::raw::{NO_LEAST_DELAY, List, RawCommitSite, RawDeviceType, RawRead, RawShape, aspect, status};
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
-use piperine_ir::{BinaryOp, BodyId, Carrier, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, TypeConstant, ValueType};
+use piperine_ir::{BinaryOp, BodyId, Carrier, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, ValueMethod, IrOrigin, TypeConstant, ValueType};
 use piperine_plan::{PlanMode, Modules, PlanNetlist, PlanSource};
 use piperine_transpile::{Compiled, Transpiler};
 
@@ -104,13 +105,13 @@ impl ReactionBodies {
         let mut x = DigitalExpressionBuilder::new(b, F, 62, 9);
         let mut stmts = Vec::new();
         let (a, bb) = (x.carrier(1, ValueAliases::unsigned(8)), x.carrier(2, ValueAliases::unsigned(8)));
-        let same = x.same(a, bb);
+        let same = x.bin(BinaryOp::Eq, a, bb, ValueType::Bool);
         stmts.push(x.commit(4, same, None));
         let a = x.carrier(1, ValueAliases::unsigned(8));
         let recast = x.level_cast(a, ValueAliases::signed(8), None, piperine_ir::PresencePart::Value);
         stmts.push(x.commit(5, recast, None));
         let v = x.carrier(3, ValueType::F64);
-        let exp = x.math(MathFn::Exp, v, ValueType::F64);
+        let exp = x.math(ValueMethod::Exp, v, ValueType::F64);
         stmts.push(x.commit(6, exp, None));
         Buck::reaction(b, body, vec![rise], stmts, vec![], F, 61);
         body
@@ -329,8 +330,10 @@ fn a_reaction_commits_in_source_order() {
     assert!(sites.iter().all(|s| s.target.aspect == aspect::DISCRETE_PIN_VALUE), "every site commits to a discrete pin");
     let pins: Vec<String> = sites.iter().map(|s| ReactionRun::items(&shape.discrete_pins)[s.target.index as usize].name.as_str().to_string()).collect();
     assert_eq!(pins, ["a", "b", "b", "c"], "one commit site per commit, in source order");
-    let later: Vec<(bool, f64)> = sites.iter().map(|s| (s.minimum_delay > 0.0, s.minimum_delay)).collect();
-    assert_eq!(later, [(false, 0.0), (false, 0.0), (false, 0.0), (true, 1e-9)]);
+    // a promised delay is named by the pin that holds it from the start
+    let held = |pin: u32| <[u8; 8]>::try_from(ReactionRun::items(&shape.discrete_pins)[pin as usize].initial_value.as_slice()).map(f64::from_le_bytes).ok();
+    let later: Vec<Option<f64>> = sites.iter().map(|s| (s.minimum_delay != NO_LEAST_DELAY).then(|| held(s.minimum_delay)).flatten()).collect();
+    assert_eq!(later, [None, None, None, Some(1e-9)]);
 
     // clk high: the `then` arm; every commit in the order the source makes them, the bytes of
     // each carrier's pin (its value), the delay as written
@@ -550,7 +553,7 @@ fn core01_ac1_two_reactions_commit_one_signal_one_instant() {
     let compiled = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}")).compile(&CompileCache::shared().settings()).unwrap_or_else(|e| panic!("{e}"));
     let mut circuit = PlanNetlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
     let bound = circuit.bound_mut();
-    let net = *bound.names.nets.get("net:Top.q").unwrap_or_else(|| panic!("no net `Top.q`"));
+    let net = *bound.names.nets.get(&NetKey::Wire("Top.q".into())).unwrap_or_else(|| panic!("no net `Top.q`"));
     bound.digital.start().unwrap_or_else(|e| panic!("{e:?}"));
     bound.digital.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode::default()).unwrap_or_else(|e| panic!("{e:?}"));
     // both reactions run at (0, 0) and commit at (0, 1); the last one in source order wins, whatever its site index

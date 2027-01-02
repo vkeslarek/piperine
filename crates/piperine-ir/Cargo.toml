@@ -2,6 +2,7 @@
 name = "piperine-ir"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The Piperine IR: the elaborated design as an object model (arenas, typed ids, handles)"
 
 [dependencies]

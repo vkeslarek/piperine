@@ -177,7 +177,7 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(body) = self.state.digital.resolvers.bodies.get(&key) {
             return Some(*body);
         }
-        let function = self.state.design.declaration_data(implementation.implementation).children.iter().copied().find(|child| self.state.design.declaration_data(*child).name.as_ref().is_some_and(|n| self.state.design.is_library_name(&n.text, crate::pom::LanguageItem::ResolveFunction)))?;
+        let function = self.state.impls.library_item(implementation.implementation, crate::pom::LanguageItem::ResolveFunction)?;
         let mut by_count: Vec<FunctionId> = Vec::new();
         for drives in 0..=count {
             // a function of a generic `impl` takes the arguments of the `impl`, then its own (§3.8.5)

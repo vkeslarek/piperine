@@ -403,11 +403,11 @@ fn e0180_is_an_emit_without_a_string_stream() {
 }
 
 #[test]
-fn e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration() {
-    // errors~64ee8a1d: "E0602: `emit` whose stream is a string only known when the model runs"
+fn e0188_is_an_emit_whose_stream_is_no_text_known_at_elaboration() {
+    // errors~39ba3d1d: "E0188: `emit` whose stream is a string only known when the model runs"
     let source = "fn pick(b: bool) -> str { if b { \"x\" } else { \"y\" } }\nmodule Top() { signal b: Bit = false; }\ndigital for Top { on at(1u) { emit(pick(b), a: 1.0); } }\n";
-    let faulty = Faulty::elaborating("errors~64ee8a1d", source, "Top");
-    assert_eq!(faulty.first("E0602").message, "the stream of an `emit` is not a text known at elaboration (§19)");
+    let faulty = Faulty::elaborating("errors~39ba3d1d", source, "Top");
+    assert_eq!(faulty.first("E0188").message, "the argument of the parameter `stream` admits at most `const`, and this expression is `discrete`: it reads `b` (Appendix B.2.1, row 5)");
 }
 
 #[test]
@@ -436,10 +436,23 @@ fn e0503_is_a_singular_solve_that_names_the_node_or_the_branches() {
     // with no DC path, or a loop of voltage sources)
     let floating = format!("{CIRCUIT_PARTS}module Isrc(p: Electrical, n: Electrical) {{ dc: f64 = 1m; }}\nanalog for Isrc {{ i(p, n) +> dc; }}\nmodule Top() {{ signal a: Electrical; let s = Isrc(a, gnd); }}\n");
     let node = Faulty::elaborating("errors~5c44f21d", &floating, "Top");
-    assert!(node.first("E0503").message.contains("the Jacobian is singular") && node.first("E0503").message.ends_with("node of Top.s.p"), "{}", node.first("E0503").message);
+    assert!(node.first("E0503").message.contains("the Jacobian is singular") && node.first("E0503").message.ends_with("Top.s.p (node Top.a)"), "{}", node.first("E0503").message);
     let loop_of_sources = format!("{CIRCUIT_PARTS}module Top() {{ signal a: Electrical; let s1 = V(a, gnd) {{ dc: 1.0 }}; let s2 = V(a, gnd) {{ dc: 2.0 }}; }}\n");
     let branches = Faulty::elaborating("errors~5c44f21d", &loop_of_sources, "Top");
-    assert!(branches.first("E0503").message.ends_with("flow of Top.s1 (b0.flow), flow of Top.s2 (b0.flow)"), "{}", branches.first("E0503").message);
+    assert!(branches.first("E0503").message.contains("Top.s1, Top.s2 close a loop of voltage sources or shorts"), "{}", branches.first("E0503").message);
+    // errors~7c62ab8c and simulation~4dd31a14: `piperine check` reports a certain loop as an error, and a circuit with no
+    // path to `gnd` as a warning
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("circuit.msl");
+    let checked = |source: &str| {
+        std::fs::write(&file, source).expect("write the model");
+        piperine_api::Project::file(&file).unwrap_or_else(|f| panic!("{f}")).check()
+    };
+    let refused = checked(&loop_of_sources).expect_err("a loop of sources fails the check");
+    assert!(refused.iter().any(|failure| failure.to_string().contains("E0503")), "{}", refused[0]);
+    let island = format!("{CIRCUIT_PARTS}module Top() {{ signal a: Electrical; let s = V(a, gnd) {{ dc: 1.0 }}; signal b: Electrical; signal c: Electrical; let t = V(b, c) {{ dc: 1.0 }}; }}\n");
+    let warned = checked(&island).unwrap_or_else(|failures| panic!("{}", failures[0]));
+    assert!(warned.warnings.iter().any(|warning| warning.starts_with("warning: E0503: no path to gnd: ")), "{:?}", warned.warnings);
 }
 
 #[test]
@@ -452,7 +465,7 @@ fn e0504_is_a_step_after_a_digital_change_that_does_not_converge() {
     let source = format!("{CIRCUIT_PARTS}module Chatter(p: Electrical, n: Electrical, in go: Bit) {{ }}\nanalog for Chatter {{ i(p, n) +> if go {{ if v(p, n) > 0.5 {{ 1e-3 }} else {{ -1e-3 }} }} else {{ 0.0 }}; }}\nmodule Top() {{ signal n: Electrical; signal go: Bit = false; let r1 = R(n, gnd); let c = Chatter(n, gnd, go); }}\ndigital for Top {{ on at(5e-7) {{ go <- true; }} }}\n");
     let faulty = Faulty::running("errors~5c44ed1d", &source, Faulty::transient_of_top(2e-6, Some(1e-8)));
     let run = faulty.first("E0504");
-    assert!(run.message.contains("it reads the delivery of Top.go") && run.message.contains("at t = 5.0000000"), "{}", run.message);
+    assert!(run.message.contains("it reads the delivery of Top.go") && run.message.contains("at t = 500 ns"), "{}", run.message);
 }
 
 #[test]
@@ -461,7 +474,7 @@ fn e0505_is_an_operating_point_that_does_not_converge() {
     // 0.5 V and -1 mA below it, behind 1 kOhm, has no equilibrium)
     let source = format!("{CIRCUIT_PARTS}module Chatter(p: Electrical, n: Electrical) {{ }}\nanalog for Chatter {{ i(p, n) +> if v(p, n) > 0.5 {{ 1e-3 }} else {{ -1e-3 }}; }}\nmodule Top() {{ signal n: Electrical; let r1 = R(n, gnd); let c = Chatter(n, gnd); }}\n");
     let faulty = Faulty::elaborating("errors~5c44ec1d", &source, "Top");
-    assert!(faulty.first("E0505").message.contains("Newton failed to converge after 500 iterations") && faulty.first("E0505").message.ends_with("node of Top.r1.p, Top.c.p"), "{}", faulty.first("E0505").message);
+    assert!(faulty.first("E0505").message.contains("Newton failed to converge after 500 iterations") && faulty.first("E0505").message.ends_with("node Top.n (Top.r1.p, Top.c.p)"), "{}", faulty.first("E0505").message);
 }
 
 #[test]
@@ -482,7 +495,7 @@ fn e0508_is_a_transient_step_that_cannot_be_completed_at_the_smallest_step() {
     let source = format!("{CIRCUIT_PARTS}module Chatter(p: Electrical, n: Electrical) {{ from_time: f64 = 1e-6; }}\nanalog for Chatter {{ i(p, n) +> if now() > from_time {{ if v(p, n) > 0.5 {{ 1e-3 }} else {{ -1e-3 }} }} else {{ 0.0 }}; }}\nmodule Top() {{ signal n: Electrical; let r1 = R(n, gnd); let c = Chatter(n, gnd); }}\n");
     let faulty = Faulty::running("errors~5c44e91d", &source, Faulty::transient_of_top(2e-6, Some(1e-8)));
     let run = faulty.first("E0508");
-    assert!(run.message.contains("the step fails at the smallest step") && run.message.contains("at t = 1.0000000"), "{}", run.message);
+    assert!(run.message.contains("the step fails at the smallest step") && run.message.contains("at t = 1 us"), "{}", run.message);
 }
 
 #[test]

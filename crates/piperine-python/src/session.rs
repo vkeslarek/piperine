@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
 use piperine_api::{
-    At, CancelToken, CompiledDesign, Failure, HostValue, Metadata, NodeSource, Project, Record, RequestAnalysis, RunOutcome, RunSpec,
+    At, CancelToken, CompiledDesign, Failure, FastReport, HostValue, Metadata, NodeSource, Project, Record, RequestAnalysis, RunOutcome, RunSpec,
     Session, SessionState, Settings, Stop, Table, TableCell, TransientStatistics, Verdict, Wait,
 };
 use pyo3::prelude::*;
@@ -190,6 +190,8 @@ pub(crate) struct OpenedSession {
     built_kind: String,
     /// The generated Rust source, when the design was compiled or found in the cache.
     built_source: Option<PathBuf>,
+    /// Why the build was linked by the compiler's own linker, when it was.
+    built_own_linker: Option<String>,
 }
 
 /// One owned message from the session worker.
@@ -220,8 +222,11 @@ pub(crate) enum Answer {
 pub(crate) type NamedCounts = HashMap<&'static str, u64>;
 
 /// The sections of an outcome as the facade reads them: the noise report, the Fourier tables in print order, and the
-/// protocol's and the analog side's counts, and the gradients of a run that asked for them.
-pub(crate) type OutcomeSections = (Option<NativeNoiseReport>, Vec<FourierSections>, Option<(NamedCounts, NamedCounts)>, Option<GradientSections>);
+/// protocol's and the analog side's counts, the gradients of a run that asked for them and the report of a fast run.
+pub(crate) type OutcomeSections = (Option<NativeNoiseReport>, Vec<FourierSections>, Option<(NamedCounts, NamedCounts)>, Option<GradientSections>, Option<FastSections>);
+
+/// The fields of a fast run's report, in the order of the Rust struct, and the text of its warning.
+pub(crate) type FastSections = (f64, usize, usize, f64, usize, usize, f64, usize, Option<(f64, String)>, Option<String>);
 
 /// The counts of one transient as owned numbers, by name: the protocol's count of its steps and the
 /// analog side's count of its attempts.
@@ -239,7 +244,15 @@ impl StatisticsSnapshot {
         let counts = outcome.statistics.as_ref().map(StatisticsSnapshot::of).map(|snapshot| (snapshot.steps, snapshot.analog));
         let fourier = outcome.fourier.iter().map(NativeFourier::sections).collect();
         let gradients = outcome.gradients.as_ref().map(GradientSnapshot::sections);
-        (outcome.noise.clone().map(|report| NativeNoiseReport { report }), fourier, counts, gradients)
+        let fast = outcome.fast.as_ref().map(StatisticsSnapshot::fast);
+        (outcome.noise.clone().map(|report| NativeNoiseReport { report }), fourier, counts, gradients, fast)
+    }
+
+    /// The fields of `report`.
+    fn fast(report: &FastReport) -> FastSections {
+        let warning = report.warning();
+        let FastReport { step, untested_steps, steps, untested_time, raised_bounds, close_points, closest, pulses, first_pulse } = report.clone();
+        (step, untested_steps, steps, untested_time, raised_bounds, close_points, closest, pulses, first_pulse, warning)
     }
 
     /// The counts of `statistics`.
@@ -247,7 +260,7 @@ impl StatisticsSnapshot {
         let steps = statistics.steps();
         let analog = statistics.analog();
         StatisticsSnapshot {
-            steps: HashMap::from([("accepted", steps.accepted()), ("instants", steps.instants_run()), ("retaken", steps.retaken()), ("zero_width_solves", steps.zero_width_solves())]),
+            steps: HashMap::from([("accepted", steps.accepted()), ("instants_run", steps.instants_run()), ("retaken", steps.retaken()), ("zero_width_solves", steps.zero_width_solves())]),
             analog: HashMap::from([
                 ("newton_iterations", analog.newton_iterations as u64),
                 ("steps_accepted", analog.steps_accepted as u64),
@@ -339,7 +352,8 @@ impl SessionThread {
     fn keep(&mut self, opened: Result<Session, Failure>) -> Result<OpenedSession, MappedFailure> {
         let session = opened.map_err(|failure| MappedFailure::of(&failure))?;
         let (built_kind, built_source) = NativeCompiledDesign::provenance(session.built());
-        let opened = OpenedSession { top: session.top().to_string(), built_kind, built_source };
+        let built_own_linker = session.own_linker().map(|reason| reason.to_string());
+        let opened = OpenedSession { top: session.top().to_string(), built_kind, built_source, built_own_linker };
         self.session = Some(session);
         Ok(opened)
     }
@@ -400,6 +414,8 @@ pub(crate) struct NativeSession {
     built_kind: String,
     /// The generated Rust source, when there is one; kept after `close`.
     built_source: Option<PathBuf>,
+    /// Why the build was linked by the compiler's own linker, when it was.
+    built_own_linker: Option<String>,
     /// The token an interrupt cancels, the session's own: nested in the caller's `cancel`, which stops the run too.
     interrupt: CancelToken,
 }
@@ -442,6 +458,7 @@ impl NativeSession {
                 top: opened.top,
                 built_kind: opened.built_kind,
                 built_source: opened.built_source,
+                built_own_linker: opened.built_own_linker,
                 interrupt,
             }),
             Answer::Opened(Err(mapped)) => {
@@ -547,8 +564,8 @@ impl NativeSession {
 
     /// How the design was built and the generated source, when it was compiled or cached.
     #[getter]
-    fn built(&self) -> (String, Option<PathBuf>) {
-        (self.built_kind.clone(), self.built_source.clone())
+    fn built(&self) -> (String, Option<PathBuf>, Option<String>) {
+        (self.built_kind.clone(), self.built_source.clone(), self.built_own_linker.clone())
     }
 
     /// Whether `close` has released the Rust session.

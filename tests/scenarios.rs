@@ -225,6 +225,11 @@ enum Comparison {
     /// ngspice cannot be the oracle (its noise of a closed switch is the open switch's): the table's
     /// `onoise` column against `density` under `NOISE`.
     FlatNoise { density: f64 },
+    /// A scattering sweep of two ports: each row of ngspice's `export` (the frequency, the real and
+    /// the imaginary part of S11, S12, S21 and S22, the frequency again before each) against the
+    /// table's `mag(Sij)` and `phase(Sij)` columns (phase in degrees there, radians in ngspice),
+    /// under `AC_MAGNITUDE` and `AC_PHASE`.
+    Scattering { export: &'static str, rows: usize },
     /// A transient no step can settle: the run fails `E0508` at ngspice's 1 us, where ngspice
     /// stops with "Timestep too small".
     StepFloor,
@@ -246,6 +251,38 @@ impl Comparison {
             Comparison::StepFloor => Self::hold_step_floor(scenario, check),
             Comparison::FlatNoise { density } => Self::hold_flat_noise(*density, &scenario.run(), check),
             Comparison::Noise { export, total, input, rows } => Self::hold_noise(export, total, *input, *rows, scenario, check),
+            Comparison::Scattering { export, rows } => Self::hold_scattering(export, *rows, &scenario.run(), check),
+        }
+    }
+
+    /// The frequency grid is ngspice's; each of the four entries agrees in magnitude, and in phase
+    /// where the magnitude clears its floor.
+    fn hold_scattering(export: &str, rows: usize, ran: &Ran, check: &Check) {
+        let Some(golden) = check.golden else { return };
+        let path = golden.export_file(export);
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: cannot read {}: {error}", check.scenario, path.display()));
+        let wanted: Vec<Vec<f64>> = text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| line.split_whitespace().map(|cell| cell.parse().unwrap_or_else(|_| panic!("{}: `{cell}` is no number in {line:?}", check.scenario))).collect())
+            .collect();
+        golden.expect_rows(export, &wanted, rows);
+        let grid: Vec<f64> = (0..ran.table.rows.len()).map(|row| ran.real(row, 0)).collect();
+        golden.same_grid(export, &grid);
+        let entries = ["S11", "S12", "S21", "S22"];
+        for (row, line) in wanted.iter().enumerate() {
+            assert_eq!(line.len(), 3 * entries.len(), "{}: the columns of row {row} of {export}", check.scenario);
+            let frequency = line[0];
+            for (index, (entry, cells)) in entries.iter().zip(line.chunks(3)).enumerate() {
+                let value = Complex { real: cells[1], imaginary: cells[2] };
+                let (magnitude, phase) = (1 + 2 * index, 2 + 2 * index);
+                assert_eq!(ran.table.columns[magnitude], format!("mag({entry})"), "{}: the order of the table's columns", check.scenario);
+                check.assert(&ToleranceContract::AC_MAGNITUDE, &format!("|{entry}|"), Coordinate::Frequency(frequency), value.magnitude(), ran.real(row, magnitude));
+                if ToleranceContract::phase_applies(value.magnitude()) {
+                    let actual = ToleranceContract::phase_beside(value.phase(), ran.real(row, phase).to_radians());
+                    check.assert(&ToleranceContract::AC_PHASE, &format!("arg {entry}"), Coordinate::Frequency(frequency), value.phase(), actual);
+                }
+            }
         }
     }
 
@@ -421,7 +458,13 @@ impl Comparison {
         let failure = scenario.try_run().err().unwrap_or_else(|| panic!("{}: the step no Newton iteration settles must fail", scenario.name()));
         let text = failure.to_string();
         assert!(text.contains("E0508"), "{text}");
-        let time = text.split("at t = ").nth(1).and_then(|rest| rest.split(' ').next()).and_then(|time| time.parse::<f64>().ok()).unwrap_or_else(|| panic!("{}: the time of the failing step is in `{text}`", scenario.name()));
+        let time = text.split("at t = ").nth(1).and_then(|rest| {
+            let mut words = rest.split([' ', ':', ',', '\n']);
+            let number = words.next()?.parse::<f64>().ok()?;
+            let unit = words.next()?;
+            let scale = [("s", 1.0), ("ms", 1e-3), ("us", 1e-6), ("ns", 1e-9), ("ps", 1e-12), ("fs", 1e-15)].into_iter().find(|(name, _)| *name == unit)?.1;
+            Some(number * scale)
+        }).unwrap_or_else(|| panic!("{}: the time of the failing step is in `{text}`", scenario.name()));
         assert!((1e-6..1e-6 + 1e-8).contains(&time), "the failing step follows ngspice's 1 us: {text}");
         let Some(golden) = check.golden else { return };
         assert!(golden.said("Timestep too small"), "ngspice stops at the floor:\n{}", golden.captured());
@@ -578,6 +621,19 @@ fn tnom_res() {
 }
 
 #[test]
+fn four_diode() {
+    // a junction behind 1 kOhm driven hard by a 1 MHz sine: the waveform on the 20 ns print grid; the harmonics and the
+    // distortion of the same twin are `piperine-parity`'s
+    Scenario::of("four_diode").hold(&Comparison::Transient { export: "four_diode_tran", rows: 151, node: "out" });
+}
+
+#[test]
+fn sp_lpf() {
+    // the S-matrix of an RC low-pass between two ports of 50 ohm, one point per decade from 1 kHz to 1 GHz
+    Scenario::of("sp_lpf").hold(&Comparison::Scattering { export: "sp_lpf_sp", rows: 7 });
+}
+
+#[test]
 fn every_twin_has_a_scenario_test() {
     let source = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/scenarios.rs")).expect("this file is readable");
     let missing: Vec<String> = Corpus::of_repository().twins().iter().map(|twin| twin.name().to_string()).filter(|name| !source.contains(&format!("\nfn {name}() {{"))).collect();
@@ -602,11 +658,11 @@ fn each_scenario_runs_in_a_directory_of_its_own() {
     // two scenarios: each builds only its own design, in a directory of its own
     let first = Scenario::of("divider").run();
     let second = Scenario::of("isrc_r").run();
-    // a compiled run keeps `rust/abi-<hash>` (the shared runtime) and one `rust/<hash>` per design, each with the `.lock` file the
-    // cache holds it by (not a design)
+    // a compiled run keeps `rust/abi-<hash>` and `rust/runtime-<hash>` (the ABI and the runtime, shared by the designs) and one
+    // `rust/<hash>` per design, each with the `.lock` file the cache holds it by and the `alias-<hash>` of its other key (no designs)
     let designs = |ran: &Ran| -> Vec<String> {
         let found = std::fs::read_dir(ran.build_directory().join("rust")).expect("a compiled run builds into its directory");
-        let mut names: Vec<String> = found.map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).filter(|name| !name.starts_with("abi-") && !name.ends_with(".lock")).collect();
+        let mut names: Vec<String> = found.map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).filter(|name| !["abi-", "runtime-", "alias-"].iter().any(|prefix| name.starts_with(prefix)) && !name.ends_with(".lock")).collect();
         names.sort();
         names
     };

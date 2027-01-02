@@ -40,9 +40,9 @@ fn elab03_ac1_template_head_placement_connection_target_contribution_definition(
     let head = ChosenUse::refused(&format!("{carriers}\ndigital for Top {{ on (if sig {{ x }} else {{ y }}).rise() {{ }} }}"));
     assert_eq!(head.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0133"], "{head:?}");
     assert!(head[0].1.contains("in the head of an `on`"), "{head:?}");
-    // a stream name is row 5 of B.2.1, whose code is `E0602`
+    // a stream name is row 5 of B.2.1, a `#[stage(const)]` argument, whose code is `E0188` (`E0602` retired)
     let stream = ChosenUse::refused(&format!("{carriers}\ndigital for Top {{ on sig.rise() {{ emit(if sig {{ \"a\" }} else {{ \"b\" }}); }} }}"));
-    assert_eq!(stream.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0602"], "{stream:?}");
+    assert_eq!(stream.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0188"], "{stream:?}");
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn elab03_ac2_let_s_sink_p_0_0_else() {
     // ELAB-03 AC 2: a param chooses the connection, so it is accepted and structural
     let ir = SourceElaboration::ir(&ChosenUse::source("let s = Sink(if p > 0.0 { a } else { b });", ""), "Top");
     let top = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
-    assert!(top.params().iter().any(|param| param.name == "p" && param.structural), "{}", ir.print_structural());
+    assert!(top.params().iter().any(|param| param.name == "p" && param.is_structural()), "{}", ir.print_structural());
 }
 
 #[test]

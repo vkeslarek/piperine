@@ -1490,7 +1490,7 @@ Proof: run planshape | test a_reaction_lists_its_events_reads_and_statements ...
 Proof: run planshape | test an_if_lists_its_then_statement_before_its_else ... ok
 
 **C79** - `LATER` with `min_after` is set for a literal delay greater than 0 and for nothing else. (RS-12, AC 4; T33)
-Proof: run planshape | test only_a_literal_positive_delay_is_later ... ok
+Proof: run planshape | test a_literal_positive_delay_and_a_delay_of_params_are_promised ... ok
 
 **C80** - A drive with `after` is a private pin, a `changed` event and a one-statement reaction. (RS-12, AC 5; T32)
 Proof: run planshape | test a_delayed_drive_is_a_pin_an_event_and_a_reaction ... ok

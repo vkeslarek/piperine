@@ -4,7 +4,7 @@
 
 use super::StructureLowering;
 use std::collections::BTreeMap;
-use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType, ExpressionId as LoweredExpr};
+use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NodeRole, Merge, BodyParam, ParamStructure, Terminal, ValueType, ExpressionId as LoweredExpr};
 
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
@@ -57,22 +57,12 @@ impl ParamPlans {
     }
 }
 
-/// A node of a module: a port or a signal.
-#[derive(Clone)]
-pub(in crate::elaboration) struct NodePlan {
-    pub(in crate::elaboration) name: String,
-    pub(in crate::elaboration) role: NodeRole,
-    pub(in crate::elaboration) nature: NatureId,
-    pub(in crate::elaboration) initial_value: Option<IrReal>,
-    pub(in crate::elaboration) origin: IrOrigin,
-}
-
 /// What placement reads of a lowered module: its nodes and carriers in body order, and
 /// the placements it writes.
 #[derive(Clone)]
 pub(in crate::elaboration) struct ModulePlan {
     pub(in crate::elaboration) body: piperine_ir::BodyId,
-    pub(in crate::elaboration) nodes: Vec<NodePlan>,
+    pub(in crate::elaboration) nodes: Vec<BodyNode>,
     /// The branches the body merges: in every instance their two ends are one node.
     pub(in crate::elaboration) merges: Vec<(Terminal, Terminal)>,
     /// Every carrier of the body, in its order: each is bound to one net per instance.
@@ -228,7 +218,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         let mut param_specs = Vec::new();
         for param in &params {
-            if let Some(spec) = self.lower_param(&mut scope, module, *param) {
+            if let Some(mut spec) = self.lower_param(&mut scope, module, *param) {
+                self.hold_variant(&mut spec, param_specs.len() as u32, *param);
                 param_specs.push(spec);
             }
         }
@@ -266,7 +257,7 @@ impl StructureLowering<'_, '_, '_> {
             analog.get_or_insert_with(Vec::new).splice(0..0, ammeters);
         }
         // a count that is no number of copies ends the run before anything it multiplies is read; a body that multiplies nothing has none
-        if analog.is_some() || matches!(&data.kind, DeclarationKind::Module(module) if !module.instances.is_empty()) {
+        if analog.is_some() || !self.state.types.instances_of(module).is_empty() {
             let judged = self.analog().judge_counts(&mut scope);
             if !judged.is_empty() {
                 analog.get_or_insert_with(Vec::new).splice(0..0, judged);
@@ -283,7 +274,7 @@ impl StructureLowering<'_, '_, '_> {
         self.state.digital.structure.solved_branches = Some(std::mem::take(&mut scope.analog.branches));
         self.digital().lower_digital(&mut scope, module);
         self.digital().judge_initial_values_at_start(&scope);
-        self.analog().rest_idle_rates(&scope, analog.as_deref().unwrap_or_default());
+        self.analog().rest_idle_sites(&scope, analog.as_deref().unwrap_or_default());
         scope.analog.branches = self.state.digital.structure.solved_branches.take().unwrap_or_default();
         self.digital().judge_element_coverage(module, &name);
         self.digital().release_handed_defaults();
@@ -300,14 +291,14 @@ impl StructureLowering<'_, '_, '_> {
         let reached = std::mem::take(&mut self.state.digital.structure.reaches);
         let operator_ports = self.operator_ports();
         let merged = scope.analog.merged.clone();
-        let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
+        let nodes = std::mem::take(&mut self.state.digital.structure.nodes);
         observables.append(&mut scope.analog.observables);
         self.state.digital.structure.hoisted = self.operator_records(&scope.analog.branches);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
             origin: self.state.locator.declaration(module),
             params: param_specs,
-            nodes: node_specs,
+            nodes: nodes.clone(),
             branches: scope.analog.branches.into_branches(),
             limits: scope.analog.limits,
             stimuli: scope.analog.stimuli,
@@ -331,7 +322,7 @@ impl StructureLowering<'_, '_, '_> {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, placed_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, freezes_params });
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes, merges: merged, carriers, port_carriers, initial_conditions, placed_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, freezes_params });
     }
 
     /// The `where` of `module` lowered over the body's params, once for each param it reads, which holds the check, so that a `set`
@@ -361,17 +352,36 @@ impl StructureLowering<'_, '_, '_> {
         conditions.extend(self.lower_module_condition(scope, module));
         for (index, condition, label) in conditions {
             let Some(param) = params.get_mut(index as usize) else { continue };
-            // the check judges the param's own `where` first, then each placed param's: its name says which
-            let judged = param.check_label.take().or_else(|| param.check.map(|_| param.name.clone()));
-            param.check_label = Some(judged.map_or_else(|| label.clone(), |earlier| format!("{earlier}, {label}")));
-            param.check = Some(match param.check {
-                None => condition,
-                Some(own) => {
-                    let origin = param.origin.clone();
-                    self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
-                }
-            });
+            self.join_condition(param, condition, &label);
         }
+    }
+
+    /// `condition` joined into the check of `param`, `label` naming it after what the check judged before.
+    fn join_condition(&mut self, param: &mut BodyParam, condition: LoweredExpr, label: &str) {
+        // the check judges the param's own `where` first, then each one joined: its name says which
+        let judged = param.check_label.take().or_else(|| param.check.map(|_| param.name.clone()));
+        param.check_label = Some(judged.map_or_else(|| label.to_string(), |earlier| format!("{earlier}, {label}")));
+        param.check = Some(match param.check {
+            None => condition,
+            Some(own) => {
+                let origin = param.origin.clone();
+                self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
+            }
+        });
+    }
+
+    /// Where the variant of the param `declaration` selects the body, the check that it still holds the variant the body was
+    /// built for, so that a write which changes it is refused by the device itself (ABI §9.3).
+    fn hold_variant(&mut self, param: &mut BodyParam, index: u32, declaration: DeclarationId) {
+        if param.structure != ParamStructure::Variant {
+            return;
+        }
+        let Some(held) = self.state.structure.body_keys.variant(declaration) else { return };
+        let origin = param.origin.clone();
+        let read = self.emit(piperine_ir::Expression::Param(index), param.value_type.clone(), origin.clone());
+        let holds = self.emit(piperine_ir::Expression::IsVariant { expression: read, variant: held.position }, ValueType::Bool, origin);
+        let label = format!("variant of {}", param.name);
+        self.join_condition(param, holds, &label);
     }
 
     /// The param `param` of `module` as the body has it: its type, its `where` lowered over the
@@ -394,9 +404,17 @@ impl StructureLowering<'_, '_, '_> {
             None => None,
         };
         // a `str` param is fixed at elaboration (§8.1.19), so no host writes it, a key of its body or not
-        let is_key = self.state.structure.keys.is_key(module, param);
+        let at = self.state.structure.keys.of(module).iter().position(|key| *key == param);
+        let is_key = at.is_some_and(|at| self.state.structure.lowering.as_ref().is_none_or(|key| key.values.get(at).is_none_or(Option::is_some)));
         let is_initial = is_key && self.state.structure.keys.is_initial(param);
-        let structural = ty == ValueType::Text || (is_key && !is_initial);
+        // a key by its variant alone may be one by its value too, for an initial value: a host writes it like any other
+        let structure = if is_key && self.state.structure.keys.is_variant(param) {
+            ParamStructure::Variant
+        } else if ty == ValueType::Text || (is_key && !is_initial) {
+            ParamStructure::Whole
+        } else {
+            ParamStructure::Free
+        };
         if is_initial {
             self.state.digital.structure.initial_params.push(plan.name.clone());
         }
@@ -408,7 +426,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
-        Some(BodyParam { name: plan.name, value_type: ty, default, check, check_label: None, structural, source: piperine_ir::ParamProvenance::Declared, origin: self.state.locator.declaration(param) })
+        Some(BodyParam { name: plan.name, value_type: ty, default, check, check_label: None, structure, source: piperine_ir::ParamProvenance::Declared, origin: self.state.locator.declaration(param) })
     }
 
     /// The type a param of the declared type `ty` holds: one value, an `Option` being the arena enum like any other.
@@ -496,20 +514,20 @@ impl StructureLowering<'_, '_, '_> {
     /// The node `decl` as a node of the body being lowered, named `prefix` and its own name (`lag.y`
     /// for a signal of a hoisted frame): added to the structure; its terminal. `None` after a diagnostic.
     pub(super) fn add_node(&mut self, decl: DeclarationId, role: NodeRole, prefix: &str, frame: usize) -> Option<Terminal> {
-        let (spec, plan) = self.lower_node(decl, role, prefix, frame)?;
-        self.state.digital.structure.nodes.push((spec, plan));
+        let node = self.lower_node(decl, role, prefix, frame)?;
+        self.state.digital.structure.nodes.push(node);
         Some(Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1))
     }
 
-    /// Builds the body node and its plan with the frame's prefix, or returns `None` if lowering fails.
-    fn lower_node(&mut self, decl: DeclarationId, role: NodeRole, prefix: &str, frame: usize) -> Option<(BodyNode, NodePlan)> {
+    /// Builds the body node with the frame's prefix, or returns `None` if lowering fails.
+    fn lower_node(&mut self, decl: DeclarationId, role: NodeRole, prefix: &str, frame: usize) -> Option<BodyNode> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = format!("{prefix}{}", data.name.as_ref().map_or("", |n| n.text.as_str()));
         self.lower_node_named(decl, role, &name, frame)
     }
 
     /// The node `decl` named `name` in the body: one node, or one element of an array of nodes (`carrier_arrays.rs`).
-    pub(in crate::elaboration) fn lower_node_named(&mut self, decl: DeclarationId, role: NodeRole, name: &str, frame: usize) -> Option<(BodyNode, NodePlan)> {
+    pub(in crate::elaboration) fn lower_node_named(&mut self, decl: DeclarationId, role: NodeRole, name: &str, frame: usize) -> Option<BodyNode> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = name.to_string();
         let (ty, init) = match &data.kind {
@@ -541,8 +559,7 @@ impl StructureLowering<'_, '_, '_> {
             None => None,
         };
         let origin = self.state.locator.declaration(decl);
-        let node = BodyNode { name: name.clone(), nature, role, initial_value: init, origin: origin.clone() };
-        Some((node, NodePlan { name, role, nature, initial_value: init, origin }))
+        Some(BodyNode { name, nature, role, initial_value: init, origin })
     }
 }
 

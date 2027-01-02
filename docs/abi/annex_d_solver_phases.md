@@ -9,18 +9,23 @@ layout and initial value, and encodes the values it was given.
 
 **Create and bind.** The owner calls `create` once per instance. Bind validates the shape and reads it
 by group. From the *linkage* of each pin it finds the pin's net: a port's by its position, a
-parameter's by name, seeded with the given value or the pin's initial value, a session net's by its
+parameter's is a run of bytes of the instance's parameter block, which starts at the pins' initial values with the given values written over them, a session net's by its
 kind; a private pin gets a net of its own. From the *analog tables* the analog solver resolves every
 term to two equations and builds the sparsity pattern from the partials of the analog functions,
 directly and through the partials of a limit's proposed value; the pattern depends on declarations
 only and is fixed here. Each analog function is classified, by the aspects it writes, into the solves
 that need it. From the digital functions and the reactions the digital solver derives the one writer
 of every net, orders the digital functions, computes the **parameter cone** (the digital functions
-whose inputs derive only from parameters and session nets), and ignores every minimum delay under one
-tick. Then the analog solver checks that every discrete pin read by a function that writes
+whose inputs derive only from parameters and session nets), and refuses the bind, naming the instance
+and the site, when the pin of a commit site's least delay is not a parameter net, a session net, a net
+such a function writes, or a net nothing writes and no `PORT` links (ABI §7.5). Then the analog solver checks that every discrete pin read by a function that writes
 `TERM_KERNEL_VALUE`, `TERM_STEADY_GAIN` or `TERM_RESPONSE` is a parameter, a session net, or written
 by a function of the parameter cone (ABI §7.3, condition 4), and refuses the bind naming the function
 when one is not: a kernel is constant during an analysis.
+
+**The least delay of a commit.** The solver keeps no copy of a promise: it reads the pin from the store
+when it checks a commit, and, when a pin of a least delay has changed (a write, a restore or a rewind of
+the store), it works out again which reactions can touch the analog side.
 
 **A DC solve.** Each Newton iteration calls `evaluate` on the analog functions in two passes per instance: first the
 functions that write a limit, then those that write terms. A function is called only when the bytes it
@@ -57,7 +62,7 @@ The analog solver proposes the end of the step (step control, step bounds, the s
 commit). The digital solver runs the instants due before it, and stops before a **landing**: an instant
 that changes a discrete pin that an analog function reads for a term, a limit, a small-signal source, a crossing, a step
 bound, a trace or its own fault, or that gives a tolerance or the maximum delay of a term or a crossing, or fires a reaction
-that reads a continuous pin, or fires an `IRREVERSIBLE` reaction or a host waiter. A function whose only writes are
+that reads a continuous pin, or fires an `IRREVERSIBLE` reaction or a host watch. A function whose only writes are
 `OPERATING_POINT_VARIABLE_VALUE` is evaluated for the host: a pin that only such functions read makes no landing and no restart
 when it changes, and the variable takes its value at the next accepted solution. In a circuit with no unknown and nothing else
 to report, a step ends where such a pin changes, so that the host can read the variable; that instant is no time point. A
@@ -76,8 +81,13 @@ the analog solver calls the term's kernel function at the lag to every sample of
 then adds that sum and *K(h)/h* times the present value, with the partials of the value times
 *K(h)/h* on the pattern built at bind. At acceptance the value is appended to the history and the
 samples that lie on the line through their neighbours within the term's tolerances are dropped; a
-rejection restores the history with the checkpoint. A jump keeps the history: a step that reads a jump takes
-the value as constant since the last sample, weighted by `K'(h)`, the response to a unit step *h* ago, and at
+rejection restores the history with the checkpoint. A jump keeps the history. In a step that reads
+a jump of the design, a term's value is still taken as moving in a line from its last sample unless that value
+itself jumps: it changed over the step by more than the term's compaction tolerances allow a sample to move, and by more
+than ten times what the last piece of the history that has a width gives for the time of the step. The solver
+decides it from the converged solution of a stage, and makes the solve of that stage again when it finds a value that
+jumped, until it finds no other. For a value that jumps, the step takes it as constant since the last sample, from which it
+jumped, weighted by `K'(h)`, the response to a unit step *h* ago, and at
 acceptance the history keeps the jump as two samples at the last sample's time; the slope of `K` over such a
 piece of no width is `K'` at its lag, which the solver takes by a central difference of `K` around the lag.
 
@@ -105,15 +115,18 @@ a stimulus source's value injects the phasor that a function wrote. In noise, ea
 injection column with the density a function wrote; the report is keyed by the source's name. Only
 functions that read `FREQUENCY` are called again per frequency.
 
+**Outputs of terms.** A term that names no pin and whose output a solve reads is solved with the circuit, as
+a row of its own that holds 1 for that output (6.1.3). A solver may remove the row and the output from the
+system it factorises, by substitution, and recover the output from the solution: what a device reads is the same.
+
 **Host actions.** A host write to a parameter net or to a session net is first tried on the shadow
 store: the parameter cone runs, and then every where condition of every instance is read. If any is
 false the write is refused and nothing changes. If a digital function of the cone answers `RESHAPE`,
 the write is refused inside a transient; between analyses the owner destroys, re-creates and re-binds
 the instances. A write to a `STRUCTURAL` parameter re-creates on every accepted write and is refused
 during a run. A host write may address a byte offset inside a net, and may be tried without being made.
-A host drive of any other net is an ordinary commit by the host. A host waiter on an event is treated
-as an `IRREVERSIBLE` reaction. A host watch on a discrete net or a record stream does the same to the
-instant that fires it. `HORIZON` ends before the tick the host waits for or stops at, and is the instant
+A host drive of any other net is an ordinary commit by the host. A host watch on an event, a discrete net or a record stream treats the
+instant that fires it as an `IRREVERSIBLE` reaction would. `HORIZON` ends before the tick the host waits for or stops at, and is the instant
 itself while a watch on a net, a record or a crossing is armed.
 
 **Observation.** One sink receives changes of discrete nets, commits with the reaction and commit site

@@ -159,7 +159,7 @@ fn a_fault_ends_the_analysis_or_the_build_and_a_non_finite_value_ends_the_solve(
     // circuit has an infinite voltage"
     let divided = Model::written("m.msl", "module Top() {}\ndigital for Top { on at(1u) { let a = 7u8; let b = 0u8; emit(\"r\", q: a / b); } }\n").run(ValueFile::transient()).err().expect("an integer division by zero is a fault");
     let said = format!("{divided:#}");
-    assert!(said.contains("E0105") && said.contains("in `Top` at tick 1000000000: integer division by zero"), "the fault is E0105 naming the instance and the time: {said}");
+    assert!(said.contains("E0105") && said.contains("in `Top` at t = 1 us: integer division by zero"), "the fault is E0105 naming the instance and the time: {said}");
     let unwrapped = Model::written("m.msl", "module Top() {}\ndigital for Top { on at(1u) { let o: Option<f64> = None; emit(\"r\", v: o.unwrap()); } }\n").run(ValueFile::transient()).err().expect("`unwrap` on `None` is a fault");
     assert!(format!("{unwrapped:#}").contains("E0105") && format!("{unwrapped:#}").contains("called `Option::unwrap()` on a `None` value"), "{unwrapped:#}");
     let constant = ValueFile::refused("language~a3318a63", "const D: u8 = 1 / 0;", "emit(\"r\", d: D);");

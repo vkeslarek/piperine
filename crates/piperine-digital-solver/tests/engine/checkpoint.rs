@@ -187,7 +187,11 @@ fn the_order_by_rank_is_the_order_by_name() {
     let sorted = buffer.list().to_vec();
     let mut by_text = sorted.clone();
     by_text.sort_by_key(|observation| {
-        let (kind, name, statement) = TextOrder::key(observation);
+        let (kind, mut name, statement) = TextOrder::key(observation);
+        // a record goes by the path that writes it, and records of one path keep the order they were written in
+        if let ObserveObservation::Record { .. } = observation {
+            name = name.rsplit_once('.').map_or_else(|| name.clone(), |(path, _)| path.to_string());
+        }
         (kind, TextOrder::path(&name), statement)
     });
     assert_eq!(sorted, by_text, "the order by rank is the order by (kind, name, statement)");
@@ -196,7 +200,7 @@ fn the_order_by_rank_is_the_order_by_name() {
         (0, "a[2]", 0), (0, "a[10]", 0), (0, "a0", 0), (0, "aB", 0), (0, "a_b", 0), (0, "x", 0),
         (1, "a0", 0), (1, "aB", 0),
         (2, "a", 0), (2, "aB", 0), (2, "aB", 1), (2, "a_b", 0),
-        (3, "a.log", 0), (3, "a.q", 0), (3, "aB.log", 0),
+        (3, "a.q", 0), (3, "a.log", 0), (3, "aB.log", 0),
     ]
     .map(|(kind, name, statement)| (kind, name.to_string(), statement));
     assert_eq!(order, want);

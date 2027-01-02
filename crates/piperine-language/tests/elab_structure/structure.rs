@@ -5,7 +5,7 @@
 //! at its assertion (`docs/spec/part_iv_behavior.md` §11).
 
 
-use piperine_ir::{BranchKind, Ir, QuantityRole};
+use piperine_ir::{BranchKind, Ir, QuantityRole, HistoryOperator};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// A source of one device `M(p, n, in en: Bit)` with `analog` as its `analog` block, placed in `Top`.
@@ -217,7 +217,7 @@ fn params_only_selectors_fix_the_kind_and_mark_the_params_structural() {
         let ir = SourceElaboration::ir(&src, "Top");
         let variant = ir.bodies().find(|b| b.name().starts_with("Sw~short=")).expect("a body of the variant");
         assert_eq!(variant.branches().iter().map(|b| b.kind).collect::<Vec<_>>(), [kind], "short = {short}");
-        assert!(variant.params()[0].structural, "`short` is structural");
+        assert!(variant.params()[0].is_structural(), "`short` is structural");
         assert_eq!(variant.contributions().len(), 1, "only the selected arm is lowered");
         assert!(variant.contributions()[0].conditions.is_empty(), "the folded condition is no condition");
     }
@@ -234,7 +234,7 @@ fn a_match_on_a_param_picks_its_arm_and_makes_the_param_structural() {
         let ir = SourceElaboration::ir(&src, "Top");
         let variant = ir.bodies().find(|b| b.name().starts_with("Sw~mode=")).expect("a body of the variant");
         assert_eq!(variant.branches().iter().map(|b| b.kind).collect::<Vec<_>>(), [kind], "mode = {value}");
-        assert!(variant.params()[0].structural, "`mode` is structural");
+        assert!(variant.params()[0].is_structural(), "`mode` is structural");
         assert_eq!(variant.contributions().len(), 1, "only the selected arm is lowered");
         assert!(variant.contributions()[0].conditions.is_empty(), "the folded match is no condition");
     }
@@ -274,7 +274,7 @@ fn a_parent_param_feeding_a_key_param_is_a_key() {
     let src = format!("{SWITCH}module Pair(a: Electrical, b: Electrical) {{ gate: f64 = 1.0; other: f64 = 3.0; let sw = Sw {{ short: gate }}(a, b); }}\nmodule Top() {{ signal s: Electrical; let p = Pair {{ gate: 0.0 }}(s, gnd); }}\n");
     let ir = SourceElaboration::ir(&src, "Top");
     let pair = ir.bodies().find(|b| b.name().starts_with("Pair~")).expect("a keyed Pair");
-    let structural: Vec<(&str, bool)> = pair.params().iter().map(|p| (p.name.as_str(), p.structural)).collect();
+    let structural: Vec<(&str, bool)> = pair.params().iter().map(|p| (p.name.as_str(), p.is_structural())).collect();
     assert_eq!(structural, [("gate", true), ("other", false)]);
     assert!(pair.name().contains("gate=") && !pair.name().contains("other"), "{}", pair.name());
     assert!(StructureReading::body_names(&ir).iter().any(|n| n.starts_with("Sw~short=")));
@@ -286,7 +286,7 @@ fn a_design_without_key_params_keeps_its_body_ids() {
     // the variants existed.
     let ir = Device::ir("i(p, n) +> v(p, n) / 1k;");
     assert_eq!(StructureReading::body_names(&ir), ["Top", "M"]);
-    assert!(ir.bodies().all(|b| b.params().iter().all(|p| !p.structural)));
+    assert!(ir.bodies().all(|b| b.params().iter().all(|p| !p.is_structural())));
 }
 
 #[test]
@@ -356,11 +356,11 @@ fn a_body_let_of_ddt_read_as_an_addend_gives_the_inline_rows() {
     let inline = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge;", "charge(q) +> c * v(p, n); i(p, n) +> ddt(q) + v(p, n) / 1k;", ""), "Top");
     let through = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(q);", "charge(q) +> c * v(p, n); i(p, n) +> rate + v(p, n) / 1k;", ""), "Top");
     assert_eq!(StructureReading::rows(&through), StructureReading::rows(&inline));
-    assert!(StructureReading::body(&through, "M").derivatives().is_empty() && StructureReading::body(&inline, "M").derivatives().is_empty());
+    assert!(StructureReading::body(&through, "M").history_sites().of(HistoryOperator::Derivative).is_empty() && StructureReading::body(&inline, "M").history_sites().of(HistoryOperator::Derivative).is_empty());
     assert_eq!(StructureReading::rows(&inline)[0].1, [(piperine_ir::Operator::Ddt, false), (piperine_ir::Operator::Direct, false)]);
     // Read anywhere else (here also as a factor) it is a site, and the contribution reads its rate.
     let site = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(q);", "charge(q) +> c * v(p, n); i(p, n) +> 2.0 * rate;", ""), "Top");
-    assert_eq!(StructureReading::body(&site, "M").derivatives().len(), 1);
+    assert_eq!(StructureReading::body(&site, "M").history_sites().of(HistoryOperator::Derivative).len(), 1);
     assert_eq!(StructureReading::rows(&site)[0].1, [(piperine_ir::Operator::Direct, false)]);
 }
 
@@ -370,7 +370,7 @@ fn a_ddt_read_in_analog_and_in_an_event_is_one_site() {
     // instance: one derivative site whose rate both reads name.
     let src = StructureSources::charge_device("let dv = ddt(p);", "i(p, n) +> 2.0 * dv;", "on clk.rise() { r <- dv; }");
     let ir = SourceElaboration::ir(&src, "Top");
-    assert_eq!(StructureReading::body(&ir, "M").derivatives().len(), 1);
+    assert_eq!(StructureReading::body(&ir, "M").history_sites().of(HistoryOperator::Derivative).len(), 1);
 }
 
 #[test]
@@ -434,7 +434,7 @@ impl KeyLeaves {
         let numbers: Vec<(String, f64)> = numbers.iter().map(|(entry, value)| (entry.to_string(), *value)).collect();
         let texts: Vec<(String, String)> = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
         let design = SourceElaboration::design(KeyLeaves::SOURCE);
-        let elaborated = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&numbers).with_texts(&texts));
+        let elaborated = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&numbers).with_values(&texts));
         elaborated.map_err(|found| found.iter().map(|diagnostic| (diagnostic.diagnostic.code.to_string(), diagnostic.diagnostic.message.clone())).collect())
     }
 
@@ -705,7 +705,7 @@ fn elab04_ac2_trip_count_such_loop_reads_param_elaborate() {
         let src = format!("module M(o: Electrical) {{ trips: u8 = 2; }}\nanalog for M {{ {analog} }}\n{top}");
         let ir = SourceElaboration::ir(&src, "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
-        assert!(body.params()[0].structural, "{analog}: `trips` is structural");
+        assert!(body.params()[0].is_structural(), "{analog}: `trips` is structural");
         assert!(!ir.print_structural().contains("for k in"), "{analog}: the loop is unrolled\n{}", ir.print_structural());
     }
     // one contribution per iteration, and one site per iteration
@@ -721,7 +721,7 @@ fn elab04_ac3_loop_s_body_places_nothing_contributes_nothing() {
         let src = format!("module M(o: Electrical) {{ trips: u8 = 2; signal n: Bit<u8> = 2; }}\nanalog for M {{ let s = 0.0; for k in 0..{bound} {{ s = s + v(o); }} i(o) +> s; }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s); }}");
         let ir = SourceElaboration::ir(&src, "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
-        assert!(!body.params()[0].structural, "{bound}: `trips` stays settable");
+        assert!(!body.params()[0].is_structural(), "{bound}: `trips` stays settable");
         assert!(ir.print_structural().contains("for k in"), "{bound}: the loop stays\n{}", ir.print_structural());
     }
 }
@@ -781,7 +781,7 @@ fn a_param_feeds_a_key_param_through_any_expression() {
         assert!(ir.instance_at("Top.d.first.rest.rest").is_some(), "`{lets}` `{count}` places the third");
         assert!(ir.instance_at("Top.d.first.rest.rest.rest").is_none(), "`{lets}` `{count}` places no fourth");
         let body = ir.instance_at("Top.d").expect("Top.d").body();
-        let structural: Vec<&str> = body.params().iter().filter(|param| param.structural).map(|param| param.name.as_str()).collect();
+        let structural: Vec<&str> = body.params().iter().filter(|param| param.is_structural()).map(|param| param.name.as_str()).collect();
         assert_eq!(structural, [read], "`{lets}` `{count}`");
     }
 
@@ -803,7 +803,7 @@ fn a_selector_that_reads_params_through_a_let_fixes_the_kind() {
             let ir = SourceElaboration::ir(&source, "Top");
             let variant = ir.bodies().find(|b| b.name().starts_with("Sw~short=")).expect("a body of the variant");
             assert_eq!(variant.branches().iter().map(|b| b.kind).collect::<Vec<_>>(), [kind], "`{selector}` with short = {short}");
-            assert!(variant.params()[0].structural, "`short` is structural");
+            assert!(variant.params()[0].is_structural(), "`short` is structural");
         }
     }
 }
@@ -815,5 +815,30 @@ fn an_unrolled_loop_over_a_range_wider_than_64_bits_names_its_count_past_the_bou
         let (codes, _, message) = Device::refusal(&format!("for k in {range} {{ i(p, n) +> 0.0; }}"));
         assert_eq!(codes, ["E0104"], "{range}");
         assert!(message.contains(count), "{range}: {message}");
+    }
+}
+
+/// Modules whose key params have defaults: each selects the kind of a branch, so a value a host gives one is an elaboration input.
+const HOST_KEYS: &str = "module Count(a: Electrical, b: Electrical) { n: u8 = 1; }\nanalog for Count { if n > 0 { v(a, b) +> 1.0; } else { i(a, b) +> 0.0; } }\n\
+    module Flag(a: Electrical, b: Electrical) { closed: bool = false; }\nanalog for Flag { if closed { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; } }\n\
+    module Held(a: Electrical, b: Electrical) { drop: Option<f64> = None; }\nanalog for Held { if drop.is_some() { v(a, b) +> 1.0; } else { i(a, b) +> 0.0; } }\n\
+    module Top() { signal s: Electrical; let c = Count(s, gnd); let f = Flag(s, gnd); let h = Held(s, gnd); }\n";
+
+#[test]
+fn a_number_a_host_gives_a_key_param_is_read_by_the_params_type_whatever_its_default() {
+    // §8.1.17, §23.1: the type of the param reads what the host gives, never its default's: 2.5 is no `u8` and 2 is no `bool`, and a
+    // number of an `Option<f64>` is the value `Some` of it
+    use piperine_language::elaboration::{Elaborator, StructuralOverrides};
+    let design = SourceElaboration::design(HOST_KEYS);
+    for (entry, value) in [("Top.c.n", 2.5), ("Top.f.closed", 2.0)] {
+        let refused = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&[(entry.to_string(), value)])).expect_err(entry);
+        assert!(refused.iter().any(|found| found.diagnostic.code.as_ref() == "E0802"), "{entry}: {refused:?}");
+    }
+    let ir = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&[("Top.h.drop".to_string(), 3.0)])).expect("elaborates");
+    let held = ir.instance_at("Top.h").expect("h");
+    assert_eq!(held.body().branches()[0].kind, BranchKind::Potential, "the variant of a value that is present");
+    match held.param(0) {
+        Some(piperine_ir::TypeConstant::Aggregate(id)) => assert_eq!(ir.aggregate(*id).parts, vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(3.0))]),
+        other => panic!("an `Option`, found {other:?}"),
     }
 }

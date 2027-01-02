@@ -119,7 +119,7 @@ fn the_scenario_2_probe_prints_three_quarters() {
     // HII-18 AC 1 and 6: `--param Top.m.rr=3000` reaches the child (`r = rr`): the middle node is
     // 3000 / (3000 + 1000) = 0.75 (it was 0.5 with the child at its elaborated 1k); with no `set`
     // the design prints what it always printed, 0.5 (HII-20 AC 3)
-    let mut set = DerivedSession::open(&DerivedSource::source("rr", "1k"), RequestOverrides { params: vec![("Top.m.rr".into(), 3000.0)], ..DerivedSession::op() });
+    let mut set = DerivedSession::open(&DerivedSource::source("rr", "1k"), RequestOverrides { params: vec![("Top.m.rr".into(), HostValue::Real(3000.0))], ..DerivedSession::op() });
     let table = DerivedSession::run(&mut set).unwrap_or_else(|f| panic!("{f}"));
     DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.75, "rr = 3000");
     let mut plain = DerivedSession::open(&DerivedSource::source("rr", "1k"), DerivedSession::op());
@@ -194,6 +194,26 @@ fn a_set_neither_elaborates_nor_compiles() {
     assert_eq!(entries(), before);
 }
 
+/// Two instances of `Mid`, each its own `rr`, each giving its resistor `r: rr * 2.0`: 1 V over 1 kOhm into each.
+const TWO_DESIGN: &str = "module Mid(p: Electrical, n: Electrical) {\n    rr: f64 = 1k;\n    let res = Resistor(p, n) { r: rr * 2.0 };\n}\nanalog for Mid { i(p, n) +> 0.0 * rr; }\n\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal c: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let rb = Resistor(a, b) { r: 1k };\n    let rc = Resistor(a, c) { r: 1k };\n    let m = Mid(b, gnd) { rr: 500.0 };\n    let k = Mid(c, gnd) { rr: 1500.0 };\n}\n";
+
+#[test]
+fn instances_of_one_body_derive_each_from_its_own_params() {
+    // the two instances share the function that computes `r`, and each gives it its own `rr`: `r / (r + 1k)` with
+    // r = 1k and 3k, then with `k`'s `rr` set to 2000 (r = 4k) and `m` untouched
+    let text = format!("{PARTS}{TWO_DESIGN}");
+    let shown = RequestOverrides { print: vec!["b".into(), "c".into()], ..DerivedSession::op() };
+    let mut placed = DerivedSession::open(&text, shown.clone());
+    let table = DerivedSession::run(&mut placed).unwrap_or_else(|f| panic!("{f}"));
+    DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.5, "`m` as placed");
+    DerivedReading::close(DerivedReading::real(&table.rows[1][1]), 0.75, "`k` as placed");
+    let mut session = DerivedSession::open(&text, shown);
+    session.set("Top.k.rr", HostValue::Real(2000.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
+    DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.5, "`m` is untouched");
+    DerivedReading::close(DerivedReading::real(&table.rows[1][1]), 0.8, "`k` follows its own `rr`");
+}
+
 /// `Mid` is a resistor of `rr` written through a body `let`: `g = 1 / rr` inside its behavior.
 const LET_DESIGN: &str = "module Mid(p: Electrical, n: Electrical) {\n    rr: f64 = 1k;\n}\nanalog for Mid { let g = 1.0 / rr; i(p, n) +> v(p, n) * g; }\n\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, b) { r: 1k };\n    let m = Mid(b, gnd);\n}\n";
 
@@ -234,7 +254,7 @@ const METHOD_PLACEMENT: &str = "rr.max(10.0)";
 fn a_method_call_placement_derives_through_a_param_flag() {
     // HII-18 AC 1 and 6 (F1): `r: rr.max(10.0)` with `--param Top.m.rr=3000` is 3000, so the
     // middle node is 0.75 (it printed 0.5 while the walk skipped the method)
-    let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), RequestOverrides { params: vec![("Top.m.rr".into(), 3000.0)], ..DerivedSession::op() });
+    let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), RequestOverrides { params: vec![("Top.m.rr".into(), HostValue::Real(3000.0))], ..DerivedSession::op() });
     DerivedReading::close(DerivedReading::real(&DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}")).rows[0][1]), 0.75, "rr = 3000");
 }
 
@@ -267,7 +287,8 @@ fn a_method_call_placement_derives_in_a_timed_set() {
 fn a_timed_set_derives_against_the_sets_due_before_it() {
     // HII-18 AC 3 and HII-13 (F2): `q = 1500` at 2 us given BEFORE `k = 3` at 0. At the time of `q`
     // the table holds k = 3, so rr = 1500 * 3 = 4500 after 2 us: 0.6 (q * k = 500 * 3) at the rows
-    // of 0, 1 and 2 us (the row at 2 us holds the old value), 4500 / 5500 = 0.818 at 3 us
+    // of 0, 1 and 2 us (the row at 2 us holds the old solution: the step that ends there is solved
+    // with it, and the row shows q as the set of that instant left it), 4500 / 5500 = 0.818 at 3 us
     let mut session = DerivedSession::open(&DerivedSource::product_source(), DerivedSession::product_run());
     session.set("Top.q", HostValue::Real(1500.0), At::Time(2e-6)).unwrap_or_else(|f| panic!("{f}"));
     session.set("Top.k", HostValue::Real(3.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
@@ -275,7 +296,7 @@ fn a_timed_set_derives_against_the_sets_due_before_it() {
     for (got, wanted) in DerivedReading::column(&table, 1).iter().zip([0.6, 0.6, 0.6, 4500.0 / 5500.0]) {
         DerivedReading::close(*got, wanted, "a grid row of b");
     }
-    assert_eq!(DerivedReading::column(&table, 2), [500.0, 500.0, 500.0, 1500.0], "the param q, in force at each row");
+    assert_eq!(DerivedReading::column(&table, 2), [500.0, 500.0, 1500.0, 1500.0], "the param q, in force at each row");
 }
 
 #[test]
@@ -300,7 +321,7 @@ fn metadata_lists_a_derived_param_at_the_value_the_run_uses() {
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, DerivedSource::product_source()).expect("write");
     let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), params: vec![("Top.q".into(), 1500.0)], ..RequestOverrides::default() };
+    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), params: vec![("Top.q".into(), HostValue::Real(1500.0))], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let described = Session::describe(&project, &spec, &|| Ok(CompileCache::shared().settings())).unwrap_or_else(|f| panic!("{f}")).1;
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -316,16 +337,16 @@ fn metadata_lists_a_derived_param_at_the_value_the_run_uses() {
 fn a_param_no_pin_holds_prints_the_value_the_run_used() {
     // HII-09 AC 1 (F4): `Top.q` is read by a placement only, so no net holds it: an `op` with
     // `q = 1500` prints 1500, a `dc` sweep prints each point, and the transient's timed set shows
-    // 500 until the step after 2 us (the print failed with "no net of the digital plan has that path")
+    // 1500 from the row of its own instant, 2 us (the print failed with "no net of the digital plan has that path")
     let print = || vec!["b".to_string(), "Top.q".to_string()];
-    let mut set = DerivedSession::open(&DerivedSource::product_source(), RequestOverrides { print: print(), params: vec![("Top.q".into(), 1500.0)], ..DerivedSession::op() });
+    let mut set = DerivedSession::open(&DerivedSource::product_source(), RequestOverrides { print: print(), params: vec![("Top.q".into(), HostValue::Real(1500.0))], ..DerivedSession::op() });
     DerivedReading::close(DerivedReading::real(&DerivedSession::run(&mut set).unwrap_or_else(|f| panic!("{f}")).rows[1][1]), 1500.0, "op");
     let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.q".into()), from: Some(1000.0), to: Some(3000.0), step: Some(1000.0), print: print(), ..RequestOverrides::default() };
     let table = DerivedSession::run(&mut DerivedSession::open(&DerivedSource::product_source(), sweep)).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(DerivedReading::column(&table, 2), [1000.0, 2000.0, 3000.0], "dc");
     let mut timed = DerivedSession::open(&DerivedSource::product_source(), DerivedSession::product_run());
     timed.set("Top.q", HostValue::Real(1500.0), At::Time(2e-6)).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(DerivedReading::column(&DerivedSession::run(&mut timed).unwrap_or_else(|f| panic!("{f}")), 2), [500.0, 500.0, 500.0, 1500.0], "transient");
+    assert_eq!(DerivedReading::column(&DerivedSession::run(&mut timed).unwrap_or_else(|f| panic!("{f}")), 2), [500.0, 500.0, 1500.0, 1500.0], "transient");
 }
 
 #[test]
@@ -380,7 +401,7 @@ fn an_open_computes_one_derive_plan_for_its_print_its_load_and_its_bind() {
     // them, the bind for the param table; a `--param Top.q` is recomputed through it, so the middle node is
     // `q k / (q k + 1k)` = 2000 / 3000 with `q = 2000`, `k = 1`
     let before = piperine_plan::DerivePlan::computed_on_this_thread();
-    let overrides = RequestOverrides { params: vec![("Top.q".into(), 2000.0)], ..DerivedSession::op() };
+    let overrides = RequestOverrides { params: vec![("Top.q".into(), HostValue::Real(2000.0))], ..DerivedSession::op() };
     let mut session = DerivedSession::open(&DerivedSource::product_source(), overrides);
     assert_eq!(piperine_plan::DerivePlan::computed_on_this_thread() - before, 1, "an open computes one derive plan");
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));

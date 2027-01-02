@@ -49,7 +49,7 @@ impl SizingProject {
 
     /// The overrides that set the params `values` and ask the solver for `reltol`.
     fn at(values: &[(&str, f64)], reltol: f64) -> RequestOverrides {
-        RequestOverrides { params: values.iter().map(|(path, value)| (path.to_string(), *value)).collect(), reltol: Some(reltol), ..RequestOverrides::default() }
+        RequestOverrides { params: values.iter().map(|(path, value)| (path.to_string(), piperine::HostValue::Real(*value))).collect(), reltol: Some(reltol), ..RequestOverrides::default() }
     }
 
     /// The report of the search the run `run` of `model` asks for, or why it is refused.
@@ -261,7 +261,7 @@ fn the_divider_gains_less_over_a_large_change_than_its_slope_would_give() {
     // the slope is the closed form, and a run 10 Ω away holds it
     let divider = Chapter::read().marked("divider.msl", "simulation#1");
     let node = |name: &str, resistance: f64| {
-        let asked = RequestOverrides { analysis: Some("op".to_string()), print: vec!["a".to_string(), "b".to_string()], params: vec![("r2.r".to_string(), resistance)], ..RequestOverrides::default() };
+        let asked = RequestOverrides { analysis: Some("op".to_string()), print: vec!["a".to_string(), "b".to_string()], params: vec![("r2.r".to_string(), piperine::HostValue::Real(resistance))], ..RequestOverrides::default() };
         divider.run(asked).unwrap_or_else(|failure| panic!("r2 = {resistance}: {failure}")).signal(name)
     };
     let slope = 5.0 * 1e3 / (1e3 + 4e3_f64).powi(2);
@@ -349,7 +349,7 @@ fn the_slopes_a_run_prints_predict_the_next_run() {
 }
 
 #[test]
-fn the_slopes_times_the_spreads_give_the_spread_of_a_margin() {
+fn the_slopes_times_each_spread_give_the_spread_of_a_margin() {
     // exploring#2, exploring#3 (run), with the gradients of tolerances#14. tolerances~383eb935 "The spreads are the
     // ones of vary: 1 % of 15.4 kΩ is 154 Ω, 5 % of 1 pF is 0.05 pF, 5 % of k is 0.1 mA/V², and vt spreads by
     // 10 mV."; tolerances~86232cdf "The gain margin of the centered design is 0.080 and its spread is 0.063, so the

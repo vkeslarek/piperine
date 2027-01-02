@@ -6,7 +6,7 @@ use piperine_ir::IrOrigin;
 use super::Elaborator;
 use super::origin::Locator;
 use crate::elaboration::constants::ConstEval;
-use crate::pom::{BodyExpressionKind, CallClass, DeclarationId, DeclarationKind, Design};
+use crate::pom::{BodyExpressionKind, DeclarationId, DeclarationKind, Design};
 
 impl Elaborator<'_> {
     /// The origin of every `pub` signal (the fields of a bundle signal are at the signal) and `pub` `let` name of the design, and of
@@ -22,7 +22,7 @@ impl Elaborator<'_> {
             let Some(value) = ConstEval::body_let_value(self.design, item) else { continue };
             let placed = self.design.inside_parentheses(value);
             let node = self.design.expression_node(placed);
-            if matches!(node.kind, BodyExpressionKind::Call { class: CallClass::Instance { .. }, .. }) {
+            if matches!(node.kind, BodyExpressionKind::Call { .. }) {
                 origins.push(locator.origin(self.design.declaration_data(node.owner).file, node.span));
             }
         }

@@ -168,6 +168,15 @@ fn a_derive_and_an_impl_for_another_right_operand_are_both_candidates() {
     }
 }
 
+/// Two `impl`s of one trait are told apart by the argument through the type's path as by the dot.
+#[test]
+fn a_path_through_the_type_chooses_between_two_impls_by_the_argument() {
+    let items = "struct S { a: u8 }\nimpl PartialEq<u8> for S { fn eq(self, other: u8) -> bool { self.a == other } fn ne(self, other: u8) -> bool { self.a != other } }\n\
+                 impl PartialEq<bool> for S { fn eq(self, other: bool) -> bool { other } fn ne(self, other: bool) -> bool { !other } }\n";
+    let params = "x: bool = S::eq(S { a: 1 }, 2u8); y: bool = S::eq(S { a: 1 }, true); z: bool = S { a: 1 }.eq(1u8);";
+    assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, params)), ["false", "true", "true"]);
+}
+
 /// Without the derive, the `impl` for `u8` alone is the comparison, and a value of the type itself is `E0180`.
 #[test]
 fn an_impl_for_another_right_operand_alone_takes_no_value_of_the_type() {
@@ -176,4 +185,15 @@ fn an_impl_for_another_right_operand_alone_takes_no_value_of_the_type() {
         let found = SourceElaboration::run(&ElaborationForms::with_params(BESIDE, &format!("x: bool = {value};")), "Top").expect_err(value);
         assert_eq!(SourceElaboration::codes(&found), [code], "{value}: {found:?}");
     }
+}
+
+/// A blanket `impl` whose bound is a derivable trait applies where the type has the trait, by its derive and by the parts of a structural
+/// type, and to no other: `N`, with no `==`, runs its own `impl`, also where the call goes through a bound.
+#[test]
+fn a_blanket_impl_over_a_derivable_trait_applies_where_the_type_has_it() {
+    let items = "trait P { fn p(self) -> u8; }\nimpl<T: PartialEq> P for T { fn p(self) -> u8 { 1 } }\nstruct N { a: u8 }\nimpl P for N { fn p(self) -> u8 { 2 } }\n\
+                 #[derive(PartialEq)] struct D { a: u8 }\nstruct U { a: u8 }\nimpl PartialEq<u8> for U { fn eq(self, other: u8) -> bool { true } fn ne(self, other: u8) -> bool { false } }\n\
+                 impl P for U { fn p(self) -> u8 { 3 } }\nfn through<T: P>(t: T) -> u8 { t.p() }\n";
+    let params = "a: u8 = N { a: 0 }.p(); b: u8 = through(N { a: 0 }); c: u8 = through(D { a: 0 }); d: u8 = through((D { a: 0 }, 1u8)); e: u8 = through(U { a: 0 });";
+    assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, params)), ["2", "2", "1", "1", "3"]);
 }

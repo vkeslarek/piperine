@@ -121,7 +121,7 @@ struct AnalogPins {
 impl AnalogPins {
     /// Those of the shape of `plan`.
     fn of(plan: &BodyPlan) -> AnalogPins {
-        let is_analog = |mode: PlanMode| matches!(mode, PlanMode::Limit(_) | PlanMode::Terms | PlanMode::Cross(_) | PlanMode::ConvolutionKernel(_));
+        let is_analog = |mode: PlanMode| matches!(mode, PlanMode::Limit(_) | PlanMode::Terms | PlanMode::Cross(_)) || mode.history().is_some_and(|(_, function)| function.is_kernel());
         let functions = plan.functions().iter().zip(plan.shape().functions.iter()).filter(|(function, _)| is_analog(function.mode));
         let reads = functions.flat_map(|(function, shape)| function.reads.iter().copied().zip(shape.reads.iter().map(|read| read.index)));
         let declared = plan.functions().iter().filter(|function| is_analog(function.mode)).flat_map(|function| {

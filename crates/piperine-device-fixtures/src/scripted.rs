@@ -12,7 +12,7 @@ use std::rc::Rc;
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
     AnalogCopySlot, CancelFlags, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, HostCrossing, HostPlace, HostWork, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
-    ProposalBound, Restart, ShadowOutcome, Tick,
+    ProposalBound, RejectionCause, Restart, ShadowOutcome, Tick,
 };
 
 /// One recorded call.
@@ -62,8 +62,6 @@ pub enum Call {
         /// The tick of the write.
         at: Tick,
     },
-    /// A host waiter was registered.
-    Wait(u32),
     /// What the host waits for on the discrete side was given.
     WatchHost(DigitalWaits),
     /// The instant at a tick is to suspend after its microstep 0.
@@ -101,8 +99,6 @@ pub enum Call {
     AnalogRestore(u32),
     /// Traces were drained.
     DrainTraces,
-    /// Pushed by a test's host waiter.
-    Waiter(u32),
 }
 
 /// The log both scripted sides record their calls into.
@@ -267,9 +263,6 @@ impl DigitalSide for ScriptedDiscrete {
     fn net_name(&self, slot: AnalogCopySlot) -> String {
         self.names.iter().find(|(s, _)| *s == slot.0).map(|(_, n)| n.clone()).unwrap_or_else(|| format!("slot {}", slot.0))
     }
-    fn wait(&mut self, net: EventNetId) {
-        self.record(Call::Wait(net.0));
-    }
     fn watch_host(&mut self, waits: &DigitalWaits) {
         self.record(Call::WatchHost(waits.clone()));
     }
@@ -310,6 +303,8 @@ pub struct ScriptedAnalog {
     pub next_dues: Vec<Option<f64>>,
     /// The answers to `attempt`, in order.
     pub attempts: VecDeque<AttemptOutcome>,
+    /// The test said to have refused a rejected attempt.
+    pub rejection_cause: RejectionCause,
     /// The acceptances, in order.
     pub accepts: VecDeque<AcceptedSolution>,
     /// The equilibrium answers, in order.
@@ -332,6 +327,7 @@ impl ScriptedAnalog {
             last_bound: ProposalBound::Controller,
             next_dues: Vec::new(),
             attempts: VecDeque::new(),
+            rejection_cause: RejectionCause::default(),
             accepts: VecDeque::new(),
             equilibria: VecDeque::new(),
             traces: VecDeque::new(),
@@ -371,6 +367,9 @@ impl AnalogSide for ScriptedAnalog {
         self.buffer.extend(self.traces.pop_front().unwrap_or_default());
         Ok(self.attempts.pop_front().unwrap_or(AttemptOutcome::Converged))
     }
+    fn rejection_cause(&self) -> RejectionCause {
+        self.rejection_cause
+    }
     fn accept(&mut self) -> Result<AcceptedSolution> {
         self.record(Call::Accept);
         Ok(self.accepts.pop_front().unwrap_or_default())
@@ -383,7 +382,7 @@ impl AnalogSide for ScriptedAnalog {
         self.record(Call::Equilibrium);
         Ok(self.equilibria.pop_front().unwrap_or_default())
     }
-    fn mark(&self) -> u32 {
+    fn mark(&mut self) -> u32 {
         let m = self.marks.get();
         self.marks.set(m + 1);
         self.record(Call::AnalogMark(m));

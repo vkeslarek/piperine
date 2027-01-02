@@ -20,7 +20,7 @@ pub trait PlainClamp: Sized {
 impl PlainClamp for f32 {
     fn clamped(self, lo: f32, hi: f32) -> f32 {
         if !(lo <= hi) {
-            Panic::raise(format!("E0105: `clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound"));
+            Panic::raise(format!("`clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound"));
         }
         f32::clamp(self, lo, hi)
     }
@@ -29,7 +29,7 @@ impl PlainClamp for f32 {
 impl PlainClamp for f64 {
     fn clamped(self, lo: f64, hi: f64) -> f64 {
         if !(lo <= hi) {
-            Panic::raise(format!("E0105: `clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound"));
+            Panic::raise(format!("`clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound"));
         }
         f64::clamp(self, lo, hi)
     }
@@ -488,7 +488,7 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
 
     fn clamp(self, lo: RealDual<N>, hi: RealDual<N>) -> RealDual<N> {
         if !(lo.value <= hi.value) {
-            Panic::raise(format!("E0105: `clamp` with a lower bound {:?} above the upper bound {:?}, or a NaN bound", lo.value, hi.value));
+            Panic::raise(format!("`clamp` with a lower bound {:?} above the upper bound {:?}, or a NaN bound", lo.value, hi.value));
         }
         // H.1 rule 3 and H.2 rule 4, with the tangent of the side taken: `dlo` below, `dhi` above, `dx` inside (a NaN value stays)
         if self.value < lo.value {
@@ -550,7 +550,9 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
     fn powf(self, e: RealDual<N>) -> RealDual<N> {
         let p = self.value.powf(e.value);
         let scale = if e.value == 0.0 { 0.0 } else { e.value * self.value.powf(e.value - 1.0) };
-        RealDual { value: p, derivatives: self.combine_known(scale, e, p * self.value.ln()) }
+        // `x^e ln x` goes to 0 with `x^e`, where `0 * ln 0` is NaN
+        let by_exponent = if p == 0.0 { 0.0 } else { p * self.value.ln() };
+        RealDual { value: p, derivatives: self.combine_known(scale, e, by_exponent) }
     }
 
     fn powi(self, n: i32) -> RealDual<N> {
@@ -995,6 +997,16 @@ mod tests {
         // the other exponents at 0: 1, 2 and the infinite slopes of 0.5 and -1
         for (exponent, slope) in [(1.0, 1.0), (2.0, 0.0), (0.5, f64::INFINITY), (-1.0, f64::NEG_INFINITY)] {
             assert_eq!(RealDual::<1>::seeded(0.0, 0).powf(RealDual::constant(exponent)).derivatives, [slope], "0 to the {exponent}");
+        }
+    }
+
+    #[test]
+    fn a_power_of_base_zero_has_no_tangent_against_a_moving_exponent() {
+        // `x^y` at `x = 0` is 0 for every `y > 0`; `0^y ln 0` is `0 * -inf`, NaN
+        for exponent in [1.0, 2.2, 7.0] {
+            let power = RealDual::<2>::seeded(0.0, 0).powf(RealDual::<2>::seeded(exponent, 1));
+            let slope = if exponent == 1.0 { 1.0 } else { 0.0 };
+            assert_eq!((power.value, power.derivatives), (0.0, [slope, 0.0]), "0 to the {exponent}");
         }
     }
 

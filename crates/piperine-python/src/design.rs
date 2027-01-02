@@ -57,8 +57,9 @@ impl NativeCompiledDesign {
 
     /// How the design was built and the generated source.
     #[getter]
-    fn built(&self) -> (String, Option<PathBuf>) {
-        NativeCompiledDesign::provenance(self.design.built())
+    fn built(&self) -> (String, Option<PathBuf>, Option<String>) {
+        let (kind, source) = NativeCompiledDesign::provenance(self.design.built());
+        (kind, source, self.design.own_linker().map(|reason| reason.to_string()))
     }
 
     /// A session of the request of the build with `keywords` over it, on this design: nothing is elaborated or compiled. A

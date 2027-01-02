@@ -648,6 +648,7 @@ fn a_choice_of_a_float_width_settles_it() {
 
 #[test]
 fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() {
+    // (the `||` message re-pinned by finding 24: a row of the operator table, so it names the right operand as every binary one)
     // §1.4.2, §1.5 (merge point 4g round 2): impls of one operator for `Og<f32>` and `Og<f64>` both take a receiver whose field is
     // an open float literal when nothing else fixes it; the operator is `E0181` naming each impl by the self type it reads the
     // receiver as (before the fix it named both "of `Og<f32>`"), for a binary operator, a scalar right operand, a unary one and
@@ -658,7 +659,7 @@ fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() 
         ("(Og { v: 1.0 } + Og { v: 2.0 }).v", impls("`Add<Og<f32>>`", "`Add<Og<f64>>`", "+")),
         ("(Og { v: 3.0 } * 2.0).v", impls("`Mul<f32>`", "`Mul<f64>`", "*")),
         ("(-Og { v: 1.0 }).v", impls("`Neg`", "`Neg`", "-")),
-        ("(Oh { lit: true, v: 1.0 } || Oh { lit: true, v: 2.0 }).v", "the impls `LogicalOr` for `Oh<f32>` and `LogicalOr` for `Oh<f64>` each take the operands of `||`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)".to_string()),
+        ("(Oh { lit: true, v: 1.0 } || Oh { lit: true, v: 2.0 }).v", "the impls `LogicalOr<Oh<f32>>` for `Oh<f32>` and `LogicalOr<Oh<f64>>` for `Oh<f64>` each take the operands of `||`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)".to_string()),
         ("if equal(Og { v: 2.0 }, Og { v: 1.0 }) { 1.0 } else { 0.0 }", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
         ("sum2(Og { v: 2.0 }, Og { v: 1.0 }).v", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
         // every call form runs one check of its bounds, so each is the bound's `E0181` when every argument leaves the width
@@ -791,4 +792,21 @@ fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }";
         let found = CheckedSource::standard_outcome(&format!("{items}\n{top}"));
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0187"], "{top}: {found:?}");
     }
+}
+
+#[test]
+fn a_param_default_is_lifted_as_a_placement_value_is() {
+    // §3.2.3: a default is a place where a value is lifted
+    let source = "struct VR { v: f64 }\nimpl Lift<f64> for VR { fn lift(x: f64) -> VR { VR { v: x } } }\nmodule Cell(o: Electrical) { r: VR = 2e3; }\nanalog for Cell { v(o) +> r.v; }\nmodule Top() { signal o: Electrical; let c = Cell(o); }\n";
+    CheckedSource::assert_standard_top_clean(source, "Top");
+}
+
+#[test]
+fn a_closure_at_the_end_of_a_block_reads_the_names_of_the_block() {
+    // a block value was typed as its closure alone, so a name of the block had no type: the internal error `P0004`
+    let law = "module Law<F: Fn(f64) -> f64, G: Fn(f64) -> f64>(a: Electrical) { f: F; g: G; }\nanalog<F, G> for Law<F, G> { i(a, gnd) +> f(v(a, gnd)) + g(v(a, gnd)); }";
+    let placed = format!("{law}\nmodule Top() {{ signal x: Electrical; let i = Law {{ f: {{ let k = 2.0; |u| u * k }}, g: {{ let k = 3.0; |u| u * k }} }}(x); }}\n");
+    CheckedSource::assert_standard_top_clean(&placed, "Top");
+    let called = "module Top() { signal o: Electrical; }\nanalog for Top { v(o) +> { let k = 2.0; |u| u * k }(1.0); }\n";
+    CheckedSource::assert_standard_top_clean(called, "Top");
 }

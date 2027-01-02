@@ -80,6 +80,8 @@ pub(in crate::types) struct ValueTables {
     /// the items of a tuple or an array), each with the types it may take there: inferring one types it at that position
     /// (`typed_at_lift_site`), so the form's type is read from parts typed once.
     pub(super) lift_parts: BTreeMap<BodyExpressionId, LiftAlternatives>,
+    /// The arrays written at a port of nodes, and those written in one: each of their elements connects as one node does.
+    pub(super) connected_arrays: BTreeSet<BodyExpressionId>,
     /// What the parts of the argument being typed at a `Lift` position leave of the types it may be (`lifted_argument`).
     pub(super) lift_choice: Option<LiftChoice>,
     /// The argument being typed at a `Lift` position, whole (`lifted_argument`).
@@ -192,6 +194,7 @@ impl Default for ValueTables {
             let_values: BTreeMap::new(),
             places: Places::default(),
             lift_parts: BTreeMap::new(),
+            connected_arrays: BTreeSet::new(),
             lift_choice: None,
             lift_argument: None,
             lift_expected: None,

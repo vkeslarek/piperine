@@ -2,17 +2,18 @@
 //! `gradients` carries (`ForwardSensitivity`) and reads those of the requested outputs: solved analog nets, the flows of terms, and real
 //! operating-point variables.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+use piperine_analog_solver::netlist::{AnalogVariable, BranchIdentifier};
 
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::net::CircuitNet;
-use crate::circuit::result::FlowTerm;
+use crate::circuit::result::{FlowPart, FlowOrigin, FlowTerm};
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::analyses::adapters::HostHooks;
 use crate::analyses::dc::DcSolver;
 use crate::analyses::gradient::{GradientParam, GradientRequest, ObservedReal, ParamTangent};
 use crate::protocol::{GradientView, MissingGradient};
-use piperine_analog_solver::tolerances::Policy;
 use crate::AnalysisContext;
 
 // ── request/state ────────────────────────────────────────────────────────
@@ -30,6 +31,8 @@ pub struct SensitivityAnalysisOptions {
     pub terms: Vec<FlowTerm>,
     /// Real operating-point variables to differentiate, each under its own label. Empty by default.
     pub variables: Vec<VariableOutput>,
+    /// Currents to differentiate, each the signed sum of its parts under its own label. Empty by default.
+    pub currents: Vec<CurrentOutput>,
     /// Instance paths and parameter names to differentiate by.
     pub params: Vec<(String, String)>,
     /// What the host knows of its design: how each of `params`, in order, moves the params derived from it, and where the code rounds.
@@ -40,7 +43,7 @@ pub struct SensitivityAnalysisOptions {
 impl SensitivityAnalysisOptions {
     /// Selects outputs and parameters, each of which moves alone.
     pub fn new(outputs: Vec<CircuitNet>, params: Vec<(String, String)>) -> Self {
-        Self { outputs, terms: Vec::new(), variables: Vec::new(), params, design: None }
+        Self { outputs, terms: Vec::new(), variables: Vec::new(), currents: Vec::new(), params, design: None }
     }
 
     /// The flow terms to differentiate beside the outputs, in place of those asked before; one asked twice is read
@@ -62,10 +65,47 @@ impl SensitivityAnalysisOptions {
         self
     }
 
+    /// The currents to differentiate beside the outputs, in place of those asked before. A term or a branch unknown the circuit
+    /// does not have fails the analysis naming it.
+    pub fn with_currents(mut self, currents: Vec<CurrentOutput>) -> Self {
+        self.currents = currents;
+        self
+    }
+
     /// The analysis of a design whose params move as `design` says, one entry of it for each of the params.
     pub fn with_design(mut self, design: GradientRequest) -> Self {
         self.design = Some(design);
         self
+    }
+}
+
+/// A current that is the sum of branch currents, as an output of the analysis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CurrentOutput {
+    /// The label its derivatives are kept under.
+    pub label: String,
+    /// The signed parts that add up to it.
+    pub parts: Vec<FlowPart>,
+}
+
+impl CurrentOutput {
+    /// The terms its parts name, in order, each with whether it is taken off.
+    fn terms(&self) -> impl Iterator<Item = (bool, FlowTerm)> + '_ {
+        self.parts.iter().flat_map(|part| {
+            let (instance, terms) = match &part.source {
+                FlowOrigin::Terms { instance, terms } => (Some(instance), terms.as_slice()),
+                FlowOrigin::Unknown(_) => (None, [].as_slice()),
+            };
+            terms.iter().filter_map(move |term| Some((part.negated, FlowTerm { instance: instance?.clone(), term: term.clone() })))
+        })
+    }
+
+    /// The branch unknowns its parts name, each with whether it is taken off.
+    fn unknowns(&self) -> impl Iterator<Item = (bool, &BranchIdentifier)> {
+        self.parts.iter().filter_map(|part| match &part.source {
+            FlowOrigin::Unknown(branch) => Some((part.negated, branch)),
+            FlowOrigin::Terms { .. } => None,
+        })
     }
 }
 
@@ -121,8 +161,6 @@ pub struct SensitivitySolver<'a> {
     circuit: &'a mut CircuitInstance,
     options: SensitivityAnalysisOptions,
     context: AnalysisContext,
-    /// Convergence tunables of the operating point (MD-04).
-    pub policy: Policy,
     /// The host's sink, which the operating point the derivatives are about is delivered to.
     host: HostHooks<'a>,
 }
@@ -134,7 +172,7 @@ impl<'a> SensitivitySolver<'a> {
         options: SensitivityAnalysisOptions,
         context: AnalysisContext,
     ) -> crate::circuit::result::Result<Self> {
-        Ok(Self { circuit, options, policy: context.policy.clone(), context, host: Default::default() })
+        Ok(Self { circuit, options, context, host: Default::default() })
     }
 
     /// The analysis with its operating point delivered to the host's sink of `host`, as an `ac` run delivers its own.
@@ -174,14 +212,14 @@ impl<'a> SensitivitySolver<'a> {
         if !pin.layout.fields.iter().next().is_some_and(|f| f.leaf == leaf::F64) {
             return Err(sens(format!("`{label}.{param}` is not a real parameter")));
         }
-        let net = bound.names.params[&(label.to_string(), param.to_string())];
+        let net = bound.names.param(label, param).ok_or_else(|| sens(format!("`{label}.{param}` has no net")))?;
         let bytes = bound
             .host_writes
             .iter()
             .rev()
             .find(|(n, _)| *n == net)
             .map(|(_, b)| b.clone())
-            .unwrap_or_else(|| bound.digital.plan().nets[net.0 as usize].initial_value.clone());
+            .unwrap_or_else(|| bound.digital.plan().initial_value(net));
         let value = bytes.get(..8).and_then(|b| b.try_into().ok()).map(f64::from_le_bytes);
         value.ok_or_else(|| sens(format!("`{label}.{param}` holds no value")))
     }
@@ -196,8 +234,14 @@ impl<'a> SensitivitySolver<'a> {
                 ));
             }
         }
-        for term in &self.options.terms {
+        let parts = self.options.currents.iter().flat_map(CurrentOutput::terms).map(|(_, term)| term);
+        for term in self.options.terms.iter().cloned().chain(parts) {
             self.circuit.abi.analog.term_index(&term.instance, &term.term)?;
+        }
+        for (_, branch) in self.options.currents.iter().flat_map(CurrentOutput::unknowns) {
+            if self.current_place(branch).is_none() {
+                return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("output branch `{}` not found", branch.component)));
+            }
         }
         Ok(())
     }
@@ -214,7 +258,8 @@ impl<'a> SensitivitySolver<'a> {
         };
         let terms = self.options.terms.iter().cloned().map(ObservedReal::Flow);
         let variables = self.options.variables.iter().map(|variable| ObservedReal::Variable { instance: variable.instance.clone(), name: variable.name.clone(), leaf: 0 });
-        request.observed = terms.chain(variables).collect();
+        let parts = self.options.currents.iter().flat_map(CurrentOutput::terms).map(|(_, term)| ObservedReal::Flow(term));
+        request.observed = terms.chain(variables).chain(parts).collect();
         Ok(request)
     }
 
@@ -231,25 +276,36 @@ impl<'a> SensitivitySolver<'a> {
         self.options.outputs.iter().map(|net| netlist.reference_for(net.analog_variable()?)?.index()).collect()
     }
 
+    /// The place in the solution of the branch unknown `branch`.
+    fn current_place(&self, branch: &BranchIdentifier) -> Option<usize> {
+        self.circuit.netlist().reference_for(&AnalogVariable::Branch(branch.clone()))?.index()
+    }
+
+    /// The places in the solution of the branch unknowns of each current, each with whether it is taken off.
+    fn current_places(&self) -> Vec<Vec<(bool, usize)>> {
+        let place = |(negated, branch): (bool, &BranchIdentifier)| Some((negated, self.current_place(branch)?));
+        self.options.currents.iter().map(|current| current.unknowns().filter_map(place).collect()).collect()
+    }
+
     /// Solves the operating point with its derivatives and reads them.
     pub fn solve(self) -> crate::circuit::result::Result<SensitivityResult> {
         // everything is validated before the solve
         let request = self.request()?;
         self.check_outputs()?;
         let places = self.places();
-        let SensitivitySolver { circuit, options, context, policy, host } = self;
+        let current_places = self.current_places();
+        let SensitivitySolver { circuit, options, context, host } = self;
         let mut operating_point = DcSolver::new(circuit, context)?.with_gradients(request)?;
-        operating_point.policy = policy;
         operating_point.host = host;
         operating_point.solve()?;
         let view = operating_point.gradients().ok_or_else(|| AnalogError::simple(SolverDomain::Sensitivity, "the operating point was solved without its derivatives".to_string()))?;
-        options.read(&places, view)
+        options.read(&places, &current_places, view)
     }
 }
 
 impl SensitivityAnalysisOptions {
     /// The derivatives `view` holds of what these options ask, the outputs being at `places` of the solution.
-    fn read(&self, places: &[Option<usize>], view: &GradientView) -> crate::circuit::result::Result<SensitivityResult> {
+    fn read(&self, places: &[Option<usize>], current_places: &[Vec<(bool, usize)>], view: &GradientView) -> crate::circuit::result::Result<SensitivityResult> {
         let mut result = SensitivityResult { derivatives: HashMap::new(), missing: HashMap::new() };
         let labels = self.terms.iter().map(FlowTerm::label).chain(self.variables.iter().map(|variable| variable.label.clone()));
         let observed: Vec<String> = labels.collect();
@@ -267,6 +323,25 @@ impl SensitivityAnalysisOptions {
             for (at, output) in observed.iter().enumerate() {
                 let found = view.observed(position, at).ok_or_else(|| absent(output))?;
                 result.add((output.clone(), named.clone()), found);
+            }
+            let mut at = observed.len();
+            let mut read = HashSet::new();
+            for (current, unknowns) in self.currents.iter().zip(current_places) {
+                let terms: Vec<bool> = current.terms().map(|(negated, _)| negated).collect();
+                let first = at;
+                at += terms.len();
+                // a current asked twice is one output
+                if !read.insert(current.label.as_str()) {
+                    continue;
+                }
+                let key = (current.label.clone(), named.clone());
+                let absent = || absent(&current.label);
+                let solved = unknowns.iter().map(|(negated, index)| Ok((*negated, view.unknown(position, *index).ok_or_else(absent)?)));
+                let seen = terms.iter().zip(first..).map(|(negated, at)| Ok((*negated, view.observed(position, at).ok_or_else(absent)?)));
+                for found in solved.chain(seen) {
+                    let (negated, found) = found?;
+                    result.add(key.clone(), found.map(|value| if negated { -value } else { value }));
+                }
             }
         }
         Ok(result)

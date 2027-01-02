@@ -1,9 +1,12 @@
 //! `TableListing`: the table file of a design (`tables.bin`) decoded as text, a section after another: each pin of a
-//! pin section with every field the shape takes, and every other section row by row. What the golden of a design's
+//! pin section with every field the shape takes, a shape section as the rows it declares, and every other section row by
+//! row. What the golden of a design's
 //! tables pins (`tests/golden/<name>.tables.txt` of `piperine-transpile`), so a reader still sees each pin.
 
 use piperine_abi::device::Fault;
+use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
 use piperine_abi::shape::specification::{DiscretePinSpecification, Linkage, LinkageKind};
+use piperine_transpile::runtime::shape_table::ShapeRecord;
 use piperine_transpile::runtime::tables::{TableSection, LibraryTables};
 
 /// The decoded tables of a design as text.
@@ -17,6 +20,13 @@ impl TableListing {
         let mut text = String::new();
         for section in tables.sections() {
             let rows = tables.rows(section)?;
+            if section.kind() == TableSection::SHAPE {
+                text.push_str(&format!("{section}: {} words\n", rows.count()));
+                let mut shape = ShapeBuilder::new();
+                ShapeRecord::declare(&tables, section.owner(), &mut shape)?;
+                text.push_str(&TableListing::shape(&shape));
+                continue;
+            }
             text.push_str(&format!("{section}: {} rows of {} words\n", rows.count(), rows.width()));
             match section.kind() {
                 TableSection::PINS => {
@@ -36,6 +46,35 @@ impl TableListing {
             }
         }
         Ok(text)
+    }
+
+    /// Each row a shape section declares but the discrete pins, which the pin section lists, as a line: its table, its
+    /// index in the table and every field.
+    fn shape(shape: &ShapeBuilder) -> String {
+        let mut text = String::new();
+        for pin in shape.pins() {
+            match pin {
+                AuthoredPin::Continuous(index, pin) => text.push_str(&format!("  continuous pin {}: {pin:?}\n", index.position())),
+                AuthoredPin::Event(index, pin) => text.push_str(&format!("  event pin {}: {pin:?}\n", index.position())),
+                AuthoredPin::Discrete(..) => {}
+            }
+        }
+        TableListing::entries(&mut text, "term", &shape.terms());
+        TableListing::entries(&mut text, "limit", &shape.limits());
+        TableListing::entries(&mut text, "small-signal source", &shape.small_signal_sources());
+        TableListing::entries(&mut text, "crossing", &shape.crossings());
+        TableListing::entries(&mut text, "operating-point variable", &shape.operating_point_variables());
+        TableListing::entries(&mut text, "trace", &shape.traces());
+        TableListing::entries(&mut text, "function", &shape.functions());
+        TableListing::entries(&mut text, "reaction", &shape.reactions());
+        text
+    }
+
+    /// One line per row of a table of the shape.
+    fn entries<T: std::fmt::Debug>(text: &mut String, table: &str, rows: &[T]) {
+        for (index, row) in rows.iter().enumerate() {
+            text.push_str(&format!("  {table} {index}: {row:?}\n"));
+        }
     }
 
     /// One pin as a line: name, origin, unit, layout with its fields, linkage, flags, initial value, element count.

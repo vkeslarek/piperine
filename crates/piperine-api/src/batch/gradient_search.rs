@@ -162,10 +162,7 @@ impl GradientSearch {
 
     /// The failure of a search that ends where a gradient does not exist.
     fn ended_by(missing: &NoGradient) -> Failure {
-        let (code, text) = (missing.code(), missing.to_string());
-        // the text of a missing gradient begins with its code, which the failure holds apart
-        let reason = text.strip_prefix(code).and_then(|rest| rest.strip_prefix(": ")).unwrap_or(&text);
-        Failure::Host { code, message: format!("`method = \"gradient\"` has no gradient to follow: {reason}") }
+        Failure::Host { code: missing.code(), message: format!("`method = \"gradient\"` has no gradient to follow: {}", missing.reason()) }
     }
 }
 

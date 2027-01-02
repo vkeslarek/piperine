@@ -8,11 +8,14 @@ pub mod crossing_gate;
 pub mod instant;
 pub mod observed;
 mod tangent;
+mod host_watch;
 
+use std::collections::BTreeSet;
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use crate::change_measure::ChangeMeasures;
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
 use crate::engine::observed::ObservedNets;
 use crate::fused::FusedPasses;
@@ -25,6 +28,7 @@ use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
 use crate::queue::{Instant, Pending, PendingKind, Queue, QueueMark, QueueWriter};
 use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
+use crate::shared_bytes::SharedBytes;
 use crate::store::{Store, StoreMark};
 use crate::tangent::CarrierTangents;
 use crate::tangent::commit::CommitTangents;
@@ -93,21 +97,20 @@ pub struct EngineOutcome {
     pub finish: bool,
     /// How many microsteps ran.
     pub microsteps: u32,
-    /// Event nets with a host waiter (`Digital::wait`) that fired in the last microstep run. When
-    /// not empty the instant is suspended: host commits made now are due at its next microstep,
-    /// and the next `run_instant` at the same tick continues it (ABI Annex D).
-    pub host_events: Vec<DigitalNetId>,
     /// The nets the analog side reads and the bytes the held settle commits will give them: the
     /// solve that arrives at the next time point reads these (§15 S2).
     pub settle_boundary: Vec<(DigitalNetId, Vec<u8>)>,
+    /// Those commits continue the motion of the time points before (§15 S3): the step that reads them reads no jump.
+    pub settle_continues: bool,
     /// When an analog-read net held a value at the end of one microstep of a transient instant and
     /// lost it at a later one (a pulse, docs/spec §15.2 rule 4), in any part of the instant up to
-    /// this one (a suspension for the host's waiters keeps the record): the state the owner's
+    /// this one (a suspension for the host's waits keeps the record): the state the owner's
     /// zero-width solve at the instant reads, each analog-read net the instant changed at the first value it
     /// passed through, or at its value after the instant. The settle phase has not run then, even
     /// under `EngineMode::settle`: it follows that solve. Empty otherwise, and always in an equilibrium.
     pub passing: Vec<(DigitalNetId, Vec<u8>)>,
-    /// The instant suspended for a wait of the host's (`EngineDigital::watch_host`), as it does for `host_events`.
+    /// The instant suspended for a wait of the host's (`EngineDigital::watch_host`): host commits made now are due at its
+    /// next microstep, and the next `run_instant` at the same tick continues it (ABI Annex D).
     pub host_stop: Option<EngineHostStop>,
 }
 
@@ -204,6 +207,11 @@ impl EngineCheckpoint {
         self.position.now
     }
 
+    /// Each commit pending when it was taken, with the ticks left from that instant to the one it is due at.
+    pub fn pending(&self) -> Vec<(&Pending, i64)> {
+        self.queue.all().map(|pending| (pending, pending.due.0.0 - self.position.now.0)).collect()
+    }
+
     /// The bytes of every element of array net `net`, one after another, an element never committed at its initial value; `None`
     /// for a net that is no array.
     pub fn array_value(&self, net: DigitalNetId) -> Option<Vec<u8>> {
@@ -244,12 +252,12 @@ pub struct EngineDigital {
     pub(crate) opened_by_settle: Option<(DigitalTick, bool)>,
     /// The commits of the settle phase held for the next time point (§15 S1).
     pub(crate) settle_commits: SettleCommits,
+    /// How a change of each net those commits write is measured.
+    pub(crate) change_measures: ChangeMeasures,
     /// Numbers the commits of a microstep (ABI §9.2).
     pub(crate) call: u32,
     pub(crate) running: bool,
-    /// Event nets a host waiter listens to (ABI Annex D): an `IRREVERSIBLE` reaction of the host's.
-    pub(crate) waited: Vec<DigitalNetId>,
-    /// An instant suspended for the host's waiters: its tick and the microstep it continues at.
+    /// An instant suspended for the host's waits: its tick and the microstep it continues at.
     pub(crate) suspended: Option<(DigitalTick, u32)>,
     /// What a host that pauses the run waits for: nothing in a run no host pauses.
     pub(crate) host_waits: HostWaits,
@@ -258,7 +266,7 @@ pub struct EngineDigital {
     /// The instant whose settle phase ran before a wait of the host's suspended it: resumed, it does not run it again.
     pub(crate) settle_ran: Option<DigitalTick>,
     /// What the analog-read nets have passed through in the instant being run, over all its parts:
-    /// a suspension for the host's waiters keeps it, a new instant starts it again, and a `reopen`
+    /// a suspension for the host's waits keeps it, a new instant starts it again, and a `reopen`
     /// starts it again from the values the nets hold (the owner has read the instant so far).
     pub(crate) passing: PassingValues,
     /// The instant the last `run_instant` ran to its end and the last microstep it ran, for `reopen`.
@@ -308,9 +316,9 @@ impl EngineDigital {
             now: DigitalTick(0),
             opened_by_settle: None,
             settle_commits: SettleCommits::default(),
+            change_measures: ChangeMeasures::default(),
             call: 0,
             running: false,
-            waited: Vec::new(),
             suspended: None,
             host_waits: HostWaits::default(),
             cancel: None,
@@ -356,7 +364,7 @@ impl EngineDigital {
     /// The ambient of an instant at `tick` (see `InstantEnvironment::at`), with the continuation values.
     pub(crate) fn ambient(&self, tick: DigitalTick) -> InstantEnvironment {
         let (gmin, source_scale) = self.continuation;
-        InstantEnvironment { gmin, source_scale, ..InstantEnvironment::at(tick, self.plan.resolution.seconds_per_tick) }
+        InstantEnvironment { gmin, source_scale, time: self.plan.time_of(tick.0), ..InstantEnvironment::at(tick, self.plan.resolution.seconds_per_tick) }
     }
 
     /// An analysis from initial values (ABI §8.2, §8.3): zero the store, drop the queue, commit every
@@ -383,6 +391,26 @@ impl EngineDigital {
         if let Some(tangents) = &mut self.tangents {
             tangents.begin_on(&self.plan);
         }
+        self.schedule_initial_values(tick);
+        // A carrier with no initial value that an undelayed definition drives holds the definition's value from the
+        // start (part III 8.2.21): its first write is its initial value, so it is no change from a value it never held
+        for (i, net) in self.plan.nets.iter().enumerate() {
+            let defined = matches!(self.plan.analysis().writer(DigitalNetId(i as u32)), NetWriter::Function { .. });
+            if net.initial_value.is_empty() && !net.param && defined && net.kind == DigitalNetKind::Discrete {
+                self.store.expect_initial(DigitalNetId(i as u32));
+            }
+        }
+        for net in self.plan.analysis().start_nets().to_vec() {
+            self.fire(net, tick)?;
+        }
+        self.follow_delays();
+        self.refresh_tangents();
+        Ok(())
+    }
+
+    /// Gives each net its value of the start: stamped, seeded or queued as a commit of the instant `tick`, and marks
+    /// those a definition is to write.
+    fn schedule_initial_values(&mut self, tick: DigitalTick) {
         for (i, net) in self.plan.nets.iter().enumerate() {
             // An array net's initial commit changes every element in its microstep without writing one (part IV
             // §13 rule 6, §5.1.8): the store stamps it, and no element is materialized.
@@ -396,6 +424,10 @@ impl EngineDigital {
             // A param's initial value is its value from the start, not a change (§5.3.1).
             if net.param {
                 self.store.seed(DigitalNetId(i as u32), &net.initial_value);
+                continue;
+            }
+            // the store holds a constant least delay from the start
+            if net.bounds_delay {
                 continue;
             }
             self.call += 1;
@@ -415,19 +447,6 @@ impl EngineDigital {
             };
             self.queue.push(pending, false);
         }
-        // A carrier with no initial value that an undelayed definition drives holds the definition's value from the
-        // start (part III 8.2.21): its first write is its initial value, so it is no change from a value it never held
-        for (i, net) in self.plan.nets.iter().enumerate() {
-            let defined = matches!(self.plan.analysis().writer(DigitalNetId(i as u32)), NetWriter::Function { .. });
-            if net.initial_value.is_empty() && !net.param && defined && net.kind == DigitalNetKind::Discrete {
-                self.store.expect_initial(DigitalNetId(i as u32));
-            }
-        }
-        for net in self.plan.analysis().start_nets().to_vec() {
-            self.fire(net, tick)?;
-        }
-        self.refresh_tangents();
-        Ok(())
     }
 
     /// The tick of the next thing to run: the earliest queued commit or the time the host waits for, or the current tick
@@ -477,7 +496,8 @@ impl EngineDigital {
     /// which a `set` before the run is (§5.3.1): no change, `PREVIOUS` the same bytes. Only for a
     /// param net, before the first instant.
     pub fn seed_param(&mut self, net: DigitalNetId, bytes: &[u8]) {
-        self.store.seed(net, bytes);
+        let (net, offset, _) = self.plan.place_of(net);
+        self.store.seed_at(net, offset, bytes);
     }
 
     /// Marks the carrier `net` as holding no value yet, so the host's write that starts the run is
@@ -568,8 +588,11 @@ impl EngineDigital {
     /// past its end. Of an array net only the elements the range covers are read, and one alone is not copied: an array
     /// costs what is asked of it, not what it declares (part II §5.1.8).
     pub fn read_window(&self, net: DigitalNetId, offset: u64, length: usize) -> Option<Cow<'_, [u8]>> {
-        let spec = self.plan.nets.get(net.0 as usize)?;
         let end = offset.checked_add(u64::try_from(length).ok()?)?;
+        if net.is_param_field() {
+            return self.read(net).get(usize::try_from(offset).ok()?..usize::try_from(end).ok()?).map(Cow::Borrowed);
+        }
+        let spec = self.plan.nets.get(net.0 as usize)?;
         if spec.count == 0 {
             return self.read(net).get(usize::try_from(offset).ok()?..usize::try_from(end).ok()?).map(Cow::Borrowed);
         }
@@ -595,7 +618,7 @@ impl EngineDigital {
     }
 
     /// A commit by the host, due at microstep 0 of `at` (ABI §4.3, §6.4); while the instant `at` is
-    /// suspended for the host's waiters, due at the microstep it continues at (R7).
+    /// suspended for the host's waits, due at the microstep it continues at (R7).
     ///
     /// A write to a `STRUCTURAL` net while a run is in progress is refused, and nothing changes (P5).
     ///
@@ -609,6 +632,13 @@ impl EngineDigital {
     /// Where a host commit of `length` bytes at `offset` of `net` lands (the net itself, or the state of the fused unit
     /// it is a member of), or what `host_commit` refuses it for. Nothing changes.
     pub fn commit_target(&self, net: DigitalNetId, offset: u32, length: usize) -> Result<(DigitalNetId, u32), DigitalError> {
+        if let Some(place) = self.plan.param_blocks().param(net) {
+            let end = offset as u64 + length as u64;
+            if end > u64::from(place.field.size) {
+                return Err(DigitalError::HostWrite { net: self.plan.net_name(net), reason: "the bytes lie outside the net (an event net holds none)" });
+            }
+            return Ok((place.block.net, place.field.offset + offset));
+        }
         if net.0 as usize >= self.plan.nets.len() {
             return Err(DigitalError::HostWrite { net: format!("#{}", net.0), reason: "no such net" });
         }
@@ -625,16 +655,6 @@ impl EngineDigital {
             return Err(DigitalError::HostWrite { net: spec.name.clone(), reason: "a STRUCTURAL pin cannot change during a run" });
         }
         Ok((target, offset))
-    }
-
-    /// Registers a host waiter on event net `net` (ABI Annex D): the host is an `IRREVERSIBLE`
-    /// reaction on it. A look-ahead stops before an instant that fires it; `run_instant` suspends
-    /// that instant after the microstep it fired in and reports it in `EngineOutcome::host_events`. On a plan that holds
-    /// a fused unit the next instant is refused, naming the waiter and the units.
-    pub fn wait(&mut self, net: DigitalNetId) {
-        if !self.waited.contains(&net) {
-            self.waited.push(net);
-        }
     }
 
     /// Makes the held settle commits due at microstep 0 of `tick`, the next time point (§15 S1, S6),
@@ -705,6 +725,7 @@ impl EngineDigital {
         self.store.rewind(&mark.store);
         self.queue.rewind(&mark.queue);
         mark.position.restore(self);
+        self.follow_delays();
     }
 
     /// Ends the newest open mark; the journals empty with the outermost.
@@ -742,8 +763,18 @@ impl EngineDigital {
     /// and no device is called. Observations already drained stay drained.
     pub fn restore(&mut self, cp: &EngineCheckpoint) {
         self.store = cp.store.clone();
+        self.store.note_replaced();
         self.queue = cp.queue.clone();
         cp.position.restore(self);
+        self.follow_delays();
+    }
+
+    /// Works out again what rests on the promised least delays, when a net one is read from moved: after the functions
+    /// of a microstep, a restore or a rewind. The store is the only state.
+    pub(crate) fn follow_delays(&mut self) {
+        if self.store.take_delay_moves() {
+            self.plan.follow_delays(&self.store);
+        }
     }
 
     /// Checks a host write to a `PARAM` or `GLOBAL` net before it is committed (ABI §9.3, §9.4): the
@@ -762,6 +793,11 @@ impl EngineDigital {
         let analysis = self.plan.analysis();
         let mut judged = Vec::new();
         for &(net, offset, bytes) in writes {
+            // a param of a param net is judged as the write of its run of that net
+            let (net, offset) = match self.plan.param_blocks().param(net) {
+                Some(place) => (place.block.net, place.field.offset + offset),
+                None => (net, offset),
+            };
             if (net.0 as usize) < self.plan.nets.len() {
                 self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
             }
@@ -784,17 +820,22 @@ impl EngineDigital {
             dirty.mark_net(&self.plan, net);
         }
         let ambient = self.ambient(self.now);
-        if let Some(instance) = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone(here, &ambient)? {
-            return Ok(EngineShadow::Reshape { instance });
+        let mut unjudged = BTreeSet::new();
+        let walked = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone(here, &ambient, &mut unjudged);
+        match (walked, self.first_false_check(&store, &unjudged)) {
+            (Ok(Some(instance)), _) => Ok(EngineShadow::Reshape { instance }),
+            (_, Some(check)) => Ok(EngineShadow::Refused { check }),
+            (walked, None) => walked.map(|_| EngineShadow::Accept),
         }
-        Ok(self.first_false_check(&store).map_or(EngineShadow::Accept, |check| EngineShadow::Refused { check }))
     }
 
-    /// The path of the first `check` pin of the design that reads false in `store`, if any.
-    fn first_false_check(&self, store: &Store) -> Option<String> {
+    /// The path of the first `check` pin of the design that reads false in `store`, if any; a pin on a net of `unjudged`
+    /// was not computed and is not read.
+    fn first_false_check(&self, store: &Store, unjudged: &BTreeSet<DigitalNetId>) -> Option<String> {
         for (inst, reading) in self.plan.instances.iter().zip(&self.plan.readings) {
             for (place, pin) in reading.pins.iter().filter(|(_, pin)| pin.where_condition) {
                 if let DigitalBinding::Net(c) = inst.pins[place]
+                    && !unjudged.contains(&c)
                     && store.value(c).first() == Some(&0)
                 {
                     return Some(format!("{}.{}", inst.path, pin.name));
@@ -812,8 +853,12 @@ impl EngineDigital {
         let mut dirty = self.dirty.clone();
         let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
         let ambient = self.ambient(self.now);
-        FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone((self.now, 0), &ambient)?;
-        Ok(self.first_false_check(&store))
+        let mut unjudged = BTreeSet::new();
+        let walked = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone((self.now, 0), &ambient, &mut unjudged);
+        match self.first_false_check(&store, &unjudged) {
+            Some(check) => Ok(Some(check)),
+            None => walked.map(|_| None),
+        }
     }
 
     /// Every net whose value differs from the present one when the param on `net` holds `bytes`, with the bytes the analog
@@ -825,8 +870,9 @@ impl EngineDigital {
         let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
         let here = (self.now, 0);
         let ambient = InstantEnvironment { is_static: true, ..self.ambient(self.now) };
+        let (net, offset, _) = self.plan.place_of(net);
         let mut definitions = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs);
-        definitions.write_net(net, 0, bytes, here);
+        definitions.write_net(net, offset, bytes, here);
         definitions.run(here, &ambient)?;
         let values = self.plan.nets.iter().enumerate().map(|(index, spec)| {
             let id = DigitalNetId(index as u32);
@@ -835,13 +881,35 @@ impl EngineDigital {
         Ok(values.filter(|(_, now, moved)| now != moved).map(|(id, _, moved)| (id, moved)).collect())
     }
 
+    /// The bytes of the param net `net`, which shares them with the param nets that hold the same.
+    pub fn read_block(&self, net: DigitalNetId) -> Option<&SharedBytes> {
+        self.store.block(net)
+    }
+
+    /// How many copies of bytes the param nets hold between them.
+    pub fn distinct_param_blocks(&self) -> usize {
+        self.store.distinct_blocks()
+    }
+
+    /// The net of `pending` and what drives it, as the user reads them.
+    pub fn describe(&self, pending: &Pending) -> (String, String) {
+        let driver = match pending.writer {
+            QueueWriter::Host => "the host".to_string(),
+            QueueWriter::Reaction { instance, .. } => self.plan.instances.get(instance as usize).map_or_else(|| "a reaction".to_string(), |plan| format!("`{}`", plan.path)),
+        };
+        (self.net_name(pending.net), driver)
+    }
+
     /// The name of `net` as the user reads it, for error reports.
     pub fn net_name(&self, net: DigitalNetId) -> String {
-        self.plan.nets[net.0 as usize].name.clone()
+        self.plan.net_name(net)
     }
 
     /// The bytes of `net` now; of a member net of a fused unit, its slot's bytes in the unit's state.
     pub fn read(&self, net: DigitalNetId) -> &[u8] {
+        if let Some(place) = self.plan.param_blocks().param(net) {
+            return &self.store.value(place.block.net)[place.field.range()];
+        }
         match self.plan.fused.slice(net) {
             Some(slice) => &self.store.value(slice.state)[slice.offset as usize..(slice.offset + slice.length) as usize],
             None => self.store.value(net),
@@ -851,6 +919,9 @@ impl EngineDigital {
     /// The bytes of `net` as the analog side reads them: an array net's windows the analog copy holds, one after the other;
     /// a member net of a fused unit, its slot (no analog pin is bound to one).
     pub fn read_analog(&self, net: DigitalNetId) -> Vec<u8> {
+        if net.is_param_field() {
+            return self.read(net).to_vec();
+        }
         match self.plan.fused.slice(net) {
             Some(_) => self.read(net).to_vec(),
             None => self.store.analog_value(net, &self.plan.nets[net.0 as usize]),
@@ -863,7 +934,7 @@ impl EngineDigital {
     }
 
     /// Narrows what the engine observes to `watch`, from now on (a sink's interest). A run starts with everything
-    /// watched; the analog boundary, the host's waiters and the dirty marks never read an observation, so a narrower
+    /// watched; the analog boundary, the host's waits and the dirty marks never read an observation, so a narrower
     /// set takes none of them away.
     pub fn watch(&mut self, watch: WatchSet) {
         self.observation.watch(watch);

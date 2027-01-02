@@ -1,7 +1,8 @@
 //! Scope: the parity of the MESFETs and HFETs of `std::spice::mesfet` with ngspice-47 (design §6.2): the matrix of each
 //! device walked against the real oracle, every cell compared under its contract.
+//! A matrix of many compiles is walked over its covering set (`spice::covering`); `full_matrices` walks it whole.
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 
 /// The matrices of the MESFETs and HFETs: `tests/spice/mesfet/<matrix>`.
 pub(super) struct MesfetMatrix;
@@ -20,19 +21,16 @@ fn the_statz_mesfet_matches_ngspice_in_every_cell_of_its_matrix() {
 }
 
 #[test]
-fn the_mesa_model_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = MesfetMatrix::walk("mesa");
-    assert!(cells >= 43 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_mesa_model_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("mesfet", "mesa", &[], Pinned { cells: 68, features: 79, walked: 10 });
 }
 
 #[test]
-fn the_first_hfet_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = MesfetMatrix::walk("hfet1");
-    assert!(cells >= 24 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_first_hfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("mesfet", "hfet1", &[], Pinned { cells: 36, features: 76, walked: 11 });
 }
 
 #[test]
-fn the_second_hfet_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = MesfetMatrix::walk("hfet2");
-    assert!(cells >= 21 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_second_hfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("mesfet", "hfet2", &[], Pinned { cells: 30, features: 47, walked: 8 });
 }

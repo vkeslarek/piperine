@@ -9,6 +9,7 @@ use piperine_device_fixtures::solver_devices::parity_baseline::ThresholdComparat
 use piperine_device_fixtures::solver_devices::session_values::GivenBySession;
 use piperine_device_fixtures::digital;
 use piperine_abi::layout::{HIGH, LOW};
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, Tolerances};
 
@@ -84,7 +85,7 @@ impl LoopOperatingPoint {
 
     /// The bytes of helper `bytes_of`.
     fn bytes_of(bound: &BindBound, name: &str) -> Vec<u8> {
-        let id = bound.names.nets[&format!("net:{name}")];
+        let id = bound.names.nets[&NetKey::Wire(name.to_string())];
         bound.digital.read(id).to_vec()
     }
 

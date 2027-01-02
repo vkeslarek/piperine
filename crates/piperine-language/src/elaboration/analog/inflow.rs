@@ -40,6 +40,16 @@ impl Ammeter {
     pub(in crate::elaboration) fn measures_by(&self, branch: u32) -> bool {
         self.branch == Some(branch)
     }
+
+    /// Whether this is the ammeter whose inside node a port of the frame `frame` is, `inside`.
+    pub(in crate::elaboration) fn measures_from(&self, frame: usize, inside: Terminal) -> bool {
+        self.frame == frame && self.inside == inside
+    }
+
+    /// What the port is connected to, outside the ammeter.
+    pub(in crate::elaboration) fn outside(&self) -> Terminal {
+        self.outside
+    }
 }
 
 impl AnalogLowering<'_, '_, '_> {
@@ -150,10 +160,7 @@ impl AnalogLowering<'_, '_, '_> {
             if self.state.types.builtin(expr) != Some(Builtin::Inflow) {
                 continue;
             }
-            let mut root = self.state.design.inside_parentheses(receiver);
-            while let BodyExpressionKind::Index { expression, .. } = self.state.design.expression_node(root).kind {
-                root = self.state.design.inside_parentheses(expression);
-            }
+            let root = self.indexed_receiver(receiver).0;
             let named = match &self.state.design.expression_node(root).kind {
                 BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                     Some(PomResolution::Declaration(port)) => Some(port),

@@ -4,6 +4,7 @@
 //! standard library, the buck's own enums read as written.
 
 
+use piperine_ir::ValueMethod;
 use piperine_language::pom::{DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, Reflect};
 use piperine_language::types::{Builtin, CalleeMethod, CheckedType, Types};
 use piperine_language_fixtures::buck::BuckSource;
@@ -179,7 +180,7 @@ fn a_catalogue_method_on_a_carrier_is_typed_on_its_value() {
     let types = CheckedSource::checked(&design, src);
     assert_eq!(types.local(CarrierLookup::declaration(&design, "direct", "binding")), Some(&CheckedType::UnsignedInteger(8)));
     let mins = CarrierLookup::method_calls(&design, &types, "min");
-    assert_eq!(mins.iter().map(|e| types.method(*e)).collect::<Vec<_>>(), [Some(CalleeMethod::Min)]);
+    assert_eq!(mins.iter().map(|e| types.method(*e)).collect::<Vec<_>>(), [Some(CalleeMethod::Numeric(ValueMethod::Min))]);
     // DIG-02 AC 2: a method with no row names the method and the value type (`E0161`, Appendix H
     // rule 1, now that the integer catalogue is complete).
     let src = "module Top(in oc_count: Bit<u4>) { let n = oc_count.reverse_bits(); }";

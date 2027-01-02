@@ -5,6 +5,7 @@
 //! progression from both ends towards the middle, built at elaboration as `urcsetup.c` builds it.
 
 use std::spice::diode::Diode;
+
 use std::spice::passive::{Capacitor, Resistor};
 
 /// The quotient below which `urcsetup.c` takes three lumps whatever `fmax` asks: `wnorm = fmax · r0 · c0 · 2π` under 35.
@@ -100,9 +101,19 @@ module UniformRcLump(low: Electrical, high: Electrical, reference: Electrical) {
     let rlo = Resistor(low, next_low) { r: proportion * resistance };
     let rhi = Resistor(next_high, high) { r: proportion * resistance };
     if saturation.is_some() {
-        let dlo = Diode(next_low, reference) { cjo: capacitance, rs: diode_resistance, is: saturation.unwrap(), area: proportion };
+        let dlo = Diode(next_low, reference) {
+            cjo: capacitance,
+            rs: diode_resistance,
+            is: saturation.unwrap(),
+            area: proportion,
+        };
         if index < count {
-            let dhi = Diode(next_high, reference) { cjo: capacitance, rs: diode_resistance, is: saturation.unwrap(), area: proportion };
+            let dhi = Diode(next_high, reference) {
+                cjo: capacitance,
+                rs: diode_resistance,
+                is: saturation.unwrap(),
+                area: proportion,
+            };
         }
     } else {
         let clo = Capacitor(next_low, reference) { c: proportion * capacitance };

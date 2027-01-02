@@ -4,9 +4,10 @@
 //! The derivatives follow the accepted steps as they were computed. They are solved after a step is accepted, on state of
 //! their own, so no value, step size or iteration count of the run reads them.
 
+use std::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_analog_solver::device::{
+use piperine_analog_solver::device::{SlotMark, 
     Assembly, CrossingMotion, CrossingPlace, CrossingSlope, DdtStage, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SolveEnvironment, SolvedTangent, StageTangent,
     StepMotion,
 };
@@ -186,8 +187,8 @@ struct ParamDirection {
     slots: Vec<Vec<LeafTangent>>,
     /// What has no derivative.
     losses: Losses,
-    /// The slots that moved with the param at some time of the run, in value or by the instant they changed at.
-    moved: BTreeSet<u32>,
+    /// What of the slots moved with the param at some time of the run, in value or by the instant they changed at.
+    moved: BTreeSet<SlotMark>,
     /// The reals of `slots` that had a derivative at some time of the run, by slot and byte: one that stands still now is listed with the
     /// value 0, since a device may read the value it had before.
     known: BTreeSet<(u32, u32)>,
@@ -259,7 +260,7 @@ pub struct ForwardSensitivity {
     /// What the solver adds to every stage of a transient.
     shunts: Vec<Stamp<AnalogReference, f64>>,
     /// The slots whose value a cast rounds, each with the position of its entry in the request.
-    rounded_slots: Vec<(u32, usize)>,
+    rounded_slots: Vec<(u32, Range<u32>, usize)>,
     /// The instances whose analog code rounds what it reads.
     casts: CastInstances,
     /// The time tolerance of a crossing that gives none, seconds.
@@ -376,7 +377,7 @@ impl ForwardSensitivity {
 
     /// The slots that hold the net of the discrete pin each [`RoundedPlace::Pin`] of `request` names, with the entry's position. A pin the circuit
     /// does not have is an error; one bound to nothing never moves.
-    fn rounded_slots(request: &GradientRequest, names: &NameMap) -> Result<Vec<(u32, usize)>> {
+    fn rounded_slots(request: &GradientRequest, names: &NameMap) -> Result<Vec<(u32, Range<u32>, usize)>> {
         let mut slots = Vec::new();
         for (position, rounded) in request.rounded.iter().enumerate() {
             let RoundedPlace::Pin(pin) = rounded.place else { continue };
@@ -384,11 +385,16 @@ impl ForwardSensitivity {
             let Some(site) = instance.and_then(|instance| names.pins[instance].discrete.iter().nth(pin as usize)) else {
                 return Err(Self::internal(format!("`{}` has no discrete pin {pin}, whose read a cast rounds", rounded.label)));
             };
-            let net = match site {
-                BoundNet::Net(net) | BoundNet::ArrayElement { net, .. } | BoundNet::ArrayWindow { net, .. } => net,
+            // the bytes of the slot that are the pin's: of a param net, the one param's
+            let (net, held) = match site {
+                BoundNet::Net(net) | BoundNet::ArrayElement { net, .. } | BoundNet::ArrayWindow { net, .. } => (net, 0..u32::MAX),
+                BoundNet::Field { net, offset, .. } => {
+                    let field = names.blocks.of_net(*net).and_then(|block| block.shape.fields().iter().find(|field| field.offset == *offset));
+                    (net, *offset..*offset + field.map_or(0, |field| field.size))
+                }
                 BoundNet::Unknown(_) | BoundNet::Ground | BoundNet::Absent => continue,
             };
-            slots.extend((0u32..).zip(&names.slot_nets).filter(|(_, slot_net)| *slot_net == net).map(|(slot, _)| (slot, position)));
+            slots.extend((0u32..).zip(&names.slot_nets).filter(|(_, slot_net)| *slot_net == net).map(|(slot, _)| (slot, held.clone(), position)));
         }
         Ok(slots)
     }
@@ -496,7 +502,7 @@ impl ForwardSensitivity {
             direction.slots.iter_mut().for_each(Vec::clear);
             direction.losses.changed(changed, self.instant[param]);
             if self.instant[param] != Ok(0.0) {
-                direction.moved.extend(changed.iter().map(|change| change.slot.0));
+                direction.moved.extend(changed.iter().map(|change| SlotMark::whole(change.slot.0)));
             }
             for motion in moving {
                 let slot = motion.slot.position();
@@ -506,14 +512,14 @@ impl ForwardSensitivity {
                 match motion.value {
                     Ok(value) => {
                         direction.known.insert((motion.slot.0, motion.leaf));
-                        let rounded = self.rounded_slots.iter().find(|(slot, _)| *slot == motion.slot.0 && value != 0.0);
-                        if let Some((slot, position)) = rounded {
-                            direction.losses.lose_slot(*slot, self.reasons.number(self.request.rounded[*position].reason()));
+                        let rounded = self.rounded_slots.iter().find(|(slot, held, _)| *slot == motion.slot.0 && held.contains(&motion.leaf) && value != 0.0);
+                        if let Some((slot, _, position)) = rounded {
+                            direction.losses.lose_slot(SlotMark::real(*slot, motion.leaf), self.reasons.number(self.request.rounded[*position].reason()));
                         }
                         leaves.push(LeafTangent { byte: motion.leaf, value });
-                        direction.moved.insert(motion.slot.0);
+                        direction.moved.insert(SlotMark::real(motion.slot.0, motion.leaf));
                     }
-                    Err(reason) => direction.losses.lose_slot(motion.slot.0, reason),
+                    Err(reason) => direction.losses.lose_slot(SlotMark::real(motion.slot.0, motion.leaf), reason),
                 }
             }
             for (slot, byte) in &direction.known {
@@ -522,8 +528,8 @@ impl ForwardSensitivity {
                     leaves.push(LeafTangent { byte: *byte, value: 0.0 });
                 }
             }
-            for slot in direction.losses.slots() {
-                direction.slots[slot as usize].clear();
+            for mark in direction.losses.slots() {
+                direction.slots[mark.slot as usize].retain(|leaf| mark.byte.is_some_and(|byte| byte != leaf.byte));
             }
         }
         Ok(())
@@ -1212,9 +1218,13 @@ impl ForwardSensitivity {
     }
 
     /// What may move with a param: the unknowns, marked, and the slots.
-    fn reach(&self, param: usize, analog: &Assembly) -> Result<(Vec<bool>, Vec<u32>)> {
-        let slots: Vec<u32> = self.state.directions[param].moved.iter().copied().collect();
-        let unknowns = self.linear.blocks().reached(vec![false; self.linear.size()], &slots, |unknowns, slots| self.casts.equations_reached(analog, unknowns, slots))?;
+    fn reach(&self, param: usize, analog: &Assembly) -> Result<(Vec<bool>, Vec<SlotMark>)> {
+        let slots: Vec<SlotMark> = self.state.directions[param].moved.iter().copied().collect();
+        let reading = |unknowns: &[bool], slots: &[SlotMark]| self.casts.equations_reached(analog, unknowns, slots);
+        let unknowns = match self.linear.matrix_reach() {
+            Some(matrix_reach) => matrix_reach.reached(&slots, reading)?,
+            None => self.linear.blocks().reached(vec![false; self.linear.size()], &slots, reading)?,
+        };
         Ok((unknowns, slots))
     }
 

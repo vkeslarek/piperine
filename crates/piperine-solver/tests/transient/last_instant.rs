@@ -17,7 +17,7 @@ use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design::{self, MixedParts, SettleTime};
 use piperine_solver::prelude::{
     AcAnalysisResult, AcSweepAnalysisOptions, ActAt, AnalogError, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, FlowTerm, HostHands, HostPlace, HostWait, InstantAnalysis, InstantResult,
-    LiveAction, LiveOptions, LiveReason, LiveTransient, NetId, NodeIdentifier, NoiseAnalysisOptions, ParamValue, ParamWrite, Policy, Result, Sink, StepObserver, StepView,
+    LiveAction, LiveOptions, LiveReason, LiveTransient, NetId, NodeIdentifier, NoiseAnalysisOptions, ParamValue, ParamWrite, Result, Sink, StepObserver, StepView,
     Tolerances, TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 use piperine_solver::protocol::SideObservation;
@@ -769,7 +769,7 @@ impl InstantBench {
     fn with(circuit: CircuitInstance, options: TransientAnalysisOptions, context: AnalysisContext) -> InstantBench {
         let mut nets: Vec<(u32, String)> = circuit.bound().digital.plan().nets.iter().enumerate().map(|(id, net)| (id as u32, net.name.clone())).collect();
         nets.sort_unstable();
-        let options = LiveOptions { options, context, policy: Policy::default() };
+        let options = LiveOptions { options, context };
         InstantBench { live: LiveTransient::new(circuit, options).expect("a live transient"), names: nets.into_iter().map(|(_, name)| name).collect() }
     }
 

@@ -52,10 +52,7 @@ struct SampledRun;
 impl SampledRun {
     /// The export `export` of `golden`.
     fn table(golden: &Golden, export: &str) -> Table {
-        Table {
-            columns: vec!["time".into(), "out".into()],
-            rows: golden.real(export).into_iter().map(|(time, value)| vec![TableCell::Real(time), TableCell::Real(value)]).collect(),
-        }
+        Table::new(vec!["time".into(), "out".into()], golden.real(export).into_iter().map(|(time, value)| vec![TableCell::Real(time), TableCell::Real(value)]).collect())
     }
 }
 

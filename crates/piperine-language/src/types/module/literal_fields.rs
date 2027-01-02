@@ -50,7 +50,7 @@ impl ModuleTyping<'_, '_> {
         if !is_array || !given.is_some_and(|given| self.same_elements(&given, expected)) {
             return false;
         }
-        self.connect_array(value, direction, expected);
+        self.connect_reference(value, direction, expected);
         true
     }
 

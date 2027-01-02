@@ -10,14 +10,16 @@ use std::fmt;
 use crate::function_kind::FunctionKind;
 use crate::raw::{
     List, RawCommitSite, RawContinuousPin, RawCrossing, RawDiscretePin, RawEventPin, RawFunction, RawLinkage, RawPartial, RawRead, RawReaction,
-    RawShape, RawTerm, RawWrite, SESSION_DEFAULT, commit_site_flag, function_flag, linkage_flag, reaction_flag,
+    RawShape, RawTerm, RawWrite, NO_LEAST_DELAY, SESSION_DEFAULT, commit_site_flag, function_flag, linkage_flag, reaction_flag,
 };
 use crate::shape::builder::{AspectLengths, SizedRows};
+use crate::shape::write_floats::WriteFloats;
+use crate::validate::aspect_facts::AspectFacts;
 use crate::shape::index::{
     ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, ReactionIndex,
     ReadPosition, SmallSignalSourceIndex, TermIndex, TraceIndex, WritePosition,
 };
-use crate::shape::specification::{
+use crate::shape::specification::{LeastDelay, 
     Aspect, CommitSiteSpecification, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification,
     FunctionSpecification, LimitSpecification, Linkage, LinkageKind, OperatingPointVariableSpecification, PartialSpecification, Read,
     ReactionSpecification, ShapeTables, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, DelayInterpolation,
@@ -178,6 +180,12 @@ impl<'a> ShapeView<'a> {
         AspectLengths::length_of(self, write.aspect(), write.index(), 0)
     }
 
+    /// Where the floating-point values of a write of `write` are (ABI §7.1).
+    pub fn write_floats(&self, write: Write) -> WriteFloats {
+        let (stride, leaves) = AspectFacts::bytes(self.raw, write.aspect().value(), write.index(), false).floats();
+        WriteFloats { stride, leaves }
+    }
+
     // ─── Reading ─────────────────────────────────────────────────────────────
 
     /// Reads every row of `list`, the table `table`, with `read`; refuses a list it cannot read.
@@ -247,6 +255,11 @@ impl<'a> ShapeView<'a> {
     /// A tolerance or bound: the session's own for `SESSION_DEFAULT`.
     fn tolerance(value: u32) -> ToleranceSource {
         if value == SESSION_DEFAULT { ToleranceSource::SessionDefault } else { ToleranceSource::Pin(DiscretePinIndex::at(value)) }
+    }
+
+    /// The promise of a commit site: none for `NO_LEAST_DELAY`.
+    fn least_delay(value: u32) -> LeastDelay {
+        if value == NO_LEAST_DELAY { LeastDelay::NotPromised } else { LeastDelay::Pin(DiscretePinIndex::at(value)) }
     }
 
     /// A row of the term table.
@@ -330,7 +343,7 @@ impl<'a> ShapeView<'a> {
             offset: site.offset,
             length: site.length,
             replaces_pending: site.flags & commit_site_flag::REPLACES_PENDING != 0,
-            minimum_delay: site.minimum_delay,
+            minimum_delay: Self::least_delay(site.minimum_delay),
         })
     }
 
@@ -536,7 +549,7 @@ mod tests {
         sample.read_array(Read::discrete_pin_value(bank));
         sample.read::<f64>(Read::discrete_pin_value(bank).element(2));
         sample.read::<u64>(Read::tick());
-        sample.commit_site(CommitSiteSpecification::discrete_pin(stored, 0, 8).replaces_pending().minimum_delay(1e-9));
+        sample.commit_site(CommitSiteSpecification::discrete_pin(stored, 0, 8).replaces_pending().minimum_delay(stored));
         sample.commit_site(CommitSiteSpecification::new(Write::discrete_pin_value(bank), 8, 8));
         sample.commit_site(CommitSiteSpecification::event_pin(fall));
         sample.irreversible();

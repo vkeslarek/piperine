@@ -109,7 +109,7 @@ impl BlockTangents<'_> {
         let need = self.need(Some(variable));
         let written = self.written.iter().position(|(of, _)| *of == variable).map(|at| self.written.swap_remove(at).1).unwrap_or_default();
         let frame = TangentFrame::of_body(self.builder, std::mem::take(&mut self.locals), &self.statements, self.last, need, written, self.pairs.clone());
-        let mut differentiation = Differentiation { builder: &mut *self.builder, variable, frame: Some(frame), unwritable: None, signals: Rc::clone(&self.signals), width: ValueType::F64 };
+        let mut differentiation = Differentiation { builder: &mut *self.builder, variable, frame: Some(frame), unwritable: None, signals: Rc::clone(&self.signals), width: ValueType::F64, shared_below: 0 };
         let walked = differentiation.walk_block(&self.statements, self.last);
         differentiation.written(walked)?;
         if let Some(frame) = differentiation.frame.take() {

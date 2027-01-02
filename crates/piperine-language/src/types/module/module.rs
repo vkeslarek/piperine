@@ -4,14 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PatternId, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PatternId, PortData, PomResolution, SignalData, BodyTypeId};
 
 use crate::types::check::TypeCheckContext;
 use crate::types::stage::MisplacedPlacement;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::carrier::initial_values::UnstartedPort;
-use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
@@ -53,7 +52,6 @@ impl ModuleTyping<'_, '_> {
             (Some(value), _) if !matches!(value.innermost(), CheckedType::Node(_) | CheckedType::Carrier { .. }) && !self.is_nature_parameter(value.innermost()) => {
                 let span = self.state.design.expression_node(default).span;
                 self.carriers().misplaced_initial_value(UnstartedPort::ValueInput, file, span);
-                self.state.positions.note_refused_input(decl);
                 self.expressions().infer(default);
             }
             // An `in` port of a top level starts at its written value too (§3.3.4, §23.1 rule 9).
@@ -102,14 +100,15 @@ impl ModuleTyping<'_, '_> {
             }
         });
         if let (Some(ty), Some(default)) = (&ty, param.default) {
-            // a param of a type parameter that has a default type takes a default value of that type (§8.4.3)
+            // a default is lifted to the type of its param as a placement's value is (§3.2.3), and a param of a type parameter that
+            // has a default type takes a default value of that type (§8.4.3)
             let expected = match ty {
                 CheckedType::Param(parameter) => self.generics().type_default_of(*parameter).unwrap_or_else(|| ty.clone()),
                 _ => ty.clone(),
             };
             self.state.positions.note(default, 7, "the default of a param");
             self.state.positions.note_default_owner(default, decl);
-            self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
+            self.within(TypeCheckContext::Const, |this| this.expressions().check_argument(default, &expected));
             self.default_reads_later_param(decl, default);
         }
         // the value nothing binds is folded from the body of `omitted` (§8.1.17), so the check reaches it
@@ -411,6 +410,7 @@ impl ModuleTyping<'_, '_> {
             // a placement in a reaction body or a function body is a position of row 22 or 24 of T1, which the judge reports
             // (`E0350`); the module is recorded for it, since the callee may be a template value
             self.state.result.callees.insert(expr, Callee::Module(module));
+            self.state.result.note_typed_placement(expr);
             let context = self.state.values.context();
             MisplacedPlacement::note(&mut self.state.positions, context, expr);
             for arg in args {
@@ -418,18 +418,19 @@ impl ModuleTyping<'_, '_> {
             }
             return None;
         }
+        self.state.result.note_typed_placement(expr);
         let callee_node = self.state.design.expression_node(*callee).clone();
         let mut through_value = false;
         let fields: Vec<BodyFieldInitializer> = match &callee_node.kind {
             // through an alias, its chain's bindings come first and the block's replace them (§8.6.6)
             // `T { a } (c) { b }` is `T { a, b } (c)` (P5.5); a head that applies a value again reads it
-            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => {
-                if let Some(base) = self.state.design.template_base(*callee) {
+            BodyExpressionKind::Struct { .. } if let Some((m, fields)) = self.state.result.template_expression(*callee).map(|(m, fields)| (m, fields.to_vec())) && m == module => {
+                if let Some(base) = self.state.result.template_base(*callee) {
                     self.expressions().template_base_type(*callee, base);
                     self.state.positions.note_template_head(*callee);
                     through_value = true;
                 }
-                let written = self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[]));
+                let written = self.state.design.rebound_fields(&fields, params.as_deref().unwrap_or(&[]));
                 self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), &written)
             }
             BodyExpressionKind::Path(_) if matches!(self.state.design.declaration_data(module).kind, DeclarationKind::Module(_)) && self.callee_is(*callee, module) => self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), params.as_deref().unwrap_or(&[])),
@@ -438,7 +439,17 @@ impl ModuleTyping<'_, '_> {
             // further: `cell(c) { p }` is `cell { p } (c)` (P5.5)
             _ if self.callee_is_template_of(*callee, module) => {
                 through_value = true;
-                params.clone().unwrap_or_default()
+                let written = params.clone().unwrap_or_default();
+                // the block of a placement the type of its head decides was linked to no param by the POM
+                if self.state.result.is_typed_placement(expr) {
+                    let (linked, diagnostics) = self.state.design.linked_params(module, &written, node.owner);
+                    for (at, diagnostic) in diagnostics {
+                        self.report(at, diagnostic);
+                    }
+                    linked
+                } else {
+                    written
+                }
             }
             // the head's value is no template of the module: a value of another type is a mismatch (§1.5); a head that has no
             // type was refused where it is typed, and the placement adds nothing to that
@@ -487,8 +498,8 @@ impl ModuleTyping<'_, '_> {
         let connected = self.connections(expr, module, args, file);
         self.state.generics.replace_placement_substitution(outer);
         self.state.modules.placing.pop();
-        if let Some(item) = core {
-            self.analog().note_core_inputs(module, item, args, &connected?);
+        if core.is_some() {
+            self.analog().note_core_inputs(module, &connected?);
         }
         self.param_block(&fields, substitution.as_ref());
         if let Some(substitution) = &substitution {
@@ -579,9 +590,9 @@ impl ModuleTyping<'_, '_> {
         for (index, kind) in kinds.iter().cloned().enumerate() {
             let (port_decl, written, dir) = ports[index];
             let Some(value) = slots.get(index).copied().flatten() else {
-                // a value input left out: a position that holds only where it is `None` holds here
+                // a value input left out: whether an optional input it forwards is given is read from the arguments
                 if !is_core {
-                    self.state.positions.note_given_input(expr, port_decl, None);
+                    self.state.positions.note_given_input(port_decl, None);
                 }
                 continue;
             };
@@ -595,32 +606,36 @@ impl ModuleTyping<'_, '_> {
             // a length the port declares is read through this placement; the ports of a core module have the types its declaration gives
             let kind = if is_core { kind } else { kind.and_then(|_| self.generics().port_type_given(written, Some(value))) };
             self.note_given_terms(value, kind.as_ref());
-            match kind {
-                Some(carrier @ CheckedType::Carrier { .. }) => self.while_given(value, |this| this.connect_carrier(value, dir, &carrier)),
-                Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => self.while_given(value, |this| this.connect_array(value, dir, &array)),
-                Some(expected @ CheckedType::Node(_)) => {
-                    let Some(found) = self.expressions().infer(value) else { continue };
-                    let name = self.state.design.declaration_data(port_decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                    self.connect(value, &format!("the node port `{name}`"), &expected, &found);
-                }
-                // a nature parameter of the enclosing generic module, passed on to a placement: a node of that nature, or `gnd`
-                Some(expected) if self.is_nature_parameter(&expected) => {
-                    let Some(found) = self.expressions().infer(value) else { continue };
-                    if found != expected && found != CheckedType::AnyNode {
-                        let span = self.state.design.expression_node(value).span;
-                        self.mismatch(file, span, &expected, &found);
-                    }
-                }
-                // an input of a core module: the rows its declaration gives it are noted once every input is typed
-                Some(operand) if is_core => self.expressions().check_argument(value, &operand),
-                // A value input: any expression of its type, a probe included (§8.1.13).
-                Some(operand) => self.while_given(value, |this| this.connect_value_input(expr, port_decl, value, &operand)),
-                None => {
-                    self.expressions().infer(value);
-                }
-            }
+            self.connect_port((port_decl, dir), value, kind, (is_core, file));
         }
         Some(slots)
+    }
+
+    /// Connects `value` to the port `port` of direction `dir`, whose checked type is `kind`.
+    fn connect_port(&mut self, (port_decl, dir): (DeclarationId, Option<Direction>), value: BodyExpressionId, kind: Option<CheckedType>, (is_core, file): (bool, FileId)) {
+        match kind {
+            Some(place @ (CheckedType::Carrier { .. } | CheckedType::Array(..))) if place.is_carrier_element() => self.while_given(value, |this| this.connect_reference(value, dir, &place)),
+            Some(expected @ CheckedType::Node(_)) => {
+                let Some(found) = self.expressions().infer(value) else { return };
+                let name = self.state.design.declaration_data(port_decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                self.connect(value, &format!("the node port `{name}`"), &expected, &found);
+            }
+            // a nature parameter of the enclosing generic module, passed on to a placement: a node of that nature, or `gnd`
+            Some(expected) if self.is_nature_parameter(&expected) => {
+                let Some(found) = self.expressions().infer(value) else { return };
+                if found != expected && found != CheckedType::AnyNode {
+                    let span = self.state.design.expression_node(value).span;
+                    self.mismatch(file, span, &expected, &found);
+                }
+            }
+            // an input of a core module: the rows its declaration gives it are noted once every input is typed
+            Some(operand) if is_core => self.expressions().check_argument(value, &operand),
+            // A value input: any expression of its type, a probe included (§8.1.13).
+            Some(operand) => self.while_given(value, |this| this.connect_value_input(port_decl, value, &operand)),
+            None => {
+                self.expressions().infer(value);
+            }
+        }
     }
 
     /// `W0301` at the connection `value` of an `in` port written with `= value`: the connection gives the value and the
@@ -653,13 +668,13 @@ impl ModuleTyping<'_, '_> {
         self.state.generics.replace_given(outer);
     }
 
-    /// The argument `value` of the placement `call` to the value input `port` of type `operand`: any expression of its type, a
+    /// The argument `value` of a placement to the value input `port` of type `operand`: any expression of its type, a
     /// probe included (§8.1.13).
-    fn connect_value_input(&mut self, call: BodyExpressionId, port: DeclarationId, value: BodyExpressionId, operand: &CheckedType) {
+    fn connect_value_input(&mut self, port: DeclarationId, value: BodyExpressionId, operand: &CheckedType) {
         self.expressions().check_argument(value, operand);
         // a limited position of the callee that reads the input makes the argument a position of its row
-        // (a definition, row 12; an `at`, row 14; a tolerance, row 5; …): judged once every declaration is typed
-        self.state.positions.note_given_input(call, port, Some(value));
+        // (a definition, row 12; a staged argument, row 5; …): judged once every declaration is typed
+        self.state.positions.note_given_input(port, Some(value));
         // in an `analog` block the argument is read by a statement of row 23, which admits `linearized` (§14.3.1)
         if self.state.values.context() != TypeCheckContext::Analog {
             self.state.positions.note(value, 20, "the argument of a value input");
@@ -687,63 +702,98 @@ impl ModuleTyping<'_, '_> {
             }
             (CheckedType::Node(_), _) => {
                 let message = format!("an expression of type {} is connected to {where_}: only an `in` port of a discrete nature takes an expression (§8.1.11)", found.name(self.state.design));
+                let mark = self.state.diagnostics.count();
                 self.coded(file, "E0315", span, message, "expression at a node port");
+                let zero = matches!(&self.state.design.expression_node(arg).kind, BodyExpressionKind::Literal(literal) if matches!(&literal.kind, crate::msl::ast::LiteralKind::Integer(text) if text.parse::<u8>() == Ok(0)));
+                let help = if zero { "ground is written `gnd`, not `0`" } else { "connect a node by its name (`signal x: Electrical;`), or `gnd`" };
+                self.state.diagnostics.help_since(mark, "E0315", help);
             }
             _ => self.mismatch(file, span, port, found),
         }
     }
 
-    /// The connection `arg` of a carrier, a node or an array of them to a discrete port of type `port` and direction `dir`,
-    /// judged as [`ModuleTyping::connections`] judges it, for a placement whose generic arguments it left open.
+    /// One argument at a port holding `port`, a carrier or an array of carriers or of nodes (§8.1.10, §8.1.11), where one
+    /// carrier is the array of no level. It takes a carrier or an array of the port's shape and elements (`E0313`, `E0251`),
+    /// which at an `out` port the parent hands to one driver; and at an `in` port a discrete expression (an anonymous
+    /// definition, §8.2.9). Nothing is judged at any other port. Also how a placement whose generic arguments were left open
+    /// judges what [`ModuleTyping::connections`] judges.
     pub(in crate::types) fn connect_reference(&mut self, arg: BodyExpressionId, dir: Option<Direction>, port: &CheckedType) {
-        match port {
-            CheckedType::Carrier { .. } => self.connect_carrier(arg, dir, port),
-            CheckedType::Array(..) if port.is_carrier_element() => self.connect_array(arg, dir, port),
-            _ => {}
+        if !port.is_carrier_element() || matches!(port, CheckedType::Node(_)) {
+            return;
         }
-    }
-
-    /// One argument at a carrier port holding `value`. At an `in` port a carrier of the same
-    /// type or a discrete expression (an anonymous definition, §8.2.9); at an `out` port a
-    /// carrier the parent may hand to one driver, and nothing else (§8.1.11).
-    fn connect_carrier(&mut self, arg: BodyExpressionId, dir: Option<crate::msl::ast::Direction>, port: &CheckedType) {
         let file = self.file_of_expression(arg);
         let span = self.state.design.expression_node(arg).span;
+        let is_array = matches!(port, CheckedType::Array(..));
+        // an empty array written in place, `[]`, takes its element type from the port, whose length is known (§1.4.4)
+        if is_array && matches!(&self.state.design.expression_node(arg).kind, BodyExpressionKind::Array(items) if items.is_empty()) {
+            self.expressions().check(arg, port);
+            return;
+        }
+        if matches!(port.innermost(), CheckedType::Node(_)) && self.state.design.goes_through_a_range(arg) {
+            let message = "a range of elements is connected to a port of nodes: a range index is an array of values (§1.5.9), and a node port takes nodes, by name or in `[a, b]` (§8.1.11)".to_string();
+            self.coded(file, "E0315", span, message, "names no nodes");
+            return;
+        }
         let carrier = self.carriers().declared_port(arg);
-        let found = self.expressions().infer(arg);
+        let found = self.expressions().found_at_port(arg, port);
         if carrier.is_some() {
             self.carriers().note_chosen_elements(arg, "the index in a connection");
         }
-        match (&carrier, dir) {
-            (Some((_, CheckedType::Node(_))), _) => {
-                self.coded(file, "E0250", span, "a node is connected to a port of a discrete nature (§6.1)".to_string(), "node at a discrete port");
-            }
-            (None, _) if found == Some(CheckedType::AnyNode) => {
-                self.coded(file, "E0250", span, "`gnd` is connected to a port of a discrete nature (§6.1)".to_string(), "`gnd` at a discrete port");
-            }
-            (Some((decl, held @ CheckedType::Carrier { .. })), dir) => {
-                if !self.generics().carriers_meet(arg, held, port) {
-                    let message = format!("a carrier of `{}` is connected to a port of `{}`", held.name(self.state.design), port.name(self.state.design));
-                    self.coded(file, "E0251", span, message, "carrier of another type");
-                } else if dir == Some(crate::msl::ast::Direction::Out) {
-                    self.hand_over(*decl, arg, span, file);
+        if matches!(port.innermost(), CheckedType::Carrier { .. }) && self.refuses_at_a_discrete_port((file, span), carrier.as_ref(), found.as_ref()) {
+            return;
+        }
+        match carrier {
+            Some((decl, held)) if held.is_carrier_element() => {
+                if !self.same_shape(&held, port) {
+                    self.shape_mismatch(file, span, &held, port);
+                } else if !self.generics().carriers_meet(arg, held.innermost(), port.innermost()) {
+                    self.another_element(file, span, &held, port);
+                } else if dir == Some(Direction::Out) {
+                    self.hand_over(decl, arg, span, file);
                 }
             }
-            // an array of carriers where one carrier goes: the shape differs (§8.1.10)
-            (Some((_, held @ CheckedType::Array(..))), _) if held.is_carrier_element() => self.shape_mismatch(file, span, &held, port),
-            (Some(_), _) => {}
-            (None, Some(crate::msl::ast::Direction::Out)) => {
+            Some((_, held)) if is_array => self.shape_mismatch(file, span, &held, port),
+            Some(_) => {}
+            None if dir == Some(Direction::Out) => {
                 let message = "an expression is connected to an `out` port: it takes only a carrier the parent may hand to one driver (§8.1.11)".to_string();
                 self.coded(file, "E0314", span, message, "expression at an `out` port");
             }
-            // the port joins what drives it with the others' drives, and an expression is no drive
-            (None, _) if self.is_resolved(port) => self.expression_at_a_combined_port(file, span),
-            (None, _) => {
-                let CheckedType::Carrier { value, .. } = port else { return };
-                self.state.positions.note(arg, 13, "an argument of an `in` port");
-                self.expressions().check_as(arg, value, "E0337");
+            None => {
+                // an array of nodes written in place, `[a, b]`, connects element by element (§8.1.10)
+                if let Some(found) = found.filter(|found| is_array && found.is_carrier_element()) {
+                    if !self.same_shape(&found, port) {
+                        self.shape_mismatch(file, span, &found, port);
+                    } else if !self.generics().carriers_meet(arg, found.innermost(), port.innermost()) {
+                        self.another_element(file, span, &found, port);
+                    }
+                // the port joins what drives it with the others' drives, and an expression is no drive
+                } else if self.is_resolved(port) {
+                    self.expression_at_a_combined_port(file, span);
+                } else {
+                    self.state.positions.note(arg, 13, "an argument of an `in` port");
+                    self.expressions().check_as(arg, &port.read_value(), "E0337");
+                }
             }
         }
+    }
+
+    /// Refuses a node, or `gnd`, connected to a port of a discrete nature (§6.1); whether it did.
+    fn refuses_at_a_discrete_port(&mut self, (file, span): (FileId, Span), carrier: Option<&(DeclarationId, CheckedType)>, found: Option<&CheckedType>) -> bool {
+        if carrier.is_some_and(|(_, held)| matches!(held.innermost(), CheckedType::Node(_))) {
+            self.coded(file, "E0250", span, "a node is connected to a port of a discrete nature (§6.1)".to_string(), "node at a discrete port");
+            return true;
+        }
+        if carrier.is_none() && found.is_some_and(|found| *found.innermost() == CheckedType::AnyNode) {
+            self.coded(file, "E0250", span, "`gnd` is connected to a port of a discrete nature (§6.1)".to_string(), "`gnd` at a discrete port");
+            return true;
+        }
+        false
+    }
+
+    /// `E0251`: what is connected has the shape of the port and elements of another type.
+    fn another_element(&mut self, file: FileId, span: Span, found: &CheckedType, port: &CheckedType) {
+        let message = format!("`{}` is connected to a port of `{}`: another type", found.name(self.state.design), port.name(self.state.design));
+        self.coded(file, "E0251", span, message, "another type");
     }
 
     /// The parent hands the carrier `decl` to an `out` port of an instance: a signal of the
@@ -806,61 +856,6 @@ impl ModuleTyping<'_, '_> {
         }
         let element = self.carriers().judged_element(place, decl, element);
         self.state.carriers.hand_over(decl, element, span, file);
-    }
-
-    /// One argument at an array port (§8.1.10): an array of carriers (or of nodes) of the port's shape, or a part of
-    /// a nested one that has it. Another length or shape is `E0313` naming both; another element type `E0251`.
-    pub(super) fn connect_array(&mut self, arg: BodyExpressionId, dir: Option<crate::msl::ast::Direction>, port: &CheckedType) {
-        let file = self.file_of_expression(arg);
-        let span = self.state.design.expression_node(arg).span;
-        // an empty array written in place, `[]`, takes its element type from the port, whose length is known (§1.4.4)
-        if matches!(&self.state.design.expression_node(arg).kind, BodyExpressionKind::Array(items) if items.is_empty()) {
-            self.expressions().check(arg, port);
-            return;
-        }
-        if matches!(port.innermost(), CheckedType::Node(_)) && self.state.design.goes_through_a_range(arg) {
-            let message = "a range of elements is connected to a port of nodes: a range index is an array of values (§1.5.9), and a node port takes nodes, by name or in `[a, b]` (§8.1.11)".to_string();
-            self.coded(file, "E0315", span, message, "names no nodes");
-            return;
-        }
-        let carrier = self.carriers().declared_port(arg);
-        let found = self.expressions().infer(arg);
-        if carrier.is_some() {
-            self.carriers().note_chosen_elements(arg, "the index in a connection");
-        }
-        match carrier {
-            Some((decl, held)) if held.is_carrier_element() => {
-                if !self.same_shape(&held, port) {
-                    self.shape_mismatch(file, span, &held, port);
-                } else if !self.generics().carriers_meet(arg, held.innermost(), port.innermost()) {
-                    let message = format!("an array of `{}` is connected to a port of `{}`", held.name(self.state.design), port.name(self.state.design));
-                    self.coded(file, "E0251", span, message, "array of another type");
-                } else if dir == Some(crate::msl::ast::Direction::Out) {
-                    self.hand_over(decl, arg, span, file);
-                }
-            }
-            Some((_, held)) => self.shape_mismatch(file, span, &held, port),
-            None if dir == Some(crate::msl::ast::Direction::Out) => {
-                let message = "an expression is connected to an `out` port: it takes only a carrier the parent may hand to one driver (§8.1.11)".to_string();
-                self.coded(file, "E0314", span, message, "expression at an `out` port");
-            }
-            None => {
-                if let Some(found) = found.filter(|f| f.is_carrier_element()) {
-                    // an array of nodes written in place, `[a, b]`, connects element by element (§8.1.10)
-                    if !self.same_shape(&found, port) {
-                        self.shape_mismatch(file, span, &found, port);
-                    } else if !self.generics().carriers_meet(arg, found.innermost(), port.innermost()) {
-                        let message = format!("an array of `{}` is connected to a port of `{}`", found.name(self.state.design), port.name(self.state.design));
-                        self.coded(file, "E0251", span, message, "array of another type");
-                    }
-                } else if self.is_resolved(port) {
-                    self.expression_at_a_combined_port(file, span);
-                } else {
-                    self.state.positions.note(arg, 13, "an argument of an `in` port");
-                    self.expressions().check_as(arg, &port.read_value(), "E0337");
-                }
-            }
-        }
     }
 
     /// `E0315`: an expression at a port of a resolved nature, which takes no direction: it joins a carrier whose drives combine
@@ -994,7 +989,7 @@ impl ModuleTyping<'_, '_> {
             if !self.carriers().has_initial(decl) {
                 self.reach_written_defaults(&value);
             }
-            if !is_carrier || self.state.carriers.is_hand_over_refused(decl) || self.carriers().has_initial(decl) || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
+            if !is_carrier || self.state.carriers.is_hand_over_refused(decl) || self.carriers().has_initial(decl) || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver || BoundCheck::new(self.checker).has(&value, crate::pom::LanguageItem::Default) {
                 continue;
             }
             // each element needs its own driver: the elements no driver names have neither value nor initial value (§3.3.4, §8.2.20)

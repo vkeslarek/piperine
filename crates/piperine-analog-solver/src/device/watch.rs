@@ -9,6 +9,7 @@
 //! the Newton iteration, and is not part of a snapshot: a record survives a
 //! restore.
 
+use crate::tolerances::Tolerances;
 use piperine_abi::shape::index::EventPinIndex;
 
 use crate::error::AnalogError;
@@ -22,8 +23,26 @@ use super::plan::{CrossingPlan, DeviceInstancePlan, FnPlan};
 pub struct WatchAccepted {
     /// `(instance, event pin)` of each `CROSS` watch that fired here.
     pub fired: Vec<(usize, EventPinIndex)>,
-    /// The smallest `CAP` value evaluated here; infinite when there is none.
+    /// The longest step the accepted solution allows the next one: the smallest `CAP` value evaluated here and the smallest
+    /// delay of a `DELAY` term whose value is moving; infinite when there is neither.
     pub cap: f64,
+}
+
+/// The session's tolerances a delayed value is found at rest or moving by (docs/spec §14.6.6).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RestTolerances {
+    /// `trtol`: how many tolerances of error the step test accepts.
+    pub truncation: f64,
+    /// `reltol`.
+    pub relative: f64,
+    /// The absolute tolerance of a value that reads no unknown of its own: `vntol`.
+    pub potential: f64,
+}
+
+impl RestTolerances {
+    /// The tolerances of a run that sets none.
+    pub const RUN_DEFAULT: RestTolerances =
+        RestTolerances { truncation: Tolerances::DEFAULT_TRTOL, relative: Tolerances::DEFAULT_RELTOL, potential: Tolerances::DEFAULT_VNTOL };
 }
 
 /// A warning the analog side raised at an accepted solution (§0.2): the host reads it as a record on `sim`.
@@ -38,12 +57,30 @@ pub struct RunWarning {
 }
 
 /// What the host reads of an operating-point variable at an accepted solution (§21 rule 6).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum VariableValue {
     /// The bytes its function wrote.
     Bytes(Vec<u8>),
     /// Its function panicked with this message: the variable has no value there, and the run goes on.
     Panicked(String),
+}
+
+impl Clone for VariableValue {
+    fn clone(&self) -> Self {
+        match self {
+            VariableValue::Bytes(bytes) => VariableValue::Bytes(bytes.clone()),
+            VariableValue::Panicked(message) => VariableValue::Panicked(message.clone()),
+        }
+    }
+
+    /// Copies into the buffer it has, when it holds a value of the same kind: a checkpoint is taken at every step.
+    fn clone_from(&mut self, source: &Self) {
+        match (self, source) {
+            (VariableValue::Bytes(kept), VariableValue::Bytes(bytes)) => kept.clone_from(bytes),
+            (VariableValue::Panicked(kept), VariableValue::Panicked(message)) => kept.clone_from(message),
+            (kept, _) => *kept = source.clone(),
+        }
+    }
 }
 
 impl VariableValue {
@@ -90,12 +127,26 @@ pub struct TraceRecord {
 }
 
 /// What persists of the crossings and operating-point variables of one instance between accepted solutions.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct Watched {
     /// Each crossing's value at the last accepted solution, by crossing index.
     pub crossings: Vec<Option<f64>>,
     /// Each operating-point variable's value at the last accepted solution, by variable index.
     pub variables: Vec<Option<VariableValue>>,
+}
+
+impl Clone for Watched {
+    fn clone(&self) -> Self {
+        let Self { crossings, variables } = self;
+        Self { crossings: crossings.clone(), variables: variables.clone() }
+    }
+
+    /// Copies into the buffers it has: a checkpoint is taken at every step.
+    fn clone_from(&mut self, source: &Self) {
+        let Self { crossings, variables } = source;
+        self.crossings.clone_from(crossings);
+        self.variables.clone_from(variables);
+    }
 }
 
 impl Watched {

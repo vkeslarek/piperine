@@ -8,7 +8,8 @@ use crate::pom::{BodyTypeId, DeclarationId, DeclarationKind, BodyExpressionId, F
 
 use crate::types::check::Checker;
 use super::AnalogTyping;
-use crate::types::generics::generics::{GenericSignature, ParameterKind};
+use crate::types::generics::generics::{GenericParameter, GenericSignature};
+use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::Inference;
 use crate::types::{ConstTerm, GenericValue, ImplEntry, ImplTable, ImplTarget, Length, Substitution, CheckedType};
 
@@ -112,10 +113,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
             GenericArgumentNode::Type(ty) => self.checker.expressions().lower_type(*ty),
             GenericArgumentNode::Const(_) => None,
         }).collect();
-        let arguments = GenericSignature::of(self.checker.state.design, entry.declaration).parameters().iter().map(|parameter| match parameter.kind {
-            ParameterKind::Const(_) => GenericValue::Const(ConstTerm::Param(parameter.declaration)),
-            _ => GenericValue::Type(CheckedType::Param(parameter.declaration)),
-        }).collect();
+        let arguments = GenericSignature::of(self.checker.state.design, entry.declaration).parameters().iter().map(GenericParameter::as_itself).collect();
         match types?.as_slice() {
             [value] => Some(ResolveImpl { implementation: entry.declaration, driven: value.clone(), value: value.clone(), arguments }),
             [driven, value] => Some(ResolveImpl { implementation: entry.declaration, driven: driven.clone(), value: value.clone(), arguments }),
@@ -188,7 +186,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
         let (file, span) = (design.declaration_data(decl).file, design.declaration_data(decl).span);
         let items: Vec<DeclarationId> = design.declaration_data(decl).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Fn(_) | DeclarationKind::Const(_))).collect();
         let named = |item: DeclarationId| design.declaration_data(item).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-        let Some(function) = items.iter().copied().find(|item| design.is_library_name(&named(*item), crate::pom::LanguageItem::ResolveFunction) && matches!(design.declaration_data(*item).kind, DeclarationKind::Fn(_))) else {
+        let Some(function) = self.checker.state.traits.library_item(decl, crate::pom::LanguageItem::ResolveFunction).filter(|item| matches!(design.declaration_data(*item).kind, DeclarationKind::Fn(_))) else {
             self.refuse(file, span, &format!("{head} defines no `resolve` (§4 rule 8)"));
             return;
         };
@@ -287,7 +285,7 @@ impl AnalogTyping<'_, '_> {
         let Some(driven) = self.state.result.resolve_tables.get(&nature).and_then(|table| table.iter().find(|candidate| candidate.implementation == implementation)).and_then(|candidate| candidate.at(&impls, &value)).map(|candidate| candidate.driven) else { return };
         // a hand-written `Default` is a function the elaborator folds
         self.modules().reach_written_defaults(&driven);
-        if self.trait_typing().implements(&driven, crate::types::traits::derives::DerivedTrait::Default) {
+        if BoundCheck::new(self.checker).has(&driven, LanguageItem::Default) {
             return;
         }
         let item = self.state.design.declaration_data(carrier).clone();

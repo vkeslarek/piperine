@@ -2,7 +2,7 @@
 //! places it (§8.3, Appendix C.1.1). The body keeps, for each frame a placement opened (`hoist.rs`), the record a host reads the
 //! instance by (`Hoisted`): its path below the body, its params and the branches its `analog` blocks opened.
 
-use piperine_ir::{ExpressionId as LoweredExpr, Hoisted, HoistedParam, ValueType};
+use piperine_ir::{ExpressionId as LoweredExpr, Hoisted, HoistedParam, Terminal, ValueType};
 
 use super::StructureLowering;
 use crate::elaboration::analog::branches::BranchTable;
@@ -47,7 +47,33 @@ impl StructureLowering<'_, '_, '_> {
         let params = self.declared_params(module).into_iter().filter_map(|param| self.operator_param(frame, param, call)).collect();
         self.state.constants.set_substitution(outer);
         let (inflows, branches) = branches.owned_by(frame).into_iter().partition(|branch| self.state.analog.ammeters.iter().any(|ammeter| ammeter.measures_by(*branch)));
-        Some(Hoisted { name: self.operator_name(frame), module: self.written_name(module), origin, params, branches, inflows })
+        let ports = self.operator_terminals(frame);
+        Some(Hoisted { name: self.operator_name(frame), module: self.written_name(module), origin, params, branches, inflows, ports })
+    }
+
+    /// What the placement connects to each node port of the module of the operator `frame`, element by element, in declaration
+    /// order, outside the ammeter of an `inflow()`; a port of a signal-flow nature, which carries no flow, is left out.
+    fn operator_terminals(&self, frame: usize) -> Vec<Terminal> {
+        let held = &self.state.structure.frames[frame];
+        let mut terminals = Vec::new();
+        for port in &self.state.design.module_items(&self.state.design.declaration_data(held.module).children) {
+            if !matches!(self.state.design.declaration_data(*port).kind, DeclarationKind::Port(_)) {
+                continue;
+            }
+            match held.node_elements.get(port) {
+                Some(elements) => terminals.extend(elements.iter().copied()),
+                None => terminals.extend(held.nodes.get(port).copied()),
+            }
+        }
+        let outside = |terminal: Terminal| self.state.analog.ammeters.iter().find(|ammeter| ammeter.measures_from(frame, terminal)).map_or(terminal, |ammeter| ammeter.outside());
+        terminals.into_iter().map(outside).filter(|terminal| self.carries_flow(*terminal)).collect()
+    }
+
+    /// Whether the node `terminal` of the body being lowered has a flow; ground, which every nature shares, is taken to.
+    fn carries_flow(&self, terminal: Terminal) -> bool {
+        let Terminal::Node(node) = terminal else { return true };
+        let nature = self.state.digital.structure.nodes.get(node as usize).map(|node| node.nature);
+        nature.is_none_or(|nature| self.state.builder.nature_has_flow(nature))
     }
 
     /// The params `module` declares, in source order.

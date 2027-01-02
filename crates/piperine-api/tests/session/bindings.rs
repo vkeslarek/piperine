@@ -45,7 +45,7 @@ impl BoundSession {
     }
 
     fn op_overrides(params: Vec<(String, f64)>) -> RequestOverrides {
-        RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["a".into(), "c".into()], params, ..RequestOverrides::default() }
+        RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["a".into(), "c".into()], params: params.into_iter().map(|(path, value)| (path, piperine_api::HostValue::Real(value))).collect(), ..RequestOverrides::default() }
     }
 
     fn run(params: Vec<(String, f64)>) -> Table {
@@ -67,7 +67,7 @@ impl BoundSession {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, WATCHED).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), max_step: Some(1e-4), top: Some("Top".into()), params, ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), max_step: Some(1e-4), top: Some("Top".into()), params: params.into_iter().map(|(path, value)| (path, piperine_api::HostValue::Real(value))).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         if let Some((value, at)) = timed {
@@ -93,7 +93,7 @@ impl BoundSession {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, format!("{}{module}", &WATCHED[..WATCHED.find("module Watch").expect("the parts")])).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-3), max_step: Some(1e-4), top: Some("Top".into()), params, ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-3), max_step: Some(1e-4), top: Some("Top".into()), params: params.into_iter().map(|(path, value)| (path, piperine_api::HostValue::Real(value))).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         let mut kept = All::default();
@@ -154,6 +154,58 @@ fn a_write_of_a_structural_param_after_open_is_e0803() {
     session.set("Top.l.scale", HostValue::Real(2.0), At::Start).expect("a plain param is still the host's write");
 }
 
+/// `Hold` holds `held_at` volts between its pins while the transient solves its first point, where `held_at` is given, and is
+/// 1 kOhm everywhere else. Behind 1 kOhm from 1 V.
+const HELD: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+pub module Hold(a: Electrical, b: Electrical) { held_at: Option<f64>; }
+analog for Hold { if held_at.is_some() && analysis(Analysis::Transient) && is_static() { v(a, b) +> held_at.unwrap_or(0.0); } else { i(a, b) +> v(a, b) / 1k; } }
+module Top() {
+    signal s: Electrical;
+    signal a: Electrical;
+    let v1 = Vsource(s, gnd) { dc: 1.0 };
+    let r1 = Resistor(s, a) { r: 1k };
+    let device = Hold(a, gnd) { held_at: Some(0.2) };
+}
+";
+
+#[test]
+fn an_optional_param_beside_the_runs_own_selector_stays_the_hosts_to_set_and_to_sweep() {
+    // §8.1.2: the selector reads whether `held_at` is given, so one library serves every value of it: a `set` changes the
+    // first point, and a sweep of it opens. The first point holds `a` at `held_at`. A write that changes whether it is given
+    // is refused.
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, HELD).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let open = |overrides: RequestOverrides| {
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+    };
+    let transient = || RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
+    let mut given = open(transient());
+    ValueReading::close(ValueReading::real(&given.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")).rows[0][1]), 0.2, "as written");
+    let mut set = open(transient());
+    set.set("Top.device.held_at", HostValue::Real(0.4), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    ValueReading::close(ValueReading::real(&set.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")).rows[0][1]), 0.4, "as set");
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.device.held_at".into()), from: Some(0.2), to: Some(0.4), step: Some(0.2), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
+    let table = open(sweep).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 2, "one row for each value of the sweep");
+    let mut withdrawn = open(transient());
+    match withdrawn.set("Top.device.held_at", HostValue::Text("None".into()), At::Start) {
+        Err(piperine_api::Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.device.held_at` is given"), "{message}"),
+        other => panic!("a set that changes the variant is E0803, found {other:?}"),
+    }
+    let absent = || RequestOverrides { params: vec![("Top.device.held_at".to_string(), HostValue::Text("None".into()))], ..transient() };
+    let mut opened_without = open(absent());
+    match opened_without.set("Top.device.held_at", HostValue::Real(0.4), At::Start) {
+        Err(piperine_api::Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.device.held_at` is not given"), "{message}"),
+        other => panic!("a set of a value on an absent one is E0803, found {other:?}"),
+    }
+}
+
 #[test]
 fn a_before_run_binding_of_a_plain_param_is_still_the_hosts_write() {
     // `scale` is read by no selector: it is no key, the elaborator ignores the binding and the host
@@ -194,7 +246,7 @@ fn a_binding_of_count_recomputes_the_scale_a_body_let_derives() {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DERIVED).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["c".into()], params, ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["c".into()], params: params.into_iter().map(|(path, value)| (path, piperine_api::HostValue::Real(value))).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))

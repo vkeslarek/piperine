@@ -86,7 +86,7 @@ impl AnalysisCard {
 
     /// The card as a command of a control block: `tran 0.1u 10u uic`.
     pub fn command_line(&self) -> String {
-        format!("{} {}", self.kind.command(), self.arguments.join(" "))
+        std::iter::once(self.kind.command()).chain(self.arguments.iter().map(String::as_str)).collect::<Vec<&str>>().join(" ")
     }
 
     /// The largest step the card of a transient states, its fourth number, in seconds; `None` when it states none.

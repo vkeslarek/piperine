@@ -211,7 +211,7 @@ fn only_the_librarys_logic_prints_as_a_pattern() {
     // EU-15 AC 4 (finding 58): the cell of the library's `Logic<4>` is its pattern, `1010` for the planes 15 and 10; a
     // project's own struct named `Logic<4>` with the same two fields is a struct, whatever its name says
     let library = Declared::shape_of_inductance("module Top() { signal l: Bit<Logic<4>> = Logic::from(0b1010u4); }\n");
-    assert_eq!(library.decode(&[15, 10]).expect("decodes"), TableCell::Text("1010".into()), "the library's Logic is its pattern");
+    assert_eq!(library.decode(&[15, 10]).expect("decodes"), TableCell::Logic("1010".into()), "the library's Logic is its pattern");
     let own = "#[derive(Repr)]\nstruct Logic<const N: usize = 1> { binary: UInt<N>, value: UInt<N> }\nmodule Top() { signal l: Bit<Logic<4>> = Logic { binary: 15, value: 10 }; }\n";
     let cell = Declared::shape_of_inductance(own).decode(&[15, 10]).expect("decodes");
     assert!(matches!(cell, TableCell::Composite(_)), "a project's own Logic is a struct: {cell:?}");

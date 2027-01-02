@@ -41,6 +41,16 @@ static double DEVlimvds(double vnew, double vold) {
     return (vnew);
 }
 
+/* mos3load.c, the limiting of vds in its two branches: by the sign of the vds of the last iteration */
+static double limited_vds(double vds, double vds_old) {
+    if (vds_old >= 0) {
+        vds = DEVlimvds(vds, vds_old);
+    } else {
+        vds = -DEVlimvds(-vds, -(vds_old));
+    }
+    return (vds);
+}
+
 /* devsup.c: DEVfetlim */
 static double DEVfetlim(double vnew, double vold, double vto) {
     double vtsthi;
@@ -242,6 +252,7 @@ int main(void) {
         for (int o = 0; o < 10; o++) {
             a[0] = news[n]; a[1] = olds[o];
             emit("limit_drain_source_voltage", 2, a, DEVlimvds(a[0], a[1]));
+            emit("limit_signed_drain_source_voltage", 2, a, limited_vds(a[0], a[1]));
             for (int t = 0; t < 4; t++) {
                 a[2] = vtos[t];
                 emit("limit_gate_source_voltage", 3, a, DEVfetlim(a[0], a[1], a[2]));

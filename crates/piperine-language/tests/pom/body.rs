@@ -3,6 +3,7 @@
 //! kind, reachable from the declaration that owns it.
 
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use std::collections::BTreeSet;
 
 use piperine_language::pom::{

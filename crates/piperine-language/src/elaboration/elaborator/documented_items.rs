@@ -7,7 +7,7 @@ use piperine_ir::IrOrigin;
 use super::Elaborator;
 use super::origin::Locator;
 use crate::elaboration::constants::ConstEval;
-use crate::pom::{AttributeInputNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, CallClass, Declaration, DeclarationId, DeclarationKind, Design, ParamData, PomMetadata, Reflect, ReflectedAttribute};
+use crate::pom::{AttributeInputNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyTypeKind, Declaration, DeclarationId, DeclarationKind, Design, ParamData, PomMetadata, Reflect, ReflectedAttribute};
 use crate::types::AttributeCatalogue;
 
 /// A declaration with doc comments.
@@ -27,7 +27,49 @@ pub struct DocumentedItem {
     pub standard: bool,
 }
 
+/// The type of a port or a signal as the source writes it, down to the nature it connects: array lengths, `flip` and `?`
+/// left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WrittenCarrierType {
+    /// Where the elaborated design places the port or the signal.
+    pub origin: IrOrigin,
+    /// Its name; a field of a bundle is named by its path (`tx.valid`).
+    pub name: String,
+    /// The path of the nature as written, without its arguments (`Bit`).
+    pub nature: String,
+    /// Whether the source gives the nature arguments (`Bit<u8>`).
+    pub has_arguments: bool,
+}
+
 impl Elaborator<'_> {
+    /// The written type of every port and signal whose type names a nature, a field of a bundle as its `struct` writes it.
+    pub fn written_carrier_types(&self) -> Vec<WrittenCarrierType> {
+        let locator = Locator::new(self.design);
+        (0..self.design.declaration_count())
+            .map(|index| DeclarationId(index as u32))
+            .filter_map(|id| {
+                let data = self.design.declaration_data(id);
+                let mut written = match &data.kind {
+                    DeclarationKind::Port(port) => port.value_type,
+                    DeclarationKind::Signal(signal) => signal.value_type,
+                    _ => return None,
+                };
+                let name = data.name.as_ref()?;
+                let path = loop {
+                    match &self.design.type_node(written).kind {
+                        BodyTypeKind::Path(path) => break self.design.path_node(*path),
+                        BodyTypeKind::Array { element, .. } => written = *element,
+                        BodyTypeKind::Flip(inner) | BodyTypeKind::Optional(inner) => written = *inner,
+                        BodyTypeKind::Tuple(_) | BodyTypeKind::FnPointer { .. } | BodyTypeKind::Infer => return None,
+                    }
+                };
+                let nature = path.segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::");
+                let has_arguments = path.segments.last().is_some_and(|segment| segment.arguments.is_some());
+                Some(WrittenCarrierType { origin: locator.declaration(id), name: name.text.clone(), nature, has_arguments })
+            })
+            .collect()
+    }
+
     /// Every declaration of the design that has a doc comment, in declaration order.
     pub fn documented_items(&self) -> Vec<DocumentedItem> {
         let locator = Locator::new(self.design);
@@ -127,7 +169,7 @@ impl Elaborator<'_> {
             origins.push(locator.declaration(binding.id()));
             let Some(value) = ConstEval::body_let_value(design, binding.id()) else { continue };
             let node = design.expression_node(design.inside_parentheses(value));
-            if matches!(node.kind, BodyExpressionKind::Call { class: CallClass::Instance { .. }, .. }) {
+            if matches!(node.kind, BodyExpressionKind::Call { .. }) {
                 origins.push(locator.origin(design.declaration_data(node.owner).file, node.span));
             }
         }

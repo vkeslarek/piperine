@@ -3,6 +3,7 @@
 mod carried_value;
 mod coherence;
 mod inherent_coherence;
+pub(in crate::types) mod instance_impls;
 pub(super) mod inherent_overlap;
 mod intrinsic_impls;
 pub(super) mod derives;

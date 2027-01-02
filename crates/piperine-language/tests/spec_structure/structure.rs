@@ -155,7 +155,7 @@ fn every_error_code_is_defined_exactly_once() {
 /// `E0440`, retired by spec-closure (`!` on an `Event` is an operator with no impl, `E0180`), is named by §13 rule 1; `E0443`, retired by spec-closure (a `cross` or an `at` is legal in `analog`), is named by §13 rule 10;
 /// `E0361`, retired by spec-closure (a template value takes a param block, §8.4.4), is named by the Resolution of §8.4.4;
 /// `E0131`, retired by spec-closure, is named by Appendix G ("Closed in this specification").
-const RETIRED_CODES: [&str; 19] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351", "E0205", "E0206", "E0132", "E0134", "E0122", "E0610", "E0440", "E0443", "E0361", "E0131"];
+const RETIRED_CODES: [&str; 21] = ["E0457", "E0611", "E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351", "E0205", "E0206", "E0132", "E0134", "E0122", "E0610", "E0440", "E0443", "E0361", "E0131"];
 
 #[test]
 fn construct_counts_64_constructs() {

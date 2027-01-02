@@ -49,20 +49,10 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
         t.comment(&format!("{}: its operating-point variables", Text::body_label(printer.body.name())), printer.body.origin());
         self.block(&mut t, &name, &reads, &values, &slice)?;
         t.line("");
-        let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
-        t.line(&format!("// function {k} `{name}`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let body = self.writer_lines(f, &name, &reads, &values, &writes)?;
-        t.indented(|t| {
-            for line in &body {
-                t.line(line);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        printer.frame_function(&mut t, k, f, &name, &name, &body);
+        Ok(t.item())
     }
 
     /// The block of the function `name`, generic over the real: the statements of

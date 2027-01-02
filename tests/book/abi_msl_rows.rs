@@ -4,7 +4,7 @@
 //! entry the row names, for a host that reads every named `let` of the module. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
-use piperine_abi::raw::{
+use piperine_abi::raw::{NO_LEAST_DELAY, 
     RawShape, aspect, discrete_pin_flag, linkage_kind, small_signal_source_kind, term_operator,
 };
 use piperine_abi::validate::Validator;
@@ -111,8 +111,8 @@ impl Entries {
 
     /// A commit site with no delay and one with a delay.
     fn commit_sites_with_and_without_delay(shape: &RawShape<'_>) -> bool {
-        let delays: Vec<f64> = shape.reactions.iter().flat_map(|reaction| reaction.commit_sites.iter().map(|site| site.minimum_delay)).collect();
-        delays.contains(&0.0) && delays.iter().any(|delay| *delay > 0.0)
+        let delays: Vec<u32> = shape.reactions.iter().flat_map(|reaction| reaction.commit_sites.iter().map(|site| site.minimum_delay)).collect();
+        delays.contains(&NO_LEAST_DELAY) && delays.iter().any(|delay| *delay != NO_LEAST_DELAY)
     }
 
     /// A parameter pin, a where-condition pin and the function that computes the condition.
@@ -158,7 +158,7 @@ impl MslRow {
         vec![
             row("a contribution i(p, n) +> x", "module M(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for M { i(p, n) +> v(p, n) / r; }", Entries::current_between_p_and_n),
             row("v(p, n) +> x", "module M(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for M { v(p, n) +> dc; }", Entries::voltage_contribution),
-            row("ddt(a), delay(a, td), convolve(a, K, steady, response)", "module M(p: Electrical, n: Electrical) { c: f64 = 1n; signal q: Charge; }\nanalog for M { charge(q) +> c * v(p, n); i(p, n) +> ddt(q) + delay(p, 1n, 2n, b: n) + convolve(p, |lag| lag, 1.0, |f| (1.0, 0.0), b: n); }", Entries::derivative_delay_and_convolution),
+            row("ddt(a), delay(a, td), convolve(a, K, steady, response)", "module M(p: Electrical, n: Electrical) { c: f64 = 1n; signal q: Charge; }\nanalog for M { charge(q) +> c * v(p, n); i(p, n) +> ddt(q) + delay_within(p, 1n, 2n, b: n) + convolve(p, |lag| lag, 1.0, |f| (1.0, 0.0), b: n); }", Entries::derivative_delay_and_convolution),
             row("limit(a, …)", "module M(p: Electrical, n: Electrical) {}\nanalog for M { let vd = limit(p, |new, old| new, 1.0, b: n); i(p, n) +> vd; }", Entries::limit),
             row("noise(…), ac_stim(…)", "module M(p: Electrical, n: Electrical) {}\nanalog for M { i(p, n) +> noise(1e-20, \"thermal\") + ac_stim(1.0, 0.0); }", Entries::noise_and_stimulus),
             row("cross(a), above(a)", "module M(p: Electrical) { signal over: Tracked; signal x: Bit = false; signal y: Bit = false; }\nanalog for M { potential(over) +> v(p) - 0.5; }\ndigital for M { on cross(over) { x <- true; } on above(over) { y <- true; } }", Entries::crossings_and_their_events),

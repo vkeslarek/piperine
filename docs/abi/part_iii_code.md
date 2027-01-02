@@ -32,7 +32,7 @@ This part is normative. The words MUST, MUST NOT, MAY and SHOULD are used as in 
     pub offset: u32,            // @8   the first byte commits through the site may write
     pub length: u32,            // @12  the number of such bytes; an event pin has none
     pub flags: u32,             // @16  commit_site_flag::REPLACES_PENDING 1
-    pub minimum_delay: f64,     // @24  seconds      size 32
+    pub minimum_delay: u32,     // @20  a discrete pin holding a real at byte 0, or NO_LEAST_DELAY      size 24
 }
 ```
 
@@ -110,9 +110,13 @@ the device costs nothing.
 | --- | --- | --- |
 | Called by | the analog solver | the digital solver |
 | Called when | a solve needs one of its writes other than a trace, or it has none, and the bytes it reads differ from those of its last call: at most once per Newton iteration | at a microstep, in dependency order, when something it reads changed; once at the first instant of an analysis from initial values; and on the shadow store |
-| Partials wanted | those against continuous pins, limits and small-signal sources; every one in a sensitivity analysis | none; every one in a sensitivity analysis |
+| Partials wanted | those against continuous pins, limits, small-signal sources and outputs, but those against a noise response, in an equation that is not a noise response's own, only in an analysis that injects noise; every one in a sensitivity analysis | none; every one in a sensitivity analysis |
 | Statuses | `OK`, `FAULT` | `OK`, `FAULT`, and `RESHAPE` under 9.3 |
 | A fault is reported with | the instance path, the function's name and origin | the tick and the instance path |
+
+A **noise response** is a private continuous pin, or the output of a term that names no pin, whose equation reads only
+the values of small-signal sources of kind `NOISE` and noise responses. A pin's equation is what the terms that count it
+give; an output's is its term (6.1.3).
 
 **Partials of a sensitivity along a trajectory.** A build that computes gradients (MSL §23.3) declares,
 beside the partials against continuous pins, limits and small-signal sources, those against the discrete
@@ -143,7 +147,7 @@ V8).
 | `TERM_DELAY` | write, on a term whose operator is `DELAY` | — | — |
 | `TERM_KERNEL_LAG` | read, under condition 4 | — | — |
 | `TERM_KERNEL_VALUE`, `TERM_STEADY_GAIN`, `TERM_RESPONSE` | write, on a term whose operator is `CONVOLUTION`, under condition 4 | — | — |
-| `TERM_OUTPUT` | read, under condition 6 | — | — |
+| `TERM_OUTPUT` | read, under condition 6 | — | read, under condition 6 |
 | `LIMIT_VALUE` | read, write | — | — |
 | `LIMIT_PREVIOUS`, `LIMIT_AGE`, `SMALL_SIGNAL_SOURCE_VALUE` | read | — | — |
 | `TIME`, `EQUILIBRIUM` | read | — | read |
@@ -170,9 +174,10 @@ Six conditions belong to the same rule.
 5. *One kernel per convolution.* Every term whose operator is `CONVOLUTION` has exactly one function
    that writes its `TERM_KERNEL_VALUE`, one that writes its `TERM_STEADY_GAIN` and one that writes its
    `TERM_RESPONSE`; a term of another operator has none.
-6. *An output is read after the solve.* A function reads `TERM_OUTPUT` only of a term that names no pin and whose operator is
-   not `DIRECT`, and it writes only what no solve needs: `OPERATING_POINT_VARIABLE_VALUE`, the strength of a `NOISE` source, and
-   `TERM_VALUE` and `TERM_DELAY` of terms that name no pin. It writes at least one of them.
+6. *Whose output.* A function or a reaction reads `TERM_OUTPUT` only of a term that names no pin. A function that writes
+   only what no solve needs (`OPERATING_POINT_VARIABLE_VALUE`, the strength of a `NOISE` source, `TERM_VALUE` and
+   `TERM_DELAY` of terms that name no pin and that no solve reads) reads the output at the solution; every other
+   function reads it at the iterate. A reaction reads it at the accepted solution of its instant.
 
 Condition 3 costs no capability. The front end never emits such a read: for each array element that an
 `analog` block reads, or that an operating-point variable a host asked for reads (6.5), it makes a
@@ -186,11 +191,21 @@ never again.
 **7.5 Commit sites.** A reaction makes commits only through its commit sites. A site names its target
 as a `Write` does, and gives the byte range that commits through it MAY write; the range lies inside
 the target's bytes, so it is empty for an event pin. `REPLACES_PENDING`: each commit through the site
-removes every pending commit of the site. `minimum_delay` is a promise that every commit through the
-site has a delay of at least that many seconds. A promise under one tick of the session, zero included,
-promises nothing and is ignored at bind; a commit that breaks a kept promise is a fault. A site's index
-is its position in the reaction's `commit_sites`; the producer numbers them in the source order of the
-commits (9.2).
+removes every pending commit of the site. A site's index is its position in the reaction's
+`commit_sites`; the producer numbers them in the source order of the commits (9.2).
+
+*The least delay.* `minimum_delay` names a discrete pin holding a real at byte 0, the least delay in
+seconds, or holds `NO_LEAST_DELAY`, which is `u32::MAX − 2` and promises nothing. The pin is a promise
+that every commit through the site has a delay of at least the number of seconds it holds when the
+commit is made. Its value MUST be constant during an analysis but for a host write: its net is a
+parameter net or a session net, or is written by a function of the parameter cone, or is written by
+nothing and linked by no `PORT` (it keeps its initial value). Bind refuses a pin that is none of these
+(Annex D), and a shape that names a row past `discrete_pins` or a pin without a real at byte 0 is not
+valid. A promise is kept while the value of the pin is at least one tick of the session; under one tick,
+zero, a negative value and a NaN included, it promises nothing. A commit that breaks a kept promise is a
+fault. The solver reads the pin from the store, so a host write that changes it changes the promise of
+the commits made after the functions that compute it have run, in the instant of the write; the due time
+of a commit already pending does not move.
 
 ## 8. Entry points
 
@@ -295,9 +310,13 @@ call left in it, or the present state of the facet for a pin. There is one excep
 the present state of the facet, and `partials[p]` holds the
 exact derivative for every `p` with `wanted[p] = 1`; an unwanted entry MAY be left zero.
 
-*Purity.* The writes and the partials MUST depend only on the bytes read. An instance MAY keep scratch
-and caches that nothing can observe. The solver relies on this to skip a call whose read bytes did not
-change, to call twice, to call on a copy of its storage, and to call in any order.
+*Purity.* The writes and the partials MUST depend only on the bytes read, except that where one of them is a NaN
+another call of the same reads MAY give a NaN of another sign or payload: IEEE 754 leaves both to the operation
+that makes it, and a caller MUST NOT depend on them. Every other value, the sign of a zero included, is the same
+bit for bit. An instance MAY keep scratch and caches that nothing can observe. The solver relies on this to skip a call whose read bytes did not
+change, to call twice, to call on a copy of its storage, and to call in any order. What a function depends on that is
+not a pin (the time, the environment, a limit's held value, an operator's output) is a read like any other, so a
+skipped call is exact for every device.
 
 *Statuses.* `OK` and `FAULT`; and `RESHAPE` from a digital function, under the two conditions of 9.3.
 
@@ -338,7 +357,7 @@ time, gives it an exact horizon, and calls it once.
 
 *Preconditions.* It is called inside the `react` call that received this queue. `offset` and `length`
 lie inside the site's declared range. `element` is 0 for a single value and for an event pin, and below the
-element count for an array. `after` is not NaN, and is at least the site's kept `minimum_delay`.
+element count for an array. `after` is not NaN, and is at least the site's kept least delay (7.5).
 
 *Effect.* With `after ≤ 0`, or a delay that rounds to no tick, the commit is due at the next microstep.
 Otherwise it is due at microstep 0 of the tick nearest to the present time plus `after`. Positive
@@ -384,6 +403,12 @@ In every other call, and from any other entry, `RESHAPE` is a fault that names t
 every host write to a parameter net or a session net is tried on the shadow first, a write that would
 need another shape is found there. The owner refuses such a write inside a transient; between analyses
 it destroys, re-creates and re-binds the instances.
+
+A parameter of which only one part selects the shape (MSL §8.1.2: which variant an enum holds) is an ordinary
+parameter and is not flagged `STRUCTURAL`. The producer declares a **where condition** (4.2, 9.4) that holds while
+the parameter has the variant its shape was built for, named `variant of <parameter>`. A host write that changes the
+variant is therefore refused by 9.4, whoever the host is; the owner that knows the design refuses it before that,
+naming the param (MSL §23.1 rule 7).
 
 **9.4 Host writes and where conditions.** Before the solver accepts a host write to a parameter net or
 a session net, it MUST run the parameter cone downstream of that net on a copy of the discrete store

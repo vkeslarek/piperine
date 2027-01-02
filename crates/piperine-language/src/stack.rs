@@ -1,6 +1,6 @@
 //! The one stack-growing helper the recursive walkers of the crate share: a
 //! flat chain of up to `MAX_CHAIN` links is a tree that deep, so the printer,
-//! the POM lowering, the resolver and `to_ast` run each expression through
+//! the POM lowering and the resolver run each expression through
 //! [`Stack::deep`], which moves onto a fresh heap segment when the stack runs low.
 
 /// The stack-growing entry points; a unit type so the two walks read as `Stack::deep` and `Stack::wide`.

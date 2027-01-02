@@ -50,8 +50,8 @@ fn the_divider_with_second_resistance_at_one_kiloohm_gives_5() {
 fn csv_writes_the_table_and_prints_wrote() {
     // Book claims held here: cli~c1b61958
     // CLI-11 AC 1: `step` has `print_step = 1e-6` and `stop = 5e-6`, so 6 rows (CLI-11 AC 4);
-    // the file is a header row and those rows, cells separated by `,` in the text table's number
-    // format, and standard output prints `wrote <file> (<n> rows)` in place of the table
+    // the file is a header row and those rows, cells separated by `,`, each number whole (the shortest text that reads
+    // back as it), and standard output prints `wrote <file> (<n> rows)` in place of the table
     let project = ProjectDirectory::rc_copy();
     let table = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(project.path(), &["run", "step"]));
     let blank = table.lines().position(str::is_empty).expect("an empty line");
@@ -63,7 +63,16 @@ fn csv_writes_the_table_and_prints_wrote() {
     let lines: Vec<Vec<&str>> = file.lines().map(|l| l.split(',').collect()).collect();
     assert_eq!(lines[0], ["time", "Step.vin", "Step.vout"]);
     assert_eq!(lines.len(), 7, "{file}");
-    assert_eq!(lines, printed, "the file holds the cells the text table prints");
+    assert_eq!(lines[0], printed[0], "the file's header is the text table's");
+    let whole = [
+        ["0.0", "1.0", "0.0"],
+        ["1e-6", "1.0", "0.6320927765510751"],
+        ["2e-6", "1.0", "0.8646682440783846"],
+        ["3e-6", "1.0", "0.9502192862941453"],
+        ["4e-6", "1.0", "0.98168855905114"],
+        ["4.9999999999999996e-6", "1.0", "0.9932652657780794"],
+    ];
+    assert_eq!(lines[1..], whole, "{file}");
 }
 
 #[test]

@@ -51,7 +51,7 @@
 | C41 | `run apilib / test request::tests::the_eight_analysis_names ... ok` | pass |
 | C42 | `run apimeta / test a_param_prints_its_value_in_every_row ... ok` | pass |
 | C43 | `run apimeta / test the_flow_of_a_single_flow_contribution_prints ... ok` | pass |
-| C44 | `run apimeta / test a_flow_of_several_contributions_is_e0801 ... ok` | pass |
+| C44 | `run apimeta / test a_flow_of_several_contributions_of_two_terminals_is_what_enters_the_first ... ok` | pass |
 | C45 | `run apimeta / test metadata_lists_every_param_with_type_value_where_and_structural ... ok` | pass |
 | C46 | `run apimeta / test metadata_lists_ports_and_streams ... ok` | pass |
 | C47 | `run apimeta / test metadata_runs_no_analysis ... ok` | pass |

@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use piperine_ir::{Broken, IrOrigin};
 use piperine_plan::PlanError;
 
+use crate::linker::{Linker, LinkerChoice, LinkerHost};
+
 /// A failure to print, compile, cache, load, or configure a transpiled design.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TranspileError {
@@ -33,6 +35,20 @@ pub enum TranspileError {
         /// The compiler search or invocation that failed.
         looked_for: String,
     },
+    /// A compiler is there and could not be started, for a reason that may pass; nothing stands in for it.
+    CompilerNotStarted {
+        /// Which compiler it is.
+        looked_for: String,
+        /// Why it did not start.
+        cause: String,
+    },
+    /// The compiler on `PATH` could not be used, and the download that was to stand in for it failed.
+    CompilerPassedOver {
+        /// Why the compiler on `PATH` was not used.
+        passed_over: String,
+        /// Why the download failed.
+        cause: Box<TranspileError>,
+    },
     /// The located compiler is older than the minimum supported release.
     CompilerTooOld {
         /// The compiler release found.
@@ -44,6 +60,16 @@ pub enum TranspileError {
     NoLinker {
         /// The linker search that failed.
         looked_for: String,
+        /// A command suggesting how to install the linker.
+        hint: &'static str,
+    },
+    /// The system linker is there and fails; `said` is how it ended and its last lines, `other_way` what else would do
+    /// (empty where nothing else would) and `hint` what installs it again.
+    LinkerFails {
+        /// The exit status and the last lines of the linker.
+        said: String,
+        /// The other way out, with its separator.
+        other_way: String,
         /// A command suggesting how to install the linker.
         hint: &'static str,
     },
@@ -77,12 +103,22 @@ pub enum TranspileError {
         /// The underlying unpacking failure.
         cause: String,
     },
-    /// The compiler refused generated source: a transpiler defect, the source kept on disk.
+    /// The compiler refused generated source, a transpiler defect, or could not link what it made of it; the source is
+    /// kept on disk.
     CompileFailed {
         /// The compiler's standard error.
         stderr: String,
         /// The retained generated source.
         source: PathBuf,
+    },
+    /// The system ended the compiler by a signal before it answered: nothing says the source is wrong.
+    CompilerKilled {
+        /// The signal that ended it.
+        signal: i32,
+        /// The retained generated source.
+        source: PathBuf,
+        /// The size of that source.
+        bytes: u64,
     },
     /// A cache directory or its contents could not be used.
     Cache {
@@ -91,6 +127,8 @@ pub enum TranspileError {
         /// The underlying cache failure.
         cause: String,
     },
+    /// The design could not be walked to key the cache: a transpiler defect.
+    Digest(String),
     /// A compiled library could not be loaded.
     Load {
         /// The library being loaded.
@@ -130,6 +168,53 @@ pub enum TranspileError {
     },
 }
 
+impl TranspileError {
+    /// Writes that a compiler that is there did not start, and that nothing stood in for it.
+    fn write_not_started(f: &mut fmt::Formatter<'_>, looked_for: &str, cause: &str) -> fmt::Result {
+        write!(
+            f,
+            "`rustc` is there and could not be started ({looked_for}: {cause}); nothing was downloaded; run again, or set \
+             PIPERINE_RUSTC"
+        )
+    }
+
+    /// Writes why nothing can link: what was looked for and the command that installs it, or, with no `hint`, the refusal
+    /// alone.
+    fn write_no_linker(f: &mut fmt::Formatter<'_>, looked_for: &str, hint: &str) -> fmt::Result {
+        if hint.is_empty() {
+            return write!(f, "Piperine cannot link: {looked_for}");
+        }
+        write!(f, "Piperine needs the system linker and none was found (looked for {looked_for}); install it with `{hint}`")
+    }
+
+    /// Writes what a `CompileFailed` says: a link that failed is the machine's matter, not the source's, and where the
+    /// system's linker failed the compiler's own may link.
+    fn write_refused(f: &mut fmt::Formatter<'_>, stderr: &str, source: &std::path::Path) -> fmt::Result {
+        if !stderr.contains("error: linking with `") {
+            return write!(f, "rustc refused the generated source {} (a transpiler defect):\n{stderr}", source.display());
+        }
+        write!(f, "the linker failed on the library of {}", source.display())?;
+        if stderr.contains("error: linking with `cc` failed") && LinkerHost::current().own_target().is_ok() {
+            write!(
+                f,
+                "; the C toolchain of this machine may be incomplete: install the whole of it ({}), or set `{}=own` to link with the compiler's own linker",
+                Linker::INSTALL,
+                LinkerChoice::SETTING
+            )?;
+        }
+        write!(f, ":\n{stderr}")
+    }
+
+    /// Writes what a `CompilerKilled` says.
+    fn write_killed(f: &mut fmt::Formatter<'_>, signal: i32, source: &std::path::Path, bytes: u64) -> fmt::Result {
+        write!(
+            f,
+            "rustc was ended by signal {signal} while it built the generated source {} ({bytes} bytes); the usual cause is that the memory ran out, of the machine or of the limit on this process",
+            source.display()
+        )
+    }
+}
+
 impl fmt::Display for TranspileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let at = |o: &IrOrigin| format!("{}:{}:{}", o.file, o.line, o.column);
@@ -150,13 +235,15 @@ impl fmt::Display for TranspileError {
                 "Piperine needs `rustc` and none was found (looked for {looked_for}); install a Rust toolchain or \
                  set PIPERINE_RUSTC"
             ),
+            TranspileError::CompilerNotStarted { looked_for, cause } => TranspileError::write_not_started(f, looked_for, cause),
+            TranspileError::CompilerPassedOver { passed_over, cause } => write!(f, "{cause}\nthe compiler on PATH was not used: {passed_over}"),
             TranspileError::CompilerTooOld { found, required } => {
                 write!(f, "`rustc` {found} is too old: Piperine needs {required} or newer")
             }
-            TranspileError::NoLinker { looked_for, hint } => write!(
+            TranspileError::NoLinker { looked_for, hint } => TranspileError::write_no_linker(f, looked_for, hint),
+            TranspileError::LinkerFails { said, other_way, hint } => write!(
                 f,
-                "Piperine needs the system linker and none was found (looked for {looked_for}); install it with \
-                 `{hint}`"
+                "Piperine needs the system linker and the `cc` on PATH fails (`cc --version`); install it again with `{hint}`{other_way}. `cc` ended with {said}"
             ),
             TranspileError::Toolchain { directory, cause } => {
                 write!(f, "the Rust toolchain cannot be provisioned in {}: {cause}", directory.display())
@@ -173,9 +260,11 @@ impl fmt::Display for TranspileError {
             ),
             TranspileError::Unpack { file, cause } => write!(f, "cannot unpack {}: {cause}", file.display()),
             TranspileError::CompileFailed { stderr, source } => {
-                write!(f, "rustc refused the generated source {} (a transpiler defect):\n{stderr}", source.display())
+                TranspileError::write_refused(f, stderr, source)
             }
+            TranspileError::CompilerKilled { signal, source, bytes } => TranspileError::write_killed(f, *signal, source, *bytes),
             TranspileError::Cache { directory: dir, cause } => write!(f, "the cache directory {} cannot be used: {cause}", dir.display()),
+            TranspileError::Digest(cause) => write!(f, "the design cannot be keyed (a transpiler defect): {cause}"),
             TranspileError::Load { file, cause } => write!(f, "the library {} cannot be loaded: {cause}", file.display()),
             TranspileError::ShapeMismatch { body, entry } => {
                 write!(f, "the compiled `{body}` declares {entry} unlike its plan (a transpiler defect)")

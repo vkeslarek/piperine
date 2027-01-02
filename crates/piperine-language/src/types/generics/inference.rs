@@ -769,7 +769,7 @@ impl GenericsSolver<'_, '_> {
                 && !parameters.iter().any(|parameter| self.mentions_open_parameter(parameter, inference))
             {
                 // only the result is open (`map<U, F: Fn(T) -> U>`): the closure takes its parameters from the bound and its body gives the result
-                self.expressions().closure_typed(closure, parameters, None);
+                self.expressions().closure_typed_in_place(arg.value, parameters, None);
                 // a body that gives no type was refused where it is written: the open result is no second mistake
                 let typed = Some(self.state.result.expressions[closure.index()].clone()?);
                 if self.closure_result_mismatch(closure, &expected, typed.as_ref())
@@ -1223,10 +1223,7 @@ impl GenericsSolver<'_, '_> {
     /// `found` gives it, read under what `found` gives that `impl`'s parameters.
     fn learn_from_only_implementation(&mut self, inference: &mut Inference<'_>, declaration: DeclarationId, found: &CheckedType, wanted: &[GenericValue]) {
         let table = std::rc::Rc::clone(&self.state.traits);
-        let entries: Vec<DeclarationId> = {
-            let checker = &mut *self;
-            table.implementing(found, declaration, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect()
-        };
+        let entries: Vec<DeclarationId> = table.implementing(found, declaration, &mut BoundCheck::new(self)).iter().map(|entry| entry.declaration).collect();
         let [entry] = entries.as_slice() else { return };
         let Some((Some(declared), header)) = BoundCheck::new(self).impl_header(*entry, declaration, found) else { return };
         let entry_signature = self.generic_signature(*entry);

@@ -86,6 +86,11 @@ impl RunSink for RecordFile<'_> {
         self.host.record(record);
     }
 
+    /// Hands the columns to the host: the file holds records alone.
+    fn columns(&mut self, columns: &[String]) {
+        self.host.columns(columns);
+    }
+
     /// Hands the row to the host: the file holds records alone.
     fn row(&mut self, row: &[TableCell]) {
         self.host.row(row);

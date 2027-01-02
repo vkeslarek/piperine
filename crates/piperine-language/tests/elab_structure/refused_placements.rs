@@ -3,6 +3,7 @@
 //! One negative source per row of the table in `elab/unlowered.rs`.
 
 
+use piperine_ir::HistoryOperator;
 use piperine_language::elaboration::Elaborator;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -60,7 +61,7 @@ fn ddt_off_the_top_of_a_flow_contribution_is_p0001() {
     ] {
         let ir = SourceElaboration::ir(DdtSource::of(body), "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-        assert_eq!(body.derivatives().len(), 1, "{form}: one site");
+        assert_eq!(body.history_sites().of(HistoryOperator::Derivative).len(), 1, "{form}: one site");
     }
 }
 

@@ -5,12 +5,8 @@
 //! stability names the shortest delay it rests on (`least_delay`) and the bind holds the unit to one pass a call when
 //! that delay is no tick.
 
-use piperine_ir::InstanceId;
-
-use crate::fusion::grouping::FusedDomain;
-use crate::fusion::nets::{FusedNet, FusionInputs};
+use crate::fusion::nets::FusionInputs;
 use crate::fusion::state::{BoundarySource, FusedBoundary};
-use crate::plan::{BodyPlan, PlanMode, PlanTarget};
 
 /// The boundary inputs of a domain that may change after an instant's first microstep.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,7 +20,7 @@ pub struct InputStability {
 
 /// A literal delay of a commit, in seconds. Two are equal when their bits are, so a plan that holds one is `Eq`.
 #[derive(Clone, Copy, Debug)]
-pub struct LiteralDelay(f64);
+pub struct LiteralDelay(pub(crate) f64);
 
 impl LiteralDelay {
     /// The delay in seconds.
@@ -47,59 +43,25 @@ impl InputStability {
     /// than 0 (`LATER`; of a tick or more, which the bind checks against `least_delay`), a `cross` watch of the analog
     /// boundary; or it has no writer (a host write). Any other writer, and any doubt (a definition, a delay that is an
     /// expression), is unstable.
-    pub fn of(inputs: &FusionInputs<'_>, domain: &FusedDomain, boundary: &FusedBoundary) -> InputStability {
+    pub fn of(inputs: &FusionInputs<'_>, boundary: &FusedBoundary) -> InputStability {
         let unstable = boundary
             .inputs
             .iter()
             .filter(|input| match input.source {
                 BoundarySource::Param { .. } => false,
-                BoundarySource::Net(net) => !Self::net_is_stable(inputs, domain, &net),
+                BoundarySource::Net(net) => !inputs.nets.is_stable(&net),
             })
             .map(|input| input.name.clone())
             .collect();
         let delays = boundary.inputs.iter().filter_map(|input| match input.source {
             BoundarySource::Param { .. } => None,
-            BoundarySource::Net(net) => Self::least_delay_to(inputs, domain, &net),
+            BoundarySource::Net(net) => inputs.nets.least_delay(&net),
         });
-        InputStability { unstable, least_delay: delays.min_by(f64::total_cmp).map(LiteralDelay) }
-    }
-
-    /// The shortest literal delay of a commit to `net` by an instance outside `domain`.
-    fn least_delay_to(inputs: &FusionInputs<'_>, domain: &FusedDomain, net: &FusedNet) -> Option<f64> {
-        let outside = inputs.ir.instances().filter(|instance| !domain.holds(instance.id()));
-        let delays = outside.filter_map(|instance| {
-            let plan = inputs.plan_of(instance.id())?;
-            let statements = plan.reactions().iter().flat_map(|reaction| reaction.statements.iter());
-            statements.filter(|s| matches!(s.target, PlanTarget::Carrier(c) if FusedNet::of(instance, c) == *net)).filter_map(|s| s.min_after).min_by(f64::total_cmp)
-        });
-        delays.min_by(f64::total_cmp)
+        InputStability { unstable, least_delay: delays.min_by(|one, other| one.0.total_cmp(&other.0)) }
     }
 
     /// Whether the domain is closed: every input stable.
     pub fn is_closed(&self) -> bool {
         self.unstable.is_empty()
-    }
-
-    /// Whether every writer of `net` outside `domain` lands at an instant's first microstep.
-    fn net_is_stable(inputs: &FusionInputs<'_>, domain: &FusedDomain, net: &FusedNet) -> bool {
-        inputs.ir.instances().filter(|i| !domain.holds(i.id())).all(|instance| Self::writer_is_stable(inputs, instance.id(), net))
-    }
-
-    /// Whether `instance` writes `net` only at an instant's first microstep (or not at all): no digital function of it
-    /// writes the net (a `cross` watch writes its own event), and every commit of it to the net has a literal delay.
-    fn writer_is_stable(inputs: &FusionInputs<'_>, instance: InstanceId, net: &FusedNet) -> bool {
-        let usage = inputs.usage.instance(instance);
-        let held = inputs.ir.instance(instance);
-        let Some(plan) = inputs.plan_of(instance) else { return true };
-        let defined_by_cross = usage.functions.iter().filter(|f| f.writes.contains(net)).all(|f| matches!(plan.functions()[f.function as usize].mode, PlanMode::Cross(_)));
-        let committed_later = !usage.commits.contains(net) || Self::commits_later(plan, |carrier| FusedNet::of(held, carrier) == *net);
-        defined_by_cross && committed_later
-    }
-
-    /// Whether `plan` commits the carriers `is_net` picks only through statements with a literal `after` greater than
-    /// 0, and through some statement at all.
-    fn commits_later(plan: &BodyPlan, is_net: impl Fn(u32) -> bool) -> bool {
-        let statements: Vec<_> = plan.reactions().iter().flat_map(|r| r.statements.iter()).filter(|s| matches!(s.target, PlanTarget::Carrier(c) if is_net(c))).collect();
-        !statements.is_empty() && statements.iter().all(|s| s.min_after.is_some())
     }
 }

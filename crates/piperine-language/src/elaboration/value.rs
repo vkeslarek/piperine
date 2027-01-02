@@ -35,6 +35,7 @@ pub(super) mod state;
 pub(super) mod table_model;
 pub(super) mod tables;
 mod types;
+mod optional_nodes;
 
 use std::ops::{Deref, DerefMut};
 

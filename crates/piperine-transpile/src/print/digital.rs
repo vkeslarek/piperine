@@ -14,18 +14,17 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use piperine_abi::raw::aspect;
-use piperine_ir::{Body, CarrierRole, EventSource, Ir, ValueType};
+use piperine_ir::{Body, CarrierRole, EventSource, Statement, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
 use crate::print::expression::ExpressionReads;
 use crate::print::frame::{FrameAccess, ReadAccess};
-use crate::print::{AnalogPrinter, OutputPrinter, Text, ExpressionPrinter, BodyNames};
+use crate::print::{AnalogPrinter, HistoryPrinter, OutputPrinter, Text, ExpressionPrinter, BodyNames, PrintFacts};
 
 /// Prints the discrete functions of one body from its plan.
 #[derive(Debug)]
 pub struct DigitalPrinter<'a> {
-    pub(crate) ir: &'a Ir,
     pub(crate) body: Body<'a>,
     pub(crate) plan: &'a BodyPlan,
     /// The names of the reads and writes, shared with the analog printer.
@@ -41,9 +40,14 @@ pub struct DigitalPrinter<'a> {
 impl<'a> DigitalPrinter<'a> {
     /// A printer for the discrete functions of the body and its plan.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> DigitalPrinter<'a> {
-        let names = AnalogPrinter::new(body, plan);
+        Self::sharing(PrintFacts::of(body.ir()), body, plan)
+    }
+
+    /// As [`new`](Self::new), with the facts of the design shared.
+    pub fn sharing(facts: Rc<PrintFacts<'a>>, body: Body<'a>, plan: &'a BodyPlan) -> DigitalPrinter<'a> {
+        let names = AnalogPrinter::sharing(facts, body, plan);
         let (body_names, reads) = (names.values.names.clone(), Rc::new(Self::reads(&names)));
-        DigitalPrinter { ir: body.ir(), body, plan, names, body_names, reads, resolve_drives: body.resolve_drive_carriers().into_iter().collect() }
+        DigitalPrinter { body, plan, names, body_names, reads, resolve_drives: body.resolve_drive_carriers().into_iter().collect() }
     }
 
     /// The reads of the `ExpressionPrinter`s of the body `names` prints: nodes and carriers by their variables.
@@ -55,10 +59,7 @@ impl<'a> DigitalPrinter<'a> {
             stimuli: Vec::new(),
             carriers: body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
             flows: (0..body.branches().len() as u32).map(|b| names.read_name(PlanSource::BranchFlow(b))).collect(),
-            derivatives: (0..body.derivatives().len() as u32).map(AnalogPrinter::derivative_pin).collect(),
-            delays: (0..body.delays().len() as u32).map(|k| names.read_name(PlanSource::Delay(k))).collect(),
-            convolutions: (0..body.convolutions().len() as u32).map(|k| names.read_name(PlanSource::Convolution(k))).collect(),
-            last_accepted: (0..body.last_accepted().len() as u32).map(|k| names.read_name(PlanSource::LastAccepted(k))).collect(),
+            histories: body.history_sites().iter().map(|(site, _)| (site, HistoryPrinter::output_name(site))).collect(),
             noises: Vec::new(),
             session_parameters: (0..body.session_parameters().len() as u32).map(|k| names.read_name(PlanSource::SessionParameter(k))).collect(),
             param_previous: (0..body.params().len() as u32).map(|p| names.read_name(PlanSource::ParamPrevious(p))).collect(),
@@ -77,19 +78,15 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::Event(k) => format!("event{k}"),
             PlanMode::Cross(k) => format!("cross{k}"),
             PlanMode::Ttol(k) => format!("ttol{k}"),
+            PlanMode::LeastDelay(after) => format!("after{}", after.index()),
             PlanMode::Etol(k) => format!("etol{k}"),
             PlanMode::Rearm { event, cause } => format!("at{event}_{}_changed", Text::identifier(&cause.name(self.body))),
             PlanMode::Cap(site) => format!("cap{site}"),
-            PlanMode::DerivativeAbstol(k) => format!("derivative{k}_abstol"),
-            PlanMode::DelayMaximum(k) => format!("delay{k}_maximum"),
+            PlanMode::History(site, function) => format!("{site}_{}", function.what),
             PlanMode::Noise => "noise_densities".to_string(),
-            PlanMode::ConvolutionKernel(k) => format!("convolution{k}_kernel"),
-            PlanMode::ConvolutionSteady(k) => format!("convolution{k}_steady"),
-            PlanMode::ConvolutionResponse(k) => format!("convolution{k}_response"),
-            PlanMode::ConvolutionTolerances(k) => format!("convolution{k}_tolerances"),
             PlanMode::OperatingPoint => "operating_point".to_string(),
             PlanMode::Signals => "signals".to_string(),
-            PlanMode::Output(term) => OutputPrinter::function_name(term),
+            PlanMode::Output(site) => OutputPrinter::function_name(site),
             PlanMode::Prepared => "prepared_values".to_string(),
             PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::Check(_) => "terms".to_string(),
         }
@@ -150,10 +147,7 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::ParamChanged(_) => format!("let {name} = {};", access.flag(i)),
             PlanSource::Node(_)
             | PlanSource::BranchFlow(_)
-            | PlanSource::Derivative(_)
-            | PlanSource::Delay(_)
-            | PlanSource::Convolution(_)
-            | PlanSource::LastAccepted(_)
+            | PlanSource::History(_)
             | PlanSource::KernelLag(_)
             | PlanSource::Temperature
             | PlanSource::Gmin
@@ -164,6 +158,8 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::Frequency => {
                 format!("let {name} = {};", access.real(i))
             }
+            // ABI §7.1: `TICK` is an `I64`
+            PlanSource::Tick => format!("let {name} = {};", access.integer(i)),
             // ABI §7.1: `STATIC` is one `BOOL` byte
             PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", access.flag(i)),
             // a param's previous bytes are in the param's own layout (ABI §7.1)
@@ -273,7 +269,7 @@ impl<'a> DigitalPrinter<'a> {
         if !drive.path.is_empty() {
             return Err(self.unsupported(&format!("a drive of a part of the value of `{}`", carrier.name)));
         }
-        let values = ExpressionPrinter::of_drive(self.ir, self.body, self.body_names.clone()).with_reads(self.reads.clone());
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let value = values.expression(drive.value)?;
         let mut lines = self.binds(&values, access, &f.reads, &[])?;
         let mut t = Text::new();
@@ -281,6 +277,51 @@ impl<'a> DigitalPrinter<'a> {
         lines.push(t.finish().trim_end().to_string());
         lines.push(format!("let value_ = {value};"));
         Ok(FunctionBody { lines })
+    }
+
+    /// The function `k` of the plan, which runs `PlanMode::LeastDelay`: the delay, computed as the reaction computes it,
+    /// to the pin its commit sites promise it from.
+    pub fn least_delay(&self, k: usize) -> Result<String, TranspileError> {
+        let Some((f, PlanMode::LeastDelay(after))) = self.plan.functions().get(k).map(|f| (f, f.mode)) else {
+            return Err(self.unsupported(&format!("function {k} as a least delay")));
+        };
+        let Some(reads) = self.body.parameter_reads(after) else {
+            return Err(self.unsupported(&format!("function {k}: a least delay of a value that is not constant")));
+        };
+        let (facts, names) = (self.names.values.facts.clone(), self.body_names.clone());
+        let values = match reads.reaction {
+            Some(reaction) => ExpressionPrinter::of_reaction(facts, self.body, reaction as usize, names),
+            None => ExpressionPrinter::of_drive(facts, self.body, names),
+        }
+        .with_reads(self.reads.clone());
+        // the `let`s the delay is computed through, as the reaction binds them
+        let mut lets = Vec::new();
+        for id in reads.lets {
+            if let Statement::Let { local, initial_value } = self.body.ir().statement(id) {
+                let Some(name) = values.local(*local) else {
+                    return Err(self.unsupported(&format!("a `let` of local {local} in a least delay")));
+                };
+                lets.push(format!("let {name} = {};", values.expression(*initial_value)?));
+            }
+        }
+        let value = values.expression(after)?;
+        let mut lines = self.binds(&values, &ReadAccess::Frame("cx_"), &f.reads, &[])?;
+        lines.extend(lets);
+        let mut t = Text::new();
+        self.header(&mut t, k, f);
+        t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.function_name(f)));
+        t.indented(|t| {
+            for line in &lines {
+                t.line(line);
+            }
+            t.line(&format!("let value_ = {value};"));
+            t.line(&FrameAccess::write_bytes(0, "runtime::Carried::write_pin(value_, out_)"));
+            t.line("Ok(())");
+        });
+        t.line("}");
+        let mut text = t.finish();
+        text.pop();
+        Ok(text)
     }
 
     /// The function `k` of the plan, which runs `PlanMode::Event` or `PlanMode::DelayedEvent`: the
@@ -360,7 +401,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(self.unsupported(&format!("function {k} as an event")));
         };
-        let values = ExpressionPrinter::of_drive(self.ir, self.body, self.body_names.clone()).with_reads(self.reads.clone());
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let (fired, guard, origin, what) = self.event_source(k, f)?;
         let condition = match guard {
             Some(g) => Some(values.condition(g)?),

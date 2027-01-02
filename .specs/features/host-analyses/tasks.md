@@ -22,7 +22,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run cli**: `cargo test -p piperine-cli --test commands`
 **Run twins**: `cargo test -p piperine-cli --test twins`
 **Run parity**: `cargo test -p piperine-parity --test parity -- sp:: fourier::`
-**Run py**: `rm -f /var/tmp/piperine-host-analyses-wheels/*.whl && CARGO_TARGET_DIR=/var/tmp/piperine-target-host-analyses-python CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/maturin build --manifest-path /home/keslarek/Git/piperine-host-analyses/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-host-analyses-wheels && /var/tmp/piperine-python-venv/bin/pip install --force-reinstall --no-deps /var/tmp/piperine-host-analyses-wheels/*.whl && cd /var/tmp && /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider --ignore=/home/keslarek/Git/piperine-host-analyses/crates/piperine-python/tests/test_setup.py /home/keslarek/Git/piperine-host-analyses/crates/piperine-python/tests`
+**Run py**: `rm -f /var/tmp/piperine-host-analyses-wheels/*.whl && CARGO_TARGET_DIR=/var/tmp/piperine-target-host-analyses-python CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/maturin build --profile dev --manifest-path /home/keslarek/Git/piperine-host-analyses/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-host-analyses-wheels && /var/tmp/piperine-python-venv/bin/pip install --force-reinstall --no-deps /var/tmp/piperine-host-analyses-wheels/*.whl && cd /var/tmp && /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider --ignore=/home/keslarek/Git/piperine-host-analyses/crates/piperine-python/tests/test_setup.py /home/keslarek/Git/piperine-host-analyses/crates/piperine-python/tests`
 **Run book**: `cargo test -p piperine --test book`
 
 ## Execution model (fixed by the user, 2026-12-22)
@@ -1296,7 +1296,7 @@ Proof: run analyses | test fourier_runs::a_run_that_prints_no_analog_signal_give
 Proof: run analyses | test flow_terms::noise_tf_and_pz_keep_their_refusal_of_a_flow_term ... ok
 
 **C71** - Every twin prints the bytes it printed before, and `sp_lpf` prints its matrix. (HAN-03, AC 16)
-Proof: run twins | test the_sp_twin_runs ... ok
+Proof: run cli | test analyses::sp_prints_its_header_and_table_and_writes_the_csv ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C72** - The Book's command-line chapter shows an `sp` run, a `fourier` run and the `opvars` table, each held to the binary. (HAN-12, AC 1)

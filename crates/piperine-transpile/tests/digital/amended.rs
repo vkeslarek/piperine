@@ -10,6 +10,7 @@ use piperine_ir::{
     Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, TypeConstant, Drive, EmitField, ValueEnvironment, Event, EventSource, Expression,
     ExpressionId, IrBuilder, Local, NodeRole, Operator, QuantityRole, IrReal, Statement, Stream, StreamField, Terminal, ValueType,
 };
+use piperine_solver::prelude::NetKey;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 use piperine_transpile::{TranspileError, Transpiler};
@@ -622,7 +623,7 @@ fn core01_ac5_analysis_has_no_time_op_dc_operating() {
     let mut circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
     circuit.dc(AnalysisContext::default()).unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}"));
     let bound = circuit.bound();
-    let net = *bound.names.nets.get("net:Top.hit").unwrap_or_else(|| panic!("no net `Top.hit`: {:?}", bound.names.nets.keys().collect::<Vec<_>>()));
+    let net = *bound.names.nets.get(&NetKey::Wire("Top.hit".into())).unwrap_or_else(|| panic!("no net `Top.hit`: {:?}", bound.names.nets.keys().collect::<Vec<_>>()));
     assert_eq!(bound.digital.read(net), LOW, "no `at` is armed in an operating point");
     // the control: the same design in a transient
     let rises = design()

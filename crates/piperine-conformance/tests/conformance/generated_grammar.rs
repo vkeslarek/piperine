@@ -120,7 +120,7 @@ impl GrammarTables {
 #[test]
 fn every_position_admits_what_its_row_admits() {
     let rows = GrammarTables::rows("### B.2.1");
-    assert_eq!(rows.len(), 24, "the positions of B.2.1");
+    assert_eq!(rows.len(), 19, "the positions of B.2.1");
     GeneratedPrograms::hold_but(&OPEN_CELLS, GrammarTables::placement(&rows));
 }
 

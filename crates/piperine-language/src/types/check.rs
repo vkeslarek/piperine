@@ -7,7 +7,7 @@ use crate::evaluation::{ConstPosition, DemandChain};
 
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, FileId, LanguageItem};
+use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, FileId};
 
 use super::attributes::AttributeCatalogue;
 use super::generics::tables::GenericsTables;
@@ -23,6 +23,7 @@ use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::generics::instance_limit::InstanceLimit;
 use super::pattern::PatternTyping;
+use super::discarded_values::DiscardedValues;
 use super::stage::{PositionJudge, PositionSites, StageInference, StructuralParams, StructuralSites};
 use super::{CheckedType, Types};
 
@@ -209,6 +210,7 @@ impl<'d> Checker<'d> {
         self.report_misplaced_attributes();
         self.reach(top);
         self.drain();
+        DiscardedValues::new(&mut self).judge_blocks();
         let settled = self.state.literals.settled();
         self.state.result.settle_float_widths(&settled);
         self.state.result.settled_literals = super::Substitution::new();
@@ -226,6 +228,12 @@ impl<'d> Checker<'d> {
             Self::in_source_order(&mut found);
             return Err(found);
         }
+        Ok(self.judge_structure())
+    }
+
+    /// The result of a check that reported no error: the stage of each expression, the params that decide the structure
+    /// of a body, and what the check kept on the way.
+    fn judge_structure(self) -> Types<'d> {
         let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
         let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
         let mut roots = self.state.positions.structural_roots().to_vec();
@@ -235,15 +243,17 @@ impl<'d> Checker<'d> {
         let reader = StructuralParams::new(self.state.design, &self.state.result, &stages, self.state.analog.bindings());
         // the default of a param makes structural only the params declared before it (§8.1.2)
         let (defaults, roots): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.into_iter().partition(|root| self.state.positions.default_owner(*root).is_some());
-        let mut structural_params = reader.of_positions(&roots, self.state.positions.template_heads());
+        let mut read = reader.of_positions(&roots, self.state.positions.template_heads());
         let mut order = crate::pom::DeclarationOrder::default();
         for (default, owner) in defaults.into_iter().filter_map(|default| self.state.positions.default_owner(default).map(|owner| (default, owner))) {
-            structural_params.extend(reader.of_folded(vec![default]).into_iter().filter(|read| order.declared_before(self.state.design, *read, owner)));
+            let mut reads = reader.of_folded(vec![default]);
+            reads.whole.retain(|param| order.declared_before(self.state.design, *param, owner));
+            reads.variants.retain(|param| order.declared_before(self.state.design, *param, owner));
+            read.extend(reads);
         }
         let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
         let instance_reads = reader.instance_reads(&needed);
         let template_params = reader.of_template_heads(self.state.positions.template_heads());
-        let emits = self.state.modules.emitting();
         let mut warnings = self.state.diagnostics.warnings;
         Self::in_source_order(&mut warnings);
         let mut result = self.state.result;
@@ -252,15 +262,17 @@ impl<'d> Checker<'d> {
         // the largest type of an item was read while some of its expressions had none
         result.counted_parts = super::type_parts::CountedParts::default();
         result.stages = stages;
-        result.structural_params = structural_params;
+        result.structural_params = read.all();
+        result.variant_structural_params = read.variant_alone();
         result.template_params = template_params;
         result.instance_reads = instance_reads;
-        result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         // whether an optional input of a core module is given is read by the evaluator over the checked design (row 15 †)
         let deciding = StructuralParams::new(self.state.design, &result, &result.stages, self.state.analog.bindings()).deciding_presence(&result, &optional_inputs);
+        // whether an optional is given may be decided by the value of a param, which is then read whole
+        result.variant_structural_params.retain(|param| !deciding.contains(param));
         result.structural_params.extend(deciding);
-        Ok(result)
+        result
     }
 
     /// Check every declaration of `items`, and what they reach, and keep only the diagnostics, in
@@ -272,6 +284,7 @@ impl<'d> Checker<'d> {
             self.reach(*item);
         }
         self.drain();
+        DiscardedValues::new(&mut self).judge_blocks();
         PositionJudge::new(&mut self).judge();
         InstanceLimit::new(&mut self).judge_recorded();
         self.generic_lists_of_types();
@@ -299,18 +312,19 @@ impl<'d> Checker<'d> {
         }
         self.drain();
         self.generic_lists_of_types();
+        DiscardedValues::new(&mut self).judge_blocks();
         InstanceLimit::new(&mut self).judge_written();
         self.expressions().judge_constant_values();
         self.sorted_diagnostics()
     }
 
-    /// The header of every trait `impl` of the design and what the bounds of its parameters write, reached or not, read by a checker of their
+    /// The header of every trait `impl` of the design, what a bare use of every trait stands for, and what the bounds of its parameters write, reached or not, read by a checker of their
     /// own so the table of the top reaches nothing more: the elaborator chooses among all the `impl`s that apply to a type, so
     /// what it reads may not depend on which ones the check of the top happened to reach.
     pub(super) fn every_impl_header(mut self) -> Types<'d> {
         for index in 0..self.state.design.declaration_count() {
             let decl = DeclarationId(index as u32);
-            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) {
+            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)) {
                 crate::types::generics::bounds::BoundCheck::new(&mut self).record_impl_header(decl);
             }
         }
@@ -539,13 +553,6 @@ impl<'d> Checker<'d> {
         }
     }
 
-    /// `P0004` at `span`: the compiler needs the language item `item` and the standard library does not declare it at
-    /// its path (a defect of that standard library, not of the model).
-    pub(super) fn missing_language_item(&mut self, file: FileId, span: Span, item: LanguageItem) {
-        let message = format!("internal error: the standard library declares no `std::{}`, which the compiler needs here", item.path());
-        self.coded(file, "P0004", span, message, "this is a bug in the standard library, not in the model");
-    }
-
     /// `E0180`: a plain type mismatch at `span`, naming both types.
     pub(super) fn mismatch(&mut self, file: FileId, span: Span, expected: &CheckedType, found: &CheckedType) {
         let (expected, found) = (expected.name(self.state.design), found.name(self.state.design));
@@ -587,6 +594,13 @@ impl Diagnostics {
     pub(super) fn annotate_since(&mut self, mark: usize, code: &str, note: &str) {
         for reported in self.list[mark..].iter_mut().filter(|reported| reported.diagnostic.code == code) {
             reported.diagnostic.message.push_str(note);
+        }
+    }
+
+    /// Gives each diagnostic of `code` reported since `mark` that has no help the line `help`.
+    pub(super) fn help_since(&mut self, mark: usize, code: &str, help: &str) {
+        for reported in self.list[mark..].iter_mut().filter(|reported| reported.diagnostic.code == code && reported.diagnostic.help.is_none()) {
+            reported.diagnostic.help = Some(help.to_string());
         }
     }
 

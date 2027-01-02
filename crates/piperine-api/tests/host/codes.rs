@@ -88,7 +88,11 @@ fn each_failure_gives_its_code() {
     let unknown = Failed::of("analog for Nope { }\nmodule Top() { }\n");
     assert!(matches!(unknown, Failure::Diagnostics { .. }), "{unknown}");
     assert_eq!(Failed::code(&unknown), Some("E0401"));
-    for (source, code) in [(FLOATING, "E0503"), (ENDLESS, "E0501")] {
+    // the floating capacitor is an island, which the session judges before its first solve
+    let floating = Failed::of(FLOATING);
+    assert!(matches!(floating, Failure::Circuit { .. }), "{floating}");
+    assert_eq!(Failed::code(&floating), Some("E0503"), "{floating}");
+    for (source, code) in [(ENDLESS, "E0501")] {
         let failure = Failed::of(source);
         assert!(matches!(failure, Failure::Solver { .. }), "{failure}");
         assert!(failure.to_string().contains(code), "{failure}");
@@ -122,4 +126,27 @@ fn the_circuit_is_reached_through_advanced() {
     assert!(!circuit.net_written("Top.a"), "the host wrote nothing");
     session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     assert!(Advanced::circuit(&mut session).is_none(), "the run took it");
+}
+
+#[test]
+fn a_fault_of_a_run_is_framed_at_the_placements_it_names() {
+    // a node only two capacitors hold: the solve is singular, and the report shows both placements and what to do
+    let between = FLOATING.replace("let c = Capacitor(a, b);", "let c1 = Capacitor(a, b); let c2 = Capacitor(b, gnd); let c3 = Capacitor(a, gnd);");
+    // the frame reads the source again, so its file outlives the run
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("between.msl");
+    std::fs::write(&file, &between).expect("write");
+    let project = Project::file(&file).expect("the file is a project");
+    let spec = project.request(None, &RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() }).expect("the request");
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let report = session.run(&mut Ignore).err().expect("a singular circuit").report();
+    for text in ["E0503", "let c1 = Capacitor(a, b);", "is placed here", "help: look for a node with no DC path"] {
+        assert!(report.contains(text), "{text}:\n{report}");
+    }
+    assert!(!report.contains("Newton:") && !report.contains("DC:"), "no name of a part of the solver:\n{report}");
+    // a file edited after the build is not framed: its lines are others
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    std::fs::write(&file, format!("// moved\n{between}")).expect("write");
+    let report = session.run(&mut Ignore).err().expect("a singular circuit").report();
+    assert!(report.contains("changed since the design was built") && !report.contains("is placed here") && report.contains("help: "), "{report}");
 }

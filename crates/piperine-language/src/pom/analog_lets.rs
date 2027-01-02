@@ -2,7 +2,7 @@
 //! part IV §11 rule 6): the name a path component under `analog` stands for, and the read such a field expression is.
 
 use super::{BehaviorKind, BodyExpressionKind, BodyPatternKind, BodyStatementKind, DeclarationKind, Design, PomResolution};
-use super::ids::{BodyExpressionId, DeclarationId};
+use super::ids::{BodyExpressionId, PatternId, DeclarationId};
 
 /// A field read `inst.analog.name` of the `analog` `let` `name` of a child.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +40,22 @@ impl Design {
         self.analog_block_statements(block)?.iter().filter(|statement| self.single_name_let(**statement) == Some(binding)).find_map(|statement| match &self.statement_node(*statement).kind {
             BodyStatementKind::Let { initial_value, .. } => *initial_value,
             _ => None,
+        })
+    }
+
+    /// What the `let` statement of an `analog` block, at its top or nested, gives `binding`: its initializer, or the item of a
+    /// tuple written there for a name of a tuple pattern.
+    pub(crate) fn analog_statement_initializer(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+        self.analog_block_statements(self.declaration_data(binding).parent?)?;
+        let names = |pattern: &PatternId| matches!(&self.pattern_node(*pattern).kind, BodyPatternKind::Identifier { binding: bound, sub: None, .. } if *bound == binding);
+        (0..self.statement_count() as u32).map(super::ids::BodyStatementId).find_map(|statement| {
+            let BodyStatementKind::Let { pattern, initial_value: Some(value), .. } = &self.statement_node(statement).kind else { return None };
+            if names(pattern) {
+                return Some(*value);
+            }
+            let BodyPatternKind::Tuple(items) = &self.pattern_node(*pattern).kind else { return None };
+            let BodyExpressionKind::Tuple(values) = &self.expression_node(self.inside_parentheses(*value)).kind else { return None };
+            values.get(items.iter().position(names)?).copied().filter(|_| values.len() == items.len())
         })
     }
 

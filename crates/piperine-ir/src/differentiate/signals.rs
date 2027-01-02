@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use crate::ids::ExpressionId;
-use crate::model::{BinaryOp, Expression, IrOrigin, Statement, Terminal, ValueType};
+use crate::model::{BinaryOp, Expression, HistoryOperator, HistorySiteId, IrOrigin, Statement, Terminal, ValueType};
 
 use super::shape::Tangent;
 use super::{Differentiation, NotDifferentiable, Variable};
@@ -71,8 +71,8 @@ impl SignalValues {
     /// The value the result `kind` of a `ddt` or a `delay` of the body moves with; `None` for any other expression.
     pub(crate) fn moves_with(&self, kind: &Expression) -> Option<ExpressionId> {
         match kind {
-            Expression::Derivative(site) => self.states.get(*site as usize).copied(),
-            Expression::Delay(site) => self.delays.get(*site as usize).map(|delayed| delayed.input),
+            Expression::History(HistorySiteId { operator: HistoryOperator::Derivative, index }) => self.states.get(*index as usize).copied(),
+            Expression::History(HistorySiteId { operator: HistoryOperator::Delay, index }) => self.delays.get(*index as usize).map(|delayed| delayed.input),
             _ => None,
         }
     }
@@ -90,8 +90,18 @@ impl Differentiation<'_> {
     /// The form named when a derivative reads the time derivative of a value that moves with the variable.
     pub const RATE_OF_A_MOVING_VALUE: &'static str = "the `ddt` of a value that depends on the probe";
 
+    /// The tangent of the output of the history site `site`: a `last_accepted` and a `convolve` are what the accepted past makes them,
+    /// constant to a derivative.
+    pub(crate) fn history_tangent(&mut self, site: HistorySiteId, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        match site.operator {
+            HistoryOperator::Derivative => self.rate_tangent(site.index, origin),
+            HistoryOperator::Delay => self.delay_tangent(site.index, origin),
+            HistoryOperator::Convolution | HistoryOperator::LastAccepted => Ok(Tangent::Zero),
+        }
+    }
+
     /// The tangent of the result of the `ddt` that is the site `site`: 0 where the value it differentiates does not move.
-    pub(crate) fn rate_tangent(&mut self, site: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+    fn rate_tangent(&mut self, site: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let Some(state) = self.signals.states.get(site as usize).copied() else { return Ok(Tangent::Zero) };
         if self.depends_on_the_variable(state)? {
             return Err(NotDifferentiable { form: Self::RATE_OF_A_MOVING_VALUE, origin: origin.clone(), pass: None });
@@ -102,7 +112,7 @@ impl Differentiation<'_> {
     /// Whether `value`, code that stands in the table of a site, reads anything that moves with the variable.
     fn depends_on_the_variable(&mut self, value: ExpressionId) -> Result<bool, NotDifferentiable> {
         for at in self.reached_from(value) {
-            let is_leaf = matches!(self.builder.expression_kind(at), Some(Expression::Local(_) | Expression::Probe { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_)));
+            let is_leaf = matches!(self.builder.expression_kind(at), Some(Expression::Local(_) | Expression::Probe { .. } | Expression::Flow { .. } | Expression::History(_)));
             if !is_leaf {
                 continue;
             }
@@ -145,7 +155,7 @@ impl Differentiation<'_> {
 
     /// The tangent of the result of the `delay` that is the site `site`: that of its operand where the delay is zero, 0 where it is a
     /// value of the past.
-    pub(crate) fn delay_tangent(&mut self, site: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+    fn delay_tangent(&mut self, site: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let Some(delayed) = self.signals.delays.get(site as usize).copied() else { return Ok(Tangent::Zero) };
         if let Some(Expression::Real(time)) = self.builder.expression_kind(delayed.time) {
             return if time.get() == 0.0 { self.delayed_input_tangent(delayed.input, origin) } else { Ok(Tangent::Zero) };

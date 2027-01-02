@@ -164,23 +164,23 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "top", kind: ArgumentKind::Text { value: "MODULE" }, help: "the module without ports to elaborate" },
             ArgumentRow { id: "analysis", kind: ArgumentKind::Text { value: "ANALYSIS" }, help: "op, dc, ac, noise, transient, tf, pz, sens, pss or sp" },
             ArgumentRow { id: "stop", kind: ArgumentKind::Real { value: "SECONDS" }, help: "transient: the end time" },
-            ArgumentRow { id: "max-step", kind: ArgumentKind::Real { value: "SECONDS" }, help: "transient: the largest step" },
-            ArgumentRow { id: "print-step", kind: ArgumentKind::Real { value: "SECONDS" }, help: "transient: the spacing of the printed rows" },
+            ArgumentRow { id: "max-step", kind: ArgumentKind::Real { value: "SECONDS" }, help: "transient, pss: the largest step" },
+            ArgumentRow { id: "print-step", kind: ArgumentKind::Real { value: "SECONDS" }, help: "transient, pss: the spacing of the printed rows" },
             ArgumentRow { id: "sweep", kind: ArgumentKind::Text { value: "PATH" }, help: "dc: the source to sweep" },
-            ArgumentRow { id: "from", kind: ArgumentKind::Real { value: "VALUE" }, help: "the first value of a sweep, or the first time kept" },
-            ArgumentRow { id: "to", kind: ArgumentKind::Real { value: "VALUE" }, help: "the last value of a sweep" },
+            ArgumentRow { id: "from", kind: ArgumentKind::Real { value: "VALUE" }, help: "the first value of a sweep (dc), the first frequency (ac, noise, sp), or the first time kept" },
+            ArgumentRow { id: "to", kind: ArgumentKind::Real { value: "VALUE" }, help: "the last value of a sweep (dc), or the last frequency (ac, noise, sp)" },
             ArgumentRow { id: "step", kind: ArgumentKind::Real { value: "VALUE" }, help: "dc: the sweep step" },
             ArgumentRow { id: "per-decade", kind: ArgumentKind::Count { value: "N" }, help: "ac, noise, sp: points per decade" },
             ArgumentRow { id: "points", kind: ArgumentKind::Count { value: "N" }, help: "ac, noise, sp: points in all" },
             ArgumentRow { id: "print", kind: ArgumentKind::Texts { value: "SIGNAL" }, help: "a signal to print (repeatable)" },
             ArgumentRow { id: "stream", kind: ArgumentKind::Texts { value: "STREAM" }, help: "a record stream to print (repeatable)" },
             ArgumentRow { id: "param", kind: ArgumentKind::Given, help: "set a parameter before the run: <path>=<value> (repeatable)" },
-            ArgumentRow { id: "csv", kind: ArgumentKind::Path { value: "FILE" }, help: "write the table as CSV to this file" },
-            ArgumentRow { id: "records", kind: ArgumentKind::Path { value: "FILE" }, help: "write the records as JSON Lines to this file" },
+            ArgumentRow { id: "csv", kind: ArgumentKind::Path { value: "FILE" }, help: "write the table as CSV to this file, or `-` for standard output, a row at a time" },
+            ArgumentRow { id: "records", kind: ArgumentKind::Path { value: "FILE" }, help: "write the records as JSON Lines to this file, or `-` for standard output" },
             ArgumentRow { id: "plot", kind: ArgumentKind::Path { value: "FILE" }, help: "write the plot to this file (.svg or .png), or `-` for a text plot" },
             ArgumentRow { id: "raw", kind: ArgumentKind::Path { value: "FILE" }, help: "write the result as an ngspice raw file to this file" },
             ArgumentRow { id: "raw-format", kind: ArgumentKind::Text { value: "FORMAT" }, help: "the form of the raw file: binary (default) or ascii" },
-            ArgumentRow { id: "all-checks", kind: ArgumentKind::Switch, help: "print the passing checks too; a failing check always prints" },
+            ArgumentRow { id: "all-checks", kind: ArgumentKind::Switch, help: "print the passing checks too, of the streams the run keeps" },
             ArgumentRow { id: "reltol", kind: ArgumentKind::Real { value: "VALUE" }, help: "the relative tolerance of the solver" },
             ArgumentRow { id: "abstol", kind: ArgumentKind::Real { value: "AMPERES" }, help: "the absolute tolerance of a flow" },
             ArgumentRow { id: "vntol", kind: ArgumentKind::Real { value: "VOLTS" }, help: "the absolute tolerance of a potential" },
@@ -190,11 +190,14 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "maxrounds", kind: ArgumentKind::Count { value: "N" }, help: "the bound on the rounds of an operating point" },
             ArgumentRow { id: "maxmicro", kind: ArgumentKind::Count { value: "N" }, help: "the bound on the microsteps of one instant" },
             ArgumentRow { id: "max-steps", kind: ArgumentKind::Count { value: "N" }, help: "the budget of attempts a transient may make (default 2000000)" },
+            ArgumentRow { id: "threads", kind: ArgumentKind::Count { value: "N" }, help: "how many threads evaluate the analog devices of a run (default 1; one for a batch's point)" },
             ArgumentRow { id: "ttol", kind: ArgumentKind::Real { value: "SECONDS" }, help: "the time tolerance of a `cross` that writes none (default 1 ps)" },
             ArgumentRow { id: "dt-min", kind: ArgumentKind::Real { value: "SECONDS" }, help: "the smallest step a transient takes (default 1 fs)" },
+            ArgumentRow { id: "fast", kind: ArgumentKind::Switch, help: "a fast transient, at the stop time divided by 1000: what is shorter than one fast step is not there" },
+            ArgumentRow { id: "fast-step", kind: ArgumentKind::Real { value: "SECONDS" }, help: "a fast transient with this fast step: a ringing loses about 3 % at twenty fast steps a period, and one of four or five a period loses its size without a warning" },
             ArgumentRow { id: "nodeset", kind: ArgumentKind::Param, help: "seed an operating point's first iterate: <node>=<value> (repeatable)" },
             ArgumentRow { id: "simparam", kind: ArgumentKind::Setting, help: "set a session parameter a design reads with simparam(): <name>=<value> (repeatable)" },
-            ArgumentRow { id: "input", kind: ArgumentKind::Text { value: "SOURCE" }, help: "tf, pz: the voltage source that excites; noise: the instance the noise is referred to" },
+            ArgumentRow { id: "input", kind: ArgumentKind::Text { value: "SOURCE" }, help: "tf, pz: the instance that excites; noise: the instance the noise is referred to" },
             ArgumentRow { id: "output", kind: ArgumentKind::Text { value: "NODE" }, help: "tf, pz, noise: the node that is measured (noise: also v(a, b) or i(instance))" },
             ArgumentRow { id: "wrt", kind: ArgumentKind::Texts { value: "PARAM" }, help: "sens: a param to differentiate by (repeatable)" },
             ArgumentRow { id: "period", kind: ArgumentKind::Real { value: "SECONDS" }, help: "pss: the period of the drive" },
@@ -283,7 +286,7 @@ const DENY_WARNINGS_ROW: ArgumentRow = ArgumentRow { id: DENY_WARNINGS, kind: Ar
 /// The arguments of `piperine py init`, in the order its `--help` lists them.
 const PY_INIT: &[ArgumentRow] = &[
     ArgumentRow { id: "dir", kind: ArgumentKind::Positional { required: false, many: false }, help: "the project directory; the current directory when none is named" },
-    ArgumentRow { id: "source", kind: ArgumentKind::Path { value: "DIR" }, help: "the piperine-python source to install; PIPERINE_PYTHON_SOURCE, else the checkout found upward" },
+    ArgumentRow { id: "source", kind: ArgumentKind::Path { value: "PATH" }, help: "the piperine-python directory or built wheel to install; PIPERINE_PYTHON_SOURCE, else the checkout found upward" },
     ArgumentRow { id: "python", kind: ArgumentKind::Named { value: "PYTHON" }, help: "the interpreter that creates the venv; PYTHON, else python3 or python" },
     ArgumentRow { id: "venv", kind: ArgumentKind::Path { value: "DIR" }, help: "the virtual environment to create or reuse; <dir>/.venv when none is named" },
     ArgumentRow { id: "run", kind: ArgumentKind::Named { value: "RUN" }, help: "the run the generated test runs; the test only opens the project when none is named" },
@@ -587,8 +590,7 @@ impl Cli {
             points: count("points"),
             print: texts("print"),
             streams: texts("stream"),
-            params: Vec::new(),
-            param_texts: Cli::given_params(m),
+            params: Cli::given_params(m),
             all_checks: m.get_flag("all-checks").then_some(true),
             reltol: real("reltol"),
             abstol: real("abstol"),
@@ -599,8 +601,11 @@ impl Cli {
             maxrounds: count("maxrounds"),
             maxmicro: count("maxmicro"),
             max_steps: count("max-steps"),
+            threads: count("threads"),
             ttol: real("ttol"),
             dt_min: real("dt-min"),
+            fast: m.get_flag("fast").then_some(true),
+            fast_step: real("fast-step"),
             input: text("input"),
             output: text("output"),
             with_respect_to: texts("wrt"),
@@ -641,9 +646,9 @@ impl Cli {
         Cli::simparam_entries(m).1
     }
 
-    /// The `--param` entries of `m`, in the order given.
-    fn given_params(m: &clap::ArgMatches) -> Vec<(String, String)> {
-        m.get_many::<(String, String)>("param").map(|v| v.cloned().collect()).unwrap_or_default()
+    /// The `--param` entries of `m`, in the order given, each value as the text it was written.
+    fn given_params(m: &clap::ArgMatches) -> Vec<(String, HostValue)> {
+        m.get_many::<(String, String)>("param").into_iter().flatten().map(|(path, text)| (path.clone(), HostValue::Text(text.clone()))).collect()
     }
 
     /// The `--simparam` entries of `m` whose value is a number, in order, and the fault of the
@@ -830,7 +835,7 @@ mod tests {
         // those and `--project` exists (`--help` is clap's, added when the command is built)
         let flags = [
             "bench", "top", "analysis", "stop", "max-step", "print-step", "sweep", "from", "to", "step", "per-decade", "points", "print", "stream", "param", "csv", "records", "plot", "all-checks",
-            "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "ttol", "dt-min", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
+            "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "threads", "ttol", "dt-min", "fast", "fast-step", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
             "ports", "z0", "fourier", "harmonics", "gradients", "exclude-gradients", "sweeps", "mc", "vary", "jobs", "deny-warnings", "raw", "raw-format", "locked", "offline",
         ];
         let command = Cli::command();
@@ -845,7 +850,7 @@ mod tests {
             "piperine", "run", "x", "--bench", "b.msl", "--top", "Top", "--analysis", "transient", "--stop", "1e-3", "--max-step", "1e-6", "--print-step", "1e-5", "--sweep", "v1.dc", "--from", "-1", "--to", "5",
             "--step", "0.5", "--per-decade", "10", "--points", "20", "--print", "a", "--print", "b", "--stream", "s1", "--stream", "s2", "--param", "r1.r=2000", "--param", "c1.c=1e-9",
             "--csv", "o.csv", "--records", "r.jsonl", "--plot", "p.svg", "--raw", "o.raw", "--raw-format", "ascii", "--all-checks",
-            "--reltol", "1e-4", "--abstol", "1e-13", "--vntol", "2e-6", "--trtol", "5", "--temp", "-40", "--resolution", "1e-12", "--maxrounds", "30", "--maxmicro", "500", "--max-steps", "4000000", "--ttol", "2e-12", "--dt-min", "3e-15", "--nodeset", "Top.a=1.5",
+            "--reltol", "1e-4", "--abstol", "1e-13", "--vntol", "2e-6", "--trtol", "5", "--temp", "-40", "--resolution", "1e-12", "--maxrounds", "30", "--maxmicro", "500", "--max-steps", "4000000", "--threads", "3", "--ttol", "2e-12", "--dt-min", "3e-15", "--fast", "--fast-step", "2e-9", "--nodeset", "Top.a=1.5",
             "--nodeset", "Top.b=0", "--input", "v1", "--output", "Top.out", "--wrt", "r1.r", "--wrt", "r2.r", "--period", "1e-3", "--tstab", "5e-3",
             "--simparam", "gain=2", "--simparam", "bias=0.5",
             "--ports", "in,out", "--ports", "x", "--z0", "50,75", "--fourier", "1e3", "--harmonics", "5",
@@ -869,8 +874,7 @@ mod tests {
             points: Some(20),
             print: vec!["a".into(), "b".into()],
             streams: vec!["s1".into(), "s2".into()],
-            params: vec![],
-            param_texts: vec![("r1.r".into(), "2000".into()), ("c1.c".into(), "1e-9".into())],
+            params: vec![("r1.r".into(), HostValue::Text("2000".into())), ("c1.c".into(), HostValue::Text("1e-9".into()))],
             csv: Some("o.csv".into()),
             records: Some("r.jsonl".into()),
             plot: Some("p.svg".into()),
@@ -886,8 +890,11 @@ mod tests {
             maxrounds: Some(30),
             maxmicro: Some(500),
             max_steps: Some(4_000_000),
+            threads: Some(3),
             ttol: Some(2e-12),
             dt_min: Some(3e-15),
+            fast: Some(true),
+            fast_step: Some(2e-9),
             input: Some("v1".into()),
             output: Some("Top.out".into()),
             with_respect_to: vec!["r1.r".into(), "r2.r".into()],
@@ -939,8 +946,8 @@ mod tests {
         // it when the session opens (an integer literal in a radix, a variant name, `None`, a number, a flag).
         let args = ["piperine", "run", "--param", "a.x=1e-9", "--param", "a.n=0x1F", "--param", "a.md=Slow", "--param", "a.rs=None", "--param", "a.f=true"];
         let Ok(Invocation::Run { overrides, .. }) = Cli::parse(args) else { panic!("the params parse") };
-        assert!(overrides.params.is_empty(), "no `--param` is read as a real before its type is known");
-        let texts: Vec<(&str, &str)> = overrides.param_texts.iter().map(|(path, text)| (path.as_str(), text.as_str())).collect();
+        // no `--param` is read as a real before its type is known
+        let texts: Vec<(&str, &str)> = overrides.params.iter().map(|(path, value)| (path.as_str(), match value { HostValue::Text(text) => text.as_str(), other => panic!("a text, found {other:?}") })).collect();
         assert_eq!(texts, [("a.x", "1e-9"), ("a.n", "0x1F"), ("a.md", "Slow"), ("a.rs", "None"), ("a.f", "true")]);
     }
 

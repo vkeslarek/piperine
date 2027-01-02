@@ -7,8 +7,8 @@ use piperine_device_fixtures::examples::{K_B, Q};
 use piperine_device_fixtures::solver_devices::last_accepted::LastAcceptedSampler;
 use piperine_device_fixtures::solver_devices::undeclared_slope::{PreviousLevel, UndeclaredSlope};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
-use piperine_analog_solver::device::{
-    AnalogPlan, Assembly, DdtStage, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SensitivityEngine, SolvedTangent, StageTangent,
+use piperine_analog_solver::device::{SlotMark, 
+    AnalogPlan, Assembly, DdtStage, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SolvedTangent, StageTangent,
     StepMotion,
 };
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
@@ -22,7 +22,7 @@ const US: f64 = 1e-6;
 
 /// The values one direction moves in the RC tests, and how fast.
 #[derive(Clone, Copy)]
-struct Direction {
+struct TangentDirection {
     /// Of the resistance.
     resistance: f64,
     /// Of the capacitance.
@@ -43,7 +43,7 @@ struct WalkedStage {
 struct DischargeByHand {
     resistance: f64,
     capacitance: f64,
-    direction: Direction,
+    direction: TangentDirection,
     /// The charges of the last two rows, newest first, and the derivative of each.
     charge: [(f64, f64); 2],
     /// The current of the newest row and its derivative.
@@ -52,7 +52,7 @@ struct DischargeByHand {
 
 impl DischargeByHand {
     /// The row at the start, whose voltage does not move.
-    fn new(resistance: f64, capacitance: f64, direction: Direction) -> Self {
+    fn new(resistance: f64, capacitance: f64, direction: TangentDirection) -> Self {
         DischargeByHand { resistance, capacitance, direction, charge: [(capacitance, direction.capacitance), (0.0, 0.0)], current: (0.0, 0.0) }
     }
 
@@ -87,10 +87,10 @@ impl TangentCircuits {
     /// A resistor (slot 0) and a capacitor (slot 1) between unknown 0 and ground.
     fn discharge(resistance: f64, capacitance: f64) -> Assembly {
         let m = FixtureModules::all();
-        let (net, n) = Circuits::netlist(1, &[]);
+        let (mut net, n) = Circuits::netlist(1, &[]);
         let r = Circuits::instance("top.r", m.resistor, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0)]);
         let c = Circuits::instance("top.c", m.capacitor, vec![Circuits::at(&n[0]), Ground], vec![Discrete(1)]);
-        let mut assembly = Assembly::new(AnalogPlan::bind(vec![r, c], &net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![r, c], &mut net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(resistance));
         assembly.set_discrete(1, &Circuits::real_bytes(capacitance));
         assembly
@@ -99,9 +99,9 @@ impl TangentCircuits {
     /// A delay line from unknown 0 to the row of unknown 1, `td` in slot 0 and `max` in slot 1.
     fn delay_line(td: f64, max: f64) -> Assembly {
         let m = FixtureModules::all();
-        let (net, n) = Circuits::netlist(2, &[]);
+        let (mut net, n) = Circuits::netlist(2, &[]);
         let line = Circuits::instance("top.dl", m.delay_line, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0), Discrete(1)]);
-        let mut assembly = Assembly::new(AnalogPlan::bind(vec![line], &net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![line], &mut net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(td));
         assembly.set_discrete(1, &Circuits::real_bytes(max));
         assembly
@@ -110,10 +110,10 @@ impl TangentCircuits {
     /// A low-pass kernel of time constant `tau` (slot 0) from unknown 0 to the row of unknown 1, compacted under `reltol`.
     fn low_pass(tau: f64, reltol: f64) -> Assembly {
         let m = FixtureModules::all();
-        let (net, n) = Circuits::netlist(2, &[]);
+        let (mut net, n) = Circuits::netlist(2, &[]);
         let discrete = vec![Discrete(0), Discrete(1), Discrete(2), Discrete(3)];
         let filter = Circuits::instance("top.k", m.exponential_kernel, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], discrete);
-        let mut assembly = Assembly::new(AnalogPlan::bind(vec![filter], &net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![filter], &mut net).expect("bind"));
         for (slot, value) in [tau, 1.0, reltol, 1e-12].into_iter().enumerate() {
             assembly.set_discrete(slot as u32, &Circuits::real_bytes(value));
         }
@@ -176,7 +176,7 @@ impl TangentCircuits {
     }
 
     /// Walks the discharge through the four forms along `direction`, and holds each stage and each current to the one by hand.
-    fn compare_walk(direction: Direction) {
+    fn compare_walk(direction: TangentDirection) {
         let (r, c, ends) = (1.0e3, 1.0e-9, [0.0, 0.3 * US, 0.7 * US, 1.2 * US, 1.5 * US]);
         let slots = [Self::real(direction.resistance), Self::real(direction.capacitance)];
         let reads = ReadTangents { slots: &slots, scale: 1.0 };
@@ -202,8 +202,7 @@ impl TangentCircuits {
             AssemblySolves::close(solved[0], v, EXACT, &format!("{what}: the voltage"));
             let at = StageTangent { stage, solution: &solved, ambient, motion, reads };
             let mut side = [0.0];
-            let engine = assembly.stage_tangent(&at, &history, &mut side).expect("the tangent of the stage");
-            assert_eq!(engine, SensitivityEngine::Analytic, "{what}: both devices declare their param");
+            assembly.stage_tangent(&at, &history, &mut side).expect("the tangent of the stage");
             let moved = [side[0] / a[0][0]];
             AssemblySolves::close(moved[0], dv, EXACT, &format!("{what}: its derivative"));
 
@@ -219,21 +218,21 @@ impl TangentCircuits {
 #[test]
 fn each_stage_is_differentiated_as_computed() {
     let still = [0.0; 5];
-    TangentCircuits::compare_walk(Direction { resistance: 1.0, capacitance: 0.0, times: still });
-    TangentCircuits::compare_walk(Direction { resistance: 0.0, capacitance: 1.0e-9, times: still });
+    TangentCircuits::compare_walk(TangentDirection { resistance: 1.0, capacitance: 0.0, times: still });
+    TangentCircuits::compare_walk(TangentDirection { resistance: 0.0, capacitance: 1.0e-9, times: still });
     // Every end moves, each by its own rate, with both params.
-    TangentCircuits::compare_walk(Direction { resistance: 200.0, capacitance: -3.0e-10, times: [0.0, 0.1 * US, -0.05 * US, 0.2 * US, 0.15 * US] });
+    TangentCircuits::compare_walk(TangentDirection { resistance: 200.0, capacitance: -3.0e-10, times: [0.0, 0.1 * US, -0.05 * US, 0.2 * US, 0.15 * US] });
 }
 
 #[test]
 fn a_moving_end_alone_gives_the_time_direction() {
     // No param moves; the end of the first step does, by one second per unit.
-    TangentCircuits::compare_walk(Direction { resistance: 0.0, capacitance: 0.0, times: [0.0, 1.0, 1.0, 1.0, 1.0] });
+    TangentCircuits::compare_walk(TangentDirection { resistance: 0.0, capacitance: 0.0, times: [0.0, 1.0, 1.0, 1.0, 1.0] });
 
     // A source `v = 1e3 * t`, which declares no partial against the time: its branch equation `v - 1e3 * t = 0` moves by -1e3.
-    let (net, n) = Circuits::netlist(1, &["v1.f"]);
+    let (mut net, n) = Circuits::netlist(1, &["v1.f"]);
     let source = Circuits::instance("v1", RampSource::module(), vec![Circuits::at(&n[0]), Ground, Circuits::at(&n[1])], vec![]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![source], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![source], &mut net).expect("bind"));
     let history = HistoryTangents::still(&assembly);
     let motion = StepMotion { start: 0.0, end: 1.0 };
     let side = TangentCircuits::right_side(&mut assembly, &history, (&[2e-3, 0.0], 2.0 * US), &[], motion, US);
@@ -243,9 +242,9 @@ fn a_moving_end_alone_gives_the_time_direction() {
 
 #[test]
 fn a_read_that_cannot_be_differenced_is_named() {
-    let (net, n) = Circuits::netlist(1, &["v1.f"]);
+    let (mut net, n) = Circuits::netlist(1, &["v1.f"]);
     let source = Circuits::instance("v1", RampSource::module(), vec![Circuits::at(&n[0]), Ground, Circuits::at(&n[1])], vec![]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![source], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![source], &mut net).expect("bind"));
     let history = HistoryTangents::still(&assembly);
     let reads = ReadTangents { slots: &[], scale: 0.0 };
     let motion = StepMotion { start: 0.0, end: 1.0 };
@@ -257,9 +256,9 @@ fn a_read_that_cannot_be_differenced_is_named() {
 #[test]
 fn a_difference_over_a_jump_or_a_corner_is_refused_and_a_steep_slope_is_not() {
     let slope = |law: f64| {
-        let (net, n) = Circuits::netlist(1, &[]);
+        let (mut net, n) = Circuits::netlist(1, &[]);
         let conductance = Circuits::instance("top.g", UndeclaredSlope::module(), vec![Circuits::at(&n[0])], vec![Discrete(0)]);
-        let mut assembly = Assembly::new(AnalogPlan::bind(vec![conductance], &net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![conductance], &mut net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(law));
         let at = PointTangent { solution: &[0.5], ambient: AssemblySolves::at_rest(), time: 0.0, reads: ReadTangents { slots: &[], scale: 1.0 } };
         let still = HistoryTangents::still(&assembly);
@@ -275,9 +274,9 @@ fn a_difference_over_a_jump_or_a_corner_is_refused_and_a_steep_slope_is_not() {
 
 #[test]
 fn a_previous_value_is_refused_once_its_slot_has_moved() {
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let reader = Circuits::instance("top.l", PreviousLevel::module(), vec![Circuits::at(&n[0])], vec![Discrete(0)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![reader], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![reader], &mut net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(2.0));
     let mut tangent = |slot: Vec<LeafTangent>| {
         let slots = [slot];
@@ -295,28 +294,28 @@ fn a_previous_value_is_refused_once_its_slot_has_moved() {
 fn a_chain_of_limits_moves_with_its_param() {
     // `y = k * x`, `x = k * v`, `i = k * y^2`: with no limiting `i = k^5 * v^2`, so `di/dk = 5 * k^4 * v^2`.
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let pair = Circuits::instance("top.x", m.limit_pair, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![pair], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![pair], &mut net).expect("bind"));
     let (k, v) = (1.5_f64, 0.4_f64);
     assembly.set_discrete(0, &Circuits::real_bytes(k));
     let slots = [TangentCircuits::real(1.0)];
     let at = PointTangent { solution: &[v], ambient: AssemblySolves::at_rest(), time: 0.0, reads: ReadTangents { slots: &slots, scale: k } };
     let mut side = [0.0];
-    assert_eq!(assembly.equilibrium_tangent(&at, &mut side).expect("the tangent"), SensitivityEngine::Analytic);
+    assembly.equilibrium_tangent(&at, &mut side).expect("the tangent");
     AssemblySolves::close(side[0], -5.0 * k.powi(4) * v * v, EXACT, "through both limits");
-    assert_eq!(assembly.equations_reached(&[false], &[0]).expect("a slot of the circuit"), vec![0]);
-    assert!(assembly.equations_reached(&[false], &[1]).is_err(), "no such slot");
+    assert_eq!(assembly.equations_reached(&[false], &[SlotMark::whole(0)]).expect("a slot of the circuit"), vec![0]);
+    assert!(assembly.equations_reached(&[false], &[SlotMark::whole(1)]).is_err(), "no such slot");
 }
 
 #[test]
 fn a_variable_moves_along_the_whole_point() {
     // `gd = is * exp(v / nvt) / nvt`: `dgd/dv = gd / nvt` and `dgd/dis = gd / is`.
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let discrete = vec![Discrete(0), Discrete(1), Discrete(2), Discrete(3)];
     let diode = Circuits::instance("top.d", m.diode, vec![Circuits::at(&n[0]), Ground], discrete);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![diode], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![diode], &mut net).expect("bind"));
     let (saturation, temperature, v) = (1e-14, 300.15, 0.6_f64);
     for (slot, value) in [saturation, 1.0, 1e-12, temperature].into_iter().enumerate() {
         assembly.set_discrete(slot as u32, &Circuits::real_bytes(value));
@@ -450,9 +449,9 @@ fn a_convolution_moves_with_its_samples_its_kernel_and_the_time() {
 #[test]
 fn the_last_accepted_value_moves_as_it_did_at_its_point() {
     // The sampler adds `-v(input)` of the last accepted point: along the slope of a ramp, minus the time of that point, 3 us.
-    let (net, n) = Circuits::netlist(2, &[]);
+    let (mut net, n) = Circuits::netlist(2, &[]);
     let sampler = Circuits::instance("top.s", LastAcceptedSampler::module(), vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![sampler], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![sampler], &mut net).expect("bind"));
     let history = TangentCircuits::accept_ramp(&mut assembly);
     let side = TangentCircuits::right_side(&mut assembly, &history, (&[4.0, 3.0], 4.0 * US), &[], StepMotion::default(), 1.0);
     AssemblySolves::close(side[1], 3.0, EXACT, "the ramp at 3 us");
@@ -482,9 +481,9 @@ fn a_value_kept_for_a_later_solve_reaches_its_equation() {
     // The convolution loads its output with a term of its own, and the sampler with its `FLOW` term.
     let filter = TangentCircuits::low_pass(0.8 * US, 1e-3);
     assert_eq!(filter.equations_reached(&[true, false], &[]).expect("told"), vec![1]);
-    let (net, n) = Circuits::netlist(2, &[]);
+    let (mut net, n) = Circuits::netlist(2, &[]);
     let sampler = Circuits::instance("top.s", LastAcceptedSampler::module(), vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![]);
-    let sampler = Assembly::new(AnalogPlan::bind(vec![sampler], &net).expect("bind"));
+    let sampler = Assembly::new(AnalogPlan::bind(vec![sampler], &mut net).expect("bind"));
     assert_eq!(sampler.equations_reached(&[true, false], &[]).expect("told"), vec![1]);
     assert!(sampler.equations_reached(&[], &[]).is_err(), "no entry for the unknowns it reads");
 }
@@ -493,13 +492,13 @@ fn a_value_kept_for_a_later_solve_reaches_its_equation() {
 fn what_a_value_reads_is_told_where_its_partial_is_zero() {
     // `i = k^5 * v^2` through two limits has partials of 0 at v = 0, and still reads the unknown and the slot.
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(2, &[]);
+    let (mut net, n) = Circuits::netlist(2, &[]);
     let pair = Circuits::instance("top.x", m.limit_pair, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
-    let assembly = Assembly::new(AnalogPlan::bind(vec![pair], &net).expect("bind"));
+    let assembly = Assembly::new(AnalogPlan::bind(vec![pair], &mut net).expect("bind"));
     let flow = ObservedValue::Flow { instance: "top.x", term: "i" };
-    let reads = |unknowns: &[bool], slots: &[u32]| assembly.observed_reads(flow, unknowns, slots).expect("told");
+    let reads = |unknowns: &[bool], slots: &[SlotMark]| assembly.observed_reads(flow, unknowns, slots).expect("told");
     assert!(reads(&[true, false], &[]), "the unknown, through both limits");
-    assert!(reads(&[false, false], &[0]), "the slot");
+    assert!(reads(&[false, false], &[SlotMark::whole(0)]), "the slot");
     assert!(!reads(&[false, true], &[]), "another unknown");
     assert!(assembly.observed_reads(flow, &[], &[]).is_err(), "no entry for the unknown it reads");
 
@@ -507,12 +506,12 @@ fn what_a_value_reads_is_told_where_its_partial_is_zero() {
     let charge = TangentCircuits::discharge(1.0e3, 1.0e-9);
     let flow = ObservedValue::Flow { instance: "top.c", term: "q" };
     assert!(charge.observed_reads(flow, &[true], &[]).expect("told"));
-    assert!(charge.observed_reads(flow, &[false], &[1]).expect("told"), "its capacitance");
-    assert!(!charge.observed_reads(flow, &[false], &[0]).expect("told"), "the resistance is another device's");
+    assert!(charge.observed_reads(flow, &[false], &[SlotMark::whole(1)]).expect("told"), "its capacitance");
+    assert!(!charge.observed_reads(flow, &[false], &[SlotMark::whole(0)]).expect("told"), "the resistance is another device's");
     let line = TangentCircuits::delay_line(0.9 * US, 10.0 * US);
     let flow = ObservedValue::Flow { instance: "top.dl", term: "d" };
-    assert!(line.observed_reads(flow, &[false, false], &[0]).expect("told"), "td");
-    assert!(!line.observed_reads(flow, &[false, true], &[1]).expect("told"), "its bound and its own row");
+    assert!(line.observed_reads(flow, &[false, false], &[SlotMark::whole(0)]).expect("told"), "td");
+    assert!(!line.observed_reads(flow, &[false, true], &[SlotMark::whole(1)]).expect("told"), "its bound and its own row");
 }
 
 #[test]

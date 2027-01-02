@@ -6,7 +6,9 @@
 //! 1.
 //!
 //! A simplex can come together where no optimum is, as on the edge of a constraint, so that alone is not believed: a poll of the
-//! best, then a new simplex from it, must both find nothing better. The poll steps along the coordinates and along bases turned a
+//! best, then a new simplex from it, must both find nothing better. A new simplex makes progress only when its best lies farther
+//! from the one before than the spread a simplex stops at: a better rank nearer than that is what the runs cannot tell apart.
+//! The poll steps along the coordinates and along bases turned a
 //! new way each time ([`PollDirections`]), so it can follow an edge. What is left may still be a local optimum.
 //!
 //! `reference/nelder_mead.py` of the feature `sweeps-montecarlo-optimization` is the same search step by step, and the numbers
@@ -110,7 +112,7 @@ impl SimplexSearch {
     const POLL_FALL: f64 = 0.25;
 
     /// Searches from `start`, and goes on from what a poll or a new simplex around the best finds, until neither finds anything
-    /// better. `judge` ranks each list of candidates, its coordinates already held inside their bounds.
+    /// better, or the new simplex finds a better one only within [`SimplexSearch::SPREAD`] of it. `judge` ranks each list of candidates, its coordinates already held inside their bounds.
     pub(crate) fn run(&self, start: &[f64], judge: &mut Judge<'_>) -> Result<SearchEnd, Failure> {
         let directions = PollDirections::new(self.limits.len());
         let mut simplex = Simplex { limits: &self.limits, iterations_left: self.max_iterations, judge, vertices: Vec::new(), directions };
@@ -136,9 +138,17 @@ impl SimplexSearch {
             if !again.rank.beats(&found.rank) {
                 return Ok(SearchEnd { stopped: again.stopped, ..found });
             }
+            if SimplexSearch::is_within_spread(&again.best, &found.best) {
+                return Ok(again);
+            }
             found = again;
         }
         Ok(found)
+    }
+
+    /// Whether `point` is within the spread of `best`, in every coordinate: where a simplex takes two candidates for one.
+    fn is_within_spread(point: &[f64], best: &[f64]) -> bool {
+        point.iter().zip(best).all(|(t, b)| (t - b).abs() <= SimplexSearch::SPREAD)
     }
 }
 
@@ -360,7 +370,7 @@ impl Simplex<'_, '_> {
     /// Whether every vertex is within the spread of the best, in every coordinate.
     fn has_converged(&self) -> bool {
         let best = &self.vertices[0].point;
-        self.vertices[1..].iter().all(|vertex| vertex.point.iter().zip(best).all(|(t, b)| (t - b).abs() <= SimplexSearch::SPREAD))
+        self.vertices[1..].iter().all(|vertex| SimplexSearch::is_within_spread(&vertex.point, best))
     }
 
     /// The end of a search at the best vertex.
@@ -401,11 +411,32 @@ mod tests {
             if x + y > 0.5 { CandidateRank { class: CandidateRank::INFEASIBLE, score: 0.5 - x - y } } else { Bowl::open(point) }
         }
 
+        /// The rank of `point` in the bowl of highest point (0.31, 0.57), with a noise of 1e-9 that its bits choose.
+        fn noisy(point: &[f64]) -> CandidateRank {
+            let (x, y) = (point[0] - 0.31, point[1] - 0.57);
+            let bits = point.iter().fold(0u64, |held, t| (held.wrapping_mul(1_000_003) ^ t.to_bits()).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let noise = 1e-9 * ((bits >> 11) as f64 / (1u64 << 53) as f64 - 0.5);
+            CandidateRank::feasible(-(x * x + y * y) + noise)
+        }
+
+        /// The rank of `point` in a narrow floor with steep sides whose lowest point is (0.7, 0.3): 100 times the distance from the line along
+        /// (0.8, 0.6) through it, and the square of the distance along it.
+        fn narrow_floor(point: &[f64]) -> CandidateRank {
+            let (x, y) = (point[0] - 0.7, point[1] - 0.3);
+            let (along, across) = (0.8 * x + 0.6 * y, (0.6 * x - 0.8 * y).abs());
+            CandidateRank::feasible(-(100.0 * across + along * along))
+        }
+
         /// The end of the search under `rank`, and every list of candidates it asked.
         fn searched(rank: fn(&[f64]) -> CandidateRank, max_iterations: u32) -> (SearchEnd, Vec<Vec<Vec<f64>>>) {
+            Bowl::searched_from([0.9, 0.1], rank, max_iterations)
+        }
+
+        /// [`Bowl::searched`] from `start`.
+        fn searched_from(start: [f64; 2], rank: fn(&[f64]) -> CandidateRank, max_iterations: u32) -> (SearchEnd, Vec<Vec<Vec<f64>>>) {
             let mut lists = Vec::new();
             let search = SimplexSearch { limits: vec![Bowl::BOX; 2], max_iterations };
-            let end = search.run(&[0.9, 0.1], &mut |points| {
+            let end = search.run(&start, &mut |points| {
                 lists.push(points.to_vec());
                 Ok(points.iter().map(|point| rank(point)).collect())
             });
@@ -442,7 +473,7 @@ mod tests {
         assert_eq!(end.stopped, OptimizeStop::Converged);
         assert!(Bowl::ends_near(&end, [0.3, 0.6], 1e-5), "{end:?}");
         // the candidates `reference/nelder_mead.py` takes on the same bowl: its simplexes and a poll of 40
-        assert_eq!(Bowl::candidates(&lists), 309);
+        assert_eq!(Bowl::candidates(&lists), 202);
     }
 
     #[test]
@@ -452,6 +483,28 @@ mod tests {
         assert_eq!((end.stopped, end.rank.class), (OptimizeStop::Converged, CandidateRank::FEASIBLE));
         assert!(Bowl::ends_near(&end, [0.1, 0.4], 1e-4), "{end:?}");
         assert_eq!(Bowl::candidates(&lists), 460);
+    }
+
+    #[test]
+    fn smo12_a_restart_that_gains_only_the_noise_of_the_runs_ends_the_search() {
+        // the bowl of highest point (0.31, 0.57) with a noise far under what a run resolves: the second simplex ranks a point
+        // next to the first one's higher, which is no progress
+        let (end, lists) = Bowl::searched(Bowl::noisy, 400);
+        assert_eq!(end.stopped, OptimizeStop::Converged);
+        assert!(Bowl::ends_near(&end, [0.31, 0.57], 1e-5), "{end:?}");
+        // `reference/nelder_mead.py`, "bowl with noise"
+        assert_eq!(Bowl::candidates(&lists), 326);
+    }
+
+    #[test]
+    fn smo12_a_restart_that_moves_along_a_narrow_floor_counts() {
+        // a narrow floor with steep sides along (0.8, 0.6): the first simplex comes together 0.3 from its lowest point and no poll
+        // finds the way, so the simplex opened again from there is what reaches it
+        let (end, lists) = Bowl::searched_from([0.9, 0.9], Bowl::narrow_floor, 400);
+        assert_eq!(end.stopped, OptimizeStop::Converged);
+        assert!(Bowl::ends_near(&end, [0.7, 0.3], 1e-6), "{end:?}");
+        // `reference/nelder_mead.py`, "sharp floor"
+        assert_eq!(Bowl::candidates(&lists), 403);
     }
 
     #[test]

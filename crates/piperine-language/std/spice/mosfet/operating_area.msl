@@ -55,19 +55,45 @@ pub struct OperatingLimits {
 /// From ngspice-47 `src/spicelib/devices/bsim3/b3soachk.c` 61-66; see `std/spice/NOTICE`.
 fn check_magnitude(quantity: str, voltage: f64, limit_name: str, limit: f64) {
     if voltage.abs() > limit {
-        emit("over_voltage", quantity: quantity, voltage: voltage, limit_name: limit_name, limit: limit);
+        emit(
+            "over_voltage",
+            quantity: quantity,
+            voltage: voltage,
+            limit_name: limit_name,
+            limit: limit,
+        );
     }
 }
 
 /// One voltage against its two limits: `limit` in the conducting direction of the polarity, `reverse_limit` in the other.
 /// The two tests are independent, so a pair of limits of which one is negative can be exceeded together, as in ngspice.
 /// From ngspice-47 `src/spicelib/devices/bsim3/b3soachk.c` 84-115; see `std/spice/NOTICE`.
-fn check_directions(quantity: str, voltage: f64, polarity_sign: f64, limit_name: str, limit: f64, reverse_name: str, reverse_limit: f64) {
+fn check_directions(
+    quantity: str,
+    voltage: f64,
+    polarity_sign: f64,
+    limit_name: str,
+    limit: f64,
+    reverse_name: str,
+    reverse_limit: f64,
+) {
     if polarity_sign * voltage > limit {
-        emit("over_voltage", quantity: quantity, voltage: voltage, limit_name: limit_name, limit: limit);
+        emit(
+            "over_voltage",
+            quantity: quantity,
+            voltage: voltage,
+            limit_name: limit_name,
+            limit: limit,
+        );
     }
     if -polarity_sign * voltage > reverse_limit {
-        emit("over_voltage", quantity: quantity, voltage: voltage, limit_name: reverse_name, limit: reverse_limit);
+        emit(
+            "over_voltage",
+            quantity: quantity,
+            voltage: voltage,
+            limit_name: reverse_name,
+            limit: reverse_limit,
+        );
     }
 }
 
@@ -89,18 +115,42 @@ pub fn check_operating_area(voltages: OperatingVoltages, limits: OperatingLimits
             check_magnitude("vgb", voltages.vgb, "vgb_max", limits.vgb_max.unwrap_or(1e99));
         }
     } else {
-        check_directions("vgs", voltages.vgs, polarity_sign, "vgs_max", limits.vgs_max, "vgsr_max", limits.vgsr_max.unwrap_or(1e99));
+        check_directions(
+            "vgs",
+            voltages.vgs,
+            polarity_sign,
+            "vgs_max",
+            limits.vgs_max,
+            "vgsr_max",
+            limits.vgsr_max.unwrap_or(1e99),
+        );
     }
     if limits.vgdr_max.is_none() {
         check_magnitude("vgd", voltages.vgd, "vgd_max", limits.vgd_max);
     } else {
-        check_directions("vgd", voltages.vgd, polarity_sign, "vgd_max", limits.vgd_max, "vgdr_max", limits.vgdr_max.unwrap_or(1e99));
+        check_directions(
+            "vgd",
+            voltages.vgd,
+            polarity_sign,
+            "vgd_max",
+            limits.vgd_max,
+            "vgdr_max",
+            limits.vgdr_max.unwrap_or(1e99),
+        );
     }
     check_magnitude("vds", voltages.vds, "vds_max", limits.vds_max);
     if limits.vgbr_max.is_none() {
         check_magnitude("vgb", voltages.vgb, "vgb_max", limits.vgb_max.unwrap_or(1e99));
     } else {
-        check_directions("vgb", voltages.vgb, polarity_sign, "vgb_max", limits.vgb_max.unwrap_or(1e99), "vgbr_max", limits.vgbr_max.unwrap_or(1e99));
+        check_directions(
+            "vgb",
+            voltages.vgb,
+            polarity_sign,
+            "vgb_max",
+            limits.vgb_max.unwrap_or(1e99),
+            "vgbr_max",
+            limits.vgbr_max.unwrap_or(1e99),
+        );
     }
     let bulk_source_limit = limits.vbs_max.unwrap_or(limits.vbd_max);
     if limits.vbsr_max.is_none() {
@@ -110,13 +160,37 @@ pub fn check_operating_area(voltages: OperatingVoltages, limits: OperatingLimits
             check_magnitude("vbs", voltages.vbs, "vbs_max", bulk_source_limit);
         }
     } else if limits.vbs_max.is_none() {
-        check_directions("vbs", voltages.vbs, polarity_sign, "vbd_max", bulk_source_limit, "vbsr_max", limits.vbsr_max.unwrap_or(1e99));
+        check_directions(
+            "vbs",
+            voltages.vbs,
+            polarity_sign,
+            "vbd_max",
+            bulk_source_limit,
+            "vbsr_max",
+            limits.vbsr_max.unwrap_or(1e99),
+        );
     } else {
-        check_directions("vbs", voltages.vbs, polarity_sign, "vbs_max", bulk_source_limit, "vbsr_max", limits.vbsr_max.unwrap_or(1e99));
+        check_directions(
+            "vbs",
+            voltages.vbs,
+            polarity_sign,
+            "vbs_max",
+            bulk_source_limit,
+            "vbsr_max",
+            limits.vbsr_max.unwrap_or(1e99),
+        );
     }
     if limits.vbdr_max.is_none() {
         check_magnitude("vbd", voltages.vbd, "vbd_max", limits.vbd_max);
     } else {
-        check_directions("vbd", voltages.vbd, polarity_sign, "vbd_max", limits.vbd_max, "vbdr_max", limits.vbdr_max.unwrap_or(1e99));
+        check_directions(
+            "vbd",
+            voltages.vbd,
+            polarity_sign,
+            "vbd_max",
+            limits.vbd_max,
+            "vbdr_max",
+            limits.vbdr_max.unwrap_or(1e99),
+        );
     }
 }

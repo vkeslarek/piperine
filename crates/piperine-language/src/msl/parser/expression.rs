@@ -466,6 +466,7 @@ impl ExpressionGrammar {
             error_atom.boxed(),
             Self::macro_call(handles).boxed(),
             Self::qualified_path(handles).boxed(),
+            Self::reference_node().boxed(),
             Self::path_expression(handles, allow_struct),
         ])
         .labelled("expression")
@@ -553,6 +554,17 @@ impl ExpressionGrammar {
             .allow_trailing()
             .collect::<Vec<_>>()
             .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace))
+    }
+
+    /// `gnd`, the reference node: a keyword read as a value, the path of one segment the resolver knows it by. It is no
+    /// name, so no path goes on from it and no declaration takes it.
+    fn reference_node<'a, I: In<'a>>() -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone {
+        TokenInput::keyword(Keyword::Gnd).map_with(|_, e| {
+            let span = Location(e.span());
+            let identifier = Identifier { name: Keyword::Gnd.as_str().to_string(), raw: false, span };
+            let path = SyntaxPath { segments: vec![SyntaxPathSegment { identifier, arguments: None }], span };
+            Self::node(SyntaxExpressionKind::Path(path), e.span())
+        })
     }
 
     /// A path, or a struct literal `Path { .. }` where `allow_struct` admits one.

@@ -138,24 +138,10 @@ impl IdCheck<'_> {
         }
     }
 
-    /// The expressions of a body's derivative, delay, noise and `limit` sites.
+    /// The expressions of a body's history, noise and `limit` sites.
     fn site_references(&mut self, item: &str, body: &BodyData) {
-        for site in &body.derivatives {
-            for id in [site.state].into_iter().chain(site.abstol) {
-                self.expression_id(item, &site.origin, id);
-            }
-        }
-        for site in &body.delays {
-            for id in [site.input, site.time].into_iter().chain(site.maximum) {
-                self.expression_id(item, &site.origin, id);
-            }
-        }
-        for site in &body.last_accepted {
-            self.expression_id(item, &site.origin, site.input);
-        }
-        for site in &body.convolutions {
-            let roots = [site.input, site.second_integral, site.steady, site.response].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance);
-            for id in roots {
+        for (_, site) in body.history_sites.iter() {
+            for (_, id) in site.arguments() {
                 self.expression_id(item, &site.origin, id);
             }
         }

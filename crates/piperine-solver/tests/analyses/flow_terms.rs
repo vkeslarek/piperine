@@ -322,3 +322,18 @@ fn every_step_of_an_orbit_carries_the_recorded_terms() {
         assert!((charging - current).abs() <= closure, "{charging} against {current} at {:e} s", step.time());
     }
 }
+
+#[test]
+fn the_step_at_a_stop_past_2_52_ticks_carries_its_terms_and_the_time_of_the_stop() {
+    // past 2^52 ticks (about 4.5 s) the step at the stop is told as the stop and not as a sum a float off it: the kept step
+    // and what is added to it once it is accepted are of one time
+    let r1 = FlowCircuits::term("r1", "i");
+    for stop in [11.8013, 11.9439, 12.0152] {
+        let mut low_pass = FlowCircuits::driven(true);
+        let mut options = TransientAnalysisOptions::new(stop, stop / 50.0);
+        options.record_terms = vec![r1.clone()];
+        let result = low_pass.circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect("solve");
+        assert!(result.iter().all(|step| step.term_value(&r1).is_some()), "to {stop}");
+        assert_eq!(result.final_step().expect("a last step").time(), stop);
+    }
+}

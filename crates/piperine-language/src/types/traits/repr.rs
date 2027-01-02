@@ -13,29 +13,11 @@ impl TraitTyping<'_, '_> {
     /// The three items of `Repr` a hand-written `impl` defines (§2).
     const REPR_ITEMS: [LanguageItem; 3] = [LanguageItem::ReprWidth, LanguageItem::ReprEncode, LanguageItem::ReprDecode];
 
-    /// Whether `ty` implements `Repr` (§2): what a carrier holds and the bound `Repr` asks. A type that reads a parameter has it by the
-    /// `impl`s and the bounds alone; one that reads none has a number of levels too.
+    /// Whether `ty` implements `Repr` (§2): what a carrier holds and the bound `Repr` asks.
     pub(in crate::types) fn has_repr(&mut self, ty: &CheckedType) -> bool {
         // a float literal's width nothing fixed has its default (§1.4.2): the layout needs a width
-        let ty = &self.state.literals.defaulted(ty);
-        self.is_given_repr(ty) && (ty.has_param() || self.repr_levels(ty).is_some())
-    }
-
-    /// Whether an `impl`, a derive or a bound gives `ty` its `Repr`: a tuple and an array have it when each part does (§2 rule 1), a derive
-    /// when each field does (rule 3), read at the arguments of `ty`, any other type by an `impl` whose own bounds hold, a parameter by its.
-    fn is_given_repr(&mut self, ty: &CheckedType) -> bool {
-        match ty {
-            CheckedType::Unit => true,
-            CheckedType::Array(element, _) => self.is_given_repr(element),
-            CheckedType::Tuple(items) => items.iter().all(|item| self.is_given_repr(item)),
-            CheckedType::Param(param) => BoundCheck::new(self).parameter_has(*param, LanguageItem::Repr),
-            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) if self.expressions().derives(nominal.declaration, LanguageItem::Repr) => {
-                // the tag of an enum is settled by its declaration, whatever its arguments are
-                let settled = matches!(ty, CheckedType::Struct(_)) || self.expressions().settled_tag_levels(nominal.declaration).is_some();
-                settled && self.parts_of(nominal).iter().all(|(_, part)| self.is_given_repr(part))
-            }
-            other => BoundCheck::new(self).has_fitting_impl(LanguageItem::Repr, other),
-        }
+        let ty = self.state.literals.defaulted(ty);
+        BoundCheck::new(self).has(&ty, LanguageItem::Repr)
     }
 
     /// The number of levels of `ty` when its `Repr` is written by hand: the folded `WIDTH` of its
@@ -121,7 +103,7 @@ impl TraitTyping<'_, '_> {
             let found = CheckedType::Fn(params, Box::new(ret), Capture::nothing());
             if !found.fits(&wanted) {
                 let (item_file, item_span) = (self.state.design.declaration_data(item).file, self.state.design.declaration_data(item).span);
-                self.checker.coded(item_file, "E0187", item_span, format!("{head}: `{name}` has the type `{}`, §2 gives it `{}`", found.name(self.checker.state.design), wanted.name(self.checker.state.design)), "a signature §2 does not give");
+                self.checker.coded(item_file, "E0187", item_span, format!("{head}: `{name}` has the type {}, §2 gives it {}", found.quoted(self.checker.state.design), wanted.quoted(self.checker.state.design)), "a signature §2 does not give");
             }
         }
     }

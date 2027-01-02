@@ -25,10 +25,10 @@ use piperine_analog_solver::device::{SolveEnvironment, AnalogPlan, Assembly};
 #[test]
 fn a_clean_function_is_not_called() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let src = Circuits::tagged("i1", m.source, 101, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(0)]);
     let res = Circuits::tagged("r1", m.counted, 102, vec![Circuits::at(&n[0]), Ground], vec![Discrete(1), Discrete(2)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res], &mut net).expect("bind"));
     assembly.set_discrete(1, &Circuits::real_bytes(1e-3));
     assembly.set_discrete(2, &Circuits::real_bytes(1e3));
 
@@ -48,12 +48,36 @@ fn a_clean_function_is_not_called() {
 }
 
 #[test]
+fn a_function_reads_the_slots_as_they_stand_after_a_mark_is_put_back() {
+    let m = FixtureModules::all();
+    let (mut net, n) = Circuits::netlist(1, &[]);
+    let src = Circuits::tagged("i1", m.source, 203, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(0)]);
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![src], &mut net).expect("bind"));
+    assembly.set_discrete(0, &Circuits::real_bytes(1e-3));
+    let x = [0.5];
+    assembly.evaluate(&x, EvalCircuits::dc()).expect("evaluate");
+
+    // the slot changes, no solve reads it yet, and a mark keeps that state through one that does
+    assembly.set_discrete(0, &Circuits::real_bytes(2e-3));
+    let mark = assembly.set_aside();
+    assembly.evaluate(&x, EvalCircuits::dc()).expect("evaluate");
+    assembly.put_back(mark);
+    assembly.evaluate(&x, EvalCircuits::dc()).expect("evaluate");
+    let calls = RecordedCall::recorded(203);
+    assert_eq!(calls.len(), 3, "the call put back read the old value, so the function runs again");
+    assert_eq!(Circuits::real_of(&calls[2].reads[0]), 2e-3);
+
+    assembly.evaluate(&x, EvalCircuits::dc()).expect("evaluate");
+    assert_eq!(RecordedCall::recorded(203).len(), 3, "nothing changed since");
+}
+
+#[test]
 fn setting_a_discrete_slot_makes_its_readers_dirty() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let src = Circuits::tagged("i1", m.source, 201, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(0)]);
     let res = Circuits::tagged("r1", m.counted, 202, vec![Circuits::at(&n[0]), Ground], vec![Discrete(1), Discrete(2)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res], &mut net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1e-3));
     assembly.set_discrete(2, &Circuits::real_bytes(1e3));
     let x = [0.5];
@@ -75,10 +99,10 @@ fn setting_a_discrete_slot_makes_its_readers_dirty() {
 #[test]
 fn a_non_finite_value_names_instance_cell_and_origin() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(2, &[]);
-    let run = |mode: f64| {
+    let (mut net, n) = Circuits::netlist(2, &[]);
+    let mut run = |mode: f64| {
         let f = Circuits::instance("top.x1", m.faulty, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
-        let mut assembly = Assembly::new(AnalogPlan::bind(vec![f], &net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![f], &mut net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(mode));
         assembly.evaluate(&[0.3, 0.1], EvalCircuits::dc()).map_err(|e| e.to_string())
     };
@@ -99,11 +123,11 @@ fn a_non_finite_value_names_instance_cell_and_origin() {
 fn a_delay_and_a_limit_that_are_not_finite_name_instance_entry_and_origin() {
     // ABI §9.5. The term of the owner reads its pins and not the limit, so the limit alone is not finite
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(2, &[]);
+    let (mut net, n) = Circuits::netlist(2, &[]);
     let ends = || vec![Circuits::at(&n[0]), Circuits::at(&n[1])];
-    let run = |device, slots: Vec<f64>| {
+    let mut run = |device, slots: Vec<f64>| {
         let bound = Circuits::instance("top.x3", device, ends(), (0..slots.len() as u32).map(Discrete).collect());
-        let mut assembly = Assembly::new(AnalogPlan::bind(vec![bound], &net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![bound], &mut net).expect("bind"));
         for (slot, value) in slots.iter().enumerate() {
             assembly.set_discrete(slot as u32, &Circuits::real_bytes(*value));
         }
@@ -175,10 +199,10 @@ impl DeviceImplementation for ProposedValueDevice {
 #[test]
 fn a_proposed_value_that_is_not_finite_names_instance_entry_and_origin() {
     // ABI §9.5. The limited value and the term are finite, so the proposed value alone is not
-    let (net, n) = Circuits::netlist(1, &[]);
-    let run = |proposed: f64| {
+    let (mut net, n) = Circuits::netlist(1, &[]);
+    let mut run = |proposed: f64| {
         let bound = Circuits::instance("top.x4", ProposedValueDevice::module(), vec![Circuits::at(&n[0])], vec![Discrete(0)]);
-        let mut assembly = Assembly::new(AnalogPlan::bind(vec![bound], &net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![bound], &mut net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(proposed));
         assembly.evaluate(&[0.3], EvalCircuits::dc()).map_err(|e| e.to_string())
     };
@@ -194,9 +218,9 @@ fn a_proposed_value_that_is_not_finite_names_instance_entry_and_origin() {
 #[test]
 fn a_device_fault_names_the_instance() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(2, &[]);
+    let (mut net, n) = Circuits::netlist(2, &[]);
     let f = Circuits::instance("top.x2", m.faulty, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![f], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![f], &mut net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(4.0));
     let err = assembly.evaluate(&[0.3, 0.1], EvalCircuits::dc()).expect_err("a fault").to_string();
     for part in ["top.x2", "function `i`", "code 7", "mode four"] {
@@ -207,9 +231,9 @@ fn a_device_fault_names_the_instance() {
 #[test]
 fn ambient_inputs_carry_the_solve_coordinates() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let p = Circuits::tagged("p1", m.probe, 301, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![p], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![p], &mut net).expect("bind"));
     let x = [0.2];
 
     let stepping = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, equilibrium: true, gmin: 1e-6, source_scale: 0.25 };
@@ -234,10 +258,10 @@ fn ambient_inputs_carry_the_solve_coordinates() {
 #[test]
 fn params_are_not_seeded_in_a_newton_solve() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let src = Circuits::tagged("i1", m.source, 401, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(1)]);
     let res = Circuits::tagged("r1", m.counted, 402, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(2)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res], &mut net).expect("bind"));
     assembly.set_discrete(2, &Circuits::real_bytes(1e3));
     assembly.evaluate(&[0.5], EvalCircuits::dc()).expect("evaluate");
     assert_eq!(RecordedCall::recorded(401)[0].seed, vec![false], "d(i)/d(idc) is against a param");
@@ -270,18 +294,20 @@ struct Reusing<'a> {
 impl<'a> Reusing<'a> {
     /// A solve that reuses, or not, with these recording tags.
     fn new(net: &'a piperine_analog_solver::netlist::AnalogNetlist, reuse: bool, tags: [u64; 2]) -> Reusing<'a> {
-        let kept = reuse.then(|| Reusing::assembly(net, tags));
+        let kept = reuse.then(|| Reusing::assembly(tags));
         Reusing { kept, tags, net, iterates: Vec::new() }
     }
 
     /// 1 mA out of the ground into the node, 1 kohm and a diode from it to the ground.
-    fn assembly(net: &piperine_analog_solver::netlist::AnalogNetlist, tags: [u64; 2]) -> Assembly {
+    fn assembly(tags: [u64; 2]) -> Assembly {
         let m = FixtureModules::all();
+        // the netlist of the test, built again: binding takes it mutably and the solves hold the test's
+        let (mut net, _) = Circuits::netlist(1, &[]);
         let node = net.all_references().into_iter().find(|reference| reference.index().is_some()).expect("the node");
         let src = Circuits::tagged("i1", m.source, tags[0], vec![Ground, Circuits::at(&node)], vec![Discrete(0), Discrete(1)]);
         let res = Circuits::tagged("r1", m.counted, tags[1], vec![Circuits::at(&node), Ground], vec![Discrete(0), Discrete(2)]);
         let diode = Circuits::instance("d1", m.plain_diode, vec![Circuits::at(&node), Ground], vec![Discrete(3)]);
-        let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res, diode], net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res, diode], &mut net).expect("bind"));
         for (slot, value) in [(1, 1e-3), (2, 1e3), (3, 1e-14)] {
             assembly.set_discrete(slot, &Circuits::real_bytes(value));
         }
@@ -293,7 +319,8 @@ impl<'a> Reusing<'a> {
         let mut solver = piperine_device_fixtures::assembly::Solver::new(self, 1, 4).expect("a pattern");
         self.iterates.clear();
         let (tolerances, policy) = (piperine_analog_solver::tolerances::Tolerances::default(), piperine_analog_solver::tolerances::Policy::default());
-        solver.solve_with_strategy(self, &piperine_analog_solver::convergence::NoDamping, &tolerances, &policy).expect("the solve converges")[0].to_bits()
+        let tolerances = tolerances.of_unknowns(piperine_analog_solver::math::newton_raphson::NonLinearSystem::netlist(self));
+        solver.solve_to_tolerances(self, &tolerances, &policy).expect("the solve converges")[0].to_bits()
     }
 }
 
@@ -303,7 +330,7 @@ impl piperine_analog_solver::math::newton_raphson::NonLinearSystem<piperine_anal
         self.iterates.push(iterate[0].to_bits());
         match &mut self.kept {
             Some(assembly) => assembly.assemble_dc(&iterate, EvalCircuits::dc()),
-            None => Reusing::assembly(self.net, self.tags).assemble_dc(&iterate, EvalCircuits::dc()),
+            None => Reusing::assembly(self.tags).assemble_dc(&iterate, EvalCircuits::dc()),
         }
     }
 

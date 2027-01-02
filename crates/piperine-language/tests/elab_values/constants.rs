@@ -289,13 +289,15 @@ fn a_call_in_a_const_argument_over_a_generic_parameter_is_typed() {
 
 #[test]
 fn an_encode_of_a_str_or_a_function_is_a_type_error() {
-    // §2 (T264): a `str` or a function has no levels, the program's fault: `E0180`, not a defect of the compiler
+    // §2 (T264): a `str` or a function has no levels, the program's fault, not a defect of the compiler. Re-pinned from `E0180`: a derive
+    // holds where the parts have the trait (H.8 rule 6), so the type has no `encode`, and a method by the dot with no candidate is
+    // `E0161` (§3.2.18), as `lt` of a type with no `PartialOrd` is
     for source in [
         "const K: bool = Some(\"a\").encode()[0];\nmodule Top() { p: bool = K; }",
         "#[derive(Repr)] struct P<F> { f: F }\nfn g() -> bool { P { f: |x: u8| x }.encode()[0] }\nconst K: bool = g();\nmodule Top() { p: bool = K; }",
     ] {
         let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
-        assert!(found.iter().any(|(code, _)| code == "E0180"), "{source}: {found:?}");
+        assert!(found.iter().any(|(code, _)| code == "E0161"), "{source}: {found:?}");
         assert!(found.iter().all(|(code, _)| code != "P0004"), "{source}: {found:?}");
     }
 }

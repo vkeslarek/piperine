@@ -106,7 +106,7 @@ impl Bench {
 
     /// `v(s)` of the operating point with the run param `path` at `value`, or why the run param is refused.
     fn with_a_run_param(&self, path: &str, value: f64) -> Result<f64, String> {
-        let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["s".into()], params: vec![(path.to_string(), value)], ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["s".into()], params: vec![(path.to_string(), HostValue::Real(value))], ..RequestOverrides::default() };
         let table = self.run(overrides, |_| {}).map_err(|f| Bench::message(&f))?;
         Ok(Bench::real(&table.rows[0][1]))
     }

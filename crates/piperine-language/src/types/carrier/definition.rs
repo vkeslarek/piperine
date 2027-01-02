@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::elaboration::ReadGraph;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, DefinitionData, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{BundlePlace, DeclarationId, DeclarationKind, DefinitionData, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use crate::types::analog::nature_rules::NatureRules;
 use super::CarrierTyping;
@@ -83,31 +83,9 @@ impl CarrierTyping<'_, '_> {
                 Some(target)
             }
             BodyExpressionKind::Field { .. } if let Some(found) = self.state.design.bundle_place(place).filter(|found| self.state.design.leaf_owner(found.declaration).is_some()) => {
-                // a field of a bundle port or signal is the carrier its leaf stands for (§7 rule 12); at an element of an array of
-                // bundles (`tx[k].a`) it is that element of the leaf, a place like `x[k]`
-                if found.elements.is_empty() {
-                    return self.declared_target(place, found.declaration, what);
-                }
-                let target = self.projected_target(place, what)?;
-                self.state.result.expressions[place.index()] = Some(target.held.clone());
-                Some(target)
+                self.written_bundle_field(place, found, what)
             }
-            BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } => {
-                // a field of a bundle read through a handle: the handle is read-only (§7 rule 13), `generics` B's rule
-                if matches!(&self.state.design.declaration_data(*item).kind, DeclarationKind::Field(field) if field.direction.is_some()) {
-                    return None;
-                }
-                if let Some(reached) = self.modules().reached_drive_target(place, *item) {
-                    return Some(reached);
-                }
-                let text = match self.state.design.declaration_data(*item).kind {
-                    DeclarationKind::Port(_) | DeclarationKind::Signal(_) => "a carrier of an instance",
-                    _ => "a member of an instance",
-                };
-                let message = format!("the target of a {what} is {text}: a parent never writes a child's drive (§8.2.10)");
-                self.coded(file, "E0222", node.span, message, "a child's drive");
-                None
-            }
+            BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } => self.written_member(place, *item, what),
             BodyExpressionKind::Path(path) => {
                 let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
                 let names_language_value = matches!(res, PomResolution::PreludeFamily { .. } | PomResolution::Ground) || self.state.design.language_items().primitive(res).is_some();
@@ -124,6 +102,36 @@ impl CarrierTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// The drive target of a field of a bundle port or signal, which is the carrier its leaf stands for (§7 rule 12);
+    /// at an element of an array of bundles (`tx[k].a`) it is that element of the leaf, a place like `x[k]`.
+    fn written_bundle_field(&mut self, place: BodyExpressionId, found: BundlePlace, what: &str) -> Option<DriveTarget> {
+        if found.elements.is_empty() {
+            return self.declared_target(place, found.declaration, what);
+        }
+        let target = self.projected_target(place, what)?;
+        self.state.result.expressions[place.index()] = Some(target.held.clone());
+        Some(target)
+    }
+
+    /// The drive target of a member `item` reached by the field `place`, which a parent never writes.
+    fn written_member(&mut self, place: BodyExpressionId, item: DeclarationId, what: &str) -> Option<DriveTarget> {
+        // a field of a bundle read through a handle: the handle is read-only (§7 rule 13), `generics` B's rule
+        if matches!(&self.state.design.declaration_data(item).kind, DeclarationKind::Field(field) if field.direction.is_some()) {
+            return None;
+        }
+        if let Some(reached) = self.modules().reached_drive_target(place, item) {
+            return Some(reached);
+        }
+        let text = match self.state.design.declaration_data(item).kind {
+            DeclarationKind::Port(_) | DeclarationKind::Signal(_) => "a carrier of an instance",
+            _ => "a member of an instance",
+        };
+        let message = format!("the target of a {what} is {text}: a parent never writes a child's drive (§8.2.10)");
+        let (file, span) = (self.file_of_expression(place), self.state.design.expression_node(place).span);
+        self.coded(file, "E0222", span, message, "a child's drive");
+        None
     }
 
     /// Whether `place`, the target of a `what`, goes through a range of elements, which is their values and no place (§1.5.9):

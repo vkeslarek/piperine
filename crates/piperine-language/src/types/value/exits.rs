@@ -73,7 +73,7 @@ impl ExpressionTyping<'_, '_> {
         let operand_ty = self.infer(operand)?;
         let operand_span = self.state.design.expression_node(operand).span;
         let design = self.state.design;
-        let trait_declaration = design.language_items().declaration(LanguageItem::Try)?;
+        let trait_declaration = design.declaration_data(design.language_items().declaration(LanguageItem::TryBranchFunction)?).parent?;
         // the impls that take the operand (one per float width of an open field): one settles its widths, two are `E0181` (§1.4.2)
         let impls: Vec<DeclarationId> = self.state.traits.library_functions(LanguageItem::TryBranchFunction, &operand_ty).into_iter().filter(|function| self.receiver_taken_by(*function, &operand_ty).is_some()).collect();
         if impls.len() > 1 {

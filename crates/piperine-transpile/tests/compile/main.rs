@@ -7,6 +7,7 @@ mod circuits;
 mod compiled;
 mod descriptor_check;
 mod external_library;
+mod linker;
 mod load;
 mod reject;
 mod rustc;

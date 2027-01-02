@@ -41,7 +41,7 @@ fn inst01_ac5_count_reads_param_host_sets_next_analysis() {
     let listed = session.metadata().params;
     for path in ["Top.r1.m", "Top.x.copies"] {
         let param = listed.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no {path} in {listed:?}"));
-        assert!(!param.structural, "`{path}` stays settable");
+        assert_eq!(param.structure, piperine_api::ParamStructure::Free, "`{path}` stays settable");
     }
     // 6 mA into 1 kOhm, then into two and three of them side by side
     CountedSession::assert_close(&CountedSession::potentials(&mut session), [6.0, 6.0]);

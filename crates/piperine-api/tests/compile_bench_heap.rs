@@ -73,7 +73,7 @@ fn the_elaborated_ir_holds_what_its_clone_holds() {
     let case = CompileSeries::named("flops10000").expect("the case flops10000");
     let request = CaseRequest::of(&case);
     let design = request.project.design(&request.spec).expect("the case loads");
-    let overrides = StructuralOverrides::new(&request.spec.params).with_texts(&request.spec.param_texts);
+    let overrides = StructuralOverrides::none();
     let ir = Elaborator::new(&design).run_with(case.top, &overrides).expect("the case elaborates");
     drop(design);
     let before_clone = HEAP.begin();
@@ -184,7 +184,7 @@ impl OpenByStages {
         Types::check_model(&design).unwrap_or_else(|found| panic!("check: {found:?}"));
         drop(Types::check(&design, top).unwrap_or_else(|found| panic!("check: {found:?}")));
         self.close("check");
-        let overrides = StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
+        let overrides = StructuralOverrides::none();
         let ir = Elaborator::new(&design).run_with(top, &overrides).unwrap_or_else(|found| panic!("elaborate: {found:?}"));
         self.close("elaborate");
         drop(design);

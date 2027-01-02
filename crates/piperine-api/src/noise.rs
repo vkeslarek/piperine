@@ -3,10 +3,10 @@
 
 use piperine_ir::Ir;
 use piperine_plan::BodyPlan;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, FlowOutput, GroundName, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, FlowPart, FlowOrigin, GroundName, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
 
 use crate::failure::Failure;
-use crate::probe::Probe;
+use crate::probe::{Potential, Probe};
 
 /// The output of a noise run, resolved to what the solver measures.
 #[derive(Debug, Clone, PartialEq)]
@@ -19,7 +19,7 @@ pub enum NoiseOutput {
         minus: NodeIdentifier,
     },
     /// A flow: the current of an instance's branch, or of its one flow term.
-    Flow(FlowOutput),
+    Flow(Vec<FlowPart>),
     /// The potential of an explicit node against ground, one the solver holds no unknown for.
     Signal {
         /// Full path of the instance.
@@ -54,7 +54,7 @@ impl NoiseProbe {
             NoiseOutput::Potential { plus, minus } => (plus.clone(), minus.clone(), None),
             NoiseOutput::Flow(flow) => (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(flow.clone())),
             NoiseOutput::Signal { instance, name } => {
-                let reading = FlowOutput::Term { instance: instance.clone(), term: BodyPlan::signal_term(name) };
+                let reading = vec![FlowPart { negated: false, source: FlowOrigin::Terms { instance: instance.clone(), terms: vec![BodyPlan::signal_term(name)] } }];
                 (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(reading))
             }
         };
@@ -72,17 +72,17 @@ impl NoiseProbe {
     /// The output `entry` names.
     fn output_of(ir: &Ir, top: &str, entry: &str) -> Result<NoiseOutput, Failure> {
         let text = entry.trim();
-        if let Some(pair) = text.strip_prefix("v(").and_then(|rest| rest.strip_suffix(')')) {
-            let node = |path: &str| NoiseProbe::node_of(ir, top, path.trim(), entry);
-            return match pair.split_once(',') {
-                Some((plus, minus)) => Ok(NoiseOutput::Potential { plus: node(plus)?, minus: node(minus)? }),
-                None => NoiseProbe::potential_of(ir, top, pair.trim(), entry),
+        if let Some(Potential { plus, minus }) = Potential::read(text) {
+            let node = |path: &str| NoiseProbe::node_of(ir, top, path, entry);
+            return match minus {
+                Some(minus) => Ok(NoiseOutput::Potential { plus: node(plus)?, minus: node(minus)? }),
+                None => NoiseProbe::potential_of(ir, top, plus, entry),
             };
         }
         if text.starts_with("i(") {
             return match Probe::resolve(ir, top, text)? {
-                Probe::Flow { branch, .. } => Ok(NoiseOutput::Flow(FlowOutput::Branch(branch))),
-                Probe::Term { instance, term, .. } => Ok(NoiseOutput::Flow(FlowOutput::Term { instance, term })),
+                Probe::Flow { branch, .. } => Ok(NoiseOutput::Flow(vec![FlowPart { negated: false, source: FlowOrigin::Unknown(branch) }])),
+                Probe::Current { parts, .. } => Ok(NoiseOutput::Flow(parts)),
                 other => Err(NoiseProbe::nothing(entry, &format!("`{}` is not a flow", other.label()))),
             };
         }
@@ -99,9 +99,6 @@ impl NoiseProbe {
 
     /// The node `path` names; `entry` is the whole request for the fault.
     fn node_of(ir: &Ir, top: &str, path: &str, entry: &str) -> Result<NodeIdentifier, Failure> {
-        if GroundName::names(path) {
-            return Ok(NodeIdentifier::Gnd);
-        }
         match Probe::resolve(ir, top, path) {
             Ok(Probe::Node { id, .. }) => Ok(id),
             Ok(probe) if probe.is_explicit_node() => Err(NoiseProbe::nothing(entry, &format!("the solver holds no unknown for `{path}`, whose value follows from others: it is measured against `gnd` alone"))),

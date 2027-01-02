@@ -13,7 +13,7 @@
 //! statements before the expression, the operands before it that those may change are bound first.
 
 use crate::ids::{ExpressionId, FunctionId, StatementId};
-use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, MathFn, Place, Projection, Statement, ValueMethod, ValueType};
+use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, Place, Projection, Statement, ValueMethod, ValueType};
 
 use super::dispatch::Dispatch;
 use super::shape::Tangent;
@@ -53,8 +53,7 @@ impl Rereads {
             Expression::Binary { operator: BinaryOp::Mul, .. } => reads(vec![at(1), at(0)], false),
             Expression::Binary { operator: BinaryOp::Div, .. } => reads(vec![false, any], at(1)),
             Expression::Binary { operator: BinaryOp::Rem, .. } => reads(vec![at(1); 2], false),
-            Expression::Math { function: MathFn::Exp | MathFn::Sqrt, .. } => reads(none, any),
-            Expression::Math { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } => reads(all, false),
+            Expression::Table { .. } => reads(all, false),
             Expression::Method { method, .. } => Self::of_method(*method, moves),
             Expression::Index { .. } => reads(vec![false, at(0)], false),
             // a part that does not move is read for its zero tangent, or as itself when it carries none
@@ -73,7 +72,7 @@ impl Rereads {
         match method {
             ValueMethod::Floor | ValueMethod::Ceil | ValueMethod::Round | ValueMethod::Trunc | ValueMethod::Signum | ValueMethod::DivEuclid => Rereads { moves: false, operands: none, whole: false },
             ValueMethod::Fract | ValueMethod::ToDegrees | ValueMethod::ToRadians | ValueMethod::FiniteOrZero => reads(none, false),
-            ValueMethod::Tan | ValueMethod::Tanh | ValueMethod::Cbrt => reads(none, any),
+            ValueMethod::Exp | ValueMethod::Sqrt | ValueMethod::Tan | ValueMethod::Tanh | ValueMethod::Cbrt => reads(none, any),
             ValueMethod::Hypot => reads(moves.to_vec(), any),
             ValueMethod::Powf => reads(vec![any, at(0)], at(1)),
             ValueMethod::Copysign => reads(vec![at(0), false], at(0)),
@@ -110,6 +109,9 @@ impl Differentiation<'_> {
         if let Some((_, local)) = frame.root.filter(|(root, _)| *root == expression) {
             let value_type = self.type_of(expression);
             return self.add_expression(Expression::Local(local), value_type, &origin);
+        }
+        if expression.index() < self.shared_below {
+            return expression;
         }
         match self.copied(expression) {
             Ok(copy) => copy,
@@ -191,7 +193,7 @@ impl Differentiation<'_> {
     }
 
     /// Whether control leaves at the value `expression`, which so yields none.
-    fn leaves(&self, expression: ExpressionId) -> bool {
+    pub(super) fn leaves(&self, expression: ExpressionId) -> bool {
         match self.builder.expression_kind(expression) {
             Some(Expression::Break(_) | Expression::Continue | Expression::Return(_)) => true,
             // a block of a type that has a value and gives none left before its end
@@ -201,7 +203,7 @@ impl Differentiation<'_> {
     }
 
     /// Whether `expression` holds a statement, a loop or an exit, outside the bodies of the closures in it.
-    fn acts(&self, expression: ExpressionId) -> bool {
+    pub(super) fn acts(&self, expression: ExpressionId) -> bool {
         let mut open = vec![expression];
         while let Some(at) = open.pop() {
             let Some(kind) = self.builder.expression_kind(at) else { continue };
@@ -245,8 +247,7 @@ impl Differentiation<'_> {
             Expression::Probe { plus, minus } => Flat { moves: self.signals.reverses(self.variable, plus, minus).is_some() || self.signal_tangent(plus, minus, &origin)? != Tangent::Zero, acts: false },
             Expression::Flow { branch } => Flat { moves: self.variable == Variable::Flow { branch }, acts: false },
             Expression::Local(local) => Flat { moves: self.local(local, &origin)? != Tangent::Zero, acts: false },
-            Expression::Derivative(site) => Flat { moves: self.rate_tangent(site, &origin)? != Tangent::Zero, acts: false },
-            Expression::Delay(site) => Flat { moves: self.delay_tangent(site, &origin)? != Tangent::Zero, acts: false },
+            Expression::History(site) => Flat { moves: self.history_tangent(site, &origin)? != Tangent::Zero, acts: false },
             // the parts of a pair have their tangents one by one (`widening`): the local has none
             Expression::Field { expression: base, index } if let Some(tangent) = self.pair_part_tangent(base, index, &value_type, &origin) => Flat { moves: tangent != Tangent::Zero, acts: false },
             // the body of a closure is copied into its tangent and into its calls, never changed where it is

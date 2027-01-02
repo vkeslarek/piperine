@@ -139,9 +139,8 @@ fn the_diode_with_a_limited_junction_settles_where_the_junction_equation_says() 
 #[test]
 fn the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds() {
     // compiler~931761f9 "The Rust backend prints the whole design as one Rust source file, compiles it
-    // with the rustc it finds on the machine, and loads the library through the device ABI."; compiler~13572839
-    // "The block is generic over a number type: run with plain floats it gives the current, run with dual
-    // numbers it gives the current and its derivatives, which is the Jacobian."
+    // with the rustc it finds on the machine, and loads the library through the device ABI."; compiler~b2ec4139 "The block is generic over a number type, and it returns the current together with its two
+    // derivatives."
     let chapter = Chapter::read();
     let built = BuiltFiles::of(&Divider::model(&chapter), &Divider::operating_point());
     let sources = built.of_the_design("design.rs");
@@ -149,11 +148,11 @@ fn the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds() 
     assert_eq!(built.of_the_design("libdesign.so").len(), 1, "and the library compiled from it, beside it");
     let source = std::fs::read_to_string(sources[0]).expect("the generated source");
     assert!(source.contains("use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};"), "the library is loaded through the device ABI");
-    assert!(source.contains("// Resistor.analog @ devices.msl:4:1"), "every item names the MSL it came from, as the listing of compiler#3 says");
+    assert!(source.contains("// Resistor.analog, the constants and slopes of its affine terms @ devices.msl:4:1"), "every item names the MSL it came from, as the listing of compiler#3 says");
     assert!(source.contains("// contribution to i(p, n), branch b0 @ devices.msl:8:34"), "and the position of the contribution inside it");
-    assert!(source.contains("fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {"), "the block is generic over a number type");
+    assert!(source.contains("fn terms_affine_block<R: RuntimeReal>(p: R, n: R, r: R) -> ([R; 1], [R; 2]) {"), "the block is generic over a number type and returns the current with its derivatives");
     assert!(source.contains("let b0_flow_ = (p - n) / r;"), "the current of the resistor, over any number type");
-    assert!(source.contains("Self::terms_block(RealDual::<2>::seeded(") && source.contains("RealDual::<2>::constant(r)"), "run with dual numbers it also gives the derivatives");
+    assert!(source.contains("let b0_flow_dn0_ = R::constant(1.0) / r;") && source.contains("let b0_flow_dn1_ = R::constant(1.0) / r * R::constant(-1.0);"), "the two derivatives are written out from the equation");
 }
 
 #[test]
@@ -231,14 +230,22 @@ fn the_reverse_bias_sweep_goes_down_to_minus_20_volts() {
 
 #[test]
 fn the_reverse_sweep_worst_difference_is_the_one_the_book_prints() {
-    // compiler~dc42a66e "5.0 × 10−20 A": the table gives the worst difference of the reverse-bias sweep
-    // from ngspice, measured with the harness; it stays inside the 1 pA floor of the chapter's tolerance
+    // compiler~9a4d0af4 "2.4 × 10−15 A": the table gives the worst difference of the reverse-bias sweep
+    // from ngspice, measured with the harness; it stays inside the 1 pA floor of the chapter's tolerance.
+    // compiler~0e2e4942 compiler~0322d60c: the difference is ngspice's rounding: against the closed form of the circuit,
+    // `(is + gmin |v|) / (1 + gmin)` through 1 ohm, Piperine is within 1e-18 A and ngspice off by the whole difference
     let twin = Corpus::of_repository().twin("diode_rev");
     let ran = Circuit::model(&twin).run(Circuit::overrides(&twin)).unwrap_or_else(|failure| panic!("{failure}"));
     let NgspiceReference::Golden(golden) = Ngspice::from_environment().run("diode_rev") else { return };
     let wanted = golden.real("diode_rev_sweep");
     assert_eq!(wanted.len(), ran.table.rows.len(), "one row per sweep value");
     let worst = wanted.iter().enumerate().map(|(row, (_, current))| (current - ran.real(row, "i(DiodeRev.v1)")).abs()).fold(0.0, f64::max);
-    Printed::holds("5.0e-20", worst, "the worst difference of the reverse-bias sweep, in amperes");
+    Printed::holds("2.4e-15", worst, "the worst difference of the reverse-bias sweep, in amperes");
     assert!(worst <= ToleranceContract::DC_CURRENT.floor(), "the worst difference {worst:e} A is inside the floor");
+    let largest = |errors: Vec<f64>| errors.into_iter().fold(0.0, f64::max);
+    let exact = |volts: f64| (1e-14 + 1e-12 * volts.abs()) / (1.0 + 1e-12);
+    let own = largest((0..wanted.len()).map(|row| (ran.real(row, "i(DiodeRev.v1)") - exact(ran.real(row, "DiodeRev.v1.dc"))).abs()).collect());
+    let reference = largest(wanted.iter().map(|(volts, current)| (current - exact(*volts)).abs()).collect());
+    assert!(own < 1e-18, "Piperine is {own:e} A from the closed form");
+    Printed::holds("2.4e-15", reference, "ngspice's distance from the closed form, in amperes");
 }

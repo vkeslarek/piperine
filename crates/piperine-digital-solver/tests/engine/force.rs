@@ -354,14 +354,14 @@ impl MetCommits {
     fn due() -> ForcedEngine {
         let mut e = ForcedEngine::started(EngineBinding::engine(vec![("set", Setter::handle(), vec![("up", "up"), ("out", "out")])]));
         let up = EngineBinding::net(&e.0, "up");
-        e.0.wait(up);
+        EngineBinding::watch(&mut e.0, &[up]);
         e.0.fire(up, DigitalTick(5)).unwrap();
         e
     }
 
     /// Runs the instant until it suspends, after microstep 0, the setter's commit of high to `out` pending.
     fn suspend(e: &mut ForcedEngine) {
-        assert_eq!(EngineBinding::instant(&mut e.0, DigitalTick(5)).host_events.len(), 1);
+        assert_eq!(EngineBinding::suspended(&EngineBinding::instant(&mut e.0, DigitalTick(5))), [0]);
     }
 }
 

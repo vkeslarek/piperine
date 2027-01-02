@@ -3,7 +3,7 @@
 
 use piperine_ir::{Body, InstanceId, Ir};
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_plan::{BodyPlan, DomainGrouping, FusedBoundary, FusedDomain, FusedState, FusionCandidates, FusionInputs, NetUsage};
+use piperine_plan::{BodyPlan, DesignNets, DomainGrouping, FusedBoundary, FusedDomain, FusedState, FusionCandidates, FusionInputs, NetUsage};
 
 /// The clock of every design: a free-running oscillator, its delay an expression of its param.
 pub(crate) const CLOCK: &str = "module Osc(out clk: Bit = false) {\n    f: f64 = 100M where f > 0.0;\n}\n\
@@ -45,6 +45,8 @@ pub(crate) struct FusionSource {
     pub(crate) plans: Vec<Option<BodyPlan>>,
     /// What each instance does with the nets.
     pub(crate) usage: NetUsage,
+    /// What the design does with each net.
+    pub(crate) nets: DesignNets,
 }
 
 impl FusionSource {
@@ -58,7 +60,8 @@ impl FusionSource {
     pub(crate) fn planned(ir: Ir) -> FusionSource {
         let plans: Vec<Option<BodyPlan>> = ir.bodies().map(|body| FusionSource::runs(body).then(|| BodyPlan::build(body).unwrap_or_else(|e| panic!("body {}: {e}", body.name())))).collect();
         let usage = NetUsage::of(&ir, &plans);
-        FusionSource { ir, plans, usage }
+        let nets = DesignNets::of(&ir, &plans, &usage);
+        FusionSource { ir, plans, usage, nets }
     }
 
     /// Whether `body` runs: an `analog` block, a node with an initial potential, or a digital form.
@@ -96,7 +99,7 @@ impl FusionSource {
 
     /// What the steps of the fusion plan read.
     pub(crate) fn inputs(&self) -> FusionInputs<'_> {
-        FusionInputs { ir: &self.ir, plans: &self.plans, usage: &self.usage }
+        FusionInputs { ir: &self.ir, plans: &self.plans, usage: &self.usage, nets: &self.nets }
     }
 
     /// The only domain of the design, its edge and its state, the derived slots in member and function order.

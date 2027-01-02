@@ -133,7 +133,7 @@ impl StructureLowering<'_, '_, '_> {
             for (index, param) in self.handed_params(multiplier.module).into_iter().enumerate() {
                 let Some(value_type) = self.handed_type(multiplier, param) else { continue };
                 let origin = self.state.locator.declaration(param);
-                params.push(BodyParam { name: BodyParam::inherited_name(position, index), value_type, default: None, check: None, check_label: None, structural: false, source: piperine_ir::ParamProvenance::Multiplier, origin });
+                params.push(BodyParam { name: BodyParam::inherited_name(position, index), value_type, default: None, check: None, check_label: None, structure: Default::default(), source: piperine_ir::ParamProvenance::Multiplier, origin });
             }
         }
         params
@@ -173,6 +173,9 @@ impl StructureLowering<'_, '_, '_> {
     /// Gives the child of index `child`, whose own params are `own` in number, the params of its multipliers `chain`: a constant one
     /// is added to `constants`, any other is an expression over the params of this body. `None` after a diagnostic.
     pub(super) fn give_multipliers(&mut self, scope: &ElaboratorScope, (child, own): (u32, usize), chain: &[(Multiplier, MultiplierSource)], constants: &mut Vec<(u32, TypeConstant)>) -> Option<()> {
+        if chain.is_empty() {
+            return Some(());
+        }
         let origin = self.state.locator.declaration(self.state.structure.frames[0].module);
         let mut inherited = self.params_of(self.state.structure.frames[0].module).len() as u32;
         let mut index = own as u32;

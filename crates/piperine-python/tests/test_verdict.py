@@ -114,7 +114,7 @@ def test_targets_keep_the_last_margin_and_never_fail_a_run(repository: Path) -> 
     session.run()
     verdict = session.verdict()
     assert verdict.passed is True
-    assert verdict.checks == 4
+    assert verdict.checks == 0, "a target is no check"
     assert verdict.failed == ()
     assert verdict.fatal is None
     assert verdict.targets == (("Margins.m.gain", -0.25), ("Margins.m.power", 1.5))
@@ -126,7 +126,7 @@ def test_a_negative_target_does_not_fail_a_passing_require(tmp_path: Path) -> No
     session.run()
     verdict = session.verdict()
     assert verdict.passed is True
-    assert verdict.checks == 2
+    assert verdict.checks == 1
     assert verdict.failed == ()
     assert verdict.targets == (("Top.m.gain", -0.25),)
 
@@ -138,7 +138,7 @@ def test_covers_count_their_hits_by_name_and_never_fail_a_run(tmp_path: Path) ->
     verdict = session.verdict()
     assert verdict.covers == (("seen", 1), ("never", 0))
     assert verdict.passed is True
-    assert verdict.checks == 3
+    assert verdict.checks == 0, "a cover is no check"
 
 
 def test_a_verdict_before_a_completed_run_refuses(repository: Path) -> None:
@@ -180,7 +180,8 @@ def test_the_verdict_reads_the_checks_a_session_does_not_keep(tmp_path: Path) ->
     package = write_project(tmp_path, "kept", NEGATIVE_TARGET_RUN, {"src/lib.msl": KEPT_SOURCE})
     session = piperine.Project.open(package).session("main", streams=["seen"])
     session.run()
-    assert [record.stream for record in session.records] == ["seen"]
+    # what fails the verdict is shown whatever streams the session keeps
+    assert [record.stream for record in session.records] == ["seen", "checks"]
     verdict = session.verdict()
     assert verdict.passed is False
     assert [failed.field("name") for failed in verdict.failed] == ["low"]

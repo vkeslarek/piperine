@@ -85,9 +85,17 @@ impl GivenExpression {
         GivenExpression { expression: self.expression, arguments: self.arguments.iter().map(|(parameter, argument)| (*parameter, replace(argument))).collect() }
     }
 
+    /// The same expression with `arguments` in the places of [`GivenExpression::arguments`], one for each, in order.
+    pub(crate) fn taking(&self, arguments: Vec<GenericValue>) -> GivenExpression {
+        GivenExpression { expression: self.expression, arguments: self.arguments.iter().map(|(parameter, _)| *parameter).zip(arguments).collect() }
+    }
+
     /// What the expression folds over: each const argument as `constant` reads it, and each type argument as `given` reads it, with
     /// its level count, which `T::WIDTH` reads (§2), when that is known. A const parameter whose argument has no number is left out.
-    pub fn values(&self, constant: &dyn Fn(&ConstTerm) -> Option<i128>, given: &dyn Fn(&CheckedType) -> (CheckedType, Option<u32>)) -> FoldValues {
+    ///
+    /// The readers are generic, not `dyn`: a caller reads its arguments by calling itself, and the compiler must see that
+    /// recursion (a cycle hidden behind `dyn Fn` is inlined without end in a release build).
+    pub fn values(&self, constant: &impl Fn(&ConstTerm) -> Option<i128>, given: &impl Fn(&CheckedType) -> (CheckedType, Option<u32>)) -> FoldValues {
         let mut values = FoldValues::default();
         for (parameter, argument) in &self.arguments {
             match argument {
@@ -106,22 +114,5 @@ impl GivenExpression {
     pub(in crate::types) fn name(&self, design: &Design) -> String {
         let given: Vec<String> = self.arguments.iter().map(|(parameter, argument)| format!("{} = {}", Length::Generic(ConstTerm::Param(*parameter)).name(design), argument.name(design))).collect();
         format!("{} with {}", design.expression(self.expression).text(), given.join(", "))
-    }
-}
-
-impl ConstTerm {
-    /// Whether an expression of the term names a param, a `let` or a generation index of a module.
-    pub(super) fn reads_a_name_of_a_module(&self, design: &Design) -> bool {
-        self.expressions().into_iter().any(|expression| ConstantReads::of(design, expression).is_known_in_a_body())
-    }
-
-    /// The names of the indexes of generations the term reads, whose value each iteration gives.
-    pub fn generation_indexes(&self, design: &Design) -> Vec<DeclarationId> {
-        self.expressions().into_iter().flat_map(|expression| ConstantReads::of(design, expression).generation_indexes()).collect()
-    }
-
-    /// The params of modules the term reads, those of the arguments it is given included.
-    pub fn module_params(&self, design: &Design) -> Vec<DeclarationId> {
-        self.expressions().into_iter().flat_map(|expression| ConstantReads::of(design, expression).module_params()).collect()
     }
 }

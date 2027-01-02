@@ -90,7 +90,15 @@ fn gate_junction_current(voltage: f64, saturation: f64, emission_voltage: f64) -
 /// The channel current in normal mode (`vds >= 0`), with the Sydney University doping tail: zero in cutoff, the cubic of the
 /// linear region while `vgst >= vds`, and the saturated form above. `tail` is `bFac`, `(1 - b) / (pb - vt0)`.
 /// From ngspice-47 `src/spicelib/devices/jfet/jfetload.c`.
-fn normal_mode_current(vgs: f64, vds: f64, threshold: f64, beta: f64, lambda: f64, doping_tail: f64, tail: f64) -> f64 {
+fn normal_mode_current(
+    vgs: f64,
+    vds: f64,
+    threshold: f64,
+    beta: f64,
+    lambda: f64,
+    doping_tail: f64,
+    tail: f64,
+) -> f64 {
     let vgst = vgs - threshold;
     if vgst <= 0.0 {
         0.0
@@ -110,7 +118,15 @@ fn normal_mode_current(vgs: f64, vds: f64, threshold: f64, beta: f64, lambda: f6
 
 /// The channel current in inverse mode (`vds < 0`), the drain taking the source's part: zero in cutoff, the linear form
 /// while `vgdt + vds >= 0`, and the saturated form below, negative. From ngspice-47 `src/spicelib/devices/jfet/jfetload.c`.
-fn inverse_mode_current(vgd: f64, vds: f64, threshold: f64, beta: f64, lambda: f64, doping_tail: f64, tail: f64) -> f64 {
+fn inverse_mode_current(
+    vgd: f64,
+    vds: f64,
+    threshold: f64,
+    beta: f64,
+    lambda: f64,
+    doping_tail: f64,
+    tail: f64,
+) -> f64 {
     let vgdt = vgd - threshold;
     if vgdt <= 0.0 {
         0.0
@@ -130,7 +146,15 @@ fn inverse_mode_current(vgd: f64, vds: f64, threshold: f64, beta: f64, lambda: f
 
 /// The channel current `cdrain` of `jfetload.c` from the two limited gate voltages: the normal mode when `vds = vgs - vgd`
 /// is not negative, the inverse mode otherwise. From ngspice-47 `src/spicelib/devices/jfet/jfetload.c`.
-fn drain_current(vgs: f64, vgd: f64, threshold: f64, beta: f64, lambda: f64, doping_tail: f64, tail: f64) -> f64 {
+fn drain_current(
+    vgs: f64,
+    vgd: f64,
+    threshold: f64,
+    beta: f64,
+    lambda: f64,
+    doping_tail: f64,
+    tail: f64,
+) -> f64 {
     let vds = vgs - vgd;
     if vds >= 0.0 {
         normal_mode_current(vgs, vds, threshold, beta, lambda, doping_tail, tail)

@@ -1,6 +1,7 @@
 //! The name at the head of a placement (§21 rule 3): what an anonymous instance is named after.
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, CallClass, DeclarationId, Design, PathId};
+use crate::types::Types;
 
 /// The head of a placement.
 #[derive(Debug, Clone, Copy)]
@@ -13,12 +14,12 @@ pub(super) enum PlacementHead {
 
 impl PlacementHead {
     /// The head of the placement `call`, parentheses aside.
-    pub(super) fn of(design: &Design, call: BodyExpressionId) -> PlacementHead {
-        let BodyExpressionKind::Call { callee, class, .. } = &design.expression_node(call).kind else { return PlacementHead::Computed(None) };
+    pub(super) fn of(design: &Design, types: &Types<'_>, call: BodyExpressionId) -> PlacementHead {
+        let BodyExpressionKind::Call { callee, .. } = &design.expression_node(call).kind else { return PlacementHead::Computed(None) };
         let head = design.inside_parentheses(*callee);
-        match (&design.expression_node(head).kind, class) {
+        match (&design.expression_node(head).kind, types.call_class(call)) {
             (BodyExpressionKind::Path(path) | BodyExpressionKind::Struct { path, .. }, _) => PlacementHead::Path(*path),
-            (_, CallClass::Instance { module, .. }) => PlacementHead::Computed(*module),
+            (_, CallClass::Instance { module, .. }) => PlacementHead::Computed(module),
             _ => PlacementHead::Computed(None),
         }
     }

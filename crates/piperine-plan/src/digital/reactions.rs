@@ -42,8 +42,11 @@ pub struct StatementPlan {
     /// `Target::Carrier` for a commit; `Target::EventPin` or `Target::Timer` for the statement
     /// of an arming reaction.
     pub target: PlanTarget,
-    /// `Some`: the statement is `LATER` with this `min_after`, in seconds.
+    /// The delay of the commit when it is a literal greater than 0, in seconds: what fusion reads.
     pub min_after: Option<f64>,
+    /// The `after` expression, when the site promises it as its least delay (ABI §7.5): a literal greater than 0, or a
+    /// value of the params and the session temperature alone.
+    pub promised: Option<ExpressionId>,
     /// The statement is `REPLACE` (ABI §9.2, ABI §7.5): a commit through it removes every pending one.
     pub replace: bool,
     /// The byte range `(offset, len)` the statement commits inside the pin, or inside one element of an array pin
@@ -53,24 +56,24 @@ pub struct StatementPlan {
 
 impl StatementPlan {
     /// The statement of a commit to `carrier` delayed by `after`.
-    pub fn commit(ir: &Ir, carrier: u32, after: Option<ExpressionId>) -> StatementPlan {
-        StatementPlan { target: PlanTarget::Carrier(carrier), min_after: after.and_then(|a| Self::min_after(ir, a)), replace: false, range: None }
+    pub fn commit(body: Body<'_>, carrier: u32, after: Option<ExpressionId>) -> StatementPlan {
+        StatementPlan { target: PlanTarget::Carrier(carrier), min_after: after.and_then(|a| Self::min_after(body.ir(), a)), promised: after.filter(|a| Self::is_promised(body, *a)), replace: false, range: None }
     }
 
     /// The statement of a commit to `carrier` (an element of type `ty`, an array of `count` of them when `Some`) delayed
     /// by `after`, through the steps `path` into its value: over the whole element, or over the byte range of the field
     /// or value-array element the path names (ABI §4.2).
-    pub fn commit_through(ir: &Ir, carrier: u32, ty: &ValueType, count: Option<u64>, after: Option<ExpressionId>, path: &[Projection]) -> StatementPlan {
-        let range = if count.is_some() || !path.is_empty() { ArrayPin::range(ir, ty, path) } else { None };
-        StatementPlan { range, ..Self::commit(ir, carrier, after) }
+    pub fn commit_through(body: Body<'_>, carrier: u32, ty: &ValueType, count: Option<u64>, after: Option<ExpressionId>, path: &[Projection]) -> StatementPlan {
+        let range = if count.is_some() || !path.is_empty() { ArrayPin::range(body.ir(), ty, path) } else { None };
+        StatementPlan { range, ..Self::commit(body, carrier, after) }
     }
 
     /// The one statement of the reaction of drive `k` of `body`, a definition with `after`: a commit of what the
     /// definition names, a whole carrier or one element of an array of carriers.
     pub fn of_delayed(body: Body<'_>, k: u32) -> StatementPlan {
-        let Some(drive) = body.drives().get(k as usize) else { return StatementPlan::commit(body.ir(), u32::MAX, None) };
-        let Some(held) = body.carriers().get(drive.carrier as usize) else { return StatementPlan::commit(body.ir(), drive.carrier, drive.after) };
-        let statement = StatementPlan::commit_through(body.ir(), drive.carrier, &held.value_type, held.count, drive.after, &[]);
+        let Some(drive) = body.drives().get(k as usize) else { return StatementPlan::commit(body, u32::MAX, None) };
+        let Some(held) = body.carriers().get(drive.carrier as usize) else { return StatementPlan::commit(body, drive.carrier, drive.after) };
+        let statement = StatementPlan::commit_through(body, drive.carrier, &held.value_type, held.count, drive.after, &[]);
         // a delayed definition of a resolved carrier commits its drive pin
         if PlanDigital::is_resolved(body, drive.carrier) { StatementPlan { target: PlanTarget::ResolvedDrive(drive.carrier), ..statement } } else { statement }
     }
@@ -78,7 +81,7 @@ impl StatementPlan {
     /// The statement of an emit site of stream `s`: the whole of its `RECORD` pin, due at the
     /// next microstep.
     pub fn record(s: u32) -> StatementPlan {
-        StatementPlan { target: PlanTarget::Record(s), min_after: None, replace: false, range: None }
+        StatementPlan { target: PlanTarget::Record(s), min_after: None, promised: None, replace: false, range: None }
     }
 
     /// The statements of reaction `k` of `body`, one per commit and per emit site, in ABI order.
@@ -90,7 +93,7 @@ impl StatementPlan {
                 Statement::Commit { carrier, after, target, .. } => {
                     let held = body.carriers().get(*carrier as usize)?;
                     let path = target.as_ref().map_or(&[][..], |t| t.path.as_slice());
-                    let statement = StatementPlan::commit_through(ir, *carrier, &held.value_type, held.count, *after, path);
+                    let statement = StatementPlan::commit_through(body, *carrier, &held.value_type, held.count, *after, path);
                     // a commit of a resolved carrier writes its drive pin
                     Some(if PlanDigital::is_resolved(body, *carrier) { StatementPlan { target: PlanTarget::ResolvedDrive(*carrier), ..statement } } else { statement })
                 }
@@ -106,7 +109,16 @@ impl StatementPlan {
         let guarded = body.events().get(k as usize).is_some_and(|e| e.guard.is_some());
         let fired = if guarded { PlanTarget::Timer(k) } else { PlanTarget::EventPin(k) };
         let reached = PlanDigital::is_rearmed(body, k).then_some(PlanTarget::Reached(k));
-        [fired].into_iter().chain(reached).map(|target| StatementPlan { target, min_after: None, replace: true, range: None }).collect()
+        [fired].into_iter().chain(reached).map(|target| StatementPlan { target, min_after: None, promised: None, replace: true, range: None }).collect()
+    }
+
+    /// Whether the delay `after` is promised: a literal greater than 0, or an expression that reads params and the session
+    /// temperature alone and cannot fault, so a function of the parameter cone computes the value the reaction computes.
+    pub fn is_promised(body: Body<'_>, after: ExpressionId) -> bool {
+        match body.ir().expression(after) {
+            Expression::Real(literal) => literal.get() > 0.0,
+            _ => body.parameter_reads(after).is_some(),
+        }
     }
 
     /// The `min_after` of a commit delayed by `after`: the delay itself when it is a real
@@ -130,6 +142,7 @@ impl PlanDigital {
         Self::event_functions(s, pins, body, &mut functions);
         Self::delayed_functions(s, pins, body, &mut functions);
         Self::rearm_functions(s, pins, body, &mut functions);
+        Self::least_delay_functions(s, pins, body, &mut functions);
         functions
     }
 
@@ -245,6 +258,17 @@ impl PlanDigital {
         }
     }
 
+    /// The `after:*` functions, one per promised delay that is computed: the least delay of its commit sites.
+    fn least_delay_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+        for &(after, _) in &pins.least_delays {
+            let Some(reads) = body.parameter_reads(after).filter(|_| !matches!(body.ir().expression(after), Expression::Real(_))) else { continue };
+            let temperature = reads.temperature.then_some(PlanSource::Temperature);
+            let set = ReadSet(reads.params.into_iter().map(PlanSource::Param).chain(temperature).collect());
+            let plan = BodyPlan::function(PlanMode::LeastDelay(after), &set, vec![(PlanTarget::LeastDelay(after), None)]);
+            Self::declare_function(s, pins, body, functions, format!("after:{}", after.index()), body.origin(), plan);
+        }
+    }
+
     /// The name of drive `k`'s function: `drive:<carrier>`, `drive:<carrier>[<element>]` for one element.
     pub fn drive_name(body: Body<'_>, k: u32) -> String {
         let Some(drive) = body.drives().get(k as usize) else { return format!("drive:{k}") };
@@ -294,6 +318,7 @@ impl PlanDigital {
             let event = k as u32;
             let mut set = ReadSet::target(body, Query::At(event));
             set.0.insert(PlanSource::Time);
+            set.0.insert(PlanSource::Tick);
             // `at` is armed in a transient alone (§16.1 rule 3)
             set.0.insert(PlanSource::Analysis(ValueAnalysisKind::Transient));
             // the tick that tells the time from the time of the instant (§13 rule 4), and the time the timer fired for last
@@ -355,8 +380,8 @@ impl PlanDigital {
             _ => discrete(GROUND, 0),
         };
         let site = if statement.replace { site.replaces_pending() } else { site };
-        match statement.min_after {
-            Some(seconds) => site.minimum_delay(seconds),
+        match statement.promised.and_then(|after| pins.least_delay(after)) {
+            Some(pin) => site.minimum_delay(s.discrete(pin).unwrap_or(DiscretePinIndex::at(u32::MAX))),
             None => site,
         }
     }

@@ -12,7 +12,7 @@ fn main() {
     let code = match Cli::parse(std::env::args_os()) {
         Ok(invocation) => {
             let out: Out = Rc::new(RefCell::new(std::io::stdout()));
-            let exit = Cli::execute(&invocation, &out, &mut std::io::stderr().lock());
+            let exit = Cli::execute(&invocation, &out, &mut std::io::stderr());
             exit.code()
         }
         Err(error) => {

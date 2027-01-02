@@ -4,15 +4,16 @@
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::device::{AssemblySnapshot, LimitState, SolveEnvironment};
 use piperine_analog_solver::netlist::AnalogReference;
-use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
+use piperine_analog_solver::convergence::HomotopyDriver;
+use piperine_analog_solver::tolerances::UnknownTolerances;
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::{ForwardSensitivity, GradientRequest, SolvedEquilibrium};
+use crate::analyses::given_start::GivenStart;
 use crate::analyses::held_nodes::HeldNodes;
-use piperine_analog_solver::tolerances::Policy;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::initial_value::InitialValue;
-use piperine_analog_solver::math::linear::Stamp;
+use piperine_analog_solver::math::linear::{Stamp, StampList};
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
 use crate::prelude::DcAnalysisResult;
 use crate::protocol::{DeliveredChange, GradientView, InstantMotion, Motion, SlotMotion, StepObserver, StepView, TangentSolve, Tick};
@@ -35,8 +36,8 @@ pub(crate) struct PortTermination {
 
 impl PortTermination {
     /// Adds the conductance to `stamps`.
-    fn stamp(&self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
-        stamps.push(Stamp::Matrix(self.node.clone(), self.node.clone(), self.conductance));
+    fn stamp(&self, stamps: &mut StampList<AnalogReference, f64>) {
+        stamps.matrix(&self.node, &self.node, self.conductance);
     }
 }
 
@@ -134,17 +135,19 @@ pub struct DcSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
     pub context: AnalysisContext,
     /// Extra node-to-ground conductance for **gmin stepping** (SPICE homotopy):
-    /// 0 in normal operation, ramped large → 0 by `GminStepping::converge`
+    /// 0 in normal operation, ramped large → 0 by `gmin_stepping`
     /// so each intermediate problem is diagonally dominant. Owned here, not in
     /// the shared immutable `Context`.
     pub gmin_extra: f64,
     /// Forced-source scale for **source stepping** (SPICE homotopy): 1.0 in
-    /// normal operation, ramped 0 → 1 by `SourceStepping::converge`.
+    /// normal operation, ramped 0 → 1 by `source_stepping`.
     /// Read by the devices as the `SOURCE_SCALE` ambient input.
     pub source_scale: f64,
     /// The nodes held at their initial value: those of the circuit in the operating point of a transient, none in any other
     /// analysis (§16, H1 and H3).
     pub held: HeldNodes,
+    /// The start values given for the nodes, which the first solve settles the circuit around (§16 step 3).
+    pub(crate) start: GivenStart,
     /// The terminations of a scattering run's ports; empty for every other analysis.
     pub(crate) port_terminations: Vec<PortTermination>,
     /// The `TIME` ambient input of the solve: 0 for a DC analysis, the start time for the
@@ -162,19 +165,26 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         &mut self,
         state: &CircularArrayBuffer2<f64>,
     ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
-        self.assemble_device(state)
+        let mut stamps = StampList::default();
+        self.assemble_device(state, &mut stamps)?;
+        Ok(stamps.into_vec())
+    }
+
+    fn assemble_into(&mut self, state: &CircularArrayBuffer2<f64>, out: &mut StampList<AnalogReference, f64>) -> crate::circuit::result::Result<()> {
+        self.assemble_device(state, out)
     }
 
     /// The positions the devices declare and those of what the solver adds: no device is called before the discrete side
     /// starts, which gives the discrete pins its functions write (the values params alone give among them).
     fn positions(&mut self, _state: &CircularArrayBuffer2<f64>) -> crate::circuit::result::Result<Vec<(AnalogReference, AnalogReference)>> {
         let mut positions = self.circuit.abi.analog.plan().pattern();
-        let mut added = Vec::new();
+        let mut added = StampList::default();
         self.push_solver_stamps(&mut added);
-        positions.extend(added.into_iter().filter_map(|stamp| match stamp {
+        positions.extend(added.into_vec().into_iter().filter_map(|stamp| match stamp {
             Stamp::Matrix(row, column, _) => Some((row, column)),
             Stamp::RightHandSide(..) => None,
         }));
+        positions.extend(self.start.positions());
         Ok(positions)
     }
 
@@ -182,8 +192,8 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         self.circuit.netlist()
     }
 
-    fn static_solve(&self) -> bool {
-        true
+    fn defined_unknowns(&self) -> std::sync::Arc<std::collections::BTreeSet<usize>> {
+        self.circuit.abi.analog.plan().outputs()
     }
 
     fn limiting_report(&self) -> Vec<LimitState> {
@@ -211,7 +221,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
 }
 
 impl DcSystem<'_> {
-    /// The stamps of an equilibrium solve of a circuit of devices (ABI Annex D):
+    /// Fills `out` with the stamps of an equilibrium solve of a circuit of devices (ABI Annex D):
     /// the assembly's `FLOW`/`DELAY` rows at the iterate, with the homotopy's
     /// continuation values as the `GMIN` and `SOURCE_SCALE` ambient inputs,
     /// then the solver's own shunts and the held nodes. There is no stamp
@@ -219,19 +229,22 @@ impl DcSystem<'_> {
     fn assemble_device(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
-    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
+        out: &mut StampList<AnalogReference, f64>,
+    ) -> crate::circuit::result::Result<()> {
         let x: Vec<f64> = match state.latest() {
             Some(row) => row.to_vec(),
             None => vec![0.0; state.size()],
         };
         let amb = self.ambient();
         let bound = &mut self.circuit.abi;
-        let mut all_stamps = bound.analog.assemble_dc(&x, amb)?;
-        if let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", &all_stamps) {
+        bound.analog.assemble_dc_into(&x, amb, out)?;
+        if !out.all_finite()
+            && let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", &out.to_vec())
+        {
             return Err(err);
         }
-        self.push_solver_stamps(&mut all_stamps);
-        Ok(all_stamps)
+        self.push_solver_stamps(out);
+        Ok(())
     }
 
     /// The coordinates of an equilibrium solve (ABI §7.1): `STATIC` but at a transient's last instant, with
@@ -248,13 +261,13 @@ impl DcSystem<'_> {
     }
 
     /// What the solver adds to every circuit: the gmin-stepping shunt, the
-    /// user's `gshunt`, the held nodes and the port terminations.
-    fn push_solver_stamps(&mut self, all_stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
+    /// user's `gshunt`, the start values while they are held, the held nodes and the port terminations.
+    fn push_solver_stamps(&mut self, all_stamps: &mut StampList<AnalogReference, f64>) {
         if self.gmin_extra > 0.0 {
             let g = self.gmin_extra;
             for r in self.circuit.netlist().all_references() {
                 if r.variable().is_node() && !r.variable().is_ground() {
-                    all_stamps.push(Stamp::Matrix(r.clone(), r.clone(), g));
+                    all_stamps.matrix(r, r, g);
                 }
             }
         }
@@ -262,13 +275,14 @@ impl DcSystem<'_> {
         if gshunt > 0.0 {
             for r in self.circuit.netlist().all_references() {
                 if r.variable().is_node() && !r.variable().is_ground() {
-                    all_stamps.push(Stamp::Matrix(r.clone(), r.clone(), gshunt));
+                    all_stamps.matrix(r, r, gshunt);
                 }
             }
         }
         for termination in &self.port_terminations {
             termination.stamp(all_stamps);
         }
+        self.start.stamp(all_stamps);
         // last: a hold takes the whole row of its node, whatever else was put in it
         self.held.hold(all_stamps);
     }
@@ -280,25 +294,20 @@ pub struct DcSolver<'a> {
     pub system: DcSystem<'a>,
     /// The Newton iteration that solves the system.
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
-    /// Convergence tunables for this analysis: those of its context, which
-    /// a host may override before [`solve`](Self::solve).
-    pub policy: Policy,
-    /// How many plain-Newton attempts the convergence plan drove (1 = no
+    /// The tolerances of the analysis by unknown, made once.
+    unknown_tolerances: UnknownTolerances,
+    /// How many plain-Newton attempts the operating point drove (1 = no
     /// homotopy). `SolverStats::homotopy_levels` is this minus the first.
     newton_calls: usize,
-    /// The first value that was not finite in the attempts of the plan that runs.
+    /// The first value that was not finite in the attempts of the escalation that runs.
     first_non_finite: Option<piperine_analog_solver::error::RunError>,
     /// One-deep checkpoint, taken before each homotopy attempt and
     /// restored on strategy fallthrough: the assembly's term histories and
     /// limit states start clean on the next retry.
     assembly_checkpoint: Option<AssemblySnapshot>,
-    /// The convergence plan: its Newton strategy iterates every solve of this driver, and its
-    /// homotopies escalate the first equilibrium. Shared so the plan can run with the driver as
-    /// its [`HomotopyDriver`].
-    plan: std::sync::Arc<ConvergencePlan>,
     /// The homotopy that converged the first equilibrium of a circuit of devices.
     homotopy_strategy: Option<&'static str>,
-    /// The host's sink and waiters, for a circuit of devices.
+    /// The host's sink, for a circuit of devices.
     pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
     /// The analysis globals the operating point's digital side carries: those of the analysis it is for.
     globals: AnalysisGlobals,
@@ -359,6 +368,7 @@ impl<'a> DcSolver<'a> {
         let value = |reference: &AnalogReference| Some(InitialValue { reference: reference.clone(), value: *point.solution.get(reference.index()?)? });
         let start = references.filter_map(value).collect();
         dc.apply_initial_conditions(start);
+        dc.system.start = GivenStart::default();
         dc.globals = point.globals;
         dc.after_point = true;
         dc.instant = Some((point.tick, observer));
@@ -375,7 +385,9 @@ impl<'a> DcSolver<'a> {
         let netlist = circuit.netlist();
         let size = netlist.max_index().map(|i| i + 1).unwrap_or(0);
 
-        let nodeset = Self::start_values(circuit, &context);
+        let start_values = Self::start_values(circuit, &context);
+        let start = GivenStart::new(&start_values, &held.rows());
+        let unknown_tolerances = context.tolerances.of_unknowns(netlist);
         let mut system = DcSystem {
             circuit,
             context,
@@ -384,10 +396,10 @@ impl<'a> DcSolver<'a> {
             time,
             is_static,
             held,
+            start,
             port_terminations,
         };
 
-        let policy = system.context.policy.clone();
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 1) {
             Ok(solver) => solver,
             Err(error) => return Err(system.circuit.name_error(error)),
@@ -396,11 +408,10 @@ impl<'a> DcSolver<'a> {
         let mut dc = Self {
             system,
             solver,
-            policy,
+            unknown_tolerances,
             newton_calls: 0,
             first_non_finite: None,
             assembly_checkpoint: None,
-            plan: std::sync::Arc::new(ConvergencePlan::default()),
             homotopy_strategy: None,
             host: Default::default(),
             globals: AnalysisGlobals::of(LinkageKind::AnalysisDc),
@@ -414,7 +425,7 @@ impl<'a> DcSolver<'a> {
         };
         // every analysis that takes an operating point of its own builds this solver, so the
         // context's nodeset reaches them all (ac, transient, tf, pz, sens, pss)
-        dc.apply_initial_conditions(nodeset);
+        dc.apply_initial_conditions(start_values);
         Ok(dc)
     }
 
@@ -467,18 +478,6 @@ impl<'a> DcSolver<'a> {
         self
     }
 
-    /// Replace the convergence plan: its Newton strategy and homotopies drive every solve.
-    pub fn with_plan(mut self, plan: ConvergencePlan) -> Self {
-        self.plan = std::sync::Arc::new(plan);
-        self
-    }
-
-    /// The convergence plan back from a driver that was lent it through [`with_plan`](Self::with_plan):
-    /// the transient hands its own plan to the driver of its operating point and takes it back.
-    pub(crate) fn into_plan(self) -> ConvergencePlan {
-        std::sync::Arc::try_unwrap(self.plan).unwrap_or_else(|_| unreachable!("the plan is shared only while a solve runs"))
-    }
-
     /// Seed the DC Newton initial guess with node-voltage hints (the host
     /// §5.1 `OpConfig.nodeset`). Applied before [`solve`](Self::solve); the
     /// solver still converges to the operating point — this only changes the
@@ -490,35 +489,53 @@ impl<'a> DcSolver<'a> {
     }
 
     /// One equilibrium solve of a circuit of devices: the first runs the
-    /// convergence plan (plain Newton, then the homotopies), unless Newton
+    /// escalation ([`HomotopyDriver::operating_point`]), unless Newton
     /// converges from the previous sweep point (§16.1 rule 5); a later round
-    /// re-solves from the last solution with the plan's Newton strategy.
+    /// re-solves from the last solution with plain Newton.
     pub(crate) fn equilibrium(&mut self, first: bool) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         if first {
             if let Some(solution) = self.from_previous_point() {
                 return Ok(solution);
             }
-            let plan = std::sync::Arc::clone(&self.plan);
-            let trace = self.policy.trace.clone();
+            self.settle_around_given_start();
+            let trace = self.system.context.policy.trace.clone();
             self.first_non_finite = None;
-            // a plan that does not converge reports the first value that was not finite, which names its instance and term; with
+            // an escalation that does not converge reports the first value that was not finite, which names its instance and term; with
             // none, its last failure
-            let outcome = plan.solve_traced(self, trace).map_err(|last| {
+            let outcome = self.operating_point(&trace).map_err(|last| {
                 let reported = self.first_non_finite.take().map_or(last, piperine_analog_solver::error::AnalogError::Run);
                 self.system.held.named(reported)
             })?;
-            self.homotopy_strategy = outcome.strategy;
+            self.homotopy_strategy = outcome.homotopy;
             return Ok(outcome.solution);
         }
         self.newton_from_latest()
     }
 
-    /// One Newton solve from the newest row of the solver's history, with the plan's Newton strategy.
+    /// Solves the circuit with its given start values held, and leaves the solution and the values the limits took there as
+    /// what the solve of the circuit itself starts from (§16 step 3). A junction starts from its seed whatever the potential
+    /// of its nodes (§18 rule 1), so a start value given as a first iterate alone would reach no device behind a `limit`.
+    /// With no value given, or when Newton does not converge around them, nothing moves.
+    fn settle_around_given_start(&mut self) {
+        if self.system.start.is_empty() {
+            return;
+        }
+        let rows = self.solver.state_snapshot();
+        let devices = self.system.circuit.abi.analog.snapshot();
+        self.system.start.hold(true);
+        let settled = self.newton_from_latest();
+        self.system.start.hold(false);
+        if settled.is_err() {
+            self.solver.restore_state(rows);
+            self.system.circuit.abi.analog.restore(&devices);
+        }
+    }
+
+    /// One Newton solve from the newest row of the solver's history.
     fn newton_from_latest(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         self.system.context.refuse_cancelled(self.system.time)?;
-        let policy = self.policy.clone();
-        let tolerances = self.system.context.tolerances.clone();
-        let solved = self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy);
+        let policy = self.system.context.policy.clone();
+        let solved = self.solver.solve_to_tolerances(&mut self.system, &self.unknown_tolerances, &policy);
         solved.map_err(|error| self.system.held.named(error))
     }
 
@@ -560,9 +577,9 @@ impl<'a> DcSolver<'a> {
 
     /// What the derivatives of the equilibrium just solved, `solution`, are taken over.
     pub(crate) fn solved_equilibrium(&mut self, solution: &ndarray::Array1<f64>) -> SolvedEquilibrium {
-        let mut added = Vec::new();
+        let mut added = StampList::default();
         self.system.push_solver_stamps(&mut added);
-        SolvedEquilibrium { solution: solution.to_vec(), ambient: self.system.ambient(), added, held: self.system.held.rows() }
+        SolvedEquilibrium { solution: solution.to_vec(), ambient: self.system.ambient(), added: added.into_vec(), held: self.system.held.rows() }
     }
 
     /// Keeps the equilibrium just solved for its derivatives, when the solve carries some.
@@ -604,7 +621,7 @@ impl<'a> DcSolver<'a> {
     /// comes back after it, whatever the outcome.
     pub fn solve(&mut self) -> crate::circuit::result::Result<DcAnalysisResult> {
         use crate::analyses::adapters::{DigitalSolverAdapter, EquilibriumSide};
-        use crate::protocol::{Ended, Protocol, ProtocolOptions};
+        use crate::protocol::{Protocol, ProtocolOptions};
         self.solver.reset_iteration_counter();
         self.newton_calls = 0;
         let more_points = self.more_points;
@@ -628,19 +645,12 @@ impl<'a> DcSolver<'a> {
             side = side.continuing(bound, changes)?;
         }
         let reasons = bound.sweep_reasons.take().filter(|_| after_point);
-        if let Some(gradients) = self.gradients.take() {
-            let later_point = reasons.is_some();
-            let gradients = gradients.with_reasons(reasons.unwrap_or_default());
-            let carried = side.carry_gradients(&bound.names, gradients.request(), gradients.reasons(), later_point);
-            self.gradients = Some(gradients);
-            if let Err(refused) = carried {
-                bound.digital = side.into_digital();
-                return Err(refused);
-            }
+        if let Err(refused) = self.carry_gradients(&mut side, reasons) {
+            self.system.circuit.abi.digital = side.into_digital();
+            return Err(refused);
         }
         let run_gradients = self.gradients.as_ref().map(ForwardSensitivity::run_gradients);
         let hooks = self.host.clone();
-        let nets = hooks.nets(bound);
         let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(spt) };
         let mut protocol = Protocol::new(side, EquilibriumSide { dc: self, solution: None }, options).with_gradients(run_gradients);
         if after_point {
@@ -650,8 +660,8 @@ impl<'a> DcSolver<'a> {
             protocol.resume_at_tick(time, tick, Vec::new());
             protocol = protocol.with_step_observer(Box::new(LentObserver(observer)));
         }
-        let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
-        let ran = nets.and_then(|_| protocol.operating_point());
+        let mut protocol = hooks.install(protocol);
+        let ran = protocol.operating_point();
         if instant.is_some() && ran.is_ok() {
             protocol.observe_step(time);
         }
@@ -664,19 +674,30 @@ impl<'a> DcSolver<'a> {
         let solution = analog.solution;
         self.finished = finished;
         self.solved_gradients = solved_gradients;
+        self.hand_back(side, solution.as_ref(), ran.is_ok() && more_points);
+        let ended = ran.map_err(|error| self.system.circuit.name_error(error))?;
+        // A design with no continuous pin runs its instants with no solve.
+        Ok(self.point_result(solution.as_ref(), &ended))
+    }
+
+    /// Gives the circuit back its discrete side after a point; where the sweep `continues`, keeps the reasons of its
+    /// gradients and the point's `solution` for the next one.
+    fn hand_back(&mut self, side: crate::analyses::adapters::DigitalSolverAdapter, solution: Option<&ndarray::Array1<f64>>, continues: bool) {
         let bound = &mut self.system.circuit.abi;
-        bound.digital = match self.gradients.as_ref().filter(|_| ran.is_ok() && more_points) {
+        bound.digital = match self.gradients.as_ref().filter(|_| continues) {
             Some(gradients) => {
                 bound.sweep_reasons = Some(gradients.reasons().clone());
                 side.into_digital_between_points()
             }
             None => side.into_digital(),
         };
-        if ran.is_ok() && more_points {
-            bound.sweep_solution = solution.as_ref().map(|solution| solution.to_vec());
+        if continues {
+            bound.sweep_solution = solution.map(|solution| solution.to_vec());
         }
-        let ended = ran.map_err(|error| self.system.circuit.name_error(error))?;
-        // A design with no continuous pin runs its instants with no solve.
+    }
+
+    /// The result of the solved point: the value of each unknown of `solution`, and how the solve went.
+    fn point_result(&self, solution: Option<&ndarray::Array1<f64>>, ended: &crate::protocol::Ended) -> DcAnalysisResult {
         let mut values = HashMap::new();
         if let Some(solution) = solution {
             for reference in self.system.circuit.netlist().all_references() {
@@ -685,20 +706,31 @@ impl<'a> DcSolver<'a> {
                 }
             }
         }
-        let mut result = DcAnalysisResult::new(values).ended_by_finish(matches!(ended, Ended::Finish(_)));
+        let mut result = DcAnalysisResult::new(values).ended_by_finish(matches!(ended, crate::protocol::Ended::Finish(_)));
         result.stats.newton_iterations = self.solver.total_iterations();
         result.stats.converged = true;
         result.stats.homotopy_strategy = self.homotopy_strategy.map(str::to_string);
         result.stats.homotopy_levels = self.newton_calls.saturating_sub(1);
         result.stats.assembly_time_nanoseconds = self.solver.assembly_time_nanoseconds();
         result.stats.solve_time_nanoseconds = self.solver.solve_time_nanoseconds();
-        Ok(result)
+        result
+    }
+
+    /// Takes the gradients of the sweep into `side`, the discrete side of the point, under the reasons the point
+    /// before it left.
+    fn carry_gradients(&mut self, side: &mut crate::analyses::adapters::DigitalSolverAdapter, reasons: Option<crate::protocol::MissingReasons>) -> crate::circuit::result::Result<()> {
+        let Some(gradients) = self.gradients.take() else { return Ok(()) };
+        let later_point = reasons.is_some();
+        let gradients = gradients.with_reasons(reasons.unwrap_or_default());
+        let carried = side.carry_gradients(&self.system.circuit.abi.names, gradients.request(), gradients.reasons(), later_point);
+        self.gradients = Some(gradients);
+        carried
     }
 
 }
 
 impl HomotopyDriver for DcSolver<'_> {
-    /// One attempt of the plan. One that fails leaves the iterate and the limits as they were before it, so the next starts from the
+    /// One attempt of the escalation. One that fails leaves the iterate and the limits as they were before it, so the next starts from the
     /// last solution reached, or from the first guess, and never from where this one ran to.
     fn newton(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         use piperine_analog_solver::error::{AnalogError, RunCode};
@@ -706,12 +738,10 @@ impl HomotopyDriver for DcSolver<'_> {
         self.newton_calls += 1;
         let rows = self.solver.state_snapshot();
         let devices = self.system.circuit.abi.analog.snapshot();
-        let policy = self.policy.clone();
-        let tolerances = self.system.context.tolerances.clone();
-        self.solver.solve_with_strategy(
+        let policy = self.system.context.policy.clone();
+        self.solver.solve_to_tolerances(
             &mut self.system,
-            self.plan.newton(),
-            &tolerances,
+            &self.unknown_tolerances,
             &policy,
         )
         .inspect_err(|error| {

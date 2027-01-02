@@ -57,8 +57,9 @@ impl<'a> Limits<'a> {
     /// Answers each limit no function writes with `LAST` for its `x̂` and its `x` (A3). Runs before the functions of an
     /// iteration.
     pub fn hold_unwritten(&self, st: &mut InstanceState) {
-        for (limit, held) in self.instance.limits.iter().zip(st.held.iter_mut()).filter(|(limit, _)| limit.writers().next().is_none()) {
-            debug_assert!(limit.columns.is_empty(), "a limit no function writes has no partial");
+        for &position in &self.instance.limits_unwritten {
+            debug_assert!(self.instance.limits[position].columns.is_empty(), "a limit no function writes has no partial");
+            let held = &mut st.held[position];
             held.value = held.last;
             held.proposed = held.last;
             held.distance = 0.0;
@@ -69,7 +70,8 @@ impl<'a> Limits<'a> {
     /// (ABI §6). Where the input reads other limits, taken before this one, the distance from `x̂` to the unlimited input and
     /// that input's slopes against the unknowns go through theirs: `x` was computed at their `x̂`.
     pub fn take_iterates(&self, function: usize, st: &mut InstanceState, small_signal: bool) {
-        for (i, limit) in self.instance.limits.iter().enumerate().filter(|(_, limit)| limit.is_written_by(function)) {
+        for &i in &self.instance.limits_written[function] {
+            let limit = &self.instance.limits[i];
             let last = st.held[i].last;
             let read = |at: Option<(usize, usize)>| at.map_or(last, |(f, w)| st.functions[f].f64(w));
             let (limited, proposed) = (read(limit.limited), read(limit.proposed));

@@ -30,13 +30,15 @@ members = [
 default-members = [".", "crates/piperine-abi", "crates/piperine-abi-conformance", "crates/piperine-analog-solver", "crates/piperine-api", "crates/piperine-cli", "crates/piperine-conformance", "crates/piperine-device-fixtures", "crates/piperine-digital-solver", "crates/piperine-heap-fixtures", "crates/piperine-ir", "crates/piperine-ir-fixtures", "crates/piperine-language", "crates/piperine-language-fixtures", "crates/piperine-mcu", "crates/piperine-mcu-fixtures", "crates/piperine-numbers", "crates/piperine-numbers-fixtures", "crates/piperine-parity", "crates/piperine-plan", "crates/piperine-project", "crates/piperine-repository-guards", "crates/piperine-solver", "crates/piperine-transpile"]
 
 [workspace.package]
-version = "0.4.0"
+license = "MIT"
+version = "0.5.0"
 edition = "2024"
 
 [package]
 name = "piperine"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 piperine-api = { path = "crates/piperine-api" }
@@ -131,6 +133,11 @@ opt-level = 2
 # and correctly rounded float arithmetic), and overflow checks stay on in a dev build.
 # The guards crate parses every source of the repository with `syn` in each test run; unoptimized
 # that is 10 s, optimized it is a second. Results are the same.
+# Every load of a design hashes its library (ABI §2.1, the cache's manifest): unoptimized, a library of a few
+# megabytes took 0.15 s to hash in each of the suite's loads.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.dev.package.syn]
 opt-level = 3
 
@@ -153,11 +160,20 @@ opt-level = 3
 [profile.dev.package.num-traits]
 opt-level = 3
 
+# Line tables only: a backtrace and a profile keep file and line, and the code generated is the same. Full debug info took
+# `rustc` past 6 GB on `piperine-language`, one unit under fat LTO.
 [profile.release]
-debug = true
+debug = "line-tables-only"
 opt-level = 3
 lto = "fat"
 codegen-units = 1
+
+# The Python extension, which a user builds from source on their own machine (`piperine py init`): under `release`'s one
+# unit and fat LTO that build took 19 minutes and more than 5 GB. The command line's own binary keeps `release`.
+[profile.wheel]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
 
 
 [workspace.dependencies]
@@ -170,6 +186,7 @@ num-traits = "0.2"
 faer = { version = "0.23.2", features = ["sparse", "std", "sparse-linalg"] }
 ndarray = { version = "0.17.1", features = ["rayon"] }
 bimap = "0.6.3"
+rayon = "1.12"
 libloading = "0.8"
 tempfile = "3"
 

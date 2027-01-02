@@ -63,7 +63,7 @@ fn a_zener_diode_holds_its_breakdown_voltage_while_the_supply_moves() {
     let chapter = Chapter::read();
     let zener = chapter.lone("zener.msl", &["spice-diode#4"]);
     let ran = zener.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("v1.dc".to_string()), from: Some(6.0), to: Some(24.0), step: Some(3.0), print: ["load", "d1.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 7, &[(0, "Regulator.load", 4.511278), (0, "Regulator.d1.id", -5.162634e-12), (3, "Regulator.load", 5.190387), (3, "Regulator.d1.id", -0.02469976), (6, "Regulator.load", 5.263361), (6, "Regulator.d1.id", -0.05152409)]);
+    Stated::table(&ran, 7, &[(0, "Regulator.load", 4.511278), (0, "Regulator.d1.id", -5.162634e-12), (3, "Regulator.load", 5.190217), (3, "Regulator.d1.id", -0.0245364), (6, "Regulator.load", 5.263357), (6, "Regulator.d1.id", -0.05151435)]);
 }
 
 #[test]

@@ -1,0 +1,11 @@
+--- a/src/spicelib/devices/bsim2/b2eval.c
++++ b/src/spicelib/devices/bsim2/b2eval.c
+@@ -383,7 +383,7 @@
+    }
+ 
+     /* Some Limiting of DC Parameters */
+-    *gds = MAX(*gds,1.0e-20);
++
+ 
+ 
+     if ((model->B2channelChargePartitionFlag > 1)

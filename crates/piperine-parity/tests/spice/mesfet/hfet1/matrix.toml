@@ -144,7 +144,7 @@ quantities = ["i(vds)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "ngspice's tests/hfet/inverter.cir: two DCFL inverters in a chain driven by a step of 0.2 ns (the deck's 5 ps leave ngspice's first-order charges 12 bounds off at a step of 5 fs)"
+condition = "ngspice's tests/hfet/inverter.cir: two DCFL inverters in a chain driven by a step of 0.2 ns (the deck's 5 ps leave ngspice's first-order charges 12 bounds off at a step of 5 fs), the driver written before the load inside the subcircuit, which keeps ngspice's sticky inverse flag of hfetload.c out of the run (deviations.md HFET-4)"
 analysis = "tran"
 case = "deck_inverter"
 quantities = ["v(mid)", "v(output)"]

@@ -8,13 +8,11 @@
 use piperine_ir::Terminal;
 
 use super::AnalogLowering;
-use crate::elaboration::constants::{ArmValue, Bindings, ConstFault, ConstTree};
+use crate::elaboration::constants::{ArmValue, CompositeKind, ConstFault, ConstTree};
 use crate::elaboration::digital::emitting_callables::InlinedArgument;
-use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
-use crate::elaboration::value::ValueLowering;
+use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
-use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, PomResolution};
-use crate::types::{CheckedType, GenericValue};
+use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, DeclarationId, Design, PatternId};
 
 /// What an optional node is where it is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,43 +33,12 @@ impl OptionalNode {
     }
 
     /// The parameter `parameter` of a call that leaves it out.
-    pub(in crate::elaboration) fn left_out(parameter: DeclarationId) -> InlinedArgument {
-        InlinedArgument::HeldNodes { parameter, value: ConstTree::optional(None) }
-    }
-}
-
-impl Elaboration<'_, '_> {
-    /// Whether `ty` is the type of a node, or of a reference to a carrier, that may be left out.
-    pub(in crate::elaboration) fn is_optional_node(&self, ty: Option<&CheckedType>) -> bool {
-        ty.and_then(|ty| ty.optional_payload(self.state.design)).is_some_and(|payload| matches!(payload, CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode))
-    }
-
-    /// Whether a value of type `ty` is an enum that holds a node (`Electrical?`, a `Result` of one), or has one in a part.
-    pub(in crate::elaboration) fn holds_optional_node(&self, ty: Option<&CheckedType>) -> bool {
-        match ty {
-            Some(CheckedType::Tuple(parts)) => parts.iter().any(|part| self.holds_optional_node(Some(part))),
-            Some(CheckedType::Array(element, _)) => self.holds_optional_node(Some(element)),
-            Some(CheckedType::Struct(nominal)) => nominal.arguments.iter().any(|argument| matches!(argument, GenericValue::Type(held) if self.holds_optional_node(Some(held)))),
-            Some(CheckedType::Enum(nominal)) => self.is_optional_node(ty) || nominal.arguments.iter().any(|argument| matches!(argument, GenericValue::Type(held) if matches!(held, CheckedType::Node(_) | CheckedType::AnyNode) || self.holds_optional_node(Some(held)))),
-            _ => false,
-        }
-    }
-}
-
-impl ValueLowering<'_, '_, '_> {
-    /// Whether `expr` is a name bound to a value with a node in a part.
-    pub(in crate::elaboration) fn names_held_nodes(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return false };
-        matches!(self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(name)) if scope.values.unrolled.holds_nodes(name))
+    pub(in crate::elaboration) fn left_out(design: &Design, parameter: DeclarationId) -> InlinedArgument {
+        InlinedArgument::HeldNodes { parameter, value: ConstTree::optional(design, None) }
     }
 }
 
 impl AnalogLowering<'_, '_, '_> {
-    /// What a fold of a value with a node in a part reads in `scope`.
-    fn node_bindings(&mut self, scope: &ElaboratorScope) -> Bindings {
-        self.scope_bindings(scope).naming_nodes()
-    }
-
     /// The optional node `expr` is in `scope`, or why no fold gives it.
     pub(in crate::elaboration) fn optional_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Result<OptionalNode, ConstFault> {
         let expr = self.named_place(scope, expr);
@@ -85,19 +52,21 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The value of `expr`, one with a node in a part, each node of it the one its name stands for in `scope`; or why it does not fold.
     fn held_nodes(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Result<ConstTree, ConstFault> {
-        let bindings = self.node_bindings(scope);
+        let bindings = self.scope_bindings(scope);
         let tree = self.state.constants.value_with_nodes(expr, &bindings)?;
-        Ok(self.with_targets(scope, tree))
+        self.with_targets(scope, tree).ok_or_else(|| ConstFault::Dynamic { expression: expr, what: "a field of a bundle a function names".to_string() })
     }
 
     /// `tree` with each node of it the one its name stands for in `scope`: the name may be bound again before the value is read.
-    fn with_targets(&mut self, scope: &ElaboratorScope, tree: ConstTree) -> ConstTree {
-        if let Some(node) = tree.as_node() {
-            return ConstTree::node(self.functions().handle_argument_target(scope, node));
-        }
+    /// `None` when no expression names one of them.
+    fn with_targets(&mut self, scope: &ElaboratorScope, tree: ConstTree) -> Option<ConstTree> {
         match tree {
-            ConstTree::Composite { kind, parts } => ConstTree::Composite { kind, parts: parts.into_iter().map(|part| self.with_targets(scope, part)).collect() },
-            scalar => scalar,
+            ConstTree::Composite { kind: CompositeKind::Node(_), .. } => {
+                let node = self.node_of_value(scope, &tree).filter(|node| node.place.is_none())?;
+                Some(ConstTree::node(self.functions().handle_argument_target(scope, node.expression)))
+            }
+            ConstTree::Composite { kind, parts } => Some(ConstTree::Composite { kind, parts: parts.into_iter().map(|part| self.with_targets(scope, part)).collect::<Option<_>>()? }),
+            scalar => Some(scalar),
         }
     }
 
@@ -108,26 +77,26 @@ impl AnalogLowering<'_, '_, '_> {
         // a node written for the parameter is given (§3.2.8)
         if !self.holds_optional_node(self.typed(source).as_ref()) {
             let node = self.functions().handle_argument_target(scope, source);
-            return InlinedArgument::HeldNodes { parameter: name, value: ConstTree::optional(Some(ConstTree::node(node))) };
+            return InlinedArgument::HeldNodes { parameter: name, value: ConstTree::optional(self.state.design, Some(ConstTree::node(node))) };
         }
         if let Some(bound) = self.bound_node(scope, source) {
             return self.optional_argument(scope, name, bound);
         }
         match self.held_nodes(scope, source) {
             Ok(value) => return InlinedArgument::HeldNodes { parameter: name, value },
-            Err(fault @ ConstFault::Panic { .. }) => self.refuse_unknown_node(scope, source, &fault),
+            Err(fault @ ConstFault::Panic { .. }) => self.refuse_unknown_node(source, &fault),
             Err(_) => {}
         }
         InlinedArgument::Handle { parameter: name, target: source }
     }
 
     /// The terminal the optional node `expr` is: that of the node given, ground for one left out. `None` after a diagnostic.
-    pub(super) fn optional_terminal(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Terminal> {
+    pub(in crate::elaboration) fn optional_terminal(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Terminal> {
         match self.optional_node(scope, expr) {
             Ok(OptionalNode::Given(node)) => self.lower_terminal(scope, node),
             Ok(OptionalNode::LeftOut) => Some(Terminal::Ground),
             Err(fault) => {
-                self.refuse_unknown_node(scope, expr, &fault);
+                self.refuse_unknown_node(expr, &fault);
                 None
             }
         }
@@ -135,18 +104,20 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Refuses the read of `expr`, a value with an optional node in a part, that `fault` keeps from folding: what panics is `E0104`,
     /// an optional node the run chooses `E0133`, and a value of the run beside the node `E0112`.
-    pub(in crate::elaboration) fn refuse_unknown_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, fault: &ConstFault) {
+    pub(in crate::elaboration) fn refuse_unknown_node(&mut self, expr: BodyExpressionId, fault: &ConstFault) {
         if matches!(fault, ConstFault::Panic { .. } | ConstFault::Internal { .. }) {
             self.const_fault(fault, "a node that may be left out");
             return;
         }
         let (held, span) = (self.typed(expr), self.state.design.expression_node(expr).span);
+        // the file of the expression, not of the body that reads it: a method of `std` reads the value the author wrote
+        let file = self.state.design.declaration_data(self.state.design.expression_node(expr).owner).file;
         if !self.is_optional_node(held.as_ref()) {
-            self.refuse_type_with_no_value(scope.values.file, span, held.as_ref());
+            self.refuse_type_with_no_value(file, span, held.as_ref());
             return;
         }
         let message = "whether this node is given does not fold at elaboration: a node is hardware, chosen at elaboration or named (§1.4.7)".to_string();
-        self.report(scope.values.file, Diagnostic::new("E0133", message, span, "a node chosen at run time"));
+        self.report(file, Diagnostic::new("E0133", message, span, "a node chosen at run time"));
     }
 
     /// What the names of `pattern` hold when it matches `source`, a value with an optional node in a part: `Some(None)` when it does
@@ -156,13 +127,13 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(bound) = self.bound_node(scope, source) {
             return self.matched_nodes(scope, pattern, bound);
         }
-        let bindings = self.node_bindings(scope);
+        let bindings = self.scope_bindings(scope);
         // what is matched is known, or refused, before the pattern reads it
         if let Err(fault) = self.state.constants.value_with_nodes(source, &bindings) {
-            self.refuse_unknown_node(scope, source, &fault);
+            self.refuse_unknown_node(source, &fault);
             return None;
         }
-        match self.state.constants.taken_let(pattern, source, &bindings) {
+        match self.state.constants.naming_nodes(|constants| constants.taken_let(pattern, source, &bindings)) {
             Some(taken) => Some((taken.position == 0).then_some(taken.names)),
             None => {
                 self.internal_error("a pattern over a value that folds did not");
@@ -175,8 +146,8 @@ impl AnalogLowering<'_, '_, '_> {
     /// where it is matched.
     pub(in crate::elaboration) fn holds_for(&mut self, scope: &ElaboratorScope, pattern: PatternId, source: BodyExpressionId) -> Option<bool> {
         let source = self.named_place(scope, source);
-        let bindings = self.node_bindings(scope);
-        self.state.constants.taken_let(pattern, source, &bindings).map(|taken| taken.position == 0)
+        let bindings = self.scope_bindings(scope);
+        self.state.constants.naming_nodes(|constants| constants.taken_let(pattern, source, &bindings)).map(|taken| taken.position == 0)
     }
 
     /// Whether `pattern` holds for `source`, a value with an optional node in a part, its names bound in `scope` when it does.
@@ -205,7 +176,10 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(node) = tree.as_node() {
             return Some(InlinedArgument::Handle { parameter: name, target: self.functions().handle_argument_target(scope, node) });
         }
-        self.holds_optional_node(self.typed_local(name).as_ref()).then(|| InlinedArgument::HeldNodes { parameter: name, value: self.with_targets(scope, tree.clone()) })
+        if !self.holds_optional_node(self.typed_local(name).as_ref()) {
+            return None;
+        }
+        self.with_targets(scope, tree.clone()).map(|value| InlinedArgument::HeldNodes { parameter: name, value })
     }
 
     /// Of the `arms` of a `match` over `scrutinee`, those the run may take: over a value with an optional node in a part, the arms
@@ -229,7 +203,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Whether an optional node decides what `expr` gives: `unwrap` and the methods that give a node of one, `?` of one, and a choice by
     /// a pattern over one.
-    pub(super) fn reads_an_optional(&self, expr: BodyExpressionId) -> bool {
+    pub(in crate::elaboration) fn reads_an_optional(&self, expr: BodyExpressionId) -> bool {
         let design = self.state.design;
         let read = match &design.expression_node(expr).kind {
             BodyExpressionKind::MethodCall { receiver, .. } => *receiver,
@@ -265,13 +239,13 @@ impl AnalogLowering<'_, '_, '_> {
             Ok(OptionalNode::LeftOut) => ConstFault::Panic { expression: expr, what: ConstFault::UNWRAPPED_NONE.to_string() },
             Err(fault) => fault,
         };
-        self.refuse_unknown_node(scope, expr, &fault);
+        self.refuse_unknown_node(expr, &fault);
         None
     }
 
     /// Reports `E0104` when the node `expr` gives is that of an optional one left out (`unwrap`): whether it does.
-    pub(super) fn refuse_panic(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
-        let bindings = self.node_bindings(scope);
+    pub(in crate::elaboration) fn refuse_panic(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
+        let bindings = self.scope_bindings(scope);
         match self.state.constants.value_with_nodes(expr, &bindings) {
             Err(fault @ ConstFault::Panic { .. }) => {
                 self.const_fault(&fault, "a node");

@@ -153,16 +153,15 @@ impl Bench {
     }
 
     /// The branch whose flow is the current of the source instance `name`: the private flow pin
-    /// of the first potential branch among those `Body::source_branches` gives, else of its first switch branch, whose potential contributions are under conditions (the
-    /// rule of the host's `i(source)`, Part III 8.3).
+    /// of the one branch `Body::source_branches` gives, a potential or a switch one (the rule of the host's `i(source)`,
+    /// Part III 8.3).
     pub fn source(&self, name: &str) -> BranchIdentifier {
         let path = self.path(name);
         let instance = self.ir.instance_at(&path).unwrap_or_else(|| panic!("{}: no instance `{path}`", self.fixture));
-        let branches = instance.body().source_branches();
-        let of_kind = |kind: BranchKind| branches.iter().find(|(_, branch)| branch.kind == kind).map(|(index, _)| *index);
-        let branch = of_kind(BranchKind::Potential)
-            .or_else(|| of_kind(BranchKind::Switch))
-            .unwrap_or_else(|| panic!("{}: `{path}` has no potential branch", self.fixture));
+        let branch = match instance.body().source_branches().as_slice() {
+            [(index, only)] if only.kind != BranchKind::Flow => *index,
+            _ => panic!("{}: `{path}` has not one potential or switch branch alone", self.fixture),
+        };
         BranchIdentifier::new(path, format!("b{branch}.flow"))
     }
 

@@ -4,6 +4,7 @@
 //! two's complement limbs, its width and its sign. Their text is the shortest decimal that reads back
 //! to the same value (floats, QD6) and the exact decimal (integers); the plot gets the nearest `f64`.
 
+use piperine_language::msl::lexer::NumberLiteral;
 use piperine_ir::ValueType;
 use piperine_language::elaboration::LiteralText;
 use piperine_numbers::convert::NumberConversion;
@@ -217,6 +218,8 @@ impl NumberCell {
     /// The pin bytes of `text` as a value of the number-width type `ty`, read in its own format (A.8 rule 8; an integer by its
     /// digits, `0x`, `0o` or `0b`), never through an `f64`; or why it is none.
     pub(crate) fn bytes_of_text(ty: &ValueType, text: &str) -> Result<Vec<u8>, String> {
+        let plain = NumberLiteral::plain_host_text(text, &ty.to_string());
+        let text = plain.as_deref().unwrap_or(text);
         if let Some(format) = FloatFormat::of(ty) {
             let cell = FloatCell::parse(format, text).ok_or_else(|| format!("it is not a number of type {ty}"))?;
             if LiteralText::is_out_of_range(format.binary(), cell.bits, text) {

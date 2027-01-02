@@ -136,13 +136,6 @@ impl<'a> AnalogPrinter<'a> {
 
         // <site>_limit
         let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `limit:{name}`: reads {}; writes {} @ {}",
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line(&format!("fn {name}_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = Vec::new();
         // every read either block uses, in the plan's order
         let mut bound: Vec<(usize, PlanSource)> = reads.iter().chain(&enabled_reads).copied().collect();
@@ -160,20 +153,7 @@ impl<'a> AnalogPrinter<'a> {
             body.extend(self.disabled_limit(f, last, &names)?.into_iter().map(|line| format!("    {line}")));
             body.push("}".to_string());
         }
-        let dual: Vec<String> = reads
-            .iter()
-            .map(|(i, s)| {
-                if *i < f.slots {
-                    format!("RealDual::<{}>::seeded({}, {i})", f.slots, names[*i])
-                } else if let Some(lifted) = self.lifted(*s, &names[*i], f.slots) {
-                    lifted
-                } else if self.is_plain(*s) {
-                    names[*i].clone()
-                } else {
-                    format!("RealDual::<{}>::constant({})", f.slots, names[*i])
-                }
-            })
-            .collect();
+        let dual: Vec<String> = reads.iter().map(|(i, s)| self.block_argument(*i, *s, &names[*i], f.slots).text).collect();
         let plain: Vec<String> = reads.iter().map(|(i, _)| names[*i].clone()).collect();
         body.push("// PROPOSED: the input x and its partials, at the iterate".to_string());
         let ignored = if site.seed.is_some() { ", _, _" } else { ", _" };
@@ -216,15 +196,8 @@ impl<'a> AnalogPrinter<'a> {
         let call = TangentCall { block: format!("{name}_limit_block"), trailing: Vec::new(), fallible: false, binding: format!("(tangent_{ignored})"), indexed: false };
         body.extend(ReadTangent::new(self, f, &reads).lines(&call)?);
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for l in &body {
-                t.line(l);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        self.frame_function(&mut t, k, f, &format!("limit:{name}"), &format!("{name}_limit"), &body);
+        Ok(t.item())
     }
 }
 
@@ -318,7 +291,7 @@ fn vd_limit_block<R: RuntimeReal>(a: R, k: R, prepared_: &runtime::PreparedPin<1
 fn vd_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     let a = cx_.read::<f64>(ReadPosition::at(0))?;
     let k = cx_.read::<f64>(ReadPosition::at(1))?;
-    let prepared_pin_ = cx_.with_bytes(ReadPosition::at(6), runtime::PreparedPin::<16>::of)?;
+    let prepared_pin_ = runtime::PreparedPin::<16>::of(cx_.held_read(ReadPosition::at(6))?);
     let prepared_ = &prepared_pin_;
     let vd_last_ = cx_.read::<f64>(ReadPosition::at(7))?;
     let vd_age_ = cx_.read::<u8>(ReadPosition::at(8))?;

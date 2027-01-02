@@ -163,6 +163,28 @@ module Top() {
 digital for Top { on settle() { emit(\"seen\", counted: v(b)); } }
 ";
 
+/// An instance of two params: a cast rounds `p1` on its way to a variable and `p1` is cast to an integer by a reaction; `p2` is the
+/// resistance to ground, which with the 1k above it divides 3 V.
+const CAST_BESIDE_A_PARAM: &str = "\
+module Vdc(p: Electrical) { dc: f64 = 3.0; }
+analog for Vdc { v(p) +> dc; }
+module Resistor(p: Electrical, n: Electrical) { r: f64 = 1.0e3; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Two(p: Electrical) { p1: f64 = 2.5; p2: f64 = 1.0e3; signal counted: Bit<u8> = 0u8; }
+analog for Two {
+    let narrow = (p1 as f32) as f64;
+    i(p) +> v(p) / p2;
+}
+digital for Two { on settle() { counted <- p1 as u8; } }
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let source = Vdc(a);
+    let upper = Resistor(a, b);
+    let two = Two(b);
+}
+";
+
 /// A signal the `analog` block defines, for which the solver holds no unknown.
 const DEFINED_SIGNAL: &str = "\
 module Vdc(p: Electrical) { dc: f64 = 1.0; }
@@ -445,6 +467,12 @@ impl GradientRun {
         self.table.rows.iter().map(|row| GradientRun::real(&row[at])).collect()
     }
 
+    /// The value of the signal `name` in the table of an operating point.
+    fn of_point(table: &Table, name: &str) -> f64 {
+        let row = table.rows.iter().find(|row| matches!(&row[0], TableCell::Text(signal) if signal == name)).unwrap_or_else(|| panic!("no signal `{name}` in {:?}", table.rows));
+        GradientRun::real(&row[1])
+    }
+
     /// The real a cell holds.
     fn real(cell: &TableCell) -> f64 {
         match cell {
@@ -650,7 +678,7 @@ fn a_param_no_device_reads_has_the_gradient_of_what_it_hands_down() {
 fn the_param_a_request_gives_is_the_value_differentiated_at() {
     // D24 refuses a `set` during the run alone: a `param` of the request and a `set` before the run are the value the run starts
     // with. dv/dr1 = -dc r2 / (r1 + r2)^2 at r1 = 3k and dc = 2 V is -2 * 3k / (6k)^2
-    let overrides = RequestOverrides { gradients: Written::list(&["r1.r"]), params: vec![("r1.r".into(), 3e3)], ..RequestOverrides::default() };
+    let overrides = RequestOverrides { gradients: Written::list(&["r1.r"]), params: vec![("r1.r".into(), HostValue::Real(3e3))], ..RequestOverrides::default() };
     let mut session = GradientRun::open("divider", overrides);
     session.set("source.dc", HostValue::Real(2.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
     let run = GradientRun::of(session);
@@ -833,6 +861,19 @@ fn a_gradient_through_a_cast_is_that_without_it_to_the_precision_of_the_cast() {
 }
 
 #[test]
+fn a_cast_of_one_param_takes_no_derivative_by_another_param_of_the_instance() {
+    // v(b) = 3 p2 / (1k + p2), so dv(b)/dp2 = 3k / (1k + p2)^2 = 7.5e-4 at 1k; `narrow` reads `p1` alone, so its derivative by `p2`
+    // is 0, though a cast rounds what it reads
+    let design = WrittenDesign::of(CAST_BESIDE_A_PARAM);
+    let spec = design.spec(RequestOverrides { analysis: Some("op".into()), print: Written::list(&["b", "two.narrow"]), gradients: Written::list(&["two.p2"]), ..RequestOverrides::default() });
+    let run = GradientRun::of(Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    let slopes = run.column("d(value)/d(Top.two.p2)");
+    assert_eq!(slopes.len(), 2, "{:?}", run.table.rows);
+    GradientRun::holds(7.5e-4, slopes[0], "v(b) by p2");
+    GradientRun::holds(0.0, slopes[1], "`narrow` by p2");
+}
+
+#[test]
 fn a_param_derived_through_a_narrower_float_is_refused_and_one_through_an_integer_adds_zero() {
     // at 2.0 the step of a difference is far under the spacing of an `f16`, 2^-9, so a difference alone would say 0; the code says the
     // cast. `v(b) = (whole as u8) + whole` at 2.5: the integer stands still, and the derivative is that of the other term, 1
@@ -928,6 +969,100 @@ fn a_derived_param_whose_function_refuses_far_values_keeps_its_derivative() {
     GradientRun::entry_holds(stands, 0.0);
 }
 
+/// A ramp `a` of `s` volts per second, a node `x` of `k * v(a)` that `g` drives, and a second node `y` that a slew drives, whose
+/// output leaves its operand at once. `SlewDesign::design` says what the slew reads, which says which params move its event.
+struct SlewDesign;
+
+impl SlewDesign {
+    /// The design whose slew reads the node `reads`, with `between` placed before it.
+    fn design(between: &str, reads: &str) -> WrittenDesign {
+        SlewDesign::of(between, reads, "")
+    }
+
+    /// The design whose slew reads the ramp, with a crossing of `seen - 1.5` that records `x` and `a`.
+    fn watched(seen: &str) -> WrittenDesign {
+        let watch = format!(
+            "signal over: Tracked; }} analog for Top {{ let seen = {seen}; potential(over) +> seen - 1.5; }}
+            digital for Top {{ on cross(over) {{ emit(\"hit\", x: v(x), a: v(a)); }} "
+        );
+        SlewDesign::of("", "a", &watch)
+    }
+
+    /// The design of the two nodes, `between` before the slew of the node `reads` and `after` behind it, in the body of `Top`.
+    fn of(between: &str, reads: &str, after: &str) -> WrittenDesign {
+        WrittenDesign::of(&format!(
+            "module Res(p: Electrical, n: Electrical) {{ r: f64 = 1.0; }} analog for Res {{ i(p, n) +> v(p, n) / r; }}
+            module Ramp(p: Electrical) {{ s: f64 = 1M; }} analog for Ramp {{ v(p) +> s * now(); }}
+            module Gain(a: Electrical, o: Electrical) {{ k: f64 = 2.0; }} analog for Gain {{ i(o) +> -k * v(a); }}
+            module Slewing(a: Electrical, o: Electrical) {{}} analog for Slewing {{ let z = slew(3.0 * v(a), Some(0.5M)); i(o) +> -z; }}
+            module Top() {{
+                signal a: Electrical; let source = Ramp(a);
+                signal x: Electrical; let rx = Res(x, gnd); let g = Gain(a, x);
+                {between}
+                signal y: Electrical; let ry = Res(y, gnd); let l = Slewing({reads}, y);
+                {after}
+            }}"
+        ))
+    }
+
+    /// What the last row of the column of d(`signal`)/d(`param`) holds: the derivative, or the code in its place.
+    fn last(design: &WrittenDesign, signal: &str, param: &str) -> Result<f64, String> {
+        let request = RequestOverrides {
+            analysis: Some("transient".into()),
+            stop: Some(2e-6),
+            gradients: Written::list(&[param]),
+            print: Written::list(&[signal]),
+            ..RequestOverrides::default()
+        };
+        let spec = design.spec(request);
+        let run = GradientRun::of(Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+        let column = format!("d(Top.{signal})/d(Top.{param})");
+        let at = run.table.columns.iter().position(|name| *name == column).unwrap_or_else(|| panic!("no column `{column}` in {:?}", run.table.columns));
+        match &run.table.rows.last().expect("a row")[at] {
+            TableCell::Real(value) => Ok(*value),
+            TableCell::Text(code) => Err(code.clone()),
+            other => panic!("a derivative or a code, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn an_event_takes_the_derivative_only_by_a_param_that_moves_what_it_reads() {
+    // §23.3. `k` moves `x` alone, so an event that reads the ramp keeps every derivative by `k`: d(x)/dk is v(a) = 2 at 2 us. It
+    // does so whether the event reads the ramp itself or through a second module
+    let copy = "signal w: Electrical; let rw = Res(w, gnd); let c = Gain(a, w);";
+    for (between, reads) in [("", "a"), (copy, "w")] {
+        let found = SlewDesign::last(&SlewDesign::design(between, reads), "x", "g.k").unwrap_or_else(|code| panic!("`{reads}`: {code}"));
+        GradientRun::holds(2.0, found, reads);
+    }
+    // an event that reads `x`, or a copy of it in a second module, is one `k` moves: its output has no derivative by `k`
+    let of_x = "signal w: Electrical; let rw = Res(w, gnd); let c = Gain(x, w);";
+    for (between, reads) in [("", "x"), (of_x, "w")] {
+        let found = SlewDesign::last(&SlewDesign::design(between, reads), "y", "g.k");
+        assert!(matches!(&found, Err(code) if code == "E0807" || code == "E0808"), "`{reads}`: {found:?}");
+    }
+    // the slope of the ramp moves what the event reads and `x` both: neither output keeps a derivative by it
+    let design = SlewDesign::design("", "a");
+    for signal in ["x", "y"] {
+        let found = SlewDesign::last(&design, signal, "source.s");
+        assert!(matches!(&found, Err(code) if code == "E0807" || code == "E0808"), "d({signal})/d(source.s): {found:?}");
+    }
+}
+
+#[test]
+fn a_crossing_read_through_a_let_moves_with_the_params_that_move_the_let() {
+    // the crossing of `seen - 1.5`, beside a slew of the ramp. Of the ramp, `seen = 3 v(a)` fires at v(a) = 0.5 whatever `k` is,
+    // where d(x)/dk is that 0.5 and d(a)/dk is 0. Of `x`, `seen = v(x)` fires where k v(a) = 1.5: d(x)/dk is 0 there and
+    // d(a)/dk is -1.5 / k^2
+    for (seen, of_x, of_a) in [("3.0 * v(a)", 0.5, 0.0), ("v(x)", 0.0, -0.375)] {
+        let design = SlewDesign::watched(seen);
+        let run = design.transient(2e-6, "g.k");
+        let [x, a] = run.entries() else { panic!("one entry of each field: {:?}", run.entries()) };
+        GradientRun::entry_holds(x, of_x);
+        GradientRun::entry_holds(a, of_a);
+    }
+}
+
 #[test]
 fn a_margin_of_a_node_that_stands_still_has_a_gradient_beside_one_that_moves() {
     let run = WrittenDesign::of(STILL_BESIDE_MOVING).transient(3e-6, "c");
@@ -963,4 +1098,38 @@ fn a_clamp_that_a_param_of_zero_does_not_reach_is_no_corner() {
     GradientRun::entry_holds(second, -1.85e-3);
     // where the clamp is at 0 it is a corner
     assert_eq!(corner.value.as_ref().err().map(NoGradient::code), Some("P0010"), "{corner:?}");
+}
+
+/// A BSIM3 v3.2 of the default `acm` 0 in conduction, its drain behind 1 kOhm.
+const WIDTH: &str = "\
+use std::spice::bsim::Bsim3V32;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+module Top() {
+    signal supply: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = VoltageSource { dc: Some(1.0) }(supply, gnd);
+    let v2 = VoltageSource { dc: Some(3.0) }(g, gnd);
+    let r1 = Resistor { r: 1000.0 }(supply, d);
+    let m0 = Bsim3V32 { w: 1e-6, l: 1e-6 }(d, g, gnd, gnd);
+}
+";
+
+#[test]
+fn the_width_of_a_bsim3v32_of_acm_0_is_written_and_has_a_gradient() {
+    // §11 rule 3: under `acm` 0 no selector reads `w`, so a host writes it and takes a gradient by it
+    let design = WrittenDesign::of(WIDTH);
+    let drain = |width: f64| {
+        let spec = design.spec(RequestOverrides { analysis: Some("op".into()), print: Written::list(&["d"]), ..RequestOverrides::default() });
+        let mut session = Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        session.set("m0.w", HostValue::Real(width), At::Start).unwrap_or_else(|f| panic!("{f}"));
+        GradientRun::of_point(&session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")), "Top.d")
+    };
+    let spec = design.spec(RequestOverrides { analysis: Some("op".into()), print: Written::list(&["d"]), gradients: Written::list(&["m0.w"]), ..RequestOverrides::default() });
+    let run = GradientRun::of(Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    let step = 1e-10;
+    let difference = (drain(1e-6 + step) - drain(1e-6 - step)) / (2.0 * step);
+    assert_ne!(difference, 0.0, "the width moves the drain");
+    GradientRun::holds(difference, GradientRun::real(&run.table.rows[0][2]), "by the width");
 }

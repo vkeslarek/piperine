@@ -39,7 +39,7 @@ Note on `Run compactmodel`: opt-in and heavy: the scale spike at 300, 1 000 and 
 **Run gapscompact**: `(! grep -q 'found by .spice-models. T17' GAPS.md) && grep -q 'closed by .front-end-scaling.' GAPS.md && echo COMPACT ROWS CLOSED`
 **Run profileclosed**: `(! grep -q '| open |' .specs/features/front-end-scaling/profile-100k.md) && echo PROFILE CLOSED`
 **Run gaps**: `(! grep -q '^| V19 |' GAPS.md) && echo V19 CLOSED`
-**Run python**: `rm -f /var/tmp/piperine-python-fes-wheels/*.whl && CARGO_TARGET_DIR=/var/tmp/piperine-python-fes-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-fes-venv/bin/maturin build --manifest-path /home/keslarek/Git/piperine-fes/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-python-fes-wheels && /var/tmp/piperine-python-fes-venv/bin/pip install --quiet --force-reinstall --no-deps /var/tmp/piperine-python-fes-wheels/*.whl && cd /var/tmp && /var/tmp/piperine-python-fes-venv/bin/pytest -v -p no:cacheprovider /home/keslarek/Git/piperine-fes/crates/piperine-python/tests/test_host_surface.py`
+**Run python**: `rm -f /var/tmp/piperine-python-fes-wheels/*.whl && CARGO_TARGET_DIR=/var/tmp/piperine-python-fes-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-fes-venv/bin/maturin build --profile dev --manifest-path /home/keslarek/Git/piperine-fes/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-python-fes-wheels && /var/tmp/piperine-python-fes-venv/bin/pip install --quiet --force-reinstall --no-deps /var/tmp/piperine-python-fes-wheels/*.whl && cd /var/tmp && /var/tmp/piperine-python-fes-venv/bin/pytest -v -p no:cacheprovider /home/keslarek/Git/piperine-fes/crates/piperine-python/tests/test_host_surface.py`
 Note on `Run python`: the Python host held to the Rust host by `host_surface.tsv` (FS-NN AC 2): the maturin build of the installed wheel, then the host-surface pytest, as `python-host` runs it. Not a timing run; it builds in its own target directory and does not need the quiet protocol.
 **Run workspace**: `cargo test --workspace 2>&1 | tee /dev/stderr | (! grep -qE '^(test result: FAILED|error)') && echo WORKSPACE PASS`
 
@@ -1647,7 +1647,7 @@ Proof: run transpile | test a_fused_unit_reads_its_rows_from_the_table ... ok
 Proof: run transpile | test a_short_or_foreign_table_is_a_fault_that_names_the_section ... ok
 
 **C28** - A changed table is another cache entry. (FS-13, FS-P4 AC 5)
-Proof: run transpile | test a_changed_table_is_another_cache_entry ... ok
+Proof: run transpile | test each_input_of_the_text_changes_the_key ... ok
 
 **C29** - The build stage of a cold open is at most 8 s at 100 000, for every series. (FS-14, FS-P4 AC 6)
 Proof: run compileheavy | GATE FS-P4.6 all worst of 6 PASS

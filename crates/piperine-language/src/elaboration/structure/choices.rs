@@ -6,11 +6,13 @@
 //! (`ConstEval::taken_arm`), and an `if let` as the `match` of one pattern it is. The names the pattern of the taken arm binds are
 //! constants of that arm: its placements and its code read what they hold ([`ReducedArm`]), the condition of a choice inside it too.
 
+use super::chosen_arms::Evaluating;
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::TypeConstant;
 
 use super::structural::StructuralParamReads;
+use super::function_reads::{FunctionReads, ReadStep};
 use super::StructureLowering;
 use crate::elaboration::constants::{ArmValue, Bindings, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -91,10 +93,11 @@ impl StructureLowering<'_, '_, '_> {
         match self.state.design.expression_node(choice).kind.clone() {
             BodyExpressionKind::If { condition, .. } => match self.state.design.expression_node(condition).kind {
                 BodyExpressionKind::Let { pattern, expression } => {
-                    if !self.reads_known(bindings, expression) {
+                    let alone = if self.state.design.reads_the_variant_alone(pattern) { vec![ReadStep::Variant] } else { Vec::new() };
+                    if !self.reads_known(bindings, (expression, &alone)) {
                         return None;
                     }
-                    let taken = self.state.constants.taken_let(pattern, expression, bindings)?;
+                    let taken = self.state.constants.past_unbound(|constants| constants.taken_let(pattern, expression, bindings))?;
                     Some(self.arm_with_names(expression, taken.position, taken.names))
                 }
                 _ => match self.constant_of(bindings, condition)? {
@@ -103,10 +106,11 @@ impl StructureLowering<'_, '_, '_> {
                 },
             },
             BodyExpressionKind::Match { scrutinee, arms } => {
-                if !self.reads_known(bindings, scrutinee) {
+                let part = FunctionReads::new(self.state.design, self.state.types).scrutinee_part(&arms);
+                if !self.reads_known(bindings, (scrutinee, &part)) {
                     return None;
                 }
-                let taken = self.state.constants.taken_arm(scrutinee, &arms, bindings)?;
+                let taken = self.state.constants.past_unbound(|constants| constants.taken_arm(scrutinee, &arms, bindings))?;
                 Some(self.arm_with_names(scrutinee, taken.position, taken.names))
             }
             _ => None,
@@ -213,15 +217,18 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The value of `expression` over `bindings`, when it reads only constants and params `bindings` holds.
     fn constant_of(&mut self, bindings: &Bindings, expression: BodyExpressionId) -> Option<TypeConstant> {
-        if !self.reads_known(bindings, expression) {
+        if !self.reads_known(bindings, (expression, &[])) {
             return None;
         }
-        self.state.constants.value(expression, bindings).ok()
+        self.state.constants.past_unbound(|constants| constants.value(expression, bindings)).ok()
     }
 
-    /// Whether `expression` reads only constants, and params and names of taken arms `bindings` holds.
-    fn reads_known(&self, bindings: &Bindings, expression: BodyExpressionId) -> bool {
-        let read = StructuralParamReads::new(self.state.design, self.state.types).knowing(bindings).of(expression);
-        read.is_some_and(|read| read.iter().all(|param| bindings.get(*param).is_some()))
+    /// Whether the part `part` of `expression` reads only constants, and parts of params and names of taken arms `bindings`
+    /// holds.
+    pub(super) fn reads_known(&mut self, bindings: &Bindings, (expression, part): (BodyExpressionId, &[ReadStep])) -> bool {
+        let state = &mut self.state;
+        let decisions = Evaluating::new(&mut state.constants);
+        let read = StructuralParamReads::new(state.design, state.types).knowing(bindings).choosing(&decisions, bindings).of_part(expression, part);
+        read.is_some_and(|read| read.are_known_to(bindings))
     }
 }

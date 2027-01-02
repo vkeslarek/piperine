@@ -10,8 +10,7 @@ use crate::fusion_source::{CLOCK, FusionSource, TOGGLE};
 struct ExclusionDesigns;
 
 impl ExclusionDesigns {
-    /// `(design, instance, exclusion)` for each exclusion of step 1 a source can hold. `ReadsHorizon` has no MSL
-    /// form (spec R7: no MSL code reads `HORIZON`) and `Foreign` names a device the IR does not hold.
+    /// `(design, instance, exclusion)` for each exclusion of step 1 a source can hold.
     fn all() -> Vec<(String, &'static str, FusionExclusion)> {
         vec![
             (Self::analog_part(), "Top.probe", FusionExclusion::AnalogPart),
@@ -94,9 +93,7 @@ fn every_exclusion_leaves_its_instance_out_with_its_reason() {
     let texts: Vec<String> = [
         FusionExclusion::AnalogPart,
         FusionExclusion::DelayedCommit,
-        FusionExclusion::ReadsHorizon,
         FusionExclusion::ResolvedNet,
-        FusionExclusion::Foreign,
         FusionExclusion::TimerOrSettle,
         FusionExclusion::ArrayCarrier,
         FusionExclusion::SessionParameter,
@@ -109,10 +106,8 @@ fn every_exclusion_leaves_its_instance_out_with_its_reason() {
     .iter()
     .map(FusionExclusion::text)
     .collect();
-    assert_eq!(texts[2], "reads `HORIZON`");
-    assert_eq!(texts[4], "a foreign device");
-    assert_eq!(texts[8], "`Top.q` is also written outside its domain");
-    assert_eq!(texts[9], "fusing it closes a loop through `Top.y`");
+    assert_eq!(texts[6], "`Top.q` is also written outside its domain");
+    assert_eq!(texts[7], "fusing it closes a loop through `Top.y`");
     let mut distinct = texts.clone();
     distinct.sort();
     distinct.dedup();

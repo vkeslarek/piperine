@@ -159,7 +159,8 @@ argument, a generation range or condition, an array length, a param default and 
   `gnd` connects to a port of any continuous nature (§6).
 - **§8.1.11** An `out` port **MUST** be connected to a carrier the parent may hand to one driver: a
   signal of the parent, an `out` port of the parent, or an element or bundle field of one. It takes
-  no expression. The instance then holds the drive, and §5.2 forbids a second one.
+  no expression. The instance then holds the drive, and §5.2 forbids a second one. A node or `gnd` among the elements of an array
+  connected to a port of carriers is `E0250`, as at a single port.
 - **§8.1.12** An `in` port takes a carrier or a discrete expression (§8.2.10). An expression there
   is an anonymous definition of the parent (§8.2.9). An expression of a stage later than `discrete`
   there is `E0316` at the call, written there or reached through a `let`, a function or a result
@@ -172,9 +173,9 @@ argument, a generation range or condition, an array length, a param default and 
   (`E0324`); `E0811` is said of an **operator** named as the top, that is, a module with a result, whose operands the host
   cannot drive as a source.
 
-> **Amendment.** (question 12, decided 2026-12-24 by delegation) §8.1.1: a `where` that is false is always `E0317`, that of a module as that of a param; `E0304` is only the `where` of a module that is no `bool` expression over const generics and params. *(PARA REVISÃO)*
+> **Amendment.** (question 12, decided 2026-12-24 by delegation) §8.1.1: a `where` that is false is always `E0317`, that of a module as that of a param; `E0304` is only the `where` of a module that is no `bool` expression over const generics and params.
 
-> **Amendment.** (question 39, decided 2026-12-24 by delegation) §8.1.11: a range of an array (§1.5.9) is a value: it connects to an `in` port, is `E0314` at an `out` port and is `E0315` at a port of nodes. *(PARA REVISÃO)*
+> **Amendment.** (question 39, decided 2026-12-24 by delegation) §8.1.11: a range of an array (§1.5.9) is a value: it connects to an `in` port, is `E0314` at an `out` port and is `E0315` at a port of nodes.
 
 > **Resolution.** §8.1.7 rejects `= expr` on a port of a continuous nature. A node's starting value
 > is given where the node is declared (§6) or by the host's nodeset (§18), so that it is given once.
@@ -205,19 +206,26 @@ argument, a generation range or condition, an array length, a param default and 
   (§8.1.16), the template at the head of a placement and every condition, index and call that
   chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). The index of a generation `for` may stand
   in each of these positions too, as its value in the iteration (§3.9.2); what the loop declares is an array, whose elements have one
-  type (§8.2.23) *(PARA REVISÃO)*. Whether the
-  `max` of a `delay` is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
-  read to decide it is structural, the value of a given `max` stays at row 15 (`analysis`, §14.6.2), and a
-  `max` whose presence is not settled before the run is `E0452` at the `td`. A param read to decide it is
-  one that a branch toward the `max` reads (a condition, a scrutinee, a pattern test or a guard of an arm,
+  type (§8.2.23). Whether an
+  optional argument of an intrinsic item is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
+  read to decide it is structural, and one that is not settled before the run is `E0452`. A param read to decide it is
+  one that a branch toward the argument reads (a condition, a scrutinee, a pattern test or a guard of an arm,
   an operand of `&&` or `||`) on some path, whatever the other params hold, and it is structural even
   when every arm gives the same presence: `if k { Some(w) } else { Some(w * 2.0) }` makes `k` structural
   and not `w`. Nothing
   else makes one structural: the class of the conditional `if` reads this classification and does
   not feed it. A param read through an instance (`g.n`, §8.2.8) in such a position is structural in the
-  module of `g`, as one read there is (PARA REVISÃO, 2026-12-23). One reader is not of this kind and is kept as it is: a param that alone selects the
+  module of `g`, as one read there is. One reader is not of this kind and is kept as it is: a param that alone selects the
   kind of a branch is structural (§11 rule 3), which is **exception** 11. A structural param is fixed at elaboration; a host
   `set` of it during a run is refused (§8.1.24).
+
+  A param is structural by the part that is read. Of a param whose type is an enum, which variant it holds is one part
+  and what the variant carries is another. A position of this rule that reads only which variant it is (a pattern that
+  binds nothing of what the variant carries, or a call of a function whose body reads no more of that argument) makes
+  the **variant** structural, and what it carries stays a value of the run: a host reads it, sets it, sweeps it and
+  differentiates by it as any param. For an optional param the variant is whether it is given: `p.is_some()` in a
+  condition that chooses structure fixes that `p` is given, and `p.unwrap()` beside it reads the value the run holds. A
+  position that reads what the variant carries makes the param structural whole.
 - **§8.1.3** Units, param name aliases, Monte Carlo distributions, nodesets and "exclude from gradients" are
   not model text. `///` documents a param (§21). The rest belongs to the host session (§23).
 - **§8.1.15** A param's type is a value type. A module's name is one (§8.4). A param is never a
@@ -285,7 +293,9 @@ argument, a generation range or condition, an array length, a param default and 
   and every dependent `where` is checked again. A `set` that violates a `where` is refused (§23).
   Params given together (those of one run request, or of one point of a batch) are written together:
   each `where` is checked once, on the values they leave (§23.1 rule 6).
-- **§8.1.24** A host `set` of a structural param during a run is refused. The host re-elaborates.
+- **§8.1.24** A host `set` of a structural param during a run is refused. The host re-elaborates. Of a param whose variant
+  alone is structural (§8.1.2), a `set` that keeps the variant is a `set` of a value and is taken; one that changes it
+  (a value for a param that was not given, `None` for one that was) is refused as a `set` of a structural param.
 - **§8.1.25** An operand is evaluated as §8.3.1 states. It has no storage and no events.
 
 **Errors**
@@ -378,7 +388,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
   event positions (§13); an expression that calls `emit` only where `emit` is allowed (§19).
 - **§8.2.18** Inside a block or a function, an immutable `let` is the same rule read in one place.
 
-> **Amendment.** (question 24, decided 2026-12-24 by delegation) §8.2.14: the `E0180` of a pattern that is no identifier is confirmed. *(PARA REVISÃO)*
+> **Amendment.** (question 24, decided 2026-12-24 by delegation) §8.2.14: the `E0180` of a pattern that is no identifier is confirmed.
 
 > **Resolution.** §8.2.11 requires unique names even across the arms of one generation `if`. A
 > module variant is selected with a template (§8.4), not with two items of one name.
@@ -386,7 +396,6 @@ expression" survive only as a reading of that order: a **discrete expression** i
 > **Resolution.** §8.2.14: when a module has a result, the `let` name reads the result, and member
 > access applies to that value first: a member the type of the result has is that member. Any other name is a `pub` item of the
 > module, read as that of any instance (§8.2.8). The host reaches every `pub` item by path (§21; G.48), one a member hides included.
-> *(PARA REVISÃO: question 31, decided 2026-12-24 by delegation)*
 
 **Static semantics: definitions**
 
@@ -471,23 +480,22 @@ expression" survive only as a reading of that order: a **discrete expression** i
   denotes the current iteration's element. The `for` runs over what a `for` of a function does (§1.8.9): a range, an array or an
   iterator, in order, its pattern binding the parts of each element as constants of the iteration. The elements of an array have
   one type, so the type of a signal declared in the loop **MUST NOT** read the index of the loop, directly or through a `let`
-  (`E0188`): `for i in 1..3 { signal s: Bit<UInt<{ i }>> = 0; }` *(PARA REVISÃO)*.
+  (`E0188`): `for i in 1..3 { signal s: Bit<UInt<{ i }>> = 0; }`.
 - **§8.2.24** An item declared in a generation `if` exists only when its arm is elaborated. A
   reference to an item that does not exist is an elaboration error.
 - **§8.2.8** `pub` on an item makes it visible to the parent as `inst.name`. Of an instance whose module has a result, the name reads
-  the result (§8.2.14); a member the result's type does not have is a `pub` item of the module *(PARA REVISÃO)*. A parent **MAY** read
+  the result (§8.2.14); a member the result's type does not have is a `pub` item of the module. A parent **MAY** read
   a public carrier, a public param or a public named expression, probe a public node, and attach its
   own branches to a public node. A parent never writes a child's drive and never contributes to a
   child's branch. Without `pub`, an item is invisible to other models. The host observes everything
   (§21). Where a constant is needed (Appendix B.2.1, rows 1 and 8), a param or a named expression of a
   placed instance is one: it has the value the placement gives it, in any order of the source; items
   that need one another are `E0332`, and one that reads a value of the run is refused with the code of
-  the row, `E0188` for row 1 and `E0321` for row 8 (PARA REVISÃO,
-  2026-12-23). The same read goes through the children of a child, at any depth (`p.mid.c0.sn`,
+  the row, `E0188` for row 1 and `E0321` for row 8. The same read goes through the children of a child, at any depth (`p.mid.c0.sn`,
   `bank.cells[1].c0.q`): each name of the path **MUST** be `pub` in its module, and the item at its
   end reads as it does one level down, a `pub let` in the reader's context. The one item read
   without `pub` is a named `let` at the top level of an `analog` block of the child, at
-  `inst.analog.name` (§11 rule 6; PARA REVISÃO, SM-29): the path is the one the host reads (§21
+  `inst.analog.name` (§11 rule 6): the path is the one the host reads (§21
   rule 5), a placement under a generation `if` or in an array reads as any item does, and the
   value is the one the child's block computes, in every analysis and at the iterate of the solve,
   with its derivatives. A parent's own `analog` block reads it too. The reader computes it from
@@ -502,18 +510,18 @@ expression" survive only as a reading of that order: a **discrete expression** i
   reads, takes a literal or a default param of the
   child at its value at elaboration, so a host write of such a param after the session opened is
   `E0803` naming the reader, as is one of a param of an instance between the two that the placement of the child
-  passes on; a run param of either, or of one leaf of it, reaches every reader, at any depth (PARA REVISÃO, SM-29).
+  passes on; a run param of either, or of one leaf of it, reaches every reader, at any depth.
 
-> **Amendment.** (question 52, decided 2026-12-24 by delegation) §8.2.8: a bound param value that reads a value of the run is `E0321`, the code of row 8 of Appendix B.2.1; a const argument is `E0188`, the code of row 1. *(PARA REVISÃO)*
+> **Amendment.** (question 52, decided 2026-12-24 by delegation) §8.2.8: a bound param value that reads a value of the run is `E0321`, the code of row 8 of Appendix B.2.1; a const argument is `E0188`, the code of row 1.
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
 > `for k in 2..5` makes elements 0 to 2. F.3 reads `bank.cells[3][5]` this way.
 
 > **Resolution.** §8.2.7: a value of an array type holds every element of the type, and a gap has none to give, so a gapped
-> array is used by its elements. *(PARA REVISAO: `spec-closure` T324, ruled by the coordinator.)*
+> array is used by its elements.
 
 > **Resolution.** §8.2.23 and §8.1.15: a generation `for` is the one `for` of the language run at elaboration, and what a param
-> may hold is one list, so neither has a form of its own to refuse. *(PARA REVISAO: `spec-closure` T326.)*
+> may hold is one list, so neither has a form of its own to refuse.
 
 > **Resolution.** §8.2.24 keeps every name visible in the whole body, as for other items, and moves
 > the existence check to elaboration, where the condition's value is known.
@@ -579,7 +587,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 > **Resolution.** §8.2.30 fixes when the delay is read. The source design says only that the delay
 > may depend on the new value.
 
-> **Amendment.** (question 4, decided 2026-12-24 by delegation) §8.2.3: the dependencies of drives through a struct are per field, and per element known at elaboration, so `st.m = st.n + 1; st.n = x;` is no loop and `st.m = st.n; st.n = st.m;` is `E0339`. *(PARA REVISÃO)*
+> **Amendment.** (question 4, decided 2026-12-24 by delegation) §8.2.3: the dependencies of drives through a struct are per field, and per element known at elaboration, so `st.m = st.n + 1; st.n = x;` is no loop and `st.m = st.n; st.n = st.m;` is `E0339`.
 
 **Errors**
 
@@ -589,8 +597,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
 | §1.5 | an assignment to a body `let` (`E0183`, §8.2.12) | elaboration |
 | `E0332` | a `let` reads itself outside §8.3.5 (§8.2.16) | elaboration |
 | `E0333` | the name of an instance without a result used as a value (§8.2.14) | elaboration |
-| §1.2 | the type of a signal declared in a generation `for` that reads the index of the loop (`E0188`, §8.2.23) *(PARA REVISÃO)* | elaboration |
-| §1.5 | a `let` of a placement whose pattern is not an identifier (`E0180`, §8.2.14) *(PARA REVISÃO)* | elaboration |
+| §1.2 | the type of a signal declared in a generation `for` that reads the index of the loop (`E0188`, §8.2.23) | elaboration |
+| §1.5 | a `let` of a placement whose pattern is not an identifier (`E0180`, §8.2.14) | elaboration |
 | `E0335` | two definitions share a level (§8.2.20) | elaboration |
 | `E0336` | a definition, its delay or an anonymous definition reads a stage later than `discrete` (§8.2.5), written there or reached through a function, a `let` or a result | elaboration |
 | `E0337` | a definition's type differs from its target's (§8.2.19, §8.2.6) | elaboration |
@@ -600,7 +608,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 | `E0341` | a nesting of instances beyond the instance-depth limit of Appendix C.2 (§8.2.7) | elaboration |
 | `E0342` | a reference to an item whose generation arm was not elaborated (§8.2.24), a gap of a generated array, a use of one with a gap as a whole, or an index outside one known at elaboration (§8.2.7) | elaboration |
 | `E0343` | `inst.name` or a path `a.b[i].c` names an item that is not `pub` (§8.2.8); a path that names no item is `E0161` (§3.4) | elaboration |
-| `E0460` | a read of `inst.analog.name` whose value the instance alone computes and which has a part that is no `f64` (§8.2.8) *(PARA REVISÃO)* | elaboration |
+| `E0460` | a read of `inst.analog.name` whose value the instance alone computes and which has a part that is no `f64` (§8.2.8) | elaboration |
 | §3 rule 12 | a recursion whose body makes structure (places, contributes, declares) and whose depth is not `const` (`E0126`, §8.2.7) | elaboration |
 | §5.2 | a definition target this module may not drive (§8.2.10): a second drive of a one-driver carrier (`E0220`), any other target (`E0222`); a carrier with both a definition and commits in one module (`E0221`) | elaboration |
 | `E0511` | a loop of resolved drives that still moves after its bounded passes; the diagnostic names the loop's drives (§8.2.3) | run |
@@ -660,13 +668,25 @@ So `let l = Load(a);`, with `Load(p: Electrical) -> f64`, is read as `l` (its re
 
 **An instance of an operator is named like any other**: bound by a `let` it has the `let`'s name, and the host reads its path, its
 params and its branch currents, as it reads and sweeps `i(v1)` and `v1.dc` of an instance of a module with no result.
-`i(v1)`, and the input of a transfer analysis named `v1`, is the flow of the instance's source branch: its
-potential branch, else its switch branch (a potential contribution under a condition, whose private flow is shaped like a potential
-branch's, [§11](part_iv_behavior.md) rule 2), else its one flow contribution, the first in the body's order when it has several of
-the first two; a body with none of the three, or with several flow contributions and neither branch, is `E0801` naming them. The branches are those the `analog` blocks of the instance's own module write: a branch of an instance they place (the state of an `idt` or of a waveform) is that instance's, read by its own path, and the branch that measures a `p.inflow()` ([§6](part_ii_carriers.md) rule 5) is none the source writes. When a branch the module writes has an end on a port of the module, only the branches that do are taken; a node a potential contribution of constant zero makes one with a port ([§11](part_iv_behavior.md) rule 3) is that port here, and `gnd` is no port. *(PARA REVISÃO)* One rule gives the branch to both readers. A transfer analysis excites its input with a unit: a unit potential on a potential or switch branch, and for the one plain flow contribution (a current source, or a load, with no private flow unknown) a unit current leaving the branch's `plus` node and entering its `minus` node, the orientation of the contribution `i(plus, minus) +> x`. The gain of a transfer from a current input is in volts per ampere and its input resistance is the voltage the unit current develops across the branch, `V(minus) - V(plus)`, as SPICE `.tf` reports for a current source. The unit is applied at the two nodes and not through the instance, so the multiplicity of the input (§8.5.6) scales neither: the gain is per ampere that enters the circuit. *(PARA REVISAO: `spec-closure` T791.)*
+A **terminal** of an instance is a port element of a conservative nature: each element of a vector port and each such field
+of a bundle port is one; a discrete port and a port of a signal-flow node are none. `i(v1)` of an instance of **two** terminals is
+the current that enters its first terminal, in declaration order, from outside: the sum of the flows that leave that terminal
+into every branch inside the instance, those of the instances it places included, charge currents and the currents of the
+nodes a connection or a potential contribution of constant zero makes one with the terminal inside. What the placer connects
+to the terminal does not change it: with a terminal tied to `gnd` it is still the current of the instance, and what the
+instance leaks to `gnd` inside is counted only at the terminal it entered by. It is `E0801` when no branch says it: the
+two terminals, or the first one and `gnd`, are one node inside the instance, or no branch reaches the first terminal.
+Of an instance of any other number of terminals, `i(v1)` is the flow of the instance's one source branch, a potential,
+switch or flow branch; a body with none, or with more than one, is `E0801`, naming each by its ends. The input of a transfer
+analysis named `v1` is that one source branch whatever the number of terminals. For a module with a result, an instance whose
+first terminal the placer connects to `gnd` or to the node of the second, and that has more than one branch there, is
+`E0801`: its branches join the placer's body, where they are not told apart. `i(x.p, x.n)` is the flow
+of the branch of `x` written from `p` to `n`, one of whose ends may be `gnd`; it is read wherever `i(x)` is, and is the input of
+a transfer analysis written `x.p, x.n`, a branch between internal nodes among them. The ends are written in the direction the
+branch is written; the other direction is `E0801`. The branches (the one-branch rule) are those the `analog` blocks of the instance's own module write: a branch of an instance they place (the state of an `idt` or of a waveform) is that instance's, read by its own path, and the branch that measures a `p.inflow()` ([§6](part_ii_carriers.md) rule 5) is none the source writes. When a branch the module writes has an end on a port of the module, only the branches that do are taken; a node a potential contribution of constant zero makes one with a port ([§11](part_iv_behavior.md) rule 3) is that port here, and `gnd` is no port. One rule gives the branch to both readers. A transfer analysis excites its input with a unit: a unit potential on a potential or switch branch, and for the one plain flow contribution (a current source, or a load, with no private flow unknown) a unit current leaving the branch's `plus` node and entering its `minus` node, the orientation of the contribution `i(plus, minus) +> x`. The gain of a transfer from a current input is in volts per ampere and its input resistance is the voltage the unit current develops across the branch, `V(minus) - V(plus)`, as SPICE `.tf` reports for a current source. The unit is applied at the two nodes and not through the instance, so the multiplicity of the input (§8.5.6) scales neither: the gain is per ampere that enters the circuit.
 
 The params of an instance of a module with a result are fixed when the design is elaborated: a `set` or a sweep of one is `E0803`, and the
-host gives it a new value through the param of the placer its block reads *(PARA REVISÃO: spec-closure T310)*.
+host gives it a new value through the param of the placer its block reads.
 
 **Static semantics**
 
@@ -692,7 +712,7 @@ host gives it a new value through the param of the placer its block reads *(PARA
   | a definition, an anonymous definition (12) | yes | the result admits at most `discrete` (`E0336`; §8.2.5) |
   | a connection or operand of another placement (13, 20) | yes | an `in` port argument is an anonymous definition |
   | an `analog` block (23) | yes |  |
-  | an arm of a conditional `if` or `match`, in a body `let`, an operand or an `analog` block (20, 23) | yes | placed once whatever the condition, which chooses only the value read and is not structural (§8.1.2): `if fitted { idt(x) } else { laplace_nd(x, n, d) }` places both, each runs in every solve and its state moves at every step, whether `fitted` reads a param or a probe. One arm alone is placed by a generation `if` over a structural param at the statement level of the body (row 3, §8.2.7, §8.2.24) (PARA REVISÃO, 2026-12-22) |
+  | an arm of a conditional `if` or `match`, in a body `let`, an operand or an `analog` block (20, 23) | yes | placed once whatever the condition, which chooses only the value read and is not structural (§8.1.2): `if fitted { idt(x) } else { laplace_nd(x, n, d) }` places both, each runs in every solve and its state moves at every step, whether `fitted` reads a param or a probe. One arm alone is placed by a generation `if` over a structural param at the statement level of the body (row 3, §8.2.7, §8.2.24) |
   | the event of an `on` (20) | yes | one instance per reaction |
   | a `fn`, a method, a closure (24); a reaction body (22) | no | `E0350`, the code of every placement there, an event source (`at`) included; a function places no instance (§3 rule 4) |
   | a loop whose trip count is not `const` and whose body places (18) | no | loops over params and constants are unrolled, one instance each; any other loop is `E0416` (§11 rule 12; `E0351` stays retired) |
@@ -705,16 +725,15 @@ host gives it a new value through the param of the placer its block reads *(PARA
   expression reads that input other than through a carrier of the module. A result that reads only
   the module's own carriers goes through unknowns of the module, so an instance **MAY** read its own
   result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A `let` whose value holds the instance and
-  more, `let y = 2.0 * idt(f(y));`, reads itself as an `f64`, and a value of another type is `E0180` *(PARA REVISÃO: spec-closure
-  T313)*. A cycle of
+  more, `let y = 2.0 * idt(f(y));`, reads itself as an `f64`, and a value of another type is `E0180`. A cycle of
   named expressions, operands and results in which every result has a direct dependence on the
   input it is entered by closes a loop with no unknown in it (`E0353`). The result of
   `last_accepted(q)` has the stage `solve` and has **no direct dependence on `q`**, so
   `charge(q) +> step(last_accepted(q), ..);` is legal feedback.
 - **§8.3.6** **The core is modules and functions.** `noise` and `at` are intrinsic modules of `std::core` (§14), found by the
   identity of their declaration (P1.7); they follow §8.3.1 to §8.3.5 and no others, and the result of each has a direct dependence
-  on its operands. `ddt`, `delay`, `limit`, `convolve`, `cross` and `last_accepted` are intrinsic functions over a carrier (§14
-  rule 3a): they place nothing, and the result of each but `last_accepted` has a direct dependence on the potential of its carrier,
+  on its operands. The functions over a carrier (§14
+  rule 3a) place nothing, and the result of each but `last_accepted` has a direct dependence on the potential of its carrier,
   as a probe's has. `last_accepted`'s has the stage `solve` and none (§14.15).
 - **§8.3.7** Arguments follow the one rule of §3.2: connections and operands are positional, in port-list
   order, and trailing optional operands (those whose type implements `Omittable`) **MAY** be left out or passed by name; a
@@ -836,7 +855,7 @@ written.
   again binds more params, a later binding replacing an earlier one.
 - **§8.4.5** The bound `C: Fn(P)` holds for every module whose port list has the types `P`, in
   order; the bound writes no direction, and each placement is judged against the directions of the module bound
-  (§8.1.11) *(question 71, decided 2026-12-24 by delegation, PARA REVISÃO)*. Port names do not matter. A value of type `C` is a template of such a
+  (§8.1.11) *(question 71, decided 2026-12-24 by delegation)*. Port names do not matter. A value of type `C` is a template of such a
   module. A bound may combine a trait and `Fn(P)`, `N: Mosfet + Fn(Electrical, Electrical)`:
   only a module that declares `impl Mosfet for` it fits (`E0187` otherwise). An input that is a
   bundle carries its view (§7 rules 3 to 5): `Fn(Pipe)` asks for a module that has the bundle as a
@@ -1004,8 +1023,7 @@ multiplicity, and a model reads them. A module that implements `InstanceMultipli
   | what the host reads at a port (`i(d1)`) | is the total |
 
   `count` that is not finite or not positive in a run fails the analysis with `E0105`, naming the instance. A `count` that
-  reads the solution or emits is `E0321`: the number of copies is constant during an analysis. *(The row of `noise` and
-  `E0321` for a `count` are PARA REVISÃO, spec-closure T479.)*
+  reads the solution or emits is `E0321`: the number of copies is constant during an analysis.
 
 > **Resolution.** User decision of 2026-11-23 (generics phase D): `m` and `dtemp` as implicit params, their
 > effective products and sums and the automatic scaling are withdrawn (G.54 is superseded). The run's
@@ -1026,21 +1044,19 @@ multiplicity, and a model reads them. A module that implements `InstanceMultipli
 - **§8.5.9** `#[link("file", model = "name")]` is required. It names the foreign artifact and, when
   the artifact holds several, the model in it. `model` is the only key. A relative path is relative
   to the source file. With no `model`, the artifact **MUST** hold one model; one that holds several is
-  `E0372`, naming them, and so is a `model` the artifact does not hold. *(PARA REVISÃO, pending user
-  review)* A module carries one `#[link]`: a second one is `E0372`, naming both files, and so is a file
+  `E0372`, naming them, and so is a `model` the artifact does not hold. A module carries one `#[link]`: a second one is `E0372`, naming both files, and so is a file
   written as the empty string.
-  *(PARA REVISÃO, pending user review)*
 - **§8.5.10** Ports and params are checked against the foreign descriptor at elaboration: every
   listed param **MUST** exist there with a compatible type, and the ports **MUST** match its
   terminals in number and order. A descriptor param the body does not list keeps its foreign
   default and is no param of the design: §21 lists the params of the body, so a host path to it
-  names no param (`E0801`) and the host reaches it only by listing it in the body. *(PARA REVISÃO)* A host `set` that would change the structure
+  names no param (`E0801`) and the host reaches it only by listing it in the body. A host `set` that would change the structure
   of an extern module is refused like a structural param (`E0803`, §23.1 rule 7); in a `Dc`
   sweep that point re-elaborates the instance. For `"cosim"`, the ports match by position: the descriptor's
   port has the port's layout (field names aside), element count and initial value, where both give one; an
   `out` port is the target of a commit of some reaction of the descriptor, and an `in` port of none; a listed
   param has a descriptor param of its name and layout. A listed param's default is passed to the descriptor
-  as its value. The first difference is `E0373`. *(PARA REVISÃO, pending user review)*
+  as its value. The first difference is `E0373`.
 - **§8.5.11** Port kinds follow the ABI:
 
   | ABI | Ports |
@@ -1054,7 +1070,7 @@ multiplicity, and a model reads them. A module that implements `InstanceMultipli
   producer's unless the port is written `in` or `flip`. A port outside this rule (a node, a carrier of a resolved or
   signal-flow nature, an array of arrays, or a bundle with one such leaf) is `E0374` at the port. A carrier with no
   direction is refused as in every module: an undirected port is `E0310` (§8.1.5) and an undirected bundle field
-  `E0261` (§7 rule 2). *(PARA REVISÃO, pending user review)*
+  `E0261` (§7 rule 2).
 
 - **§8.5.12** An extern module is a module in every other respect: it is placed, templated
   (§8.4), bound by `Fn(P)`, and, when the run sets a temperature or a multiplicity, given those values as the descriptor's `temperature` and `m`; the descriptor keeps its own defaults otherwise.
@@ -1067,7 +1083,7 @@ multiplicity, and a model reads them. A module that implements `InstanceMultipli
 | ABI | Contract |
 | --- | --- |
 | `"osdi"` | The model is an analog block the language did not write, reached through an adapter over the device ABI (§8.5.8). It is loaded at every Newton iteration. Its limiting vetoes convergence (§18). Its state advances on accepted steps. Its params, operating-point variables, noise sources and internal nodes appear in the metadata (§21) under the descriptor's names. The run's temperature and multiplicity are passed as the descriptor's temperature and multiplicity when the run sets them; the descriptor keeps its own defaults otherwise. |
-| `"cosim"` | Every reaction of the descriptor carries `IRREVERSIBLE` (ABI §8.5); one that does not is `E0373` *(PARA REVISÃO, pending user review)*. The foreign simulator is one module in the microstep loop (§15). At a microstep where an input changed, or at a time it asked for, it is given the inputs and returns commits and the next time it wants to run. The commits apply at the next microstep. The requested time is a scheduled time (§17.2). It never probes. It is never advanced into a step that can be rejected, so it needs no rollback. It is reached through the device ABI (§8.5.8). |
+| `"cosim"` | Every reaction of the descriptor carries `IRREVERSIBLE` (ABI §8.5); one that does not is `E0373`. The foreign simulator is one module in the microstep loop (§15). At a microstep where an input changed, or at a time it asked for, it is given the inputs and returns commits and the next time it wants to run. The commits apply at the next microstep. The requested time is a scheduled time (§17.2). It never probes. It is never advanced into a step that can be rejected, so it needs no rollback. It is reached through the device ABI (§8.5.8). |
 
 - **§8.5.13** An `"osdi"` instance follows the first table of §16.2 as an `analog` block does: it
   is evaluated in every kind of solve and linearized in a small-signal sweep.
@@ -1095,8 +1111,8 @@ multiplicity, and a model reads them. A module that implements `InstanceMultipli
 | --- | --- | --- |
 | `E0370` | an extern module with a body item that is not a param, or with a result (§8.5.7); an `extern "intrinsic"` module whose body is not empty (§8.5.17) | elaboration |
 | `E0371` | an ABI string other than `"osdi"` or `"cosim"` | elaboration |
-| `E0372` | `#[link]` missing or repeated, or its file or model cannot be loaded | elaboration; a file or model that cannot be loaded, when the host opens the design, at the extern module *(PARA REVISÃO)* |
-| `E0373` | ports or params that do not match the foreign descriptor (§8.5.10), or a reaction that is not `IRREVERSIBLE` | elaboration (when the host opens the design, at the extern module) *(PARA REVISÃO)* |
+| `E0372` | `#[link]` missing or repeated, or its file or model cannot be loaded | elaboration; a file or model that cannot be loaded, when the host opens the design, at the extern module |
+| `E0373` | ports or params that do not match the foreign descriptor (§8.5.10), or a reaction that is not `IRREVERSIBLE` | elaboration (when the host opens the design, at the extern module) |
 | `E0374` | a port kind the ABI does not allow (§8.5.11) | elaboration |
 | §10 | a behavior block for an extern module (`E0402`) | elaboration |
 
@@ -1174,7 +1190,7 @@ or `name` alone for `name: name`. Without a block, `alias N = M;` binds nothing.
   alias there is `E0382`. `impl Tr for Alias { .. }` and `impl Alias { .. }` are accepted and are an `impl` for the type the alias
   names: its module, with the generic arguments the alias fixes. After `alias F8 = Fifo::<u8>;`, `impl Tr for F8 { .. }` is
   `impl Tr for Fifo<u8> { .. }`: it holds for every instance of `Fifo<u8>`, placed through `F8` or not, and overlaps an `impl` written
-  on that type (`E0187`). *(PARA REVISÃO: the coordinator's ruling of 2026-12-23.)*
+  on that type (`E0187`).
 - **§8.6.12** An alias **MAY** have generic parameters, which it passes to its target:
   `alias Fifo8<T: Repr> = AsyncFifo::<T, 3> { almost_full: 6 };`, placed as `Fifo8::<u8>(…)`.
   Their bounds are checked as a module's are (§3.8).
@@ -1330,5 +1346,7 @@ digital for SweptResistor { on at(tsweep) { done <- true; } }
 | C | discrete carrier, committed from `settle` | no: due at the next one | no | none |
 | D | `now()`, with a carrier change at the corner | at the corner | at the corner | none |
 
-In case C, a host `set` of `r0` during the run does not re-commit `r`'s initial value (§9 rule 4 step 2);
+In case C, the commit costs no restart while `r` changes at every time point by about as much as at the one before (§15 S3);
+a flag that toggles at every time point is followed too, at the cost of short steps and within the truncation tolerance of
+the run (0.7 mV of 1 V, in 2 813 steps, on an RC of 1 µs over 5 µs). A host `set` of `r0` during the run does not re-commit `r`'s initial value (§9 rule 4 step 2);
 the next `settle` commit reads the new `r0`.

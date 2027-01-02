@@ -2,7 +2,8 @@
 //! function of its own (design §12.1 of `front-end-scaling`). `rustc` grows faster than the function it builds; runs
 //! of a bounded size keep each function the size of today's small devices. The statements keep their text and their
 //! order: a run holds the statements of today in sequence, so no expression is reordered and the records are equal bit
-//! for bit.
+//! for bit. The cut serves `rustc`'s front end alone: the runs of a written block are inlined back while they are few
+//! ([`RunInline`]).
 //!
 //! Two functions of a body are split so. `terms_block` keeps its signature, its prelude (the states of the `ddt` and
 //! delay sites, the sums and flags of the structured form) and its tail (the `E0418` checks and the terms array), and
@@ -18,11 +19,13 @@
 //! unread, which costs an argument and changes no value. So a run gives only what is bound where it ends: its own
 //! top-level `let`s and the mutable variables bound before it.
 
+use piperine_ir::ValueType;
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_plan::PlanSource;
 
 use crate::TranspileError;
+use crate::print::analog::written::WrittenBlock;
 use crate::print::{ExpressionPrinter, Text};
 
 use super::AnalogPrinter;
@@ -60,8 +63,38 @@ pub struct BlockParts<'p> {
 
 /// The functions one split prints its runs as: their name and how a run is measured.
 struct RunFamily {
-    /// The name of each run before its index: `terms_block` or `prepared_block`.
+    /// The name of each run before its index: `terms_block`, `prepared_block` or a written block's.
     prefix: &'static str,
+    /// The inlining each run is printed with.
+    inline: RunInline,
+}
+
+/// Whether `rustc` puts a run back into the function that calls it. A block is cut into runs for `rustc`'s front end,
+/// which grows faster than one function; at run time the cut costs a call that takes and gives back every value alive
+/// across it.
+#[derive(Clone, Copy)]
+pub(crate) enum RunInline {
+    /// Each run stays a function at run time: the blocks the dual numbers call too (`terms_block`, `prepared_block`),
+    /// whose dual instances as one function were not measured.
+    Never,
+    /// The runs of a block of at most [`RunInline::MOST_RUNS`] are one function at run time: a written block (its values
+    /// and partials), only ever called in `f64`. Those of a larger one stay functions.
+    Always,
+}
+
+impl RunInline {
+    /// The most runs put back into one function: `rustc`'s optimizer grows far faster than a function, and past this size
+    /// the one function also runs slower than its runs called (measured: 448 runs of the scale spike took 67 s of `rustc`
+    /// put back and 14 s called, and ran 1.6 times longer; the largest device of the library has 117).
+    const MOST_RUNS: usize = 128;
+
+    /// The attribute each run of a split into `runs` is printed with.
+    fn attribute(self, runs: usize) -> &'static str {
+        match self {
+            RunInline::Always if runs <= Self::MOST_RUNS => "#[inline(always)]",
+            RunInline::Always | RunInline::Never => "#[inline(never)]",
+        }
+    }
 }
 
 /// A split function: the lines its caller prints and the runs it calls.
@@ -212,13 +245,13 @@ impl BlockChunks {
     pub const BOUND: usize = 200;
 
     /// The runs of the block of `printer` printed as `parts`, at `printer`'s bound.
-    pub fn new(printer: &AnalogPrinter<'_>, parts: &BlockParts<'_>) -> Result<BlockChunks, TranspileError> {
+    pub(crate) fn new(printer: &AnalogPrinter<'_>, prefix: &'static str, inline: RunInline, parts: &BlockParts<'_>) -> Result<BlockChunks, TranspileError> {
         let BlockParts { params, declared, prelude, units, tail } = *parts;
         let mut known = Self::known_names(printer, params, prelude)?;
         for (name, rust_type) in declared {
             known.insert(name.clone(), KnownName { rust_type: rust_type.clone(), mutable: true, shared: false });
         }
-        let family = RunFamily { prefix: "terms_block" };
+        let family = RunFamily { prefix, inline };
         let parameters = params.iter().map(|(name, _)| name.clone()).collect();
         Ok(Self::split(family, RunPartition { known, parameters, bound: printer.block_bound.max(1), by_lines: false, runs: Vec::new() }, prelude, units, tail))
     }
@@ -235,7 +268,7 @@ impl BlockChunks {
             known.insert(printer.read_name(*source), KnownName { rust_type: printer.block_type(*source)?, mutable: false, shared: false });
         }
         let parameters = reads.iter().map(|(_, source)| printer.read_name(*source)).collect();
-        Ok(Some(Self::split(RunFamily { prefix: "prepared_block" }, RunPartition { known, parameters, bound, by_lines: true, runs: Vec::new() }, &[], units, tail)))
+        Ok(Some(Self::split(RunFamily { prefix: "prepared_block", inline: RunInline::Never }, RunPartition { known, parameters, bound, by_lines: true, runs: Vec::new() }, &[], units, tail)))
     }
 
     /// Whether a block of `units` is split at `bound`: more statements than the bound, or an `if` with an arm over it.
@@ -267,7 +300,7 @@ impl BlockChunks {
             let takes: Vec<String> = run.takes.iter().map(|variable| format!("{}{}: {}", if variable.mutable { "mut " } else { "" }, variable.name, variable.rust_type)).collect();
             t.line("");
             t.line(&format!("// run {k} of the {} runs `{}_<k>`", self.runs.len(), family.prefix));
-            t.line("#[inline(never)]");
+            t.line(family.inline.attribute(self.runs.len()));
             t.line("#[allow(unused_variables, unused_mut)]");
             t.line(&format!("fn {}_{k}<R: RuntimeReal>({}){} {{", family.prefix, takes.join(", "), run.returns()));
             t.indented(|t| {
@@ -303,14 +336,25 @@ impl BlockChunks {
             known.insert(name, KnownName { rust_type: "R".to_string(), mutable: false, shared: false });
         }
         let path = format!("body {}", printer.body.name());
-        for (index, local) in printer.body.locals().iter().enumerate() {
+        for (index, local) in printer.locals.iter().enumerate() {
             if let Some(name) = printer.values.local(index as u32) {
-                known.insert(name.to_string(), KnownName { rust_type: printer.values.rust_type(&local.value_type, &path)?, mutable: local.mutable, shared: false });
+                // a local printed without some parts holds `()` in their place
+                let rust_type = match (&local.value_type, printer.values.left_out_of_local(index as u32)) {
+                    (ValueType::Tuple(parts), Some(out)) => {
+                        let parts = (0..).zip(parts).map(|(at, part)| if out.contains(&at) { Ok("()".to_string()) } else { printer.values.rust_type(part, &path) }).collect::<Result<Vec<_>, _>>()?;
+                        format!("({})", parts.join(", "))
+                    }
+                    (value_type, _) => printer.values.rust_type(value_type, &path)?,
+                };
+                known.insert(name.to_string(), KnownName { rust_type, mutable: local.mutable, shared: false });
             }
         }
         for branch in 0..printer.body.branches().len() as u32 {
             for sum in [printer.direct_sum(branch), AnalogPrinter::charge_sum(branch)] {
-                known.entry(sum).or_insert(KnownName { rust_type: "R".to_string(), mutable: false, shared: false });
+                let tangents = printer.written.iter().flat_map(|written| written.columns_of_sum(&sum)).map(|column| WrittenBlock::variable(&sum, column)).collect::<Vec<_>>();
+                for name in std::iter::once(sum).chain(tangents) {
+                    known.entry(name).or_insert(KnownName { rust_type: "R".to_string(), mutable: false, shared: false });
+                }
             }
         }
         Ok(known)
@@ -383,8 +427,22 @@ impl RunPartition {
         let named: Vec<BTreeSet<String>> = items.iter().map(|item| BlockChunks::names_in(&Self::item_text(item), &self.known)).collect();
         let mut available = scope.outer.clone();
         let mut lines = Vec::new();
+        // the names read after the item at hand: how many of the items still to come read each, those of `scope` kept, so
+        // that the set follows the items in one pass whatever their number
+        let mut pending: BTreeMap<&str, usize> = BTreeMap::new();
+        for name in named.iter().flatten().chain(scope.later) {
+            *pending.entry(name.as_str()).or_insert(0) += 1;
+        }
+        let mut later: BTreeSet<String> = pending.keys().map(|name| name.to_string()).collect();
         for (index, item) in items.iter().enumerate() {
-            let later: BTreeSet<String> = named[index + 1..].iter().flatten().chain(scope.later).cloned().collect();
+            for name in &named[index] {
+                if let Some(count) = pending.get_mut(name.as_str()) {
+                    *count -= 1;
+                    if *count == 0 {
+                        later.remove(name);
+                    }
+                }
+            }
             match item {
                 SequenceItem::Run(run) => lines.extend(self.run(family, run.clone(), &named[index], &later, &available, scope)),
                 SequenceItem::Inline(arms) => lines.extend(self.inline(family, arms, &later, &available)),

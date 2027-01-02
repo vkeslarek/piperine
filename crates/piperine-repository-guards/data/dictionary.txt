@@ -288,6 +288,7 @@ between
 beyond
 bias
 biased
+biases
 bidirectionals
 big
 bigger
@@ -299,6 +300,7 @@ binders
 binding
 bindings
 binds
+binned
 binning
 bipolar
 bistable
@@ -608,6 +610,7 @@ compile
 compiled
 compiler
 compiles
+compiling
 complement
 complete
 completed
@@ -907,6 +910,7 @@ diag
 diagnose
 diagnosed
 diagnoses
+diagnosis
 diagnostic
 diagnostics
 diagonal
@@ -1074,6 +1078,10 @@ element
 elementary
 elements
 eleven
+eliminate
+eliminated
+elimination
+eliminations
 elmore
 else
 elsewhere
@@ -1124,6 +1132,7 @@ equations
 equilibria
 equilibrium
 equivalent
+erase
 error
 errored
 errors
@@ -1382,6 +1391,7 @@ fraction
 fragment
 fragments
 frame
+framed
 frames
 free
 freely
@@ -1467,6 +1477,7 @@ grid
 gridded
 gridless
 ground
+grounded
 group
 grouped
 grouping
@@ -1523,6 +1534,7 @@ held
 help
 helper
 helpers
+helps
 here
 hertz
 hex
@@ -1733,6 +1745,8 @@ irrefutable
 irregular
 irreversible
 is
+island
+islands
 it
 item
 items
@@ -1879,6 +1893,7 @@ lift
 lifts
 lifted
 like
+likely
 limb
 limbs
 limit
@@ -2014,6 +2029,7 @@ mean
 meaning
 meanings
 means
+meant
 measure
 measured
 measurement
@@ -2461,6 +2477,7 @@ points
 poison
 poisoned
 poker
+polarity
 pole
 poles
 policy
@@ -2530,6 +2547,7 @@ procedure
 process
 processes
 processor
+processors
 produce
 producer
 producers
@@ -2706,6 +2724,8 @@ recursively
 redeclared
 redefined
 redirection
+redraw
+reduce
 reduced
 reduction
 reenter
@@ -2977,6 +2997,7 @@ scope
 scopes
 score
 scratch
+screen
 script
 scripted
 scrutinee
@@ -3138,6 +3159,7 @@ slew
 slice
 sliced
 slices
+slip
 slope
 slot
 slots
@@ -3157,6 +3179,7 @@ so
 soft
 solution
 solutions
+solvable
 solve
 solved
 solver
@@ -3312,6 +3335,8 @@ suffix
 suffixed
 suffixes
 sugar
+suggested
+suggestion
 suite
 sum
 summaries
@@ -3443,6 +3468,7 @@ thunk
 thunks
 tick
 ticks
+tie
 tied
 ties
 tight
@@ -3700,6 +3726,7 @@ used
 user
 users
 uses
+usual
 utility
 valid
 validate

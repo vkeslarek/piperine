@@ -19,28 +19,34 @@ pub mod carriers;
 pub mod chunks;
 pub mod inputs;
 pub mod limit;
+pub(crate) mod unread_parts;
 mod open_blocks;
 pub(crate) mod read_tangent;
 pub mod site;
 pub(crate) mod terms_function;
+pub(crate) mod written;
+mod written_terms;
+mod prepared;
 
-use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, ExpressionRead, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
-use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm, PreparedValues};
+use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, ExpressionRead, HistoryRole, HistorySite, HistorySiteId, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
+use piperine_plan::{BodyPlan, FunctionPlan, HistoryNames, PlanMode, PlanSource, PlanTarget, PlanTerm, PreparedValues};
 
 use crate::TranspileError;
 use crate::print::expression::carrier_array::CarrierReadVariables;
 use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use inputs::InputBindings;
-use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
+use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit, RunInline};
 use open_blocks::OpenBlocks;
+use written::WrittenBlock;
+use written_terms::BlockRequest;
 use read_tangent::TangentCall;
 use terms_function::TermsFunction;
-use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, BodyNames};
+use unread_parts::BlockLets;
+use crate::print::{ContributionSums, HistoryPrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, BodyNames, PrintFacts, PrintOptions};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -59,12 +65,23 @@ pub struct AnalogPrinter<'a> {
     /// The accumulators of the structured form of `terms_block`; `None` for a body whose
     /// contributions are all top-level statements and that has no switch branch.
     pub(crate) sums: Option<ContributionSums>,
-    /// The type items of the design, built at the first composite param the printer reads and
-    /// kept for the rest: a real param never builds them.
-    type_items: OnceCell<TypeItems<'a>>,
     /// The most statements one function of the `terms` block holds before the block is split into runs
     /// (`chunks.rs`); `BlockChunks::BOUND` unless a test sets another.
     block_bound: usize,
+    /// Whether the partials of `terms` and `signals` are taken from dual numbers whatever the table holds.
+    dual_partials: bool,
+    /// The block with its partials written, in the printer that prints it; `None` in the printer of the body's own block.
+    pub(crate) written: Option<Rc<WrittenBlock<'a>>>,
+    /// The locals the block this printer prints reads: the body's, or those of the written block.
+    pub(crate) locals: &'a [piperine_ir::Local],
+}
+
+/// One argument of a call of a block at a `RealDual`.
+pub(crate) struct BlockArgument {
+    /// The Rust text of the argument.
+    pub(crate) text: String,
+    /// Whether it is a `RealDual` of the block's width, which gives Rust the block's number type.
+    pub(crate) names_the_real: bool,
 }
 
 /// What a slice of the `analog` block holds: its top-level statements in source order, and the
@@ -77,27 +94,97 @@ pub struct Slice {
     pub sources: BTreeSet<PlanSource>,
 }
 
+/// The statements of a terms block: its units, the names they define, the sums declared with their types, and the lines
+/// that end them.
+type BlockUnits = (Vec<BlockUnit>, BTreeSet<String>, Vec<(String, String)>, Vec<String>);
+
 impl<'a> AnalogPrinter<'a> {
     /// A printer for the body's plan, with analog reads and contribution sums prepared.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
+        Self::sharing(PrintFacts::of(body.ir()), body, plan)
+    }
+
+    /// As [`new`](Self::new), with the facts of the design shared.
+    pub fn sharing(facts: Rc<PrintFacts<'a>>, body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
+        Self::over(facts, body, plan, body.locals(), None)
+    }
+
+    /// A printer of the block whose locals are `locals`, with the tangents of `written` where it is the written one.
+    fn over(facts: Rc<PrintFacts<'a>>, body: Body<'a>, plan: &'a BodyPlan, locals: &'a [piperine_ir::Local], written: Option<Rc<WrittenBlock<'a>>>) -> AnalogPrinter<'a> {
         let sums = ContributionSums::needed(body).then(|| ContributionSums::of(body));
         let names = Rc::new(BodyNames::of(body));
         let printer = |at_solution: bool| {
-            ExpressionPrinter::over(body.ir(), body, names.clone(), body.locals()).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) }).with_differentiated(plan.differentiated_carriers())
+            ExpressionPrinter::over(facts.clone(), body, names.clone(), locals).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) }).with_differentiated(plan.differentiated_carriers())
         };
-        let values = match &sums {
+        let mut values = match &sums {
             Some(sums) => printer(false).with_contribution_sums(sums.clone()),
             None => printer(false),
         };
+        if let Some(written) = &written {
+            values = values.with_written(written.clone());
+        }
         let values = values.with_prepared(plan.prepared());
         let (apart, settled) = (printer(false).without_terms().with_prepared(plan.prepared()), printer(true).without_terms().with_prepared(plan.prepared()));
-        AnalogPrinter { ir: body.ir(), body, plan, values, apart, settled, direct: printer(false).without_terms(), sums, type_items: OnceCell::new(), block_bound: BlockChunks::BOUND }
+        AnalogPrinter { ir: body.ir(), body, plan, values, apart, settled, direct: printer(false).without_terms(), sums, block_bound: BlockChunks::BOUND, dual_partials: false, written, locals }
+    }
+
+    /// The printer of the block with its partials written, when the body's table holds them.
+    pub(crate) fn written_printer(&self) -> Option<AnalogPrinter<'a>> {
+        if self.dual_partials {
+            return None;
+        }
+        let sums = ContributionSums::of(self.body);
+        let written = Rc::new(WrittenBlock::of(self.body, &sums)?);
+        let locals: &'a [piperine_ir::Local] = &written.code.locals;
+        Some(Self::over(self.values.facts.clone(), self.body, self.plan, locals, Some(written)).with_block_bound(self.block_bound))
+    }
+
+    /// The printer of the code of the readouts, when the body's table holds it.
+    pub(crate) fn explicit_node_printer(&self) -> Option<AnalogPrinter<'a>> {
+        if self.dual_partials {
+            return None;
+        }
+        let sums = ContributionSums::of(self.body);
+        let written = Rc::new(WrittenBlock::of_explicit_node_values(self.body, &sums)?);
+        let locals: &'a [piperine_ir::Local] = &written.code.locals;
+        Some(Self::over(self.values.facts.clone(), self.body, self.plan, locals, Some(written)).with_block_bound(self.block_bound))
+    }
+
+    /// The printer of the code that reads noise responses as 0, where the body keeps that in place of its written block.
+    pub(crate) fn quiet_printer(&self) -> Option<AnalogPrinter<'a>> {
+        if self.dual_partials {
+            return None;
+        }
+        let sums = ContributionSums::of(self.body);
+        let written = Rc::new(WrittenBlock::quiet_of(self.body, &sums)?);
+        let locals: &'a [piperine_ir::Local] = &written.code.locals;
+        Some(Self::over(self.values.facts.clone(), self.body, self.plan, locals, Some(written)).with_block_bound(self.block_bound))
+    }
+
+    /// The statements of the `analog` block this printer prints.
+    pub(crate) fn statement_list(&self) -> Vec<StatementId> {
+        match &self.written {
+            Some(written) => written.block(),
+            None => self.body.analog().unwrap_or(&[]).to_vec(),
+        }
+    }
+
+    /// What statement `id` reads: its operands, and in the written block the tangents a contribution adds.
+    pub(crate) fn operands_of(&self, id: StatementId) -> Vec<ExpressionId> {
+        let statement = self.ir.statement(id);
+        let Statement::Contribute { addends, .. } = statement else { return statement.operands() };
+        let taken = || addends.iter().filter(|addend| self.values.takes(addend));
+        let mut operands: Vec<ExpressionId> = taken().map(|addend| addend.value).collect();
+        if let Some(written) = &self.written {
+            operands.extend(taken().flat_map(|addend| written.tangents_of(addend.value)).map(|(_, tangent)| *tangent));
+        }
+        operands
     }
 
     /// The expression printer of a site's own code over `locals`, the site's table of locals (a delay's, a
     /// convolution's closures'): a `Local` read indexes it.
     pub(crate) fn site_values(&self, locals: &[piperine_ir::Local]) -> ExpressionPrinter<'a> {
-        ExpressionPrinter::over(self.ir, self.body, self.values.names.clone(), locals).with_reads(Self::expression_reads(self.body)).with_differentiated(self.plan.differentiated_carriers())
+        ExpressionPrinter::over(self.values.facts.clone(), self.body, self.values.names.clone(), locals).with_reads(Self::expression_reads(self.body)).with_differentiated(self.plan.differentiated_carriers())
     }
 
     /// The expression printer of the code of a function of `mode`.
@@ -129,10 +216,7 @@ impl<'a> AnalogPrinter<'a> {
             stimuli: body.stimuli().iter().map(|s| Text::generated(&format!("{}_stim", s.name))).collect(),
             carriers: body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
             flows: (0..body.branches().len() as u32).map(|b| Self::flow_name(b)).collect(),
-            derivatives: (0..body.derivatives().len() as u32).map(Self::derivative_pin).collect(),
-            delays: (0..body.delays().len() as u32).map(|k| Text::generated(&format!("delay{k}_value"))).collect(),
-            convolutions: (0..body.convolutions().len() as u32).map(|k| Text::generated(&format!("convolution{k}_value"))).collect(),
-            last_accepted: (0..body.last_accepted().len() as u32).map(|k| Text::generated(&format!("last_accepted{k}_value"))).collect(),
+            histories: body.history_sites().iter().map(|(site, _)| (site, HistoryPrinter::output_name(site))).collect(),
             noises: (0..body.noise_sources().len() as u32).map(crate::print::NoisePrinter::input_name).collect(),
             session_parameters: (0..body.session_parameters().len() as u32).map(|k| Text::generated(&format!("simparam{k}"))).collect(),
             param_previous: (0..body.params().len() as u32).map(|p| Self::param_part(body, p, "previous")).collect(),
@@ -172,10 +256,7 @@ impl<'a> AnalogPrinter<'a> {
                 self.body.nodes().get(i as usize).map_or_else(|| Text::generated(&format!("node{i}")), |n| Text::identifier(&n.name))
             }
             PlanSource::BranchFlow(b) => Self::flow_name(b),
-            PlanSource::Derivative(k) => Self::derivative_pin(k),
-            PlanSource::Delay(k) => Text::generated(&format!("delay{k}_value")),
-            PlanSource::Convolution(k) => Text::generated(&format!("convolution{k}_value")),
-            PlanSource::LastAccepted(k) => Text::generated(&format!("last_accepted{k}_value")),
+            PlanSource::History(site) => HistoryPrinter::output_name(site),
             PlanSource::KernelLag(_) => Text::generated("kernel_lag"),
             PlanSource::LimitValue(k) => site(self.body.limits(), k, "limit"),
             PlanSource::StimulusValue(k) => site(self.body.stimuli(), k, "stim"),
@@ -207,6 +288,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::LimitAge(k) => site(self.body.limits(), k, "age"),
             PlanSource::Static => Text::generated("is_static"),
             PlanSource::Time => Text::generated("time"),
+            PlanSource::Tick => Text::generated("tick"),
             PlanSource::Resolution => Text::generated("resolution"),
             PlanSource::Fired(k) => Text::generated(&format!("event{k}_fired")),
             PlanSource::Settle => Text::generated("settle_changed"),
@@ -229,11 +311,6 @@ impl<'a> AnalogPrinter<'a> {
         Text::generated(&format!("{name}_{part}"))
     }
 
-    /// The variable of derivative site `k`'s rate pin: `d0_rate_`.
-    pub(crate) fn derivative_pin(k: u32) -> String {
-        Text::generated(&format!("d{k}_rate"))
-    }
-
     /// The variable of a part of param `p`'s pin: `tol_previous_`, `tol_changed_`.
     pub(crate) fn param_part(body: Body<'_>, p: u32, part: &str) -> String {
         let name = body.params().get(p as usize).map_or_else(|| format!("param{p}"), |x| x.name.clone());
@@ -250,20 +327,20 @@ impl<'a> AnalogPrinter<'a> {
         self.plan.shape().functions.get(k).map_or_else(String::new, |f| f.origin.as_str().to_string())
     }
 
+    /// The sign the term of the operator of `site` gives its input: that of the row `u - op(x) = 0` of a site with a pin, which
+    /// is written on the pin's row, and none for a site whose one term names no pin.
+    pub(crate) fn history_sign(&self, site: HistorySiteId) -> &'static str {
+        if self.plan.history_outputs().is_pinned(site) { "-" } else { "" }
+    }
+
     /// The name of term `t` in the shape: `b0.flow`, `b0.eq`, `b0.charge`.
     pub fn term_name(&self, t: PlanTerm) -> String {
         match t {
             PlanTerm::Flow(b) | PlanTerm::Current(b) => format!("b{b}.flow"),
             PlanTerm::Eq(b) => format!("b{b}.eq"),
             PlanTerm::Charge(b) => format!("b{b}.charge"),
-            PlanTerm::DerivativeRate(k) => format!("d{k}.rate"),
-            PlanTerm::DerivativeState(k) => format!("d{k}.state"),
-            PlanTerm::DelayOutput(k) => format!("delay{k}.value"),
-            PlanTerm::DelayHistory(k) => format!("delay{k}.history"),
-            PlanTerm::ConvolutionOutput(k) => format!("convolution{k}.value"),
-            PlanTerm::ConvolutionHistory(k) => format!("convolution{k}.history"),
-            PlanTerm::LastAcceptedOutput(k) => format!("last_accepted{k}.value"),
-            PlanTerm::LastAcceptedHistory(k) => format!("last_accepted{k}.history"),
+            PlanTerm::HistoryOutput(site) => HistoryNames::name(site, HistoryNames::of(site.operator).output),
+            PlanTerm::History(site) => self.plan.history_outputs().operator_term_name(site),
             PlanTerm::Signal(k) => BodyPlan::signal_term(&self.body.observables().get(k as usize).map_or_else(|| k.to_string(), |observable| observable.host_name())),
         }
     }
@@ -296,18 +373,12 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::Cap(site) => format!("cap:{site}"),
             PlanTarget::Ttol(k) => format!("ttol:{k}"),
             PlanTarget::Etol(k) => format!("etol:{k}"),
-            PlanTarget::DerivativeAbstol(k) => format!("d{k}.abstol"),
+            PlanTarget::HistoryArgument(site, role) => HistoryNames::argument(site, role),
             PlanTarget::NoiseDensity(k) => format!("noise:{k}.PSD"),
             PlanTarget::Trace(k) => format!("trace:{k}"),
             PlanTarget::OperatingPointVariable(k) => self.body.observables().get(k as usize).map_or_else(|| format!("observable {k}"), |x| x.host_name()),
             PlanTarget::Prepared => "prepared:values".to_string(),
-            PlanTarget::DelayTime(k) => format!("delay{k}.history.TIME"),
-            PlanTarget::DelayMaximum(k) => format!("delay{k}.max"),
-            PlanTarget::KernelValue(k) => format!("convolution{k}.history.KERNEL_VALUE"),
-            PlanTarget::SteadyGain(k) => format!("convolution{k}.history.STEADY_GAIN"),
-            PlanTarget::Response(k) => format!("convolution{k}.history.RESPONSE"),
-            PlanTarget::ConvolutionRelativeTolerance(k) => format!("convolution{k}.reltol"),
-            PlanTarget::ConvolutionAbsoluteTolerance(k) => format!("convolution{k}.abstol"),
+            PlanTarget::LeastDelay(after) => format!("after:{}", after.index()),
         }
     }
 
@@ -336,6 +407,9 @@ impl<'a> AnalogPrinter<'a> {
     /// The statements a function of `mode` runs a slice of: the `analog` block, then, for what the host observes, the statements of
     /// the body's observation.
     fn block(&self, mode: PlanMode) -> Vec<StatementId> {
+        if let Some(written) = &self.written {
+            return if mode.is_observation() { written.observed() } else { written.block() };
+        }
         let mut block = self.body.analog().unwrap_or(&[]).to_vec();
         if mode.is_observation() {
             block.extend_from_slice(self.body.observation());
@@ -386,7 +460,7 @@ impl<'a> AnalogPrinter<'a> {
             if !keep {
                 continue;
             }
-            for e in stmt.operands() {
+            for e in self.operands_of(*id) {
                 self.reads(e, mode, &mut needed, &mut sources);
             }
             // a kept statement writes every local it assigns, read later or not: each one's `let` is kept with it
@@ -409,9 +483,35 @@ impl<'a> AnalogPrinter<'a> {
             }
             let mut stack = Vec::new();
             let form = self.ir.expression(e);
+            // a value printed without some parts reads what the parts kept read (`unread_parts`)
+            if mode == PlanMode::Terms && let Some(out) = self.values.left_out_of(e) {
+                match form {
+                    Expression::Tuple(parts) => open.extend((0..).zip(parts).filter(|(at, _)| !out.contains(at)).map(|(_, part)| (*part, block))),
+                    Expression::Call { function, arguments } => {
+                        if let Some(original) = self.ir.function(*function).tangent_of() {
+                            sources.extend(self.values.facts.environment_reads(original).iter().copied().filter_map(Self::environment_source));
+                            open.extend(arguments.iter().take(self.ir.function(original).params().len()).map(|argument| (*argument, block)));
+                        }
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            if let Expression::Field { expression, index } = form
+                && let Expression::Local(local) = self.ir.expression(*expression)
+            {
+                let restored = self.values.demand_part(*local, *index);
+                if !blocks.binds(block, *local) {
+                    locals.insert(*local);
+                }
+                open.extend(self.operands_run(prepared, &restored, sources).into_iter().map(|operand| (operand, block)));
+                continue;
+            }
             match form.own_read() {
                 ExpressionRead::Nothing => {}
                 ExpressionRead::Local(i) => {
+                    let restored = self.values.demand_whole(i);
+                    stack.extend(self.operands_run(prepared, &restored, sources));
                     if !blocks.binds(block, i) {
                         locals.insert(i);
                     }
@@ -445,20 +545,11 @@ impl<'a> AnalogPrinter<'a> {
                 }
                 ExpressionRead::Drives(drives) => sources.extend(drives.iter().map(|c| PlanSource::Carrier(*c))),
                 // a function used as a value reads the environment its closure passes on
-                ExpressionRead::Called(function) | ExpressionRead::Named(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, function).into_iter().filter_map(Self::environment_source)),
+                ExpressionRead::Called(function) | ExpressionRead::Named(function) => sources.extend(self.values.facts.environment_reads(function).iter().copied().filter_map(Self::environment_source)),
                 // what a site reads depends on the mode: it is told with the operands the mode walks, below
                 ExpressionRead::Limit(_) | ExpressionRead::Stimulus(_) => {}
-                ExpressionRead::Derivative(k) => {
-                    sources.insert(PlanSource::Derivative(k));
-                }
-                ExpressionRead::Delay(k) => {
-                    sources.insert(PlanSource::Delay(k));
-                }
-                ExpressionRead::Convolution(k) => {
-                    sources.insert(PlanSource::Convolution(k));
-                }
-                ExpressionRead::LastAccepted(k) => {
-                    sources.insert(PlanSource::LastAccepted(k));
+                ExpressionRead::History(site) => {
+                    sources.insert(PlanSource::History(site));
                 }
                 ExpressionRead::Noise(k) => {
                     sources.insert(PlanSource::NoiseValue(k));
@@ -504,13 +595,13 @@ impl<'a> AnalogPrinter<'a> {
     /// the pin.
     fn operands_run(&self, prepared: Option<&PreparedValues>, run: &[StatementId], sources: &mut BTreeSet<PlanSource>) -> Vec<ExpressionId> {
         let mut operands = Vec::new();
-        for statement in run {
+        for statement in run.iter().filter(|statement| !self.values.drops(**statement)) {
             match prepared.and_then(|prepared| prepared.omitted(*statement)) {
                 Some(Some(_)) => {
                     sources.insert(PlanSource::Prepared);
                 }
                 Some(None) => {}
-                None => operands.extend(self.ir.statement(*statement).operands()),
+                None => operands.extend(self.operands_of(*statement)),
             }
         }
         operands
@@ -528,6 +619,11 @@ impl<'a> AnalogPrinter<'a> {
             ValueEnvironment::Frequency => PlanSource::Frequency,
             ValueEnvironment::Analysis(kind) => PlanSource::Analysis(kind),
         })
+    }
+
+    /// This printer as `options` asks.
+    pub(crate) fn with_options(self, options: PrintOptions) -> AnalogPrinter<'a> {
+        AnalogPrinter { block_bound: options.block_bound, dual_partials: options.dual_partials, ..self }
     }
 
     /// This printer with `bound` statements at most in one function of the `terms` block.
@@ -557,15 +653,46 @@ impl<'a> AnalogPrinter<'a> {
         items.holds_real(ty).then(|| RealLift::new(self.body.ir(), items).expression(ty, name, &format!("RealDual<{slots}>"), 0))
     }
 
-    /// The type items of the design, built once per printer at the first read that needs them.
+    /// The type items of the design.
     fn type_items(&self) -> &TypeItems<'a> {
-        self.type_items.get_or_init(|| TypeItems::new(self.body.ir()))
+        self.values.facts.types()
     }
 
-    /// How many tables of type items the printer has built: none until a composite param or a unit
+    /// How many tables of type items the printer's facts hold: none until a composite param or a unit
     /// enum param is read, then one.
     pub fn type_item_tables(&self) -> usize {
-        usize::from(self.type_items.get().is_some())
+        usize::from(self.values.facts.types_are_built())
+    }
+
+    /// Writes to `t` function `k` of the body, planned as `f`, as the Rust `fn` `name` over its frame, under its comment, which
+    /// names it `label`: `body` holds its lines.
+    pub(crate) fn frame_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, label: &str, name: &str, body: &[String]) {
+        let reads: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
+        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
+        t.line(&format!("// function {k} `{label}`: reads {}; writes {} @ {}", reads.join(", "), writes.join(", "), self.function_origin(k)));
+        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
+        t.indented(|t| body.iter().for_each(|line| t.line(line)));
+        t.line("}");
+    }
+
+    /// The argument of a block for read `s`, named `name`, the read `i` of the plan: a real of its own slot when the block
+    /// differentiates by it, else its value at the block's real.
+    pub(crate) fn block_argument(&self, i: usize, s: PlanSource, name: &str, slots: usize) -> BlockArgument {
+        if i < slots {
+            BlockArgument { text: format!("RealDual::<{slots}>::seeded({name}, {i})"), names_the_real: true }
+        } else {
+            self.argument_beyond_slots(s, name, slots)
+        }
+    }
+
+    /// The argument of a block for read `s`, named `name`, that the block does not differentiate by, at `RealDual<slots>`:
+    /// lifted (`lifted`), as it is (`is_plain`) or a constant.
+    pub(crate) fn argument_beyond_slots(&self, s: PlanSource, name: &str, slots: usize) -> BlockArgument {
+        match self.lifted(s, name, slots) {
+            Some(text) => BlockArgument { text, names_the_real: false },
+            None if self.is_plain(s) => BlockArgument { text: name.to_string(), names_the_real: false },
+            None => BlockArgument { text: format!("RealDual::<{slots}>::constant({name})"), names_the_real: true },
+        }
     }
 
     /// Whether a generic block takes read `s` as it is rather than as a `RuntimeReal` (so it is no
@@ -652,32 +779,10 @@ impl<'a> AnalogPrinter<'a> {
         Text::generated(&format!("b{branch}_charge"))
     }
 
-    /// The inputs of every delay, convolution and last-accepted site a solve reads, bound outside every condition (§14 rule 9), and the
-    /// reads they use.
-    fn site_inputs(&self) -> Result<InputBindings, TranspileError> {
-        let mut inputs = DelayPrinter::new(self).states()?;
-        inputs.extend(ConvolutionPrinter::new(self).states()?);
-        inputs.extend(LastAcceptedPrinter::new(self).states()?);
-        Ok(inputs)
-    }
-
-    /// The expressions `terms` evaluates for the sites a solve reads: each derivative state, delay input, time and bound, convolution
-    /// input and last-accepted input.
-    fn term_inputs(&self) -> Vec<ExpressionId> {
-        let body = self.body;
-        let solved = |source: fn(u32) -> PlanSource, k: usize| self.is_solved(source(k as u32));
-        let mut inputs: Vec<ExpressionId> = body.derivatives().iter().enumerate().filter(|(k, _)| solved(PlanSource::Derivative, *k)).map(|(_, site)| site.state).collect();
-        let delays = body.delays().iter().enumerate().filter(|(k, _)| solved(PlanSource::Delay, *k));
-        inputs.extend(delays.flat_map(|(_, site)| [site.input, site.time].into_iter().chain(site.maximum)));
-        inputs.extend(body.convolutions().iter().enumerate().filter(|(k, _)| solved(PlanSource::Convolution, *k)).map(|(_, site)| site.input));
-        inputs.extend(body.last_accepted().iter().enumerate().filter(|(k, _)| solved(PlanSource::LastAccepted, *k)).map(|(_, site)| site.input));
-        inputs
-    }
-
-    /// Whether the history site whose output `source` reads is one a solve reads, whose input `terms` writes; the others have a
-    /// function of their own (`PlanMode::Output`).
-    pub(crate) fn is_solved(&self, source: PlanSource) -> bool {
-        !self.plan.functions().iter().any(|function| matches!(function.mode, PlanMode::Output(term) if term.output_source() == Some(source)))
+    /// The history sites a solve reads, whose inputs `terms` writes; the others have a function of their own (`PlanMode::Output`).
+    pub(crate) fn solved_sites(&self) -> impl Iterator<Item = (HistorySiteId, &'a HistorySite)> + '_ {
+        let is_output = |id: HistorySiteId| self.plan.functions().iter().any(|function| function.mode == PlanMode::Output(id));
+        self.body.history_sites().iter().filter(move |(id, _)| !is_output(*id))
     }
 
     /// The function `name` that writes the history term of a site only the host reads, for function `k` of the plan, which runs
@@ -686,35 +791,93 @@ impl<'a> AnalogPrinter<'a> {
         OutputPrinter::new(self).function(k, name)
     }
 
-    /// `terms_block` and `terms`, for function `k` of the plan, which runs `PlanMode::Terms`.
+    /// `terms_block` and `terms`, for function `k` of the plan, which runs `PlanMode::Terms`; where the body's table holds
+    /// the partials, the blocks that compute them too (`written_terms.rs`).
     pub fn terms(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k).filter(|f| f.mode == PlanMode::Terms) else {
             return Err(self.unsupported(&format!("function {k} as the terms function")));
         };
-        let mut holders = ContributionSums::holders(self.body);
-        // a trace is kept as a contribution is: it writes what the block's conditions let it
-        holders.extend(TracePrinter::holders(self.body));
-        // and a statement that can fault, a `let` no one reads included: it runs for that effect (§1 rule 11)
-        holders.extend(self.body.analog().unwrap_or(&[]).iter().copied().filter(|id| self.ir.statement_can_fault(*id)));
+        if let Some(quiet) = self.quiet_printer() {
+            return self.split_terms(&quiet, f, k);
+        }
+        match self.written_printer() {
+            Some(written) => self.written_terms(&written, f, k, None),
+            None => {
+                let mut t = Text::new();
+                let reads = self.print_terms_block(&mut t, f, &BlockRequest::values(f))?;
+                t.line("");
+                TermsFunction::new(self, f, &reads).print(&mut t, k)?;
+                Ok(t.item())
+            }
+        }
+    }
+
+    /// Writes the block `request` asks of the terms function `f`, and returns the reads it takes.
+    pub(crate) fn print_terms_block(&self, t: &mut Text, f: &FunctionPlan, request: &BlockRequest) -> Result<Vec<(usize, PlanSource)>, TranspileError> {
+        // the block at 0 gives no charge: its slice reaches nothing a `ddt` addend alone reads
+        self.values.leave_out_charges(request.affine_branches.is_some());
+        let holders = self.holders(request);
+        let statements = self.statement_list();
         // the inputs of the sites that read locals of the block root it too: each is read where the block ends
-        let block_length = self.body.analog().map_or(0, <[StatementId]>::len);
-        let slice = self.slice_before(PlanMode::Terms, &self.term_inputs(), block_length, |id| holders.contains(&id));
-        let states = DerivativePrinter::new(self).states()?;
-        let delays = self.site_inputs()?;
+        let block_length = statements.len();
+        let roots = self.input_roots(request);
+        let unread_parts = BlockLets::of(self.ir, &self.block(PlanMode::Terms), self.prepared_in(PlanMode::Terms)).settle(|unread_parts| {
+            self.values.narrow(unread_parts);
+            let slice = self.slice_before(PlanMode::Terms, &roots, block_length, |id| holders.contains(&id));
+            self.locals_read_in(&slice);
+            self.values.demand()
+        });
+        self.values.narrow(unread_parts);
+        let slice = self.slice_before(PlanMode::Terms, &roots, block_length, |id| holders.contains(&id));
+        let inputs = if request.inputs { HistoryPrinter::new(self).inputs()? } else { InputBindings::default() };
         let mut used: BTreeSet<PlanSource> = BTreeSet::new();
-        used.extend(states.sources.iter().copied());
-        used.extend(delays.sources.iter().copied());
-        used.extend(self.written_reads(f));
+        used.extend(inputs.sources.iter().copied());
+        used.extend(self.written_reads(&request.writes_of(f)));
         // The reads the slice uses, in the plan's order, each with its index in the plan.
         used.extend(slice.sources.iter().copied());
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| used.contains(s)).collect();
-        let mut t = Text::new();
-        self.terms_block(&mut t, f, &slice, &states, &delays, &reads)?;
-        t.line("");
-        TermsFunction::new(self, f, &reads).print(&mut t, k)?;
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        let printed = self.terms_block(t, f, request, &slice, &inputs, &reads);
+        // what is left out is left out of this function alone
+        self.values.narrow(Default::default());
+        self.values.leave_out_charges(false);
+        printed?;
+        Ok(reads)
+    }
+
+    /// The top-level statements the block `request` asks keeps whatever reads them.
+    fn holders(&self, request: &BlockRequest) -> BTreeSet<StatementId> {
+        let statements = self.statement_list();
+        let ir = self.ir;
+        let holds = |id: StatementId, wanted: &dyn Fn(&Statement) -> bool| crate::print::contribution::StatementTree::holds(ir, id, |statement| wanted(ir.statement(statement)));
+        let kept = |id: &StatementId| match &request.affine_branches {
+            // the block at 0 gives the constants and slopes of the affine terms: the contributions to their branches that
+            // add to more than a charge
+            Some(branches) => holds(*id, &|statement| matches!(statement, Statement::Contribute { branch, addends, .. } if branches.contains(branch) && addends.iter().any(|addend| self.values.takes(addend)))),
+            // a trace is kept as a contribution is: it writes what the block's conditions let it; and a statement that can
+            // fault, a `let` no one reads included: it runs for that effect (§1 rule 11)
+            None => holds(*id, &|statement| matches!(statement, Statement::Contribute { .. } | Statement::Trace { .. })) || ir.statement_can_fault(*id),
+        };
+        statements.iter().copied().filter(kept).collect()
+    }
+
+    /// The inputs of the history sites the block `request` asks writes terms from, and their tangents in the written one.
+    fn input_roots(&self, request: &BlockRequest) -> Vec<ExpressionId> {
+        if !request.inputs {
+            return Vec::new();
+        }
+        let mut roots = Vec::new();
+        for (id, site) in self.solved_sites() {
+            for (_, argument) in HistoryPrinter::term_inputs(id, site) {
+                match &self.written {
+                    Some(written) => {
+                        roots.push(written.value(argument));
+                        roots.extend(written.tangents_of(written.value(argument)).iter().map(|(_, tangent)| *tangent));
+                    }
+                    None => roots.push(argument),
+                }
+            }
+        }
+        roots
     }
 
     /// `signals_block` and `signals`, for function `k` of the plan, which runs `PlanMode::Signals`: the slice of the block and of the
@@ -723,20 +886,57 @@ impl<'a> AnalogPrinter<'a> {
         let Some(f) = self.plan.functions().get(k).filter(|f| f.mode == PlanMode::Signals) else {
             return Err(self.unsupported(&format!("function {k} as the function of the readouts")));
         };
-        let values = self.signal_values(f)?;
-        let slice = self.input_slice(PlanMode::Signals, &values);
-        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
-        let outputs = values.iter().map(|value| self.values_in(PlanMode::Signals).expression(*value)).collect::<Result<Vec<_>, _>>()?;
         let mut t = Text::new();
-        t.comment(&format!("{}: the explicit nodes the host reads", Text::body_label(self.body.name())), self.body.origin());
-        t.line(&format!("fn signals_block<R: RuntimeReal>({}) -> [R; {}] {{", self.block_params(&reads)?, values.len()));
-        self.input_block(&mut t, PlanMode::Signals, &values, format!("[{}]", outputs.join(", ")))?;
-        t.line("}");
+        let reads = self.print_signals_block(&mut t, f, None)?;
         t.line("");
-        TermsFunction::of_signals(self, f, &reads, "signals").print(&mut t, k)?;
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        match self.explicit_node_printer() {
+            Some(written) => self.written_signals(&written, &mut t, f, k, &reads)?,
+            None => TermsFunction::of_signals(self, f, &reads, "signals").print(&mut t, k)?,
+        }
+        Ok(t.item())
+    }
+
+    /// Writes the block of the readouts `f`, with the partials `partials` of its values where they are asked, and returns
+    /// the reads it takes.
+    pub(crate) fn print_signals_block(&self, t: &mut Text, f: &FunctionPlan, partials: Option<&[usize]>) -> Result<Vec<(usize, PlanSource)>, TranspileError> {
+        let values = self.signal_values(f)?;
+        let tangents: Vec<Option<ExpressionId>> = partials.unwrap_or(&[]).iter().map(|p| self.signal_tangent(f, &values, *p)).collect::<Result<_, _>>()?;
+        let mut roots = values.clone();
+        roots.extend(tangents.iter().flatten());
+        let slice = self.input_slice(PlanMode::Signals, &roots);
+        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
+        let printer = self.values_in(PlanMode::Signals);
+        let outputs = values.iter().map(|value| printer.expression(*value)).collect::<Result<Vec<_>, _>>()?;
+        t.comment(&format!("{}: the explicit nodes the host reads", Text::body_label(self.body.name())), self.body.origin());
+        let (name, returns, result) = match partials {
+            None => ("signals_block", format!("[R; {}]", values.len()), format!("[{}]", outputs.join(", "))),
+            Some(partials) => {
+                let derived = tangents.iter().map(|tangent| match tangent {
+                    Some(tangent) => printer.expression(*tangent),
+                    None => Ok("R::constant(0.0)".to_string()),
+                });
+                let derived = derived.collect::<Result<Vec<_>, _>>()?;
+                ("signals_partials_block", format!("([R; {}], [R; {}])", values.len(), partials.len()), format!("([{}], [{}])", outputs.join(", "), derived.join(", ")))
+            }
+        };
+        if partials.is_some() {
+            t.line("#[allow(unused_variables, unused_mut, unused_assignments, unused_parens)]");
+        }
+        t.line(&format!("fn {name}<R: RuntimeReal>({}) -> {returns} {{", self.block_params(&reads)?));
+        self.input_block(t, PlanMode::Signals, &roots, result)?;
+        t.line("}");
+        Ok(reads)
+    }
+
+    /// The tangent of partial `p` of the readouts `f`, whose values are `values`, `None` where it is 0.
+    fn signal_tangent(&self, f: &FunctionPlan, values: &[ExpressionId], p: usize) -> Result<Option<ExpressionId>, TranspileError> {
+        let (w, slot) = f.partials[p];
+        let (Some(written), Some(column)) = (self.written.as_ref(), WrittenBlock::column(f.reads[slot])) else { return Ok(None) };
+        // a value the table holds no root of has no tangent in it: 0 there would be a silent wrong value
+        if !written.holds_root(values[w]) {
+            return Err(self.unsupported(&format!("a partial of the write {:?}, whose value the written partials hold no root of", f.writes[w])));
+        }
+        Ok(written.tangent(values[w], column))
     }
 
     /// The value of each explicit node `f` writes the readout of, in write order; any other write is refused.
@@ -745,29 +945,21 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::Term(PlanTerm::Signal(k)) => self.body.observables().get(*k as usize).map(|observable| observable.expression),
             _ => None,
         };
-        f.writes.iter().map(|write| of(write).ok_or_else(|| self.unsupported(&format!("the write {write:?} of the function of the readouts")))).collect()
+        let value = |expression| self.written.as_ref().map_or(expression, |written| written.value(expression));
+        f.writes.iter().map(|write| of(write).map(value).ok_or_else(|| self.unsupported(&format!("the write {write:?} of the function of the readouts")))).collect()
     }
 
-    /// The reads the writes of `f` ask for besides the slice's: the flow a current term passes on, the pins a
-    /// derivative, delay or convolution term passes on, and the nodes (and a switch branch's own flow) an equation reads.
-    fn written_reads(&self, f: &FunctionPlan) -> BTreeSet<PlanSource> {
+    /// The reads the writes of `f` ask for besides the slice's: the flow a current term passes on, the pins the
+    /// output terms of the history sites pass on, and the nodes (and a switch branch's own flow) an equation reads.
+    fn written_reads(&self, writes: &[PlanTarget]) -> BTreeSet<PlanSource> {
         let mut reads = BTreeSet::new();
-        for w in &f.writes {
+        for w in writes {
             match w {
                 PlanTarget::Term(PlanTerm::Current(b)) => {
                     reads.insert(PlanSource::BranchFlow(*b));
                 }
-                PlanTarget::Term(PlanTerm::DerivativeRate(k)) => {
-                    reads.insert(PlanSource::Derivative(*k));
-                }
-                PlanTarget::Term(PlanTerm::DelayOutput(k)) => {
-                    reads.insert(PlanSource::Delay(*k));
-                }
-                PlanTarget::Term(PlanTerm::ConvolutionOutput(k)) => {
-                    reads.insert(PlanSource::Convolution(*k));
-                }
-                PlanTarget::Term(PlanTerm::LastAcceptedOutput(k)) => {
-                    reads.insert(PlanSource::LastAccepted(*k));
+                PlanTarget::Term(PlanTerm::HistoryOutput(site)) => {
+                    reads.insert(PlanSource::History(*site));
                 }
                 PlanTarget::Term(PlanTerm::Eq(b)) => {
                     if let Some(branch) = self.body.branches().get(*b as usize) {
@@ -794,54 +986,84 @@ impl<'a> AnalogPrinter<'a> {
         self.sums.as_ref().is_some_and(ContributionSums::faults)
     }
 
-    /// Writes the generic terms block, including state, delay and contribution calculations.
-    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &InputBindings, delays: &InputBindings, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
-        let mut params: Vec<String> = Vec::with_capacity(reads.len());
+    /// The parameters of a block that reads `reads`: each with its type.
+    fn block_parameters(&self, reads: &[(usize, PlanSource)]) -> Result<Vec<(String, String)>, TranspileError> {
+        let mut params: Vec<(String, String)> = Vec::with_capacity(reads.len());
         for (_, s) in reads {
-            params.push(format!("{}: {}", self.read_name(*s), self.block_type(*s)?));
+            params.push((self.read_name(*s), self.block_type(*s)?));
         }
         // E0418 is a fault of the solve at the iterate: the evaluation at 0 that gives an affine
         // term its constant and slopes reads every pin as 0 and must not raise it
         if self.block_faults() {
-            params.push(format!("{}: bool", Self::exclusive()));
+            params.push((Self::exclusive(), "bool".to_string()));
         }
         // the records of the trace sites
         if !self.body.traces().is_empty() {
             params.push(TracePrinter::parameter(self.body));
         }
-        t.comment(&format!("{}.analog", Text::body_label(self.body.name())), self.body.origin());
-        let returns = if self.block_faults() { format!("Result<[R; {}], Fault>", f.writes.len()) } else { format!("[R; {}]", f.writes.len()) };
-        // the states of the derivative sites come first, outside every condition (§14 rule 9)
-        let mut lines = states.lines.clone();
-        // the input, time and bound of every delay site, outside every condition too (§14 rule 9)
-        lines.extend(delays.lines.iter().cloned());
-        // an input that reads a local of the block comes after the block, which computes the local once
-        let after_block: Vec<String> = states.after_block.iter().chain(&delays.after_block).cloned().collect();
-        // the structured form declares its sums and flags before the statements and checks `E0418` after them
-        let (units, defined, declared, mut tail) = match &self.sums {
+        Ok(params)
+    }
+
+    /// The statements of a block over `slice`, the names they define, the sums they declare and what ends them; the
+    /// declarations of the sums are added to `lines`.
+    fn block_units(&self, slice: &Slice, lines: &mut Vec<String>) -> Result<BlockUnits, TranspileError> {
+        Ok(match &self.sums {
             Some(sums) => {
-                lines.extend(sums.declarations());
-                let declared = sums.declared().into_iter().map(|(name, rust_type)| (name, rust_type.to_string())).collect();
+                let mut declared: Vec<(String, String)> = sums.declared().into_iter().map(|(name, rust_type)| (name, rust_type.to_string())).collect();
+                let mut declarations = sums.declarations();
+                for (name, rust_type) in sums.declared() {
+                    for column in self.written.iter().flat_map(|written| written.columns_of_sum(&name)).filter(|_| rust_type == "R") {
+                        let tangent = WrittenBlock::variable(&name, column);
+                        declarations.push(format!("let mut {tangent} = R::constant(0.0);"));
+                        declared.push((tangent, "R".to_string()));
+                    }
+                }
+                lines.extend(declarations);
                 (self.structured_lines(slice)?, BTreeSet::new(), declared, sums.exclusivity_checks(&Self::exclusive()))
             }
             None => {
                 let (units, defined) = self.shadowed_lines(slice)?;
                 (units, defined, Vec::new(), Vec::new())
             }
-        };
-        tail = after_block.into_iter().chain(tail).collect();
-        let outputs = self.outputs(f, &defined, &mut tail)?;
-        tail.push(if self.block_faults() { format!("Ok([{}])", outputs.join(", ")) } else { format!("[{}]", outputs.join(", ")) });
+        })
+    }
+
+    /// Writes the generic block `request` asks: the inputs of the history sites, then the contributions.
+    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, request: &BlockRequest, slice: &Slice, inputs: &InputBindings, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
+        let params = self.block_parameters(reads)?;
+        t.comment(&format!("{}.analog{}", Text::body_label(self.body.name()), request.about), self.body.origin());
+        let values = format!("[R; {}]", request.writes.len());
+        let pair = request.partials.as_ref().map_or_else(|| values.clone(), |partials| format!("({values}, [R; {}])", partials.len()));
+        let returns = if self.block_faults() { format!("Result<{pair}, Fault>") } else { pair };
+        // the inputs of the history sites come first, outside every condition (§14 rule 9); one that reads a local of the block comes
+        // after the block, which computes the local once
+        let mut lines = inputs.lines.clone();
+        // the structured form declares its sums and flags before the statements and checks `E0418` after them
+        let (units, defined, declared, mut tail) = self.block_units(slice, &mut lines)?;
+        tail = inputs.after_block.iter().cloned().chain(tail).collect();
+        let outputs = self.outputs(&request.writes_of(f), &defined, &mut tail)?;
+        let mut result = format!("[{}]", outputs.join(", "));
+        if let Some(partials) = &request.partials {
+            let derived = self.partial_outputs(f, partials, &defined)?;
+            result = format!("({result}, [{}])", derived.join(", "));
+        }
+        tail.push(if self.block_faults() { format!("Ok({result})") } else { result });
+        let signature = params.iter().map(|(name, ty)| format!("{name}: {ty}")).collect::<Vec<_>>().join(", ");
+        let name = request.name;
+        if request.partials.is_some() {
+            t.line("#[allow(unused_variables, unused_mut, unused_assignments, unused_parens)]");
+        }
         // a block over the bound is printed in runs, each a function of its own (`chunks.rs`)
         if BlockChunks::splits(&units, self.block_bound) {
-            let named: Vec<(String, String)> = params.iter().filter_map(|param| param.split_once(": ").map(|(name, ty)| (name.to_string(), ty.to_string()))).collect();
-            let block = BlockChunks::new(self, &BlockParts { params: &named, declared: &declared, prelude: &lines, units: &units, tail: &tail })?;
-            t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
+            // a block with partials is the written one, called in `f64` alone: its runs are one function at run time
+            let inline = if request.partials.is_some() { RunInline::Always } else { RunInline::Never };
+            let block = BlockChunks::new(self, name, inline, &BlockParts { params: &params, declared: &declared, prelude: &lines, units: &units, tail: &tail })?;
+            t.line(&format!("fn {name}<R: RuntimeReal>({signature}) -> {returns} {{"));
             return block.print(t);
         }
         lines.extend(BlockChunks::whole(units));
         lines.extend(tail);
-        t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
+        t.line(&format!("fn {name}<R: RuntimeReal>({signature}) -> {returns} {{"));
         t.indented(|t| {
             for l in &lines {
                 t.line(l);
@@ -877,11 +1099,12 @@ impl<'a> AnalogPrinter<'a> {
                             at.column
                         ));
                     }
-                    for a in addends {
+                    for a in addends.iter().filter(|a| self.values.takes(a)) {
                         let sum = match a.operator {
                             Operator::Direct => self.direct_sum(*branch),
                             Operator::Ddt => Self::charge_sum(*branch),
                         };
+                        let tangents = self.shadowed_tangents(&sum, a, &mut defined)?;
                         if defined.insert(sum.clone()) {
                             let value = if a.negated { self.values.negated(a.value)? } else { self.values.expression(a.value)? };
                             lines.push(BlockUnit::Lines(comment.take().into_iter().chain([format!("let {sum} = {value};")]).collect()));
@@ -889,12 +1112,31 @@ impl<'a> AnalogPrinter<'a> {
                             let value = if a.negated { self.values.negated(a.value)? } else { self.values.right_of_add(a.value)? };
                             lines.push(BlockUnit::Lines(comment.take().into_iter().chain([format!("let {sum} = {sum} + {value};")]).collect()));
                         }
+                        lines.extend(tangents.into_iter().map(|line| BlockUnit::Lines(vec![line])));
                     }
                 }
                 _ => lines.push(self.slice_unit(*id, &read)?),
             }
         }
         Ok((lines, defined))
+    }
+
+    /// The lines that add the tangents of `addend` to those of the sum `sum`, in the shadowed form: a column's first
+    /// defines it, each later one adds to it. None in the body's own block.
+    fn shadowed_tangents(&self, sum: &str, addend: &piperine_ir::Addend, defined: &mut BTreeSet<String>) -> Result<Vec<String>, TranspileError> {
+        let Some(written) = &self.written else { return Ok(Vec::new()) };
+        let mut lines = Vec::new();
+        for (column, tangent) in written.tangents_of(addend.value) {
+            let name = WrittenBlock::variable(sum, *column);
+            let first = defined.insert(name.clone());
+            let value = match (addend.negated, first) {
+                (true, _) => self.values.negated(*tangent)?,
+                (false, true) => self.values.expression(*tangent)?,
+                (false, false) => self.values.right_of_add(*tangent)?,
+            };
+            lines.push(if first { format!("let {name} = {value};") } else { format!("let {name} = {name} + {value};") });
+        }
+        Ok(lines)
     }
 
     /// The statements of a block with a nested contribution or a switch branch (`ContributionSums`), each as its
@@ -919,8 +1161,8 @@ impl<'a> AnalogPrinter<'a> {
     fn slice_unit(&self, id: StatementId, read: &BTreeSet<u32>) -> Result<BlockUnit, TranspileError> {
         let unit = self.block_unit(id)?;
         match (self.ir.statement(id), unit) {
-            (Statement::Let { local, .. }, BlockUnit::Lines(lines)) if !read.contains(local) => {
-                Ok(BlockUnit::Lines(lines.into_iter().map(|line| if line.starts_with("let ") { format!("#[allow(unused_variables)] {line}") } else { line }).collect()))
+            (Statement::Let { local, .. }, BlockUnit::Lines(lines)) if !read.contains(local) && !self.values.allows_unread(*local) && self.plan.prepared().omitted(id).is_none() => {
+                Ok(BlockUnit::Lines(lines.into_iter().map(|line| format!("#[allow(unused_variables)] {line}")).collect()))
             }
             (_, unit) => Ok(unit),
         }
@@ -989,9 +1231,9 @@ impl<'a> AnalogPrinter<'a> {
     /// The value of each term `f` writes, in the plan's write order. `defined` holds the sums the
     /// shadowed form defined; the structured form defines every sum its branch receives. The
     /// equation of a branch of the structured form is bound first, as `b0_eq_`, in `lines`.
-    fn outputs(&self, f: &FunctionPlan, defined: &BTreeSet<String>, lines: &mut Vec<String>) -> Result<Vec<String>, TranspileError> {
-        let mut outputs = Vec::with_capacity(f.writes.len());
-        for w in &f.writes {
+    fn outputs(&self, writes: &[PlanTarget], defined: &BTreeSet<String>, lines: &mut Vec<String>) -> Result<Vec<String>, TranspileError> {
+        let mut outputs = Vec::with_capacity(writes.len());
+        for w in writes {
             let term = match *w {
                 PlanTarget::Term(term) => term,
                 other => {
@@ -1009,14 +1251,8 @@ impl<'a> AnalogPrinter<'a> {
                     if negated { format!("-{}", Self::charge_sum(b)) } else { Self::charge_sum(b) }
                 }
                 PlanTerm::Current(b) => self.read_name(PlanSource::BranchFlow(b)),
-                PlanTerm::DerivativeRate(k) => Self::derivative_pin(k),
-                PlanTerm::DerivativeState(k) => format!("-{}", DerivativePrinter::state_name(k)),
-                PlanTerm::DelayOutput(k) => self.read_name(PlanSource::Delay(k)),
-                PlanTerm::DelayHistory(k) => format!("-{}", DelayPrinter::input_name(k)),
-                PlanTerm::ConvolutionOutput(k) => self.read_name(PlanSource::Convolution(k)),
-                PlanTerm::ConvolutionHistory(k) => format!("-{}", ConvolutionPrinter::input_name(k)),
-                PlanTerm::LastAcceptedOutput(k) => self.read_name(PlanSource::LastAccepted(k)),
-                PlanTerm::LastAcceptedHistory(k) => format!("-{}", LastAcceptedPrinter::input_name(k)),
+                PlanTerm::HistoryOutput(site) => self.read_name(PlanSource::History(site)),
+                PlanTerm::History(site) => format!("{}{}", self.history_sign(site), HistoryPrinter::input_name(site)),
                 PlanTerm::Signal(k) => return Err(self.unsupported(&format!("the readout of observable {k} as a write of the terms"))),
                 PlanTerm::Eq(b) => {
                     let Some(branch) = self.body.branches().get(b as usize) else {
@@ -1044,7 +1280,7 @@ impl<'a> AnalogPrinter<'a> {
     fn other_output(&self, w: PlanTarget) -> Result<String, TranspileError> {
         match w {
             // the `TIME` of a delay's history term: the delay held to its bound (§14.6.4)
-            PlanTarget::DelayTime(k) => Ok(DelayPrinter::time_value(k)),
+            PlanTarget::HistoryArgument(site, HistoryRole::Time) => Ok(HistoryPrinter::time_value(site)),
             // a trace writes bytes, not a number: its record is in the buffer `terms` copies
             PlanTarget::Trace(_) => Ok("R::default()".to_string()),
             _ => Err(self.unsupported(&format!("the write {w:?} of the terms function"))),
@@ -1213,7 +1449,7 @@ fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     let is = cx_.read::<f64>(ReadPosition::at(1))?;
     let cj0 = cx_.read::<f64>(ReadPosition::at(3))?;
     let gmin_ = cx_.read::<f64>(ReadPosition::at(6))?;
-    let prepared_pin_ = cx_.with_bytes(ReadPosition::at(7), runtime::PreparedPin::<16>::of)?;
+    let prepared_pin_ = runtime::PreparedPin::<16>::of(cx_.held_read(ReadPosition::at(7))?);
     let prepared_ = &prepared_pin_;
     // the evaluation at the iterate
     let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(cj0), RealDual::<1>::constant(gmin_), prepared_);

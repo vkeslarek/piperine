@@ -439,7 +439,9 @@ impl<T: PlainFloat, const N: usize> WidthDual<T, N> {
         let (x, e, zero) = (self.value, exponent.value, T::default());
         let value = x.combined(FloatOperation::Powf, e);
         let slope = if e == zero { zero } else { e * x.combined(FloatOperation::Powf, e - T::rounded(1.0)) };
-        WidthDual { value, derivatives: self.sum(slope, exponent, value * x.evaluated(FloatFunction::Ln)) }
+        // `x^e ln x` goes to 0 with `x^e`, where `0 * ln 0` is NaN
+        let by_exponent = if value == zero { zero } else { value * x.evaluated(FloatFunction::Ln) };
+        WidthDual { value, derivatives: self.sum(slope, exponent, by_exponent) }
     }
 }
 
@@ -638,6 +640,14 @@ mod tests {
             close(x.multiplied_and_added(y, y).derivatives[1], at + 1.0, "fused product");
             close((seeded(2.5, 0) % y).derivatives[1], -3.0, "remainder");
         }
+    }
+
+    #[test]
+    fn a_power_of_base_zero_of_a_width_has_no_tangent_against_a_moving_exponent() {
+        let base = WidthDual::<Float128, 2> { value: Float128::rounded(0.0), derivatives: [Float128::rounded(1.0), Float128::rounded(0.0)] };
+        let exponent = WidthDual::<Float128, 2> { value: Float128::rounded(2.2), derivatives: [Float128::rounded(0.0), Float128::rounded(1.0)] };
+        let power = base.power(exponent);
+        assert_eq!(power.derivatives, [Float128::rounded(0.0); 2]);
     }
 
     #[test]

@@ -468,11 +468,7 @@ impl GenericsSolver<'_, '_> {
     /// The type arguments of `ty` when it is a struct or an enum that derives the trait `bound` names, the parts a derived impl
     /// reads the trait of (H.8); none for any other type or bound.
     fn derived_parts(&mut self, ty: &CheckedType, bound: &GenericBound) -> Vec<CheckedType> {
-        let item = match bound {
-            GenericBound::Library(item) => Some(*item),
-            GenericBound::Trait { declaration, .. } => self.state.design.language_items().item(*declaration),
-            _ => None,
-        };
+        let item = if let GenericBound::Trait { declaration, .. } = bound { self.state.design.language_items().item(*declaration) } else { None };
         let (Some(item), CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) = (item, ty) else { return Vec::new() };
         if !self.expressions().derives(nominal.declaration, item) {
             return Vec::new();

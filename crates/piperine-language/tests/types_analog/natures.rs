@@ -226,10 +226,10 @@ fn an_impure_resolve_is_e0203_naming_its_class() {
 #[test]
 fn a_resolve_field_is_not_a_nature_field() {
     // the `resolve:` field is gone with every nature field: a nature has no body (§4), and any body is the one refusal `E0900`
-    // whatever its words; the nature it follows is still declared, with no impl of a capability, so it is `E0201` as any
-    // nature without one is (§4 rule 1).
+    // whatever its words. Re-pinned (simplification wave, finding 55): no parser reads a nature body for itself, so the
+    // declaration it follows is skipped with it and no `E0201` of a nature without a capability comes after.
     let codes = Source::design_codes("nature Total { value: f64, resolve: sum }\nmodule Top() { }");
-    assert_eq!(codes, ["E0201", "E0900"], "a `resolve:` field must not parse");
+    assert_eq!(codes, ["E0900"], "a `resolve:` field must not parse");
 }
 
 #[test]

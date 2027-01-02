@@ -30,7 +30,7 @@ module VaryingDelayBench() {
 }
 analog for VaryingDelayBench {
     v(src, gnd) +> 1000.0 * now();
-    v(o, gnd) +> delay(src, 0.5 * now(), 0.1m, b: gnd);
+    v(o, gnd) +> delay_within(src, 0.5 * now(), 0.1m, b: gnd);
 }
 
 /// A negative `td` is the run error `E0453`.
@@ -50,7 +50,7 @@ module NonPositiveMaxBench() {
 }
 analog for NonPositiveMaxBench {
     v(src, gnd) +> 1.0;
-    v(o, gnd) +> delay(src, 1n, 0.0, b: gnd);
+    v(o, gnd) +> delay_within(src, 1n, 0.0, b: gnd);
 }
 
 /// `delay(x, 1 ms)` of a `let` that reads a `limit`: the input is read at a solution, where the limited
@@ -171,7 +171,7 @@ module LateDelayDdxBench() {
 }
 analog for LateDelayDdxBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    v(o, gnd) +> ddx(delay(src, if now() < 1m { 0.0 } else { 1m }, 1m, b: gnd) * v(src, gnd), v(src, gnd));
+    v(o, gnd) +> ddx(delay_within(src, if now() < 1m { 0.0 } else { 1m }, 1m, b: gnd) * v(src, gnd), v(src, gnd));
 }
 
 /// The three forms in one input, the delayed value read under a `ddx`: the input is `4 F + 2` and the `ddx` of

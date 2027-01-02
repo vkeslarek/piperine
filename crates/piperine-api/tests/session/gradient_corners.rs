@@ -150,7 +150,7 @@ impl CornerDesign {
 
     /// The operating point with `params` set, and the derivatives by `by`.
     fn point(&self, params: &[(&str, f64)], by: &[&str]) -> CornerTable {
-        let params = params.iter().map(|(name, value)| (format!("Top.{name}"), *value)).collect();
+        let params = params.iter().map(|(name, value)| (format!("Top.{name}"), piperine_api::HostValue::Real(*value))).collect();
         let gradients = by.iter().map(|name| format!("Top.{name}")).collect();
         self.run(RequestOverrides { analysis: Some("op".into()), params, gradients, ..RequestOverrides::default() })
     }
@@ -323,4 +323,28 @@ fn the_large_models_keep_their_numbers() {
     for signal in ["drain", "collector", "anode"] {
         assert!(table.slope(signal).is_some(), "`{signal}` at rest");
     }
+}
+
+/// The head of an event binds its locals in a table of its own: an `at` time written through a `let` follows its param as the same
+/// time written out does (§8.3.13), where the body has no local of its own to share the number with.
+#[test]
+fn an_at_time_written_through_a_let_has_the_gradient_of_the_time_written_out() {
+    let run = |time: &str| {
+        let design = CornerDesign::of(&format!(
+            "module Res(p: Electrical, n: Electrical) {{}} analog for Res {{ i(p, n) +> v(p, n) / 1.0e3; }}
+             module Cap(p: Electrical, n: Electrical) {{ signal q: Tracked; }} analog for Cap {{ potential(q) +> 1.0e-9 * v(p, n); i(p, n) +> ddt(q); }}
+             module Det(y: Electrical) {{ vth: f64 = 0.5; signal hit: Bit = false; }}
+             digital for Det {{ on at({time}) {{ hit <- true; }} }}
+             analog for Det {{ v(y) +> if hit {{ 1.0 }} else {{ 0.0 }}; }}
+             module Top() {{ signal y: Electrical; signal z: Electrical; let d = Det(y); let r = Res(y, z); let c = Cap(z, gnd); }}
+"
+        ));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(30e-6), print_step: Some(5e-6), print: vec!["Top.z".into()], gradients: vec!["Top.d.vth".into()], ..RequestOverrides::default() };
+        design.run(overrides).0
+    };
+    let written = run("vth * 1.0e-5");
+    let through = run("{ let t = vth * 1.0e-5; t }");
+    assert!(written.rows.len() > 1, "{written:?}");
+    assert_eq!(through.columns, written.columns);
+    assert_eq!(through.rows, written.rows);
 }

@@ -44,10 +44,10 @@ pub extern "intrinsic" fn include_str(
 
 /// The rows `parse_table` reads: the number types, `bool` and `Option<T>` by the impls below, and structurally (P1.12) a
 /// tuple, an array and a struct whose every part has it.
-pub trait TableRow {}
+pub extern "intrinsic" trait TableRow {}
 
 /// The elements `parse_hex` reads: the integer types, by the impls below.
-pub trait Integer {}
+pub extern "intrinsic" trait Integer {}
 
 /// An unsigned integer cell of a table row.
 impl<const N: usize> TableRow for UInt<N> {}

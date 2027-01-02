@@ -5,7 +5,7 @@ use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMat
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::netlist::AnalogReference;
 
-use super::missing::MatrixBlocks;
+use super::missing::{MatrixBlocks, MatrixReach};
 use crate::circuit::result::Result;
 
 /// How many linear solves the derivatives of a run took.
@@ -29,6 +29,8 @@ struct Pattern {
     joining: Vec<(usize, usize)>,
     /// Its blocks.
     blocks: MatrixBlocks,
+    /// Which unknowns move with which; `None` where the pattern matches no unknown to some equation.
+    matrix_reach: Option<MatrixReach>,
 }
 
 /// The linear systems of the derivatives of a run.
@@ -68,17 +70,28 @@ impl TangentLinear {
         self.pattern.as_ref().map_or(&self.alone, |pattern| &pattern.blocks)
     }
 
+    /// Which unknowns move with which in the last matrix; `None` before the first, and where only its blocks can tell.
+    pub(super) fn matrix_reach(&self) -> Option<&MatrixReach> {
+        self.pattern.as_ref().and_then(|pattern| pattern.matrix_reach.as_ref())
+    }
+
     /// The matrix `stamps` make, factored.
     pub(super) fn factor(&mut self, stamps: &[Stamp<AnalogReference, f64>]) -> Result<FactoredMatrix> {
         let mut system: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(self.size);
         system.apply_stamps_from(stamps);
-        let positions: Vec<(usize, usize)> = system.triplets.iter().map(|entry| (entry.row, entry.col)).collect();
+        let positions: Vec<(usize, usize)> = system.triplets().iter().map(|entry| (entry.row, entry.col)).collect();
         let is_rounded = |row: usize, value: f64| value == 0.0 && self.rounding.binary_search(&row).is_ok();
-        let joining: Vec<(usize, usize)> = system.triplets.iter().filter(|entry| !is_rounded(entry.row, entry.val)).map(|entry| (entry.row, entry.col)).collect();
+        let joining: Vec<(usize, usize)> = system.triplets().iter().filter(|entry| !is_rounded(entry.row, entry.val)).map(|entry| (entry.row, entry.col)).collect();
         let pattern = match self.pattern.take().filter(|pattern| pattern.positions == positions) {
             Some(pattern) if pattern.joining == joining => pattern,
-            Some(pattern) => Pattern { blocks: MatrixBlocks::of(self.size, &joining), joining, ..pattern },
-            None => Pattern { symbolic: FaerSymbolicMatrix::new(self.size, stamps.to_vec())?, blocks: MatrixBlocks::of(self.size, &joining), positions, joining },
+            Some(pattern) => {
+                let matrix_reach = MatrixReach::of(self.size, &pattern.positions, &joining);
+                Pattern { blocks: MatrixBlocks::of(self.size, &joining), matrix_reach, joining, ..pattern }
+            }
+            None => {
+                let matrix_reach = MatrixReach::of(self.size, &positions, &joining);
+                Pattern { symbolic: FaerSymbolicMatrix::new(self.size, stamps.to_vec())?, blocks: MatrixBlocks::of(self.size, &joining), matrix_reach, positions, joining }
+            }
         };
         let factored = system.factor(&pattern.symbolic);
         self.pattern = Some(pattern);

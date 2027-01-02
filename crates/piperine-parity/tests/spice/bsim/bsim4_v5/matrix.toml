@@ -54,16 +54,12 @@ contract = "AC_MAGNITUDE"
 [[cell]]
 condition = "rbodymod = 1 on a deck where it acts"
 analysis = "ac"
-case = "rbodymod_1"
-quantities = ["v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case rbodymod_1, kept as written; accepted 2026-12-25): BSIM4-9: `b4v5ld.c` 3106 and 3365 have `(1.0 - T5)` where 4.6.2 has `(T4 - T5)`: `arg v(d)` at 3.16227766e9 Hz is 1.493626e0 where the library gives 1.493498e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "rbodymod = 2 on a deck where it acts"
 analysis = "ac"
-case = "rbodymod_2"
-quantities = ["v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case rbodymod_2, kept as written; accepted 2026-12-25): BSIM4-9: `b4v5ld.c` 3106 and 3365 have `(1.0 - T5)` where 4.6.2 has `(T4 - T5)`: `arg v(d)` at 1e10 Hz is 8.998860e-1 where the library gives 8.997155e-1; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "rgatemod = 0 on a deck where it acts"

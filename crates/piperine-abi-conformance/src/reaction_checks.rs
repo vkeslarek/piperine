@@ -1,10 +1,11 @@
 //! The checks common to every entry, made on reactions, and those of `destroy`, `react` and threads (ABI §8.1, §8.3, §8.5, §8.6, §12).
 
+use piperine_abi::seconds::Seconds;
 use std::sync::Barrier;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::RawDeviceType;
-use piperine_abi::shape::specification::Aspect;
+use piperine_abi::shape::specification::{Aspect, LeastDelay};
 use piperine_abi::shape::view::ShapeView;
 
 use crate::entry_trial::{EntryKind, EntryPlan, EntryTrial, InstanceTrial};
@@ -117,8 +118,18 @@ impl ReactionRules {
             let site = plan.commit_sites.get(commit.commit_site as usize)?;
             let single = site.target.aspect() != Aspect::DiscretePinValue;
             let elements = if single { None } else { view.tables().discrete_pins.get(site.target.index() as usize).and_then(|pin| pin.element_count) };
-            Self::element_defect(commit, elements).or_else(|| Self::delay_defect(commit, site.minimum_delay))
+            Self::element_defect(commit, elements).or_else(|| Self::delay_defect(commit, Self::constant_promise(&view, site.minimum_delay)))
         })
+    }
+
+    /// The seconds a site promises when its pin holds them from the start and no function writes it; 0 for no promise, and
+    /// for a promise a function computes from parameters, which the check does not judge: it does not know which values
+    /// the function read.
+    fn constant_promise(view: &ShapeView<'_>, promise: LeastDelay) -> f64 {
+        let LeastDelay::Pin(pin) = promise else { return 0.0 };
+        let written = view.functions().any(|(_, function)| function.writes.iter().any(|write| write.write.aspect() == Aspect::DiscretePinValue && write.write.index() == pin.position()));
+        let held = view.tables().discrete_pins.get(pin.position() as usize).filter(|_| !written).and_then(|row| row.initial_value);
+        held.and_then(|bytes| bytes.get(..8)?.try_into().ok()).map_or(0.0, f64::from_le_bytes)
     }
 
     /// Whether `commit` names an element its target, an array of `elements` or a single value, does not have.
@@ -137,7 +148,10 @@ impl ReactionRules {
         if after.is_nan() {
             return Some(format!("a commit through the commit site {site} has the delay NaN"));
         }
-        (promised > 0.0 && after < promised).then(|| format!("a commit through the commit site {site} comes after {after:e} s, and the site promises at least {promised:e} s"))
+        (promised > 0.0 && after < promised).then(|| {
+            let [after, promised] = Seconds::apart(after, promised);
+            format!("a commit through the commit site {site} comes after {after}, and the site promises at least {promised}")
+        })
     }
 }
 
@@ -358,7 +372,7 @@ mod tests {
     fn a_commit_earlier_than_its_site_allows_is_reported() {
         let report = SampleReport::of(SampleDefect::CommitsEarly);
         assert_eq!(report.failed_sections(), ["8.6"]);
-        assert!(report.cause("8.6").starts_with("a commit through the commit site 0 comes after 0e0 s, and the site promises at least 1e-9 s"), "{}", report.cause("8.6"));
+        assert!(report.cause("8.6").starts_with("a commit through the commit site 0 comes after 0 s, and the site promises at least 1 ns"), "{}", report.cause("8.6"));
     }
 
     #[test]

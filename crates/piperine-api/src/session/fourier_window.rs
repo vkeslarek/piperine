@@ -1,6 +1,7 @@
 //! The last period of a run: the steps a Fourier table is computed from, kept beside the run's own table, whatever that table
 //! keeps (`print_step`, `from`, a table file).
 
+use piperine_solver::prelude::Seconds;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -71,7 +72,7 @@ impl FourierWindow {
         let end = self.steps.back().map_or(0.0, |(time, _)| *time);
         // the slack is the rounding of `end - period`, as `Fourier::of` reads it
         if !first.is_some_and(|first| first <= end - period + Fourier::SPAN_SLACK * period) {
-            let message = format!("`fourier`: the run ended at {end:e} s, before one period of {period:e} s was kept");
+            let message = format!("`fourier`: the run ended at {end}, before one period of {period} was kept", end = Seconds(end), period = Seconds(period));
             return Err(Failure::Host { code: "P0010", message });
         }
         let mut columns = vec!["time".to_string()];
@@ -81,7 +82,7 @@ impl FourierWindow {
             .iter()
             .map(|(time, cells)| std::iter::once(TableCell::Real(*time)).chain(cells.iter().cloned()).collect())
             .collect();
-        let table = Table { columns, rows };
+        let table = Table::new(columns, rows);
         self.labels.iter().map(|label| Fourier::of(&table, label, &self.request)).collect()
     }
 }
@@ -108,7 +109,7 @@ mod tests {
     #[test]
     fn the_window_keeps_one_period_of_steps() {
         // HAN-05 AC 3: 10 000 steps of 1 us at 1 kHz leave the 1000 steps of a period, its two ends and the one before
-        let mut window = FourierWindow::new(FourierRequest::new(1e3), vec![Column::Unknown { index: 0 }], vec!["v".into()]);
+        let mut window = FourierWindow::new(FourierRequest::new(1e3), vec![Column::Unknown { index: Some(0), minus: None }], vec!["v".into()]);
         for index in 0..10_000 {
             window.step(f64::from(index) * 1e-6, &|_| Ok(Some(TableCell::Real(1.0))));
         }

@@ -6,10 +6,8 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::abi_dc::{GminProbe};
-use piperine_device_fixtures::circuits::Counting;
-use std::sync::Arc;
 
-use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
+use piperine_analog_solver::convergence::{HomotopyDriver};
 use piperine_solver::device_authoring::BindPort;
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, AnalysisContext};
 
@@ -85,26 +83,6 @@ fn gmin_stepping_reaches_a_device_through_the_ambient_input() {
     dc.set_gmin_extra(0.0);
     let rest = dc.newton().expect("a solve at rest");
     assert!((rest[at] - gmin).abs() < 1.0e-15, "v(a) = {} at rest, expected {gmin}", rest[at]);
-}
-
-#[test]
-fn the_dc_driver_iterates_with_the_plans_strategy() {
-    // Newton of the first equilibrium (a diode needs several iterations) goes through the
-    // strategy of the plan the driver was given: it is called once per iteration.
-    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let mut b = CircuitBuilder::new("diode");
-    let gnd = b.ground();
-    let top = b.node("top");
-    let mid = b.node("mid");
-    CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
-    CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &mid);
-    CircuitBuilding::add_diode(&mut b, "d1", 1.0e-14, &mid, &gnd);
-    let mut circuit = b.build().expect("build");
-    let plan = ConvergencePlan::default().with_newton(Box::new(Counting(Arc::clone(&calls))));
-    let result = circuit.dc(AnalysisContext::default()).expect("dc").with_plan(plan).solve().expect("solve");
-    let seen = calls.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(result.stats.newton_iterations > 1, "a diode takes several iterations");
-    assert_eq!(seen, result.stats.newton_iterations as usize, "one damp_update per iteration of the plan's strategy");
 }
 
 /// The divider the ABI operating-point tests solve, and the voltage at one of its nodes.

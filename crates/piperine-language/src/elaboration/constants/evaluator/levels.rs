@@ -78,31 +78,9 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// The number of levels of `ty` (§2 table); `None` for a type with no layout of its own here.
-    fn level_count(&mut self, site: LevelSite, ty: &CheckedType) -> Result<u32, ConstFault> {
-        let no_layout = || ConstFault::internal(site.0, "an `encode` of a type with no layout");
-        if let Some(entry) = self.impls.hand_written_repr(ty).map(|entry| entry.declaration) {
-            let levels = self.hand_written_encode_type(entry, ty).ok_or_else(no_layout)?;
-            return Ok(levels);
-        }
-        Ok(match ty {
-            CheckedType::Unit => 0,
-            CheckedType::Bool => 1,
-            CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits) => u32::from(*bits),
-            CheckedType::F16 => 16,
-            CheckedType::F32 => 32,
-            CheckedType::F64 => 64,
-            CheckedType::F128 => 128,
-            CheckedType::Array(element, Length::Fixed(count)) => self.level_count(site, element)? * u32::try_from(*count).map_err(|_| no_layout())?,
-            CheckedType::Tuple(items) => items.iter().map(|item| self.level_count(site, item)).sum::<Result<u32, _>>()?,
-            CheckedType::Enum(_) if let Some(payload) = ty.optional_payload(self.design) => 1 + self.level_count(site, &payload.clone())?,
-            CheckedType::Struct(nominal) => self.field_types(nominal, nominal.declaration).iter().map(|field| self.level_count(site, field)).sum::<Result<u32, _>>()?,
-            CheckedType::Enum(nominal) => {
-                let tag = self.types.enum_tag(nominal.declaration).map(|tag| tag.tag_levels).ok_or_else(no_layout)?;
-                tag + self.widest_payload(site, nominal)?
-            }
-            _ => return Err(Self::without_layout(site, ty)),
-        })
+    /// The number of levels of `ty` (§2 table), as the check's table counts them.
+    fn level_count(&self, site: LevelSite, ty: &CheckedType) -> Result<u32, ConstFault> {
+        self.types.repr_levels(&self.resolved(ty)).ok_or_else(|| Self::without_layout(site, ty))
     }
 
     /// The levels of the widest payload of the variants of the enum `nominal` (§2 rule 6).
@@ -122,23 +100,9 @@ impl ConstEval<'_, '_> {
         self.types.instance_fields(owner, nominal).iter().map(|field| self.resolved(&field.value_type)).collect()
     }
 
-    /// The level count of the hand-written `impl Repr` `entry` for `ty`: the length of the array its `encode` returns.
-    fn hand_written_encode_type(&mut self, entry: DeclarationId, ty: &CheckedType) -> Option<u32> {
-        let encode = self.impls.library_item(entry, LanguageItem::ReprEncode)?;
-        let DeclarationKind::Fn(f) = &self.design.declaration_data(encode).kind else { return None };
-        let written = f.return_type?;
-        let outer = self.set_substitution(self.instance_of(entry, ty));
-        let levels = match self.typed_written(written) {
-            Some(CheckedType::Array(_, Length::Fixed(count))) => u32::try_from(count).ok(),
-            _ => None,
-        };
-        self.set_substitution(outer);
-        levels
-    }
-
     /// What the hand-written `impl` `entry` binds its parameters to for `ty`.
     fn instance_of(&self, entry: DeclarationId, ty: &CheckedType) -> Substitution {
-        self.self_type_bindings(entry, ty)
+        self.types.self_type_bindings(entry, ty)
     }
 
     /// Appends the levels of `value`, of type `ty`, to `out`, level 0 first (§2 table).
@@ -177,17 +141,6 @@ impl ConstEval<'_, '_> {
                 for (field, part) in self.field_types(nominal, nominal.declaration).iter().zip(parts) {
                     self.put_levels(site, field, part, out)?;
                 }
-            }
-            (CheckedType::Enum(nominal), value) if let Some(payload) = ty.optional_payload(self.design) => {
-                let payload = payload.clone();
-                let (_, parts) = self.parts_of(site.0, value, "an `Option` to lay out")?;
-                out.push(!parts.is_empty());
-                let start = out.len();
-                if let Some(held) = parts.into_iter().next() {
-                    self.put_levels(site, &payload, held, out)?;
-                }
-                let width = self.level_count(site, &CheckedType::Enum(nominal.clone()))? - 1;
-                out.resize(start + width as usize, false);
             }
             (CheckedType::Enum(nominal), value) => self.put_variant(site, nominal, value, out)?,
             (ty, _) => return Err(Self::without_layout(site, ty)),
@@ -267,13 +220,6 @@ impl ConstEval<'_, '_> {
             CheckedType::Struct(nominal) => {
                 let fields = self.field_types(nominal, nominal.declaration);
                 return Ok(self.take_parts(site, &fields, levels)?.map(|parts| self.make(CompositeKind::Struct, parts)));
-            }
-            CheckedType::Enum(_) if let Some(payload) = ty.optional_payload(self.design) => {
-                if !levels.first().copied().unwrap_or(false) {
-                    return Ok(Some(self.optional(None)));
-                }
-                let held = self.take_levels(site, &payload.clone(), levels.get(1..).unwrap_or(&[]))?;
-                return Ok(held.map(|held| self.optional(Some(held))));
             }
             CheckedType::Enum(nominal) => return self.take_variant(site, nominal, levels),
             _ => return Err(Self::without_layout(site, ty)),

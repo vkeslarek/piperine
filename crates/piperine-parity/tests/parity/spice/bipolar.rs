@@ -1,5 +1,6 @@
 //! Scope: the parity of the bipolar transistors of `std::spice::bipolar` with ngspice-47 (design §6.2): the matrix of each
 //! device walked against the real oracle, every cell compared under its contract.
+//! A matrix of many compiles is walked over its covering set (`spice::covering`); `full_matrices` walks it whole.
 
 use std::path::{Path, PathBuf};
 
@@ -11,7 +12,7 @@ use piperine_parity::sinks::Kept;
 use piperine_parity::source::run::SourceRun;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 
 /// The matrices of the bipolar transistors: `tests/spice/bipolar/<matrix>`.
 pub(super) struct BipolarMatrix;
@@ -32,25 +33,22 @@ impl BipolarMatrix {
 fn the_transistor_currents_match_ngspice_in_every_cell_of_their_matrix() {
     // four more cells record a deviation of ngspice; `recorded_deviations` of `source_behavior` holds the library there
     let (cells, comparisons) = BipolarMatrix::walk("currents");
-    assert!(cells >= 22 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 25 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
-fn the_transistor_charges_and_noise_match_ngspice_in_every_cell_of_their_matrix() {
-    let (cells, comparisons) = BipolarMatrix::walk("charges");
-    assert!(cells >= 12 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_transistor_charges_and_noise_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("bipolar", "charges", &[], Pinned { cells: 12, features: 37, walked: 4 });
 }
 
 #[test]
-fn the_bipolar_characteristics_match_ngspice_in_every_cell_of_their_matrix() {
-    let (cells, comparisons) = BipolarMatrix::walk("characteristics");
-    assert!(cells >= 21 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bipolar_characteristics_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("bipolar", "characteristics", &[], Pinned { cells: 40, features: 102, walked: 18 });
 }
 
 #[test]
-fn the_vbic_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = BipolarMatrix::walk("vbic");
-    assert!(cells >= 53 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_vbic_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("bipolar", "vbic", &[], Pinned { cells: 54, features: 136, walked: 17 });
 }
 
 /// A twin of the matrix `vbic` solved by the library alone, for the closed forms that hold a value where ngspice's is
@@ -234,10 +232,14 @@ impl VbicSafeOperatingArea {
         ("qc", "vbic_substrate_forward_bias", 0.4, 0.3),
     ];
 
-    /// The operating regions ngspice prints under `warn=2`; qb's B-C voltage of 0.3 V is above its `vbcfwd` of 0.1 V
-    /// but under its `vbefwd` of 0.5 V, which ngspice reads for both junctions, so qb is forward biased.
+    // deviation VBIC-6
+    /// The operating region of each junction pair, in the frame of the polarity. ngspice-47 compares magnitudes, so it
+    /// prints `device is in saturation` for qa, whose B-C junction is 2.3 V reverse biased; qa is
+    /// forward biased. The others agree with ngspice: qb's B-C voltage of 0.3 V is above its `vbcfwd` of 0.1 V but under
+    /// its `vbefwd` of 0.5 V, which both read for both junctions, so qb is forward biased; qc, a pnp, has both junctions
+    /// forward.
     const REGIONS: [(&'static str, &'static str); 4] = [
-        ("qa", "device is in saturation"),
+        ("qa", "device is forward biased"),
         ("qb", "device is forward biased"),
         ("qc", "device is in saturation"),
         ("qd", "device is off"),
@@ -258,13 +260,12 @@ fn the_vbic_writes_a_record_for_each_bound_ngspice_warns_of() {
     }
     let regions = written.regions();
     let wanted: Vec<(String, String)> = VbicSafeOperatingArea::REGIONS.iter().map(|(instance, message)| (instance.to_string(), message.to_string())).collect();
-    assert_eq!(regions, wanted, "the operating regions are those ngspice prints under warn=2");
+    assert_eq!(regions, wanted, "the operating regions of the junctions in the frame of the polarity");
 }
 
 #[test]
-fn the_hicum2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = BipolarMatrix::walk("hicum2");
-    assert!(cells >= 63 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_hicum2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("bipolar", "hicum2", &[], Pinned { cells: 71, features: 148, walked: 13 });
 }
 
 /// A HICUM pnp against the npn of the same card at the mirrored bias, the closed form of a type applied once: ngspice-47 has

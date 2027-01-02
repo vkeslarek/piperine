@@ -141,6 +141,13 @@ impl Text {
         name.split_once('~').map_or(name, |(module, _)| module)
     }
 
+    /// The text as one item of a module: without its last line break.
+    pub(crate) fn item(self) -> String {
+        let mut text = self.finish();
+        text.pop();
+        text
+    }
+
     /// The text written so far.
     pub fn finish(self) -> String {
         self.out

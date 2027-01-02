@@ -194,7 +194,7 @@ fn a_path_that_names_nothing_is_e0801() {
 fn a_value_of_another_type_is_e0802() {
     // HIII-04, AC 8: the refusal names the carrier and the value
     let mut session = Forces::counter();
-    for (path, value, shown) in [("enable", HostValue::Integer(1), "1"), ("count", HostValue::Integer(300), "300"), ("count", HostValue::Real(1.5), "1.5"), ("count", HostValue::Pattern("1010".into()), "1010")] {
+    for (path, value, shown) in [("enable", HostValue::Integer(1), "1"), ("count", HostValue::Integer(300), "300"), ("count", HostValue::Real(1.5), "1.5"), ("count", HostValue::Text("1010".into()), "1010")] {
         let (code, message) = Forces::refusal(session.force(path, value, At::Start));
         assert_eq!(code, "E0802", "{path}");
         assert!(message.contains(&format!("`{path}`")) && message.contains(shown), "{message}");
@@ -204,16 +204,16 @@ fn a_value_of_another_type_is_e0802() {
 
 #[test]
 fn a_text_is_the_pattern_of_a_four_state_carrier() {
-    // §22.1.4: a `Logic<N>` reads its text as its pattern, so a text and a pattern force the same value, and a text of another
+    // §22.1.4: a `Logic<N>` reads its text as its pattern, and a text of another
     // length or alphabet is the same `E0702`
-    for value in [HostValue::Text("10xz".into()), HostValue::Pattern("10xz".into())] {
+    for value in [HostValue::Text("10xz".into())] {
         let mut session = Forces::counter();
         session.force("wires", value.clone(), At::Start).expect("four levels");
         session.run_until(&[], Some(1e-6), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!(session.read("wires").expect("a carrier"), TableCell::Text("10xz".into()), "{value:?}");
+        assert_eq!(session.read("wires").expect("a carrier"), TableCell::Logic("10xz".into()), "{value:?}");
     }
     let mut session = Forces::counter();
-    for value in [HostValue::Text("10x".into()), HostValue::Text("10xq".into()), HostValue::Pattern("10xq".into())] {
+    for value in [HostValue::Text("10x".into()), HostValue::Text("10xq".into())] {
         assert_eq!(Forces::refusal(session.force("wires", value.clone(), At::Start)).0, "E0702", "{value:?}");
     }
 }

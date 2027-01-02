@@ -27,7 +27,7 @@ use crate::elaboration::structure::StructureLowering;
 
 use crate::elaboration::structure::generation::Iteration;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Design};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, Design};
 
 /// One hop of a read through children of children: the body of `module` reaches the item at the end of `path` below its child
 /// `child`, a placement.
@@ -181,7 +181,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The placement that is the whole value of the `let` binding `binding` of a module's body.
     pub(super) fn placement_bound_by(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
         let call = self.state.design.inside_parentheses(self.body_let_value(binding)?);
-        matches!(&self.state.design.expression_node(call).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. }).then_some(call)
+        matches!(self.state.types.call_class(call), crate::pom::CallClass::Instance { .. }).then_some(call)
     }
 
     /// The item named `name` of `module` (a port, a signal, a param or a `let` name, entering generation).

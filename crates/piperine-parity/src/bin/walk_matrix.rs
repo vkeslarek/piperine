@@ -1,6 +1,6 @@
 //! Walks one part of a matrix of the SPICE models against ngspice in a process of its own, and reports every cell:
 //! `walk_matrix <family/matrix> <part>/<parts> [<case> ...] [-<case> ...]`. The named cases are the only ones walked,
-//! or, with none named, every case but those written with a `-`; of them this process takes each `parts`-th from the
+//! in the order named, or, with none named, every case but those written with a `-`; of them this process takes each `parts`-th from the
 //! `part`-th on, counted from 1. A cell that fails does not end the walk; the exit status is a failure when one did. The
 //! lines are those of `CaseReport`, which the matrix's own test reads: it runs this program for each of its parts.
 
@@ -51,8 +51,10 @@ impl MatrixPart {
         if let Some(unknown) = self.named.iter().chain(&self.left_out).find(|name| !every.contains(&name.as_str())) {
             return Err(format!("no cell of {} has the case `{unknown}`", self.matrix));
         }
-        let taken = |case: &&str| (self.named.is_empty() || self.named.iter().any(|name| name == case)) && !self.left_out.iter().any(|name| name == case);
-        Ok(every.into_iter().filter(taken).skip(self.part - 1).step_by(self.parts).map(String::from).collect())
+        // named cases are walked in the order named, so that those of one compiled text follow each other
+        let asked = if self.named.is_empty() { every } else { self.named.iter().map(String::as_str).collect() };
+        let taken = |case: &&str| !self.left_out.iter().any(|name| name == case);
+        Ok(asked.into_iter().filter(taken).skip(self.part - 1).step_by(self.parts).map(String::from).collect())
     }
 
     /// The most memory this process has held, as Linux states it [KiB]; 0 elsewhere.

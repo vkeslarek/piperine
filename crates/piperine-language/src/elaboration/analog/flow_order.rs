@@ -11,7 +11,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrBuilder, Statement, StatementId as LoweredStmt};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, HistoryOperator, HistoryRole, IrBuilder, Statement, StatementId as LoweredStmt};
 
 use super::AnalogLowering;
 use crate::elaboration::digital::carriers::Structure;
@@ -34,6 +34,14 @@ pub(super) struct StatementFacts {
     /// Whether the statement reads a flow sum before all of what it adds to it: it adds afterwards on one path of its own, or both
     /// stand in one loop.
     cycle: bool,
+}
+
+impl StatementFacts {
+    /// Whether this statement, which stands before `later`, has to stay before it for the locals both touch, flow sums apart: one of
+    /// the two writes a local the other reads or writes.
+    pub(super) fn gives_a_value_order(&self, later: &StatementFacts) -> bool {
+        !self.writes.is_disjoint(&later.reads) || !self.writes.is_disjoint(&later.writes) || !self.reads.is_disjoint(&later.writes)
+    }
 }
 
 /// The walk of one statement over the locals it touches, in evaluation order; the two arms of an `if` are two paths.
@@ -119,9 +127,10 @@ impl FactsWalk<'_> {
     /// The inputs of the site of `sites` whose result `kind` reads. The result of `last_accepted` depends on no value of the solve (§14.15.3).
     pub(super) fn inputs_read_by(sites: &Structure, kind: &Expression) -> Vec<LoweredExpr> {
         match kind {
-            Expression::Derivative(site) => sites.derivatives.get(*site as usize).map(|site| vec![site.state]).unwrap_or_default(),
-            Expression::Delay(site) => sites.delays.get(*site as usize).map(|site| vec![site.input, site.time]).unwrap_or_default(),
-            Expression::Convolution(site) => sites.convolutions.get(*site as usize).map(|site| vec![site.input]).unwrap_or_default(),
+            Expression::History(site) if site.operator != HistoryOperator::LastAccepted => {
+                let site = sites.history_sites.get(*site);
+                [HistoryRole::Input, HistoryRole::Time].iter().filter_map(|role| site?.argument(*role)).collect()
+            }
             Expression::Noise(site) => sites.noise_sources.get(*site as usize).map(|site| vec![site.density]).unwrap_or_default(),
             _ => Vec::new(),
         }
@@ -168,7 +177,7 @@ impl BlockEdges {
         let mut effects = vec![vec![false; n]; n];
         for later in 0..n {
             for earlier in 0..later {
-                values[earlier][later] |= !facts[earlier].writes.is_disjoint(&facts[later].reads) || !facts[earlier].writes.is_disjoint(&facts[later].writes) || !facts[earlier].reads.is_disjoint(&facts[later].writes);
+                values[earlier][later] |= facts[earlier].gives_a_value_order(&facts[later]);
                 effects[earlier][later] = facts[earlier].effects && facts[later].effects;
             }
         }
@@ -244,7 +253,10 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(ordered) = self.settle_block(scope, flows, inside.clone()) {
             return Some(ordered);
         }
-        let ordered = self.version_nested(scope, flows, &inside).and_then(|versions| self.settle_block(scope, flows, versions));
+        let ordered = {
+            let versions = self.version_nested(scope, flows, &inside);
+            self.settle_block(scope, flows, versions)
+        };
         if ordered.is_none() {
             self.report_flow_cycle(scope, span);
         }

@@ -24,3 +24,4 @@ all = ["matplotlib", "pandas", "polars"]
 python-source = "python"
 module-name = "piperine._piperine"
 features = ["python"]
+profile = "wheel"

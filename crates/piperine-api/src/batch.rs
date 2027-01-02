@@ -39,6 +39,8 @@ mod search;
 mod sweep;
 mod vary;
 
+pub use sweep::SweepReport;
+
 /// A sweep over the product of its axes, the last moving fastest.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sweep {
@@ -240,11 +242,46 @@ pub struct PointResult {
     pub yield_share: Option<f64>,
 }
 
+impl PointResult {
+    /// Whether the candidate of an optimization this point is can be its answer: the draws of a yield candidate have a share
+    /// above 0, and any other point passes by the rule a draw passes by, under `constraints`.
+    pub fn is_feasible(&self, constraints: &[String]) -> bool {
+        match self.yield_share {
+            Some(share) => share > 0.0,
+            None => DrawResult::of(&self.verdict).passed(constraints),
+        }
+    }
+}
+
+/// What a cancelled batch had made when it ended, as its sink is told (`BatchSink::interrupted`).
+#[derive(Debug)]
+pub struct CancelledBatch {
+    /// The report of the points that finished.
+    pub report: BatchReport,
+    /// The points the cancel found in the middle of their run: no report holds them.
+    pub cut: Vec<CutPoint>,
+}
+
+/// A point that was running when its batch was cancelled.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CutPoint {
+    /// Its number, as the sink would have been given it.
+    pub index: u32,
+    /// The value of each param it sets, by full path.
+    pub values: Vec<(String, HostValue)>,
+}
+
 /// What a host lends a batch to observe it: each point as it is done, in the order of the points.
 pub trait BatchSink {
     /// The point `index`, with the value of each param it sets by full path, and its result or why it has none.
     fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
         let _ = (index, values, result);
+    }
+
+    /// A sweep or a Monte Carlo run was cancelled: what it had made, told once, just before the call returns
+    /// `Failure::Cancelled`. An optimization tells nothing: its candidates are what it made.
+    fn interrupted(&mut self, cancelled: CancelledBatch) {
+        let _ = cancelled;
     }
 }
 
@@ -330,6 +367,9 @@ pub enum OptimizeStop {
     Flat,
     /// `Optimize::max_iterations` was reached.
     MaxIterations,
+    /// The batch was cancelled. Only the report of a `CancelledBatch` says so: its `best` is the best of the candidates
+    /// judged until then that meets every constraint, empty when none does, and its `iterations` are not counted.
+    Interrupted,
 }
 
 /// The batch a request asks.
@@ -360,14 +400,27 @@ pub enum Batch {
 /// What a batch gives, one kind for each result.
 #[derive(Debug)]
 pub enum BatchReport {
-    /// The one table of a sweep.
-    Sweep(Table),
+    /// The one table of a sweep, and how its points ended.
+    Sweep(SweepReport),
     /// The report of a Monte Carlo run.
     MonteCarlo(MonteCarloReport),
     /// The report at each point of a sweep, in order.
     SweptMonteCarlo(Vec<SweptReport>),
     /// The report of an optimization, of margins or of a yield.
     Optimize(OptimizeReport),
+}
+
+impl BatchReport {
+    /// Whether the batch passes: nothing it ran failed, and it simulated something. An optimization that gives a candidate at
+    /// all gives one that passes (with none it is `Failure::Infeasible`).
+    pub fn passed(&self) -> bool {
+        match self {
+            BatchReport::Sweep(report) => report.passed(),
+            BatchReport::MonteCarlo(report) => report.passed(),
+            BatchReport::SweptMonteCarlo(points) => points.iter().all(SweptReport::passed),
+            BatchReport::Optimize(_) => true,
+        }
+    }
 }
 
 /// The Monte Carlo run at one point of a sweep.

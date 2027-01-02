@@ -130,7 +130,7 @@ impl<'d, 't> Elaboration<'d, 't> {
             Some(ty) if self.refuse_array_past_limit(file, span, ty) => {}
             Some(ty) if let Some(constant) = ty.constant_left_open() => self.refuse_constant_with_no_value(constant),
             Some(ty) => {
-                let message = format!("a value of type `{}` is held where the code runs, and a run holds none: a node is named and a template is placed (§3.1.5, §8.4.6)", ty.name(self.state.design));
+                let message = format!("a value of type {} is held where the code runs, and a run holds none: a node is named and a template is placed (§3.1.5, §8.4.6)", ty.quoted(self.state.design));
                 self.report(file, Diagnostic::new("E0112", message, span, "a type with no value at run time"));
             }
             None => self.broken_invariant(file, span, "a value the type checker gave no type reaches elaboration"),

@@ -57,7 +57,7 @@ impl Followed {
 
     /// The fixture `name` on a transient to 2 us, with the request's `params`.
     fn transient(name: &str, params: &[(&str, f64)]) -> Followed {
-        let params = params.iter().map(|(path, value)| (path.to_string(), *value)).collect();
+        let params = params.iter().map(|(path, value)| (path.to_string(), piperine_api::HostValue::Real(*value))).collect();
         Followed::on(name, &RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), params, ..RequestOverrides::default() })
     }
 
@@ -148,6 +148,20 @@ fn a_candidate_shows_the_checks_the_request_keeps_with_either_method() {
             optimize.run(&followed.design, &followed.spec, &BatchOptions::default(), &mut seen).unwrap_or_else(|f| panic!("{f}"));
             assert!(!seen.0.is_empty() && seen.0.iter().all(|at| *at == (records, slopes)), "{method:?} with {streams:?}: {seen:?}");
         }
+    }
+}
+
+#[test]
+fn a_candidate_shows_its_failing_check_whatever_the_request_keeps() {
+    // what fails the verdict is shown (the user's ruling, 2026-12-25): the first candidate breaks the `require`
+    let request = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), streams: vec!["sim".into()], ..RequestOverrides::default() };
+    let followed = Followed::on("batch_broken_require.msl", &request);
+    for method in [Method::Gradient, Method::NelderMead] {
+        let optimize = Optimize { method, max_iterations: 1, ..Followed::asked(&["x"], &["rise"], &[]) };
+        let mut seen = SeenChecks::default();
+        // no candidate meets the `require`, so the search itself ends in its refusal
+        let _refused = optimize.run(&followed.design, &followed.spec, &BatchOptions::default(), &mut seen);
+        assert_eq!(seen.0.first().map(|at| at.0), Some(1), "{method:?}: {seen:?}");
     }
 }
 

@@ -19,13 +19,13 @@ pub enum CandidateState {
 
 impl CandidateState {
     /// The state of a candidate whose run failed with the error `text` of the code `code`, on one line. With a code it is the
-    /// first line of the text, which the code leads when the line does not hold it. With none it is the innermost cause, the text
-    /// after the last `Caused by: `, its lines joined; a text with no cause is its first line.
-    pub fn failed(code: Option<&str>, text: &str) -> CandidateState {
+    /// first line of the text, which the code leads when the line does not hold it. With none it is `cause`, the innermost
+    /// error under the failure (`Failure::root_cause`), its lines joined; a failure with no cause is its first line.
+    pub fn failed(code: Option<&str>, text: &str, cause: Option<&str>) -> CandidateState {
         let first = text.lines().next().unwrap_or_default();
-        CandidateState::Failed(match (code, text.rsplit_once("Caused by: ")) {
+        CandidateState::Failed(match (code, cause) {
             (Some(code), _) if !first.contains(code) => format!("{code}: {first}"),
-            (None, Some((_, cause))) => cause.lines().map(str::trim).collect::<Vec<_>>().join(" "),
+            (None, Some(cause)) => cause.lines().map(str::trim).collect::<Vec<_>>().join(" "),
             _ => first.to_string(),
         })
     }
@@ -110,6 +110,11 @@ impl BatchLines {
         )
     }
 
+    /// `targets: <name> = <margin>, ..`: the last margins of a judged run, written as an optimization writes margins.
+    pub fn targets(margins: &[(String, f64)]) -> String {
+        format!("targets: {}", BatchLines::margins(margins))
+    }
+
     /// `at a bound: <path>, ..`: the varied params whose best value lies on a bound of their `where`; `None` when there is none.
     pub fn at_bounds(paths: &[String]) -> Option<String> {
         (!paths.is_empty()).then(|| format!("at a bound: {}", paths.join(", ")))
@@ -118,6 +123,15 @@ impl BatchLines {
     /// `stopped: <why> after <searched>`. A search its iterations ended names them beside the candidates, which are more.
     pub fn stopped(report: &OptimizeReport) -> String {
         let why = match report.stopped {
+            OptimizeStop::Interrupted => {
+                let tried = report.candidates + report.not_simulated;
+                let finished = format!("{tried} candidate{} finished", if tried == 1 { "" } else { "s" });
+                return if report.best.is_empty() {
+                    format!("search interrupted: no feasible candidate among the {finished}")
+                } else {
+                    format!("best of the {finished}, search interrupted")
+                };
+            }
             OptimizeStop::Converged => "converged".to_string(),
             OptimizeStop::Flat => "flat (no feasible candidate changed the objective)".to_string(),
             OptimizeStop::MaxIterations => {
@@ -256,25 +270,25 @@ mod tests {
             "candidate 3: Top.r = 2000 | not simulated: E0802"
         );
         // with a code, the first line of the error alone
-        let newton = CandidateState::failed(Some("E0505"), "the op analysis failed: Newton: E0505: no convergence\nCaused by: more");
+        let newton = CandidateState::failed(Some("E0505"), "the op analysis failed: Newton: E0505: no convergence\nCaused by: more", Some("more"));
         assert_eq!(
             BatchLines::candidate(4, &values[..1], &[], &newton),
             "candidate 4: Top.r = 2000 | failed: the op analysis failed: Newton: E0505: no convergence"
         );
         // a code the line does not hold leads it, and a failure with no code is its innermost cause
         assert_eq!(
-            CandidateState::failed(Some("E0317"), "elaborate failed with 1 diagnostic(s)"),
+            CandidateState::failed(Some("E0317"), "elaborate failed with 1 diagnostic(s)", None),
             CandidateState::Failed("E0317: elaborate failed with 1 diagnostic(s)".to_string())
         );
         assert_eq!(
-            CandidateState::failed(None, "the transient analysis failed: Transient: at t = 9e-7 s\nCaused by: Transient: exceeded the 150 step budget"),
+            CandidateState::failed(None, "the transient analysis failed: Transient: at t = 9e-7 s\nCaused by: Transient: exceeded the 150 step budget", Some("Transient: exceeded the 150 step budget")),
             CandidateState::Failed("Transient: exceeded the 150 step budget".to_string())
         );
         assert_eq!(
-            CandidateState::failed(None, "outer\nCaused by: middle\nCaused by: inner\n  and its second line"),
+            CandidateState::failed(None, "outer\nCaused by: middle\nCaused by: inner\n  and its second line", Some("inner\n  and its second line")),
             CandidateState::Failed("inner and its second line".to_string())
         );
-        assert_eq!(CandidateState::failed(None, "the margin of `room` is NaN"), CandidateState::Failed("the margin of `room` is NaN".to_string()));
+        assert_eq!(CandidateState::failed(None, "the margin of `room` is NaN", None), CandidateState::Failed("the margin of `room` is NaN".to_string()));
     }
 
     #[test]

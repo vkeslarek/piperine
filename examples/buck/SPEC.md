@@ -393,7 +393,7 @@ criteria; the model column is the averaged-model prediction.
 
 | # | Scenario | Stimulus | Expected outcome | Model |
 | --- | --- | --- | --- | --- |
-| S1 | Startup | `en` rises | `mode` Off → SoftStart at the next sample; Vout reaches 3.3 V ±1 % at 1.06 ms ±0.05 ms; overshoot ≤ 15 mV; peak inductor current ≤ 1.6 A; `pgood` rises 128 µs after `mode` = Regulate (≈ 1.19 ms) | 1.054 ms, 7.3 mV, 1.27 A |
+| S1 | Startup | `en` rises | `mode` Off → SoftStart at the next sample; Vout reaches 3.3 V ±1 % at 1.06 ms ±0.05 ms; overshoot ≤ 15 mV; inductor current: mean over each switching period ≤ 1.6 A, instant peak ≤ 1.82 A (§10.1); `pgood` rises 128 µs after `mode` = Regulate (≈ 1.19 ms) | 1.054 ms, 7.3 mV, 1.27 A (cycle mean) |
 | S1b | UVLO startup | Vin ramps 0 → 12 V in 2 ms, `en` high | no switching below 8.5 V; soft-start begins at the sample after Vin crosses 8.5 V | — |
 | S2 | Setpoint up | write 168 (5.0 V) | ramp of 0.544 ms; Vout within ±1 % of 5.0 V at 0.54 ms ±0.05 ms; overshoot ≤ 15 mV; `pgood` stays high | 0.536 ms, 7.0 mV |
 | S2b | Setpoint down | from 5.0 V, write 8 (1.0 V) | ramp of 1.28 ms; within ±1 % of 1.0 V at 1.38 ms ±0.05 ms; inductor current goes negative (≈ −0.6 A, FCCM sinking) without hitting the −3 A limit; no OVP | 1.38 ms (1.284 ms without dead time), −0.62 A |
@@ -460,6 +460,19 @@ period starts at +6 µs: no run can be faster than 22.5 µs.
 **Disable decay (S8).** After `en` falls and both switches are off, Vout decays through the load
 and the divider with the time constant (6.6 Ω ∥ 40 kΩ) · 220 µF = **1.452 ms**; the measured
 constant is held to **±2 %** of it and Vout falls in every sample of the span.
+
+**Inductor current in S1.** The current is a sawtooth of one switching period (§3.2) around a slower
+mean, so S1 bounds both. A *cycle mean* is the mean of the samples of one whole period, `k · 2 µs` to
+`(k + 1) · 2 µs`.
+
+- **Cycle mean ≤ 1.6 A.** At the end of the ramp the current feeds the load and charges the output:
+  3.3 V / 6.6 Ω + 220 µF · 3.125 V/ms = 0.50 + 0.69 = 1.19 A, which the loop's corrections carry to
+  the model's 1.27 A. A ramp twice as fast asks for 1.88 A and fails the bound.
+- **Instant peak ≤ 1.82 A.** The sawtooth adds half the ripple of §3.2, 1.02 / 2 = 0.51 A, to reach
+  1.70 A. The largest excursion of the duty word adds to that: one ADC code of error moves the word
+  of the PID by Kp + Ki + Kd = 4 + 0.5 + 64 = 68.5 LSB (§6.2, §6.3), and the dithered width is within
+  one DPWM count, 8 LSB, of the word (§5.2). One LSB over one period moves the current by
+  Vin / (3200 · L · fsw) = 12 V / (3200 · 2.35 Ω) = 1.596 mA, so (68.5 + 8) · 1.596 mA = 0.12 A.
 
 **Values written with ≈.** The "≈" of §10 (S2b −0.6 A, S6 7 mV/µs and 80 to 120 µs) is an estimate,
 not a pass criterion ("the tolerances are the bench's pass criteria"): the bench reports it and

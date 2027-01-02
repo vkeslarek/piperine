@@ -1,13 +1,14 @@
 //! A design built and loaded (design "Transpiler and Compiled"): the library the solver binds
 //! its modules from, the source kept beside it, and what the build cost.
 
+use crate::linker::OwnLinkerReason;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_ir::{Body, BodyId, Ir};
-use piperine_plan::{BodyPlan, DerivePlan, FusedUnitPlan, FusionMode, FusionPlan, Modules, PlanNetlist};
+use piperine_ir::{Body, BodyId, InstanceId, Ir};
+use piperine_plan::{BodyPlan, DerivePlan, FusedUnitPlan, FusionExclusion, FusionMode, FusionPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
 
 use crate::cache::CacheEntry;
@@ -17,14 +18,47 @@ use crate::load::{ExternalLibraries, ExternalLibrary, Loaded};
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
 use crate::shape_check::ShapeCheck;
 
+/// What a library is bound against besides the design's own plans: the fused units, and the written plans its modules'
+/// shapes are compared with.
+#[derive(Debug)]
+pub(crate) struct Shapes<'a> {
+    /// The written plans, when the library was just built: each printed module's shape is held to its plan once, at
+    /// the build. A library found in the cache passed that look before it was kept.
+    written: Option<&'a [Option<BodyPlan>]>,
+    /// The fusion plan the units were printed from.
+    fusion: FusionPlan,
+    /// The plan of each fused unit, by domain.
+    units: Vec<FusedUnitPlan>,
+}
+
+impl<'a> Shapes<'a> {
+    /// Those of a library just built from the written `plans` and `units`.
+    pub(crate) fn built(plans: &'a [Option<BodyPlan>], units: &FusedUnits) -> Shapes<'a> {
+        Shapes { written: Some(plans), fusion: units.plan.clone(), units: units.shapes.clone() }
+    }
+
+    /// Those of a library the cache holds: the units of `ir`, planned by `plans`, grouped without the members `left`
+    /// names (by instance index, with the form the printer refused), and no module printed.
+    pub(crate) fn found(ir: &Ir, plans: &[Option<BodyPlan>], left: &[(u32, String)]) -> Result<Shapes<'a>, TranspileError> {
+        let left: Vec<(InstanceId, FusionExclusion)> = left.iter().map(|(member, form)| (InstanceId(*member), FusionExclusion::UnprintedForm(form.clone()))).collect();
+        let fusion = FusionPlan::leaving(ir, plans, &left);
+        let units = (0..fusion.domains.len())
+            .map(|domain| {
+                fusion.unit(ir, plans, domain).map_err(|error| TranspileError::ShapeMismatch { body: FusedUnitPrinter::device_name(domain, FusionMode::Full), entry: error.to_string() })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Shapes { written: None, fusion, units })
+    }
+}
+
 /// What one `Transpiler::compile` cost.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CompiledReport {
     /// Planning each body that runs (`Transpiler::new`), before the compile.
     pub plan: Duration,
-    /// Printing the IR as Rust.
+    /// Deriving the partials and printing the IR as Rust; zero when the design's own key finds its library.
     pub transpile: Duration,
-    /// Everything between the print and the library: locating the compiler, the cache keys, the look in the
+    /// Everything between the plans and the library, but the print: locating the compiler, the cache keys, the look in the
     /// cache and the build (running `rustc` is `compile`, within it).
     pub build: Duration,
     /// Binding each running body to its module and checking its shape against the plan (`Compiled::bind`).
@@ -67,6 +101,8 @@ pub struct Compiled {
     external_libraries: ExternalLibraries,
     /// The params of the external bodies their descriptors mark `STRUCTURAL`.
     external_structure: ExternalStructure,
+    /// Why this compile's build was linked by the compiler's own linker.
+    own_linker: Option<OwnLinkerReason>,
 }
 
 impl Compiled {
@@ -78,7 +114,7 @@ impl Compiled {
     /// the host.
     pub(crate) fn bind(
         ir: Arc<Ir>,
-        (plans, fused, derived, external_libraries): (&[Option<BodyPlan>], &FusedUnits, &DerivePlan, ExternalLibraries),
+        (plans, shapes, derived, external_libraries): (&[Option<BodyPlan>], &Shapes<'_>, &DerivePlan, ExternalLibraries),
         entry: CacheEntry,
         loaded: Loaded,
         mut report: CompiledReport,
@@ -97,10 +133,10 @@ impl Compiled {
                     external_structure.record(body.id(), DescriptorCheck::structural_params(plan, device_type.default_shape()));
                     device_type
                 }
-                None => Self::printed_module(body, plan, &loaded)?,
+                None => Self::printed_module(body, shapes.written.and_then(|written| written.get(body.id().index())).and_then(Option::as_ref), &loaded)?,
             }));
         }
-        let units = Self::units(&loaded, fused)?;
+        let units = Self::units(&loaded, &shapes.units)?;
         if !derived.is_empty() && !loaded.derives() {
             return Err(TranspileError::Load {
                 file: loaded.file().to_path_buf(),
@@ -115,19 +151,21 @@ impl Compiled {
             report,
             modules,
             units,
-            fusion: fused.plan.clone(),
-            unit_plans: fused.shapes.clone(),
+            fusion: shapes.fusion.clone(),
+            unit_plans: shapes.units.clone(),
             derived: derived.clone(),
             external_libraries,
             external_structure,
+            own_linker: None,
         })
     }
 
-    /// The module of the design's library named for `body`, its default shape checked against `plan` entry by entry.
-    fn printed_module(body: Body<'_>, plan: &BodyPlan, loaded: &Loaded) -> Result<&'static RawDeviceType, TranspileError> {
+    /// The module of the design's library named for `body`, its default shape checked against `plan` entry by entry
+    /// when there is one to check it against.
+    fn printed_module(body: Body<'_>, plan: Option<&BodyPlan>, loaded: &Loaded) -> Result<&'static RawDeviceType, TranspileError> {
         let mismatch = |entry: String| TranspileError::ShapeMismatch { body: body.name().to_string(), entry };
         let module = loaded.module(body.name()).ok_or_else(|| mismatch(format!("a module named `{}` (the library has {:?})", body.name(), loaded.names())))?;
-        match ShapeCheck::first_difference(plan.shape(), module.default_shape()) {
+        match plan.and_then(|plan| ShapeCheck::first_difference(plan.shape(), module.default_shape())) {
             Some(difference) => Err(mismatch(difference)),
             None => Ok(module),
         }
@@ -142,9 +180,9 @@ impl Compiled {
 
     /// The module of each unit of `fused` in each mode (`FusionMode::Full`, then `FusionMode::Tracked`), each default
     /// shape checked against the unit's plan.
-    fn units(loaded: &Loaded, fused: &FusedUnits) -> Result<Vec<[&'static RawDeviceType; 2]>, TranspileError> {
-        let mut units = Vec::with_capacity(fused.shapes.len());
-        for (index, plan) in fused.shapes.iter().enumerate() {
+    fn units(loaded: &Loaded, fused: &[FusedUnitPlan]) -> Result<Vec<[&'static RawDeviceType; 2]>, TranspileError> {
+        let mut units = Vec::with_capacity(fused.len());
+        for (index, plan) in fused.iter().enumerate() {
             let mut modes = Vec::with_capacity(2);
             for mode in [FusionMode::Full, FusionMode::Tracked] {
                 let name = FusedUnitPrinter::device_name(index, mode);
@@ -172,6 +210,17 @@ impl Compiled {
     /// has no binding for, a parent of another width, and a design that derives nothing.
     pub fn derive(&self, k: u32, params: &[u8], width: usize) -> Option<Vec<u8>> {
         self.loaded.derive(k, params, width)
+    }
+
+    /// Why this compile's build was linked by the compiler's own linker; `None` when the system's linked it, and on a
+    /// cache hit, which builds nothing.
+    pub fn own_linker(&self) -> Option<OwnLinkerReason> {
+        self.own_linker
+    }
+
+    /// This design, saying what linked its build.
+    pub(crate) fn linked_by(self, own_linker: Option<OwnLinkerReason>) -> Compiled {
+        Compiled { own_linker, ..self }
     }
 
     /// What this build cost.

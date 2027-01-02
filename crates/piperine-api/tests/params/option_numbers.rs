@@ -93,10 +93,10 @@ impl Sources {
 #[test]
 fn a_number_of_a_request_is_some_and_the_text_none_is_none() {
     let sources = Sources::open();
-    let numbers = sources.request(RequestOverrides { params: vec![("v1.dc".into(), 2.5)], ..RequestOverrides::default() });
+    let numbers = sources.request(RequestOverrides { params: vec![("v1.dc".into(), HostValue::Real(2.5))], ..RequestOverrides::default() });
     Sources::assert_volts(Sources::volts(sources.session(&numbers).unwrap_or_else(|f| panic!("{f}"))), 2.5, "a number of the request");
     for (text, wanted) in [("2.5", 2.5), ("Some(2.5)", 2.5), ("None", 1.0)] {
-        let texts = sources.request(RequestOverrides { param_texts: vec![("v1.dc".into(), text.into())], ..RequestOverrides::default() });
+        let texts = sources.request(RequestOverrides { params: vec![("v1.dc".into(), HostValue::Text(text.into()))], ..RequestOverrides::default() });
         Sources::assert_volts(Sources::volts(sources.session(&texts).unwrap_or_else(|f| panic!("{f}"))), wanted, text);
     }
 }
@@ -246,7 +246,7 @@ impl Drawn {
     /// The source `v1.dc` given `params`, built.
     fn of(params: &[(&str, f64)]) -> Drawn {
         let sources = Sources::of(DRAWN);
-        let params = params.iter().map(|(path, value)| (path.to_string(), *value)).collect();
+        let params = params.iter().map(|(path, value)| (path.to_string(), piperine_api::HostValue::Real(*value))).collect();
         let spec = sources.request(RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), print: vec!["mid".into()], params, ..RequestOverrides::default() });
         let design = CompiledDesign::build(&sources.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         Drawn { sources, spec, design }
@@ -302,7 +302,7 @@ fn an_option_takes_the_numbers_its_value_type_takes() {
             let mut session = sources.session(&spec).unwrap_or_else(|f| panic!("{f}"));
             let set = session.set(param, HostValue::Real(value), At::Start).and_then(|()| session.run(&mut Ignore).map(drop));
             Refusal::of(set, "E0802");
-            let numbers = RequestOverrides { params: vec![(param.into(), value)], print: vec!["a".into()], ..RequestOverrides::default() };
+            let numbers = RequestOverrides { params: vec![(param.into(), HostValue::Real(value))], print: vec!["a".into()], ..RequestOverrides::default() };
             let request = sources.session(&sources.request(numbers)).and_then(|mut session| session.run(&mut Ignore));
             Refusal::of(request, "E0802");
             let swept = RequestOverrides { analysis: Some("dc".into()), sweep: Some(param.into()), from: Some(value), to: Some(value), step: Some(1.0), print: vec!["a".into()], ..RequestOverrides::default() };
@@ -350,7 +350,7 @@ fn an_option_that_holds_no_value_is_neither_drawn_nor_searched() {
 #[test]
 fn an_option_has_no_gradient() {
     let drawn = Drawn::of(&[("v1.dc", 2.0)]);
-    let asked = RequestOverrides { gradients: vec!["v1.dc".into()], print: vec!["mid".into()], params: vec![("v1.dc".into(), 2.0)], ..RequestOverrides::default() };
+    let asked = RequestOverrides { gradients: vec!["v1.dc".into()], print: vec!["mid".into()], params: vec![("v1.dc".into(), HostValue::Real(2.0))], ..RequestOverrides::default() };
     let session = drawn.sources.session(&drawn.sources.request(asked));
     assert!(Refusal::of(session, "E0809").contains("Top.v1.dc"));
     let search = Drawn::search(Method::Gradient).run(&drawn.design, &drawn.spec, &BatchOptions::default(), &mut Unwatched);

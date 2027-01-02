@@ -115,6 +115,7 @@ impl EveryDevice {
             ListedDevice::of_implemented::<analog::ModeFaulty>(modules.faulty, Check::Generic),
             ListedDevice::of_implemented::<analog::PlainDiode>(modules.plain_diode, Check::Generic),
             ListedDevice::of_implemented::<analog::RecordingConductance>(modules.probe, Check::Generic),
+            ListedDevice::of_implemented::<analog::RecordingNoiseResponse>(analog::RecordingNoiseResponse::module(), Check::Generic),
             ListedDevice::of_implemented::<analog::SampleHold>(modules.sample_hold, Check::Generic),
             ListedDevice::of_implemented::<analog::Split>(modules.split, Check::Generic),
             ListedDevice::of_implemented::<analog::ThresholdTracer>(modules.tracer, Check::Generic),
@@ -346,7 +347,8 @@ impl EveryDevice {
     fn solver_devices_limiting_report() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::limiting_report::AlwaysLimited>(solver_devices::limiting_report::AlwaysLimited::module(), Check::Fixtures(&[(0, Fixture::AlwaysLimited)])),
-            ListedDevice::of_implemented::<solver_devices::limiting_report::LimitedDiode>(solver_devices::limiting_report::LimitedDiode::module(), Check::Generic),
+            // read 4 is the age of the limit: at 0 the site holds its seed and is active at both generic points
+            ListedDevice::of_implemented::<solver_devices::limiting_report::LimitedDiode>(solver_devices::limiting_report::LimitedDiode::module(), Check::Holding(&[(0, 4, 1.0)])),
         ]
     }
 
@@ -372,13 +374,6 @@ impl EveryDevice {
             ListedDevice::of_implemented::<solver_devices::parity_baseline::GatedCurrentSink>(solver_devices::parity_baseline::GatedCurrentSink::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::parity_baseline::SineVoltageSource>(solver_devices::parity_baseline::SineVoltageSource::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::parity_baseline::ThresholdComparator>(solver_devices::parity_baseline::ThresholdComparator::module(), Check::Generic),
-        ]
-    }
-
-    /// The devices of `solver_devices::probe_selection`.
-    fn solver_devices_probe_selection() -> Vec<ListedDevice> {
-        vec![
-            ListedDevice::of_implemented::<solver_devices::probe_selection::StateAndVariableProbe>(solver_devices::probe_selection::StateAndVariableProbe::module(), Check::Generic),
         ]
     }
 
@@ -462,6 +457,8 @@ impl EveryDevice {
     fn solver_devices_term_rates() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::term_rates::RateWatch>(solver_devices::term_rates::RateWatch::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::term_rates::OutputRateWatch>(solver_devices::term_rates::OutputRateWatch::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::term_rates::SelfReadingRate>(solver_devices::term_rates::SelfReadingRate::module(), Check::Generic),
         ]
     }
 
@@ -512,7 +509,6 @@ impl EveryDevice {
         every.extend(EveryDevice::solver_devices_live_params());
         every.extend(EveryDevice::solver_devices_noise_report());
         every.extend(EveryDevice::solver_devices_parity_baseline());
-        every.extend(EveryDevice::solver_devices_probe_selection());
         every.extend(EveryDevice::solver_devices_protocol_crossings());
         every.extend(EveryDevice::solver_devices_protocol_host());
         every.extend(EveryDevice::solver_devices_protocol_real());

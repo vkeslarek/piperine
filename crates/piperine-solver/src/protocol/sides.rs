@@ -9,6 +9,7 @@ use piperine_analog_solver::error::Result;
 use super::cancel::CancelFlags;
 use super::gradient::{InstantMotion, Motion, PointMotions, RecordMotion, SlotMotion, TangentSolve};
 use super::sink::SinkInterest;
+use super::statistics::StepBudget;
 
 /// A discrete instant's time in session ticks.
 pub type Tick = i64;
@@ -31,7 +32,7 @@ impl AnalogCopySlot {
     }
 }
 
-/// An event net as the seam names it: the net a firing is committed to, a host waiter listens on
+/// An event net as the seam names it: the net a firing is committed to, a host watch listens on
 /// and a `CROSS` watch fires (ABI §4.3, §6.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EventNetId(pub u32);
@@ -68,7 +69,7 @@ pub enum SideLandingCause {
     DeclaredReach,
     /// A firing reaction is `IRREVERSIBLE` (R6).
     Irreversible,
-    /// A host waiter's event fired (R7), or a net the host watches for changed as its watch asks.
+    /// An event or a net the host watches fired as its watch asks (R7).
     HostWaiter,
     /// The host waits for the instant's time (`DigitalWaits::stop`).
     HostStop,
@@ -194,7 +195,7 @@ pub enum AdvanceOutcome {
     /// Every due instant strictly before the target ran; none was a landing.
     Reached,
     /// The first instant at `tick` must be a landing, for `cause`: R4 makes it a time point, or
-    /// it fires an `IRREVERSIBLE` reaction, a host waiter included. That instant is untouched (the
+    /// it fires an `IRREVERSIBLE` reaction, a host watch included. That instant is untouched (the
     /// side restored its sub-checkpoint `c_s`); every instant before it ran.
     Landing {
         /// Tick of the untouched landing instant.
@@ -239,25 +240,22 @@ pub struct InstantOutcome {
     pub host_param_write: bool,
     /// A reaction returned `FINISH`.
     pub finish: bool,
-    /// Event nets with a host waiter (`DigitalSide::wait`) that fired in the
-    /// last microstep. When not empty the instant is suspended: the owner calls
-    /// the waiters, queues their writes at this tick (the next microstep) and
-    /// calls `run_instant` again at the same tick to continue it (ABI Annex D).
-    pub host_events: Vec<EventNetId>,
     /// The values the analog side reads that the settle commits held by the instant will give: the
     /// solve that arrives at the next time point reads them (§15 S2). Not yet applied on the
     /// discrete side, so no `boundary` entry repeats them.
     pub settle_boundary: Vec<DeliveredChange>,
+    /// Those commits continue the motion of the time points before (§15 S3): the step that reads them reads no jump.
+    pub settle_continues: bool,
     /// When a value the analog side reads passed within a transient instant, held at the end of
     /// one microstep and lost at a later one (a pulse, docs/spec §15.2 rule 4): the values the
     /// zero-width solve at the instant reads, each one the instant changed at the first value it
-    /// passed through, or at its value after the instant. Each part of an instant a host waiter
+    /// passed through, or at its value after the instant. Each part of an instant a host watch
     /// suspends reports the whole instant so far. The instant's settle phase has not run
     /// then, whatever its mode: the owner runs it after that solve. Empty otherwise.
     pub passing: Vec<DeliveredChange>,
     /// The instant suspended for a wait of the host's (`DigitalSide::watch_host`, `stop_first_microstep`): it is not
-    /// over, and the next `run_instant` at the same tick continues it at the microstep after this one, as after
-    /// `host_events`. A host write or force made meanwhile is due there.
+    /// over, and the next `run_instant` at the same tick continues it at the microstep after this one.
+    /// A host write or force made meanwhile is due there.
     pub host_stop: Option<HostStop>,
 }
 
@@ -270,6 +268,12 @@ impl InstantOutcome {
         self.host_param_write |= settled.host_param_write;
         self.finish |= settled.finish;
         self.settle_boundary = settled.settle_boundary;
+        self.settle_continues = settled.settle_continues;
+    }
+
+    /// Whether the settle commits held make the next step read a jump (§15 S3).
+    pub(super) fn settle_jumps(&self) -> bool {
+        !self.settle_boundary.is_empty() && !self.settle_continues
     }
 }
 
@@ -306,6 +310,16 @@ pub enum AttemptOutcome {
     LandedEarlier(f64),
 }
 
+/// The test that refused an analog attempt.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RejectionCause {
+    /// The step failed the truncation-error test.
+    Truncation,
+    /// Newton did not converge on the step.
+    #[default]
+    Newton,
+}
+
 /// How the integrator restarts after a delivered change (the kept
 /// discontinuity handling, solver-completeness Q7).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -316,6 +330,9 @@ pub enum Restart {
     /// A value the analog side reads jumped at the accepted time: the next
     /// step starts first-order from the jump, as at a breakpoint.
     Integrator,
+    /// The jump came from a settle commit: as `Integrator`, but the step after a step that read a jump
+    /// too keeps the size the controller gives it.
+    IntegratorSettled,
     /// The jump came from a host write to a `PARAM` or `GLOBAL` net: restart,
     /// and the next step is at most 1e-3 of the last one.
     IntegratorSmall,
@@ -618,8 +635,6 @@ pub trait DigitalSide {
     /// The name of the net behind boundary slot `slot`, as the user reads it
     /// (the instance path and pin name), for error reports such as `E0506`.
     fn net_name(&self, slot: AnalogCopySlot) -> String;
-    /// Registers a host waiter on event net `net`: an `IRREVERSIBLE` reaction (R7).
-    fn wait(&mut self, net: EventNetId);
     /// What the host waits for from now on, in place of the waits of the last call. A watch compares with the bytes its
     /// net holds now. An instant that fires one is a landing (`SideLandingCause::HostWaiter`), as is the one at
     /// `waits.stop` (`SideLandingCause::HostStop`), and `run_instant` suspends it (`InstantOutcome::host_stop`).
@@ -747,14 +762,23 @@ pub trait AnalogSide {
     /// value at a scheduled instant); `landing` says the step ends exactly on
     /// `to` (a scheduled instant, as at a breakpoint) and not on this side's own proposal.
     fn attempt(&mut self, to: f64, landing: bool) -> Result<AttemptOutcome>;
+    /// The test that refused the last attempt this side answered `Rejected`.
+    fn rejection_cause(&self) -> RejectionCause;
+    /// The numbers of a run that has made every attempt it is allowed: the protocol, which knows what ended each step, refuses
+    /// the next one with them.
+    fn exhausted_budget(&self) -> Option<StepBudget> {
+        None
+    }
     /// Accepts the last converged attempt.
     fn accept(&mut self) -> Result<AcceptedSolution>;
     /// Solves the equilibrium (`STATIC = 1`) and evaluates watches there.
     fn equilibrium(&mut self) -> Result<AcceptedSolution>;
-    /// Captures analog state for a possible rejected step or retake.
-    fn mark(&self) -> Self::Mark;
+    /// Captures analog state for a possible rejected step or retake. It may write over a mark that was released.
+    fn mark(&mut self) -> Self::Mark;
     /// Restores analog state to a previously captured mark.
     fn restore(&mut self, mark: &Self::Mark);
+    /// Ends a mark, which nothing restores any more; a side that keeps no buffer for the next needs nothing.
+    fn release(&mut self, _mark: Self::Mark) {}
     /// Solves once more at the time of the last accepted solution, on the discrete values delivered
     /// since (docs/spec §15.2 rule 4): a backward-Euler step of width ε = 1e-6 tick from that
     /// solution, its time kept there. Every `ddt` state moves by at most ε times its derivative,

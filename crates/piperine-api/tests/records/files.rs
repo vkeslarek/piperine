@@ -99,3 +99,21 @@ fn a_table_file_and_a_plot_are_refused_together() {
     let refused = session.run(&mut Kept(Vec::new())).expect_err("refused");
     assert!(refused.to_string().contains("table file and a plot"), "{refused}");
 }
+
+#[test]
+fn the_rows_of_a_table_file_late_in_a_run_read_back_as_the_tables() {
+    // 51 rows of 100 ns from 8 s: seven digits would give six times
+    let dir = tempfile::tempdir().expect("a directory");
+    let (file, csv) = (dir.path().join("late.msl"), dir.path().join("table.csv"));
+    std::fs::write(&file, "module Top() {\n    signal n: Bit<u32> = 0;\n}\ndigital for Top {\n    on every(8.0, 100n) { n <- n + 1; }\n}\n").expect("the design is written");
+    let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
+    let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(8.000_005), from: Some(8.0), print_step: Some(1e-7), print: vec!["n".into()], ..RequestOverrides::default() };
+    let mut spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    spec.options.table_file = Some(csv.clone());
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
+    let mut kept = Kept::default();
+    session.run(&mut kept).unwrap_or_else(|failure| panic!("{failure}"));
+    let written = std::fs::read_to_string(&csv).expect("the table file");
+    let times: Vec<f64> = written.lines().skip(1).map(|line| line.split(',').next().and_then(|cell| cell.parse().ok()).expect("a time")).collect();
+    assert_eq!(times, (0..51).map(|row| f64::from(80_000_000 + row) * 1e-7).collect::<Vec<_>>());
+}

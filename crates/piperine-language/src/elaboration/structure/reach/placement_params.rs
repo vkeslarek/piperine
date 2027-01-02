@@ -147,17 +147,23 @@ impl StructureLowering<'_, '_, '_> {
             }
             folded.values.insert(*param, bound.unwrap_or(value));
         }
-        for param in &params {
+        self.judge_where_conditions(&params, &bindings, &mut folded);
+        folded
+    }
+
+    /// Judges the `where` condition of each param of a placement under its folded values: a false one is a fault, one
+    /// that reads a deferred param is kept to be judged later.
+    fn judge_where_conditions(&mut self, params: &[DeclarationId], bindings: &Bindings, folded: &mut PlacementParams) {
+        for param in params {
             let data = self.state.design.declaration_data(*param).clone();
             let DeclarationKind::Param(declared) = &data.kind else { continue };
             let Some(condition) = declared.where_ else { continue };
-            match self.state.constants.value(condition, &bindings) {
+            match self.state.constants.value(condition, bindings) {
                 Ok(TypeConstant::Bool(false)) => folded.faults.push(ParamFault::WhereFalse(data.name.as_ref().map_or("", |n| n.text.as_str()).to_string())),
                 Err(ConstFault::UnboundParam { .. }) if !folded.deferred.is_empty() => folded.deferred_conditions.push(DeferredCondition { param: *param, condition }),
                 _ => {}
             }
         }
-        folded
     }
 
     /// The params of a hoisted placement of `module` (`hoist.rs`): a param whose value reads a param of the caller that does not fold

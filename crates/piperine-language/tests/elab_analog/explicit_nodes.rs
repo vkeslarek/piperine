@@ -3,7 +3,7 @@
 //! by `Top`; the node that keeps its unknown (it reads itself, or an instance compiled apart or the host reads it) is pinned beside it. An element
 //! of an array of signals is judged as a signal is, each element apart.
 
-use piperine_ir::Ir;
+use piperine_ir::{Ir, HistoryOperator};
 use piperine_language::elaboration::{Elaborator, StructuralOverrides};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::observable_lines::ObservableLines;
@@ -93,7 +93,7 @@ fn hist02_ac3_signal_ddt_ir_equals_ddt_expression_main() {
     assert_eq!(rows(&signal), ["b0.flow +> ddt q"], "{}", Signals::solved(&signal));
     assert!(Signals::solved(&signal).contains("let q = (c * probe(a, o))"), "{}", Signals::solved(&signal));
     let body = signal.bodies().find(|body| body.name() == "M").expect("the body M");
-    assert!(body.derivatives().is_empty() && body.branches().len() == 1, "one branch and no site");
+    assert!(body.history_sites().of(HistoryOperator::Derivative).is_empty() && body.branches().len() == 1, "one branch and no site");
     // against the reference and reversed, the carrier is the value and its negation
     let reversed = Signals::design("signal q: VSignal;", "v(q, gnd) +> c * v(a, o); i(a, o) +> ddt(gnd, q);");
     assert_eq!(rows(&reversed), ["b0.flow +> ddt (-q)"], "{}", Signals::solved(&reversed));
@@ -209,7 +209,7 @@ fn the_rate_of_a_signal_over_a_noise_reads_the_one_source() {
     let block = "let shared = if c > 0.0 { white_noise(1e-18, \"corl\") } else { 0.0 }; v(q) +> shared; if v(a) > 0.5 { i(a, o) +> 2.0 * shared; i(o, gnd) +> 1e-9 * ddt(q); }";
     let ir = Signals::design("signal q: VSignal;", block);
     let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
-    assert_eq!((body.noise_sources().len(), body.derivatives().len()), (1, 1), "{}", Signals::solved(&ir));
+    assert_eq!((body.noise_sources().len(), body.history_sites().of(HistoryOperator::Derivative).len()), (1, 1), "{}", Signals::solved(&ir));
 }
 
 #[test]

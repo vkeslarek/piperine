@@ -20,8 +20,8 @@ impl<'s> PeriodicRunner<'s> {
     }
 
     /// The orbit of a circuit driven with period `period`, after a transient of `tstab`.
-    pub(super) fn solve(self, period: f64, tstab: f64, max_step: Option<f64>, print_step: Option<f64>) -> Result<Table, Failure> {
-        let AnalysisRun { session, circuit, delivery, design, held, .. } = self.run;
+    pub(super) fn solve(self, period: f64, tstab: f64, max_step: Option<f64>, print_step: Option<f64>) -> Result<(), Failure> {
+        let AnalysisRun { session, circuit, delivery, design, held, mut rows } = self.run;
         let mut options = PssAnalysisOptions::new(period).with_tstab(tstab);
         options.time_step = max_step;
         options.max_time_step = max_step;
@@ -37,7 +37,7 @@ impl<'s> PeriodicRunner<'s> {
         let orbit = solver
             .pss(options)
             .and_then(|pss| pss.solve())
-            .map_err(|error| Failure::from_fault("pss", error, None, &design))?;
+            .map_err(|error| Failure::from_fault("pss", error, None, &design, session.tick_resolution()))?;
         // the orbit starts at `tstab` and holds one period
         let table = Table::transient_with(&session.probes, &orbit.trace, &held, &flows)?;
         // the Fourier tables are of the orbit's own steps, whatever grid the run prints on
@@ -45,9 +45,11 @@ impl<'s> PeriodicRunner<'s> {
             let analog = session.probes.iter().filter(|probe| probe.is_analog_signal());
             session.outcome.fourier = analog.map(|probe| Fourier::of(&table, &probe.label(), request)).collect::<Result<Vec<_>, Failure>>()?;
         }
-        match print_step {
-            Some(step) => table.on_grid(step, tstab, tstab + period),
-            None => Ok(table),
-        }
+        // the orbit is whole once it is found: its rows are handed together
+        rows.give(match print_step {
+            Some(step) => table.on_grid(step, tstab, tstab + period)?,
+            None => table,
+        });
+        Ok(())
     }
 }

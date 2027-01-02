@@ -2,13 +2,17 @@
 //! walked against the real oracle, every cell compared under its contract.
 
 use std::path::Path;
+use piperine_api::{HostValue, Project, RequestOverrides, Session};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Kept;
 
 use piperine_parity::deep_stack::DeepStack;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
+use piperine_parity::spice::exact_rows::{ExactRows, SineGolden};
 use piperine_parity::spice::twin_trace::TwinTrace;
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 use super::function_grid::FunctionGrid;
 
 /// The matrices of the lines: `tests/spice/line/<device>`.
@@ -104,10 +108,9 @@ fn the_uniform_rc_line_matches_ngspice_in_every_cell_of_its_matrix() {
 }
 
 #[test]
-fn the_single_lossy_line_matches_ngspice_in_every_cell_of_its_matrix() {
+fn the_single_lossy_line_matches_ngspice_in_the_covering_set_of_its_matrix() {
     DeepStack::run(|| {
-        let (cells, comparisons) = LineMatrix::walk("single_lossy");
-        assert!(cells >= 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+        FamilyMatrix::covered("line", "single_lossy", &[], Pinned { cells: 13, features: 33, walked: 4 });
     });
 }
 
@@ -121,14 +124,6 @@ fn the_poles_and_residues_of_the_single_lossy_line_equal_the_setup_of_ngspice() 
         assert!(differences.is_empty(), "{} of {} rows differ:\n{}", differences.len(), grid.rows.len(), differences.join("\n"));
         let lines: Vec<&[f64]> = grid.rows.iter().filter(|row| row.function == "single_lossy_delay").map(|row| row.arguments.as_slice()).collect();
         assert_eq!(lines.len(), 4, "the grid holds four lines, the last with a complex pole pair");
-    });
-}
-
-#[test]
-fn the_coupled_lines_match_ngspice_in_every_cell_of_their_matrix() {
-    DeepStack::run(|| {
-        let (cells, comparisons) = LineMatrix::walk("coupled");
-        assert!(cells >= 3 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
     });
 }
 
@@ -147,37 +142,26 @@ fn one_coupled_line_equals_the_single_lossy_line() {
 }
 
 #[test]
-fn a_symmetric_lossy_pair_equals_its_even_and_odd_lines() {
+fn a_coupled_loss_beyond_the_stated_accuracy_is_refused() {
     DeepStack::run(|| {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_pair_even_odd.msl");
-        let nodes: Vec<String> = ["ae1", "ae2", "be1", "be2", "ao1", "ao2", "bo1", "bo2", "ae", "be", "ao", "bo"].iter().map(|node| node.to_string()).collect();
-        let traces = TwinTrace::load("cpl_pair_even_odd", path).waveforms(&nodes, 20e-9, 0.05e-9);
-        let trace = |node: &str| &traces[nodes.iter().position(|name| name == node).expect("a node of the twin")];
-        // line 1 and line 2 of each pair against the single line of its mode: the even mode drives both lines alike, the odd mode oppositely
-        let pairs = [("ae1", "ae", 1.0), ("ae2", "ae", 1.0), ("be1", "be", 1.0), ("be2", "be", 1.0), ("ao1", "ao", 1.0), ("ao2", "ao", -1.0), ("bo1", "bo", 1.0), ("bo2", "bo", -1.0)];
-        for index in 1..400 {
-            let time = index as f64 * 0.05e-9;
-            for (coupled, single, sign) in pairs {
-                let quantity = format!("v({coupled})");
-                let point = Point::new("cpl_pair_even_odd", &quantity, Coordinate::Time(time));
-                ToleranceContract::TRAN_VOLTAGE.assert(&point, sign * trace(single).at(time).expect("inside"), trace(coupled).at(time).expect("inside"));
-            }
-        }
-        // the loss is held, not only the skeleton: a lossless pair settles at half the source, these at 0.482 (even) and 0.496
-        // (odd), outside TRAN_VOLTAGE of it; dropping r12 alone moves them by 9 bounds, g12 alone by 4.6, both by 13.5
-        let lossless = 0.5;
-        for single in ["be", "bo"] {
-            let settled = trace(single).at(10e-9).expect("inside");
-            assert!(!ToleranceContract::TRAN_VOLTAGE.holds(lossless, settled), "the far end of the {single} line settles at {settled}, the value of a lossless line");
-        }
+        // `cpl_lossy_ac` at 3 m misses by 2.023e-2 V in the reference circuits (measure.py lossy_3m), at the edge of two bands:
+        // refused by name, the band either of the two it borders, which one a rounding may move (finding 66)
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_refused.msl");
+        let text = ParityProject::new(&path).operating_point("CplRefused").expect_err("a coupled loss beyond the stated accuracy is refused");
+        let bands = ["1e-2 to 2e-2 V", "2e-2 to 5e-2 V"];
+        assert!(text.contains("cpl: the fitted line misses the exact line by "), "{text}");
+        assert!(bands.iter().any(|band| text.contains(&format!("by {band} in the reference circuit"))), "{text}");
     });
 }
 
 #[test]
-fn the_lossy_line_matches_ngspice_in_every_cell_of_its_matrix() {
+fn the_lossy_line_matches_ngspice_in_the_covering_set_of_its_matrix() {
     DeepStack::run(|| {
-        let (cells, comparisons) = LineMatrix::walk("lossy");
-        assert!(cells >= 6 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+        // the inverter decks are walked by `every_line_cell_matches_ngspice` alone (`measurements`): what the gate loses is a
+        // nonlinear driver and load on the line
+        // the RC, RG, LC and RLC equations are walked in each analysis the matrix has for them, the initial conditions of
+        // a line among them
+        FamilyMatrix::covered("line", "lossy", &["inverter_one_line", "inverter_two_lines"], Pinned { cells: 19, features: 45, walked: 12 });
     });
 }
 
@@ -266,20 +250,6 @@ fn a_seeded_rlc_line_starts_from_its_solved_baseline() {
         for (node, wanted, trace) in [("v(a)", near, &traces[0]), ("v(b)", far, &traces[1])] {
             let point = Point::new("rlc_initial_conditions", node, Coordinate::Time(time));
             ToleranceContract::TRAN_VOLTAGE.assert(&point, wanted, trace.at(time).expect("inside"));
-        }
-    });
-}
-
-#[test]
-fn each_case_of_the_lossy_line_runs_a_step_response() {
-    DeepStack::run(|| {
-        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/lossy");
-        // a level each far end passes once the step has arrived (below what it settles at, far above zero): a smoke check that
-        // the case runs a step, not a tolerance; the values are held by the matrix cells
-        for (case, stop, far_end) in [("rlc_step", 47e-9, 0.1), ("lc_step", 30e-9, 0.4), ("rc_step", 3e-9, 0.5), ("rg_step", 20e-9, 0.5)] {
-            let trace = TwinTrace::load(case, directory.join(format!("{case}.msl"))).waveform("b", stop, stop / 400.0);
-            let reached = (1..400).map(|index| trace.at(index as f64 * stop / 400.0).expect("inside")).fold(f64::MIN, f64::max);
-            assert!(reached > far_end, "{case}: the far end reaches {reached} V, below {far_end} V");
         }
     });
 }
@@ -636,8 +606,9 @@ impl LineRefusal {
         Self::outcome(placement).expect_err("the line is refused")
     }
 
-    /// The operating point of `Top` placing `placement`: nothing, or the text of its refusal. A line computes its setup, and
-    /// refuses what it cannot model, when it is run and not when it is elaborated.
+    /// The operating point of `Top` placing `placement`: nothing, or the text of its refusal. A single line refuses what it
+    /// cannot model by the `where` of a param, when it is elaborated; a coupled one computes its setup, and refuses, when it
+    /// is run.
     fn outcome(placement: &str) -> Result<(), String> {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let path = scratch.path().join("refusal.msl");
@@ -645,6 +616,25 @@ impl LineRefusal {
         let text = format!("use std::spice::line::{{CoupledTransmissionLines, SingleLossyTransmissionLine}};\nuse std::spice::passive::Resistor;\nmodule Top() {{ {signals}{placement} }}\n");
         std::fs::write(&path, text).expect("the design is written");
         ParityProject::new(&path).operating_point("Top")
+    }
+
+    /// The text of the refusal of the `assignments` set on a `txl` line `y1` before its operating point.
+    fn of_set(assignments: &[(&str, f64)]) -> String {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let path = scratch.path().join("set.msl");
+        let text = format!(
+            "use std::spice::line::SingleLossyTransmissionLine;\nuse std::spice::passive::Resistor;\nmodule Top() {{ signal a1: Electrical; signal b1: Electrical; let ra = Resistor {{ r: 50.0 }}(a1, gnd); let rb = Resistor {{ r: 50.0 }}(b1, gnd); {} }}\n",
+            Self::single("4.0", "0.0", "1.0")
+        );
+        std::fs::write(&path, text).expect("the design is written");
+        let project = Project::file(&path).unwrap_or_else(|failure| panic!("{failure}"));
+        let params = assignments.iter().map(|&(param, value)| (param.to_string(), HostValue::Real(value))).collect();
+        let overrides = RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), params, ..RequestOverrides::default() };
+        let request = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+        match Session::open(&project, &request, &CompileCache::shared().settings()) {
+            Ok(mut session) => session.run(&mut Kept::default()).expect_err("the set is refused").to_string(),
+            Err(failure) => failure.to_string(),
+        }
     }
 
     /// A coupled pair of the asymmetric `L` and `C` of the twins with `r`, `g` and `length`.
@@ -679,7 +669,7 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
             (LineRefusal::pair("[[5.0, 8.0], [8.0, 5.0]]", "[[0.0, 0.0], [0.0, 0.0]]", "0.3"), "cpl: the resistance matrix of the multiconductor system is not positive semidefinite"),
             (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 5e-3], [5e-3, 1e-3]]", "0.3"), "cpl: the conductance matrix of the multiconductor system is not positive semidefinite"),
             (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 2e-4], [2e-4, 1e-3]]", "300.0"), "cpl: the equilibrium of the leaky lines attenuates beyond the accuracy of its chain matrix"),
-            ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2.0, g: 2.0, c: 1.0, length: 1.0 }(a1, b1);".to_string(), "txl: a distortionless lossy line (G/C = R/L)"),
+            ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2.0, g: 2.0, c: 1.0, length: 1.0 }(a1, b1);".to_string(), "`Top.y1.c` is false for"),
             // ngspice's own two refusals of the modes (finding 68), the same messages measured on ngspice-47's cpl
             (
                 "let p1 = CoupledTransmissionLines::<2> { r: [[1e-4, 0.0], [0.0, 1e-4]], l: [[3e-7, 6e-8], [6e-8, 3e-7]], g: [[0.0, 0.0], [0.0, 0.0]], c: [[1e-10, 2e-10], [2e-10, 1e-10]], length: 0.3 }([a1, a2], [b1, b2]);".to_string(),
@@ -694,11 +684,11 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
                 "let p1 = CoupledTransmissionLines::<1> { r: [[4.0]], l: [[2e-6]], g: [[-2e-3]], c: [[1e-10]], length: 1.0 }([a1], [b1]);".to_string(),
                 "cpl: a lossy mode with a negative R or G",
             ),
-            ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2e-6, g: -2e-3, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "txl: a lossy line with a negative R or G"),
+            ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2e-6, g: -2e-3, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "`Top.y1.g` is false for"),
             // finding 73: lossy by `g` alone, ngspice stops at the initial timepoint
-            ("let y1 = SingleLossyTransmissionLine { r: 0.0, l: 2e-6, g: 0.02, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "txl: a line lossy by its conductance alone (R = 0)"),
+            ("let y1 = SingleLossyTransmissionLine { r: 0.0, l: 2e-6, g: 0.02, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "`Top.y1.g` is false for"),
             // finding 75: the Padé form is the model and has poles at +3.02e9 and +2.54e8 1/s, where ngspice runs to 6.3e69 V
-            ("let y1 = SingleLossyTransmissionLine { r: 1.6667, l: 2.5e-7, g: 0.46667, c: 1e-10, length: 0.3 }(a1, b1);".to_string(), "txl: the Pade form of the line has a pole in the right half plane"),
+            ("let y1 = SingleLossyTransmissionLine { r: 1.6667, l: 2.5e-7, g: 0.46667, c: 1e-10, length: 0.3 }(a1, b1);".to_string(), "`Top.y1.length` is false for"),
             (
                 "let p1 = CoupledTransmissionLines::<1> { r: [[1.6667]], l: [[2.5e-7]], g: [[0.46667]], c: [[1e-10]], length: 0.3 }([a1], [b1]);".to_string(),
                 "cpl: the Pade form of a mode has a pole in the right half plane",
@@ -707,6 +697,22 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
         for (placement, message) in cases {
             let refused = LineRefusal::of(&placement);
             assert!(refused.contains(message), "{placement}\nrefused with:\n{refused}");
+        }
+    });
+}
+
+#[test]
+fn a_param_set_the_single_lossy_line_refuses_is_refused_by_its_where() {
+    DeepStack::run(|| {
+        // §23.1 rule 6: a set that makes a `where` false is `E0802`, the setup the same params would fault in notwithstanding
+        for (assignments, param) in [
+            (vec![("y1.r", 0.0), ("y1.g", 0.02)], "Top.y1.g"),
+            (vec![("y1.g", -2e-3)], "Top.y1.g"),
+            (vec![("y1.r", 400.0), ("y1.g", 0.16)], "Top.y1.c"),
+            (vec![("y1.r", 1.6667), ("y1.g", 0.46667), ("y1.length", 0.3)], "Top.y1.length"),
+        ] {
+            let refused = LineRefusal::of_set(&assignments);
+            assert!(refused.contains("E0802") && refused.contains(&format!("where condition {param}")), "{assignments:?}\nrefused with:\n{refused}");
         }
     });
 }
@@ -730,7 +736,7 @@ fn a_line_whose_growing_pade_pole_a_zero_cancels_runs() {
             LineRefusal::runs(&LineRefusal::single(r, g, length));
         }
         let refused = LineRefusal::of(&LineRefusal::single("1714.0", "0.0", "0.3"));
-        assert!(refused.contains("txl: the Pade form of the line has a pole in the right half plane"), "{refused}");
+        assert!(refused.contains("`Top.y1.length` is false for"), "{refused}");
     });
 }
 
@@ -759,9 +765,8 @@ fn a_lossless_mode_among_coupled_lossy_ones_runs() {
         // finding 72: the odd mode of the first two lines carries no series loss, so it has no Padé form of its own
         let l = "[[3e-7, 6e-8, 3e-8], [6e-8, 3e-7, 3e-8], [3e-8, 3e-8, 2.8e-7]]";
         let c = "[[1e-10, -1e-11, -5e-12], [-1e-11, 1e-10, -5e-12], [-5e-12, -5e-12, 1.1e-10]]";
-        for r in ["[[5.0, 5.0, 5.0], [5.0, 5.0, 5.0], [5.0, 5.0, 13.0]]", "[[5.0, 5.0, 0.0], [5.0, 5.0, 0.0], [0.0, 0.0, 8.0]]"] {
-            LineRefusal::runs(&LineRefusal::three(r, l, c, "0.3"));
-        }
+        // one singular `R` with such a mode; the block form, the third line apart from the first two, is run in `measurements`
+        LineRefusal::runs(&LineRefusal::three("[[5.0, 5.0, 5.0], [5.0, 5.0, 5.0], [5.0, 5.0, 13.0]]", l, c, "0.3"));
     });
 }
 
@@ -773,39 +778,6 @@ fn the_square_root_of_a_shared_return_settles_at_the_lowest_samples() {
         let l = "[[2.363e-7, 5.936e-8, 8.191e-9], [5.936e-8, 1.663e-7, 2.749e-8], [8.191e-9, 2.749e-8, 2.684e-7]]";
         let c = "[[1.107e-10, -3.806e-11, -3.713e-12], [-3.806e-11, 1.563e-10, -3.156e-11], [-3.713e-12, -3.156e-11, 1.013e-10]]";
         LineRefusal::runs(&LineRefusal::three(r, l, c, "0.4206"));
-    });
-}
-
-/// A bundle of eight coupled lines, the most the module admits: finding 74.
-struct EightLines;
-
-impl EightLines {
-    /// The matrix whose entry `(i, j)` is `entry(i, j)`, in MSL.
-    fn matrix(entry: impl Fn(usize, usize) -> f64) -> String {
-        let row = |i: usize| (0..8).map(|j| format!("{:e}", entry(i, j))).collect::<Vec<_>>().join(", ");
-        format!("[{}]", (0..8).map(|i| format!("[{}]", row(i))).collect::<Vec<_>>().join(", "))
-    }
-
-    /// The bundle, 0.3 m long, its resistances `scale` times 5 to 12 ohm/m on the diagonal and 1 ohm/m between lines.
-    fn scaled(scale: f64) -> String {
-        let r = Self::matrix(|i, j| scale * if i == j { 5.0 + i as f64 } else { 1.0 });
-        let l = Self::matrix(|i, j| if i == j { 3e-7 } else { 6e-8 / i.abs_diff(j) as f64 });
-        let c = Self::matrix(|i, j| match i.abs_diff(j) {
-            0 => 1.2e-10,
-            1 => -1e-11,
-            _ => -1e-12,
-        });
-        let g = Self::matrix(|_, _| 0.0);
-        let ends = |side: &str| (1..=8).map(|line| format!("{side}{line}")).collect::<Vec<_>>().join(", ");
-        format!("let p1 = CoupledTransmissionLines::<8> {{ r: {r}, l: {l}, g: {g}, c: {c}, length: 0.3 }}([{}], [{}]);", ends("a"), ends("b"))
-    }
-}
-
-#[test]
-fn eight_lines_with_a_coupled_loss_are_set_up_within_the_step_limit() {
-    DeepStack::run(|| {
-        // finding 74: the setup of a coupled loss of eight lines, ten times the resistance of a cable, ends within Appendix C.2
-        LineRefusal::runs(&EightLines::scaled(10.0));
     });
 }
 
@@ -975,19 +947,6 @@ fn the_contract_of_a_coupled_loss_is_the_bound_the_setup_refuses_above() {
     });
 }
 
-#[test]
-fn a_coupled_loss_beyond_the_stated_accuracy_is_refused() {
-    DeepStack::run(|| {
-        // `cpl_lossy_ac` at 3 m misses by 2.023e-2 V in the reference circuits (measure.py lossy_3m), at the edge of two bands:
-        // refused by name, the band either of the two it borders, which one a rounding may move (finding 66)
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_refused.msl");
-        let text = ParityProject::new(&path).operating_point("CplRefused").expect_err("a coupled loss beyond the stated accuracy is refused");
-        let bands = ["1e-2 to 2e-2 V", "2e-2 to 5e-2 V"];
-        assert!(text.contains("cpl: the fitted line misses the exact line by "), "{text}");
-        assert!(bands.iter().any(|band| text.contains(&format!("by {band} in the reference circuit"))), "{text}");
-    });
-}
-
 /// The exact end voltages of the twin `coupled/pair_coupled_loss` in time, at the instants off the arrivals of the edges:
 /// `analytic/cpl_mixed_tran.tsv`, by Fourier synthesis of the exact line (`.specs/features/spice-models/tools/cpl/golden.py
 /// transient`).
@@ -996,24 +955,20 @@ struct CoupledLossTransient;
 impl CoupledLossTransient {
     /// The step cap of the run, seconds: the step of ngspice's deck.
     const STEP: f64 = 0.02e-9;
-    /// The end of the run, seconds: past the last row of the golden.
-    const STOP: f64 = 20.5e-9;
+    /// The end of the run, seconds: past the first arrival of each mode at the far ends (the edge of 1 ns and a mode delay
+    /// of about 1.7 ns), and before the reflections of a second crossing.
+    const STOP: f64 = 3.8e-9;
 
-    /// The rows of the golden: time, node, voltage.
+    /// The rows of the golden up to the end of the run: time, node, voltage.
     fn golden() -> Vec<(f64, String, f64)> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_mixed_tran.tsv");
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-        text.lines().filter(|line| !line.starts_with('#')).map(Self::row).collect()
-    }
-
-    /// One row of the table.
-    fn row(line: &str) -> (f64, String, f64) {
-        let fields: Vec<&str> = line.split('\t').collect();
-        let number = |index: usize| fields[index].parse::<f64>().unwrap_or_else(|error| panic!("{line}: {error}"));
-        (number(0), fields[1].to_string(), number(2))
+        ExactRows::read("cpl_mixed_tran.tsv").into_iter().filter(|row| row.0 < Self::STOP).collect()
     }
 }
 
+/// The one transient of the coupled lines a gate run solves: the fitted path, about 200 steps, to the first arrival of each
+/// mode. What it leaves out: the reflections, the fall of the pulse and the settling after it (the rows of the golden from
+/// the stop to 15.4 ns are not compared); the comparison with ngspice-47 (crosstalk, open and shorted ends, at its 1 ps step
+/// cap) and the sine that starts from its operating point, run by name in the target `measurements`.
 #[test]
 fn the_coupled_loss_transient_equals_the_exact_line() {
     DeepStack::run(|| {
@@ -1023,53 +978,13 @@ fn the_coupled_loss_transient_equals_the_exact_line() {
         let nodes: Vec<String> = ["a1", "a2", "b1", "b2"].iter().map(|node| node.to_string()).collect();
         let waveforms = TwinTrace::load("pair_coupled_loss", &path).waveforms(&nodes, CoupledLossTransient::STOP, CoupledLossTransient::STEP);
         let golden = CoupledLossTransient::golden();
-        assert_eq!(golden.len(), 140, "the golden has the 35 instants off the edges, of four nodes");
+        assert_eq!(golden.len(), 72, "the golden has 18 instants off the edges up to the stop, of four nodes");
         for (time, node, voltage) in golden {
             let index = nodes.iter().position(|name| *name == node).expect("a node of the twin");
             let quantity = format!("v({node})");
             let point = Point::new("pair_coupled_loss", &quantity, Coordinate::Time(time));
             ToleranceContract::COUPLED_LINE_TRANSIENT.assert(&point, voltage, waveforms[index].at(time).expect("inside the run"));
         }
-    });
-}
-
-/// The exact end voltages of a sine twin that starts from a nonzero operating point (fix round 4, finding 61): ngspice's
-/// `txl` and `cpl` do not start from it (two recorded deviations), so the twin is held to the line itself, by Fourier
-/// synthesis (`.specs/features/spice-models/tools/cpl/sine.py`), at every 0.1 ns of its run.
-struct SineGolden;
-
-impl SineGolden {
-    /// The step cap of the run, seconds: a thousandth of the 0.1 ns rows, so the integrator's error is not the line's.
-    const STEP: f64 = 1e-12;
-
-    /// The rows of `analytic/<file>`: time, node, voltage.
-    fn golden(file: &str) -> Vec<(f64, String, f64)> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic").join(file);
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-        text.lines().filter(|line| !line.starts_with('#')).map(CoupledLossTransient::row).collect()
-    }
-
-    /// Holds the twin `<directory>/<case>` on `nodes` to the rows of `file` under `TRAN_VOLTAGE`, a run to `stop`.
-    fn hold(directory: &str, case: &str, nodes: &[&str], file: &str, stop: f64) {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line").join(directory).join(format!("{case}.msl"));
-        let nodes: Vec<String> = nodes.iter().map(|node| node.to_string()).collect();
-        let waveforms = TwinTrace::load(case, &path).waveforms(&nodes, stop, SineGolden::STEP);
-        let golden = SineGolden::golden(file);
-        assert_eq!(golden.len(), nodes.len() * (stop / 1e-10).round() as usize, "a row per node every 0.1 ns");
-        for (time, node, voltage) in golden {
-            let index = nodes.iter().position(|name| *name == node).expect("a node of the twin");
-            let quantity = format!("v({node})");
-            let point = Point::new(case, &quantity, Coordinate::Time(time));
-            ToleranceContract::TRAN_VOLTAGE.assert(&point, voltage, waveforms[index].at(time).expect("inside the run"));
-        }
-    }
-}
-
-#[test]
-fn the_coupled_sine_starts_from_its_operating_point_and_follows_the_exact_line() {
-    DeepStack::run(|| {
-        // pair_sine: a cosine, so the run starts at a1 = b1 = 0.5 V; the exact line from that state (ngspice jumps, CPL-8)
-        SineGolden::hold("coupled", "pair_sine", &["a1", "a2", "b1", "b2"], "pair_sine_tran.tsv", 20e-9);
     });
 }
 

@@ -4,8 +4,7 @@
 
 use crate::devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
-    Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, Derivative, Drive, Event, EventSource, Expression, ExpressionId, InstanceSpec,
-    Ir, IrBuilder, Local, BuildNetSpec, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, Terminal, ValueType, WholeDerivative,
+    Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, Drive, Event, EventSource, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, Local, BuildNetSpec, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, Terminal, ValueType, WholeDerivative, HistoryOperator, HistoryRole, HistorySite,
 };
 
 /// What a test writes into the body `Sw` that `Switching` builds.
@@ -13,8 +12,8 @@ use piperine_ir::{
 pub struct SwitchingWrites {
     /// The statements of the `analog` block.
     pub analog: Vec<StatementId>,
-    /// The derivative sites of the body.
-    pub derivatives: Vec<Derivative>,
+    /// The history sites of the body.
+    pub histories: Vec<HistorySite>,
     /// Where each `ddt` that is a whole addend is written, with the tolerance of its state.
     pub whole_derivatives: Vec<WholeDerivative>,
     /// The `limit` sites of the body.
@@ -67,9 +66,9 @@ impl Switching {
         b.expression(Expression::Carrier(0), ValueType::Bool, Self::at())
     }
 
-    /// `<quantity>(a, gnd) +> 2.0 * rate(D<k>);`
+    /// `<quantity>(a, gnd) +> 2.0 * derivative<k>.value;`
     pub fn contribute_twice_the_rate(b: &mut IrBuilder, quantity: QuantityRole, k: u32) -> StatementId {
-        let rate = b.expression(Expression::Derivative(k), ValueType::F64, Self::at());
+        let rate = b.expression(Expression::History(HistoryOperator::Derivative.site(k)), ValueType::F64, Self::at());
         let mut e = Self::expression_builder(b);
         let two = e.real(2.0);
         let value = e.binary(BinaryOp::Mul, two, rate);
@@ -77,9 +76,9 @@ impl Switching {
     }
 
     /// The derivative site `ddt(v(a, gnd), <abstol>)` named `q`.
-    pub fn site(b: &mut IrBuilder, abstol: Option<ExpressionId>) -> Derivative {
+    pub fn site(b: &mut IrBuilder, abstol: Option<ExpressionId>) -> HistorySite {
         let state = Self::probe(b);
-        Derivative { name: "q".into(), state, abstol, origin: Self::at() }
+        HistorySite::new(HistoryOperator::Derivative, "q", state, Self::at()).with(HistoryRole::AbsoluteTolerance, abstol)
     }
 
     /// `v(a, gnd) <op> edge`, a `bool`.
@@ -98,8 +97,8 @@ impl Switching {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
         let origin = IrOrigin { file: Self::FILE.into(), line: 1, column: 1 };
-        let SwitchingWrites { analog, derivatives, whole_derivatives, limits, stimuli, locals } = write(&mut b);
-        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
+        let SwitchingWrites { analog, histories, whole_derivatives, limits, stimuli, locals } = write(&mut b);
+        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec {
             name: "Sw".into(),
             origin: origin.clone(),
@@ -113,8 +112,8 @@ impl Switching {
             children: vec![],
         });
         b.carrier(body, Carrier { name: "en".into(), value_type: ValueType::Bool, role: CarrierRole::In, initial_value: None, origin: origin.clone(), count: None }).expect("a body this builder handed out");
-        for site in derivatives {
-            b.derivative(body, site).expect("a body this builder handed out");
+        for site in histories {
+            b.history(body, site).expect("a body this builder handed out");
         }
         for whole in whole_derivatives {
             b.whole_derivative(body, whole).expect("a body this builder handed out");
@@ -178,7 +177,7 @@ impl ParamEvents {
         let origin = IrOrigin { file: "param_events.msl".into(), line: 1, column: 1 };
         let value = value(&mut b);
         let commit = b.statement(Statement::Commit { carrier: 0, value, after: None, target: None });
-        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
+        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec { name: "Lag".into(), origin: origin.clone(), params: vec![tolerance], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         b.carrier(body, Carrier { name: "seen".into(), value_type: seen_ty.clone(), role: CarrierRole::Out, initial_value: None, origin: origin.clone(), count: None }).expect("a body this builder handed out");
         let event = b.event(body, Event { source: EventSource::ParamChanged(0), guard: None, origin: Self::at() }).expect("a body this builder handed out");
@@ -198,7 +197,7 @@ impl ParamEvents {
         let mut b = IrBuilder::new();
         let origin = IrOrigin { file: "param_events.msl".into(), line: 1, column: 1 };
         let value = b.expression(Expression::ParamPrevious(0), ValueType::F64, Self::at());
-        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
+        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec { name: "Lag".into(), origin: origin.clone(), params: vec![tolerance], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         b.carrier(body, Carrier { name: "seen".into(), value_type: ValueType::F64, role: CarrierRole::Out, initial_value: None, origin: origin.clone(), count: None }).expect("a body this builder handed out");
         b.drive(body, Drive { carrier: 0, value, after: None, origin: Self::at(), element: None, path: vec![] }).expect("a body this builder handed out");

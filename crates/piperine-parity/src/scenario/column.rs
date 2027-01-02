@@ -58,7 +58,7 @@ mod tests {
     impl Tables {
         /// An empty table with the given column labels.
         fn labelled(labels: &[&str]) -> Table {
-            Table { columns: labels.iter().map(|label| label.to_string()).collect(), rows: Default::default() }
+            Table::new(labels.iter().map(|label| label.to_string()).collect(), Default::default())
         }
 
         /// The text a lookup panics with.

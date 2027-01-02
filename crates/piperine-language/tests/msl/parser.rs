@@ -1330,21 +1330,20 @@ fn a_stage_attribute_parses_on_a_parameter() {
 
 #[test]
 fn name05_ac3_struct_field_enum_variant_named_gnd_accept() {
-    // NAME-05 AC 3, A.1 rule 6: `gnd` is a contextual keyword, one token class away from a plain identifier: a struct
-    // field and an enum variant named `gnd` parse, are read after `.` and `::`, and `gnd` where a value name is read is
-    // the one-segment path the resolution turns into the reference node.
-    let file = ParsedSource::file("struct Pins { gnd: f64 }\nenum Rail { gnd, vdd }\nfn f(p: Pins) -> f64 { let r = Rail::gnd; p.gnd }");
+    // NAME-05 AC 3, A.1 rule 5: `gnd` is an added keyword: a struct field and an enum variant of that name are written
+    // `r#gnd`, and a bare `gnd` where a value is read is the one-segment path the resolution turns into the reference node.
+    let file = ParsedSource::file("struct Pins { r#gnd: f64 }\nenum Rail { r#gnd, vdd }\nfn f(p: Pins) -> f64 { let r = Rail::r#gnd; p.r#gnd }");
     assert_eq!(file.items.len(), 3);
     let ItemKind::Struct(pins) = &file.items[0].kind else { panic!("{:?}", file.items[0].kind) };
     let Fields::Named(fields) = &pins.fields else { panic!("{:?}", pins.fields) };
-    assert_eq!(fields[0].name.as_ref().map(|name| name.name.as_str()), Some("gnd"));
+    assert_eq!(fields[0].name.as_ref().map(|name| (name.name.as_str(), name.raw)), Some(("gnd", true)));
     let ItemKind::Enum(rail) = &file.items[1].kind else { panic!("{:?}", file.items[1].kind) };
-    assert_eq!(rail.variants[0].name.name, "gnd");
+    assert_eq!((rail.variants[0].name.name.as_str(), rail.variants[0].name.raw), ("gnd", true));
     let read = ParsedSource::expression("v(gnd, a)");
     let SyntaxExpressionKind::Call { arguments, .. } = &read.kind else { panic!("{:?}", read.kind) };
     assert!(arguments.iter().any(|argument| SyntaxReading::is_path(&argument.value, "gnd")), "{arguments:?}");
     let (tokens, _) = piperine_language::msl::lexer::Lexer::tokenize("gnd");
-    assert!(matches!(tokens[0].0, piperine_language::msl::lexer::Token::Identifier(ref name) if name == "gnd"), "{tokens:?}");
+    assert!(matches!(tokens[0].0, piperine_language::msl::lexer::Token::Keyword(piperine_language::msl::lexer::Keyword::Gnd)), "{tokens:?}");
 }
 
 #[test]
@@ -1380,7 +1379,7 @@ analog for M { let w: f64? = None; }
 }
 
 /// C412: `nature N;` is accepted, with or without generics, as a carrier type; a nature written with a body is refused at
-/// the parse, the help naming the `impl` that replaces each field.
+/// the parse.
 #[test]
 fn name16_ac1_nature_n_written_accept_body_refused_parse() {
     for src in ["nature Voltage;", "pub nature Bit<T: Repr>;", "nature State;"] {
@@ -1394,28 +1393,18 @@ fn name16_ac1_nature_n_written_accept_body_refused_parse() {
         let again = SourceParser::parse(&printed);
         assert!(again.file == parsed.file, "the printed text parses to the same tree");
     }
+    // a body is the parse error of any item that ends where `;` or generics were expected
     let refused = [
-        ("nature N { value: bool }", vec!["`impl Discrete<bool> for N {}`"]),
-        (
-            "nature Electrical { potential: Voltage { access: v, units: \"V\" }, flow: Current { access: i }, }",
-            vec!["`impl Potential<Voltage> for Electrical {}`", "`impl Flow<Current> for Electrical {}`"],
-        ),
-        ("nature Bit<T: Repr> { /// level\n value: T }", vec!["`impl<T: Repr> Discrete<T> for Bit<T> {}`"]),
-        // a body of any other keys, or an empty one, is the same refusal, its help naming no field
-        ("nature N { foo: X }", vec!["`nature N;` and the impls of its capabilities"]),
-        ("nature N { potential: V, foo: X }", vec!["`nature N;` and the impls of its capabilities"]),
-        ("nature N {}", vec!["`nature N;` and the impls of its capabilities"]),
+        "nature N { value: bool }",
+        "nature Electrical { potential: Voltage { access: v, units: \"V\" }, flow: Current { access: i }, }",
+        "nature Bit<T: Repr> { /// level\n value: T }",
+        "nature N { foo: X }",
+        "nature N {}",
     ];
-    for (src, impls) in refused {
+    for src in refused {
         let parsed = SourceParser::parse(src);
         let [diagnostic] = parsed.diagnostics.as_slice() else { panic!("`{src}`: one diagnostic, got {:?}", parsed.diagnostics) };
         assert_eq!(diagnostic.code, "E0900", "{src}");
-        assert_eq!(diagnostic.message, "a nature has no body: its capabilities are impls (§4)", "{src}");
-        let help = diagnostic.help.as_deref().unwrap_or_default();
-        for written in impls {
-            assert!(help.contains(written), "`{src}`: the help names {written}: {help}");
-        }
-        assert_eq!(SyntaxReading::text(src, &Location(diagnostic.span())), &src[src.find('{').unwrap_or_default()..], "the body is what is refused");
     }
 }
 

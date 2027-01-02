@@ -96,8 +96,8 @@ fn the_analog_boundary_and_a_host_waiter_are_always_seen() {
     engine.start().unwrap();
     EngineBinding::instant(&mut engine, DigitalTick(0));
     let go = EngineBinding::net(&engine, "go");
-    engine.wait(go);
+    EngineBinding::watch(&mut engine, &[go]);
     engine.fire(go, DigitalTick(5)).unwrap();
     let first = engine.run_instant(DigitalTick(5), &[], EngineHorizon::uniform(DigitalTick(10)), EngineMode::default()).unwrap();
-    assert_eq!(first.host_events, vec![go], "a host waiter's event is seen with nothing watched");
+    assert_eq!(EngineBinding::suspended(&first), [0], "the host's event is seen with no other net watched");
 }

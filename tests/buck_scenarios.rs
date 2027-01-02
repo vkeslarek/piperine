@@ -186,6 +186,16 @@ impl Timing {
     const NOMINAL: f64 = 3.3;
 }
 
+/// The bounds of S1 on the inductor current, derived in SPEC §10.1.
+struct StartUpCurrent;
+
+impl StartUpCurrent {
+    /// The most the mean over one switching period may be.
+    const CYCLE_MEAN: f64 = 1.6;
+    /// The most an instant may be: the mean of the ramp, half the ripple and one excursion of the duty word.
+    const PEAK: f64 = 1.82;
+}
+
 /// The buck's stimulus vocabulary over a [`Stimulus`]: what each scenario of SPEC §10 does to the
 /// converter's five ports and three params, in the shapes of §10.1.
 struct BuckHost {
@@ -496,7 +506,7 @@ impl Suite {
 mod startup {
     use piperine::{At, HostValue, Record, RunSink, Stop, StopReason, Wait};
 
-    use super::{CompileCache, Package, RequestOverrides, Session, Supervisor, Table, TableCell, Timing, Waveforms};
+    use super::{CompileCache, Package, RequestOverrides, Session, StartUpCurrent, Supervisor, Table, TableCell, Timing, Waveforms};
 
     /// The `checks` of the run: how many were written and how many did not pass (S10).
     #[derive(Default)]
@@ -587,10 +597,13 @@ mod startup {
         eprintln!("S1: the largest vout is {:.6} V at {:e} s (limit 3.315 V)", peak.value, peak.time);
         assert!(peak.value <= 3.315, "vout reaches {} V at {:e} s", peak.value, peak.time);
 
-        // peak inductor current <= 1.6 A
-        let current = waves.inductor_current().between(StartUp::ENABLE, StartUp::END).maximum();
-        eprintln!("S1: the largest inductor current is {:.4} A at {:e} s (limit 1.6 A)", current.value, current.time);
-        assert!(current.value <= 1.6, "the inductor current reaches {} A at {:e} s", current.value, current.time);
+        // inductor current: mean over each switching period <= 1.6 A, instant <= 1.82 A
+        let current = waves.inductor_current().between(StartUp::ENABLE, StartUp::END);
+        let (mean, peak) = (current.cycle_means(Timing::SAMPLE).maximum(), current.maximum());
+        eprintln!("S1: the largest cycle mean of the inductor current is {:.4} A in the period at {:e} s (limit {} A)", mean.value, mean.time, StartUpCurrent::CYCLE_MEAN);
+        eprintln!("S1: the largest inductor current is {:.4} A at {:e} s (limit {} A)", peak.value, peak.time, StartUpCurrent::PEAK);
+        assert!(mean.value <= StartUpCurrent::CYCLE_MEAN, "the inductor current averages {} A in the period at {:e} s", mean.value, mean.time);
+        assert!(peak.value <= StartUpCurrent::PEAK, "the inductor current reaches {} A at {:e} s", peak.value, peak.time);
 
         // `pgood` rises 128 us after `mode` = Regulate, judged to the grid the bench reads
         let after = start.power_good.at.time - start.regulating.at.time;
@@ -643,14 +656,16 @@ fn s1_at_3v3_starts_and_regulates() {
     let soft = waves.mode().first_time(Supervisor::SOFT_START, enable).expect("mode never reads SoftStart") - enable;
     let settling = waves.settling_after(enable, until, Timing::NOMINAL);
     let peak = waves.vout().between(enable, until).maximum();
-    let current = waves.inductor_current().between(enable, until).maximum();
+    let current = waves.inductor_current().between(enable, until);
+    let (mean, spike) = (current.cycle_means(Timing::SAMPLE).maximum(), current.maximum());
     let regulate = waves.mode().first_time(Supervisor::REGULATE, enable).expect("mode never reads Regulate");
     let good = waves.pgood().first_time(1, enable).expect("pgood never rises") - regulate;
-    eprintln!("S1: SoftStart {:.3} us after en, vout within 1 % of 3.3 V at {:.4} ms, peak {:.6} V, peak current {:.4} A, pgood {:.3} us after Regulate", soft * 1e6, settling * 1e3, peak.value, current.value, good * 1e6);
+    eprintln!("S1: SoftStart {:.3} us after en, vout within 1 % of 3.3 V at {:.4} ms, peak {:.6} V, largest cycle mean of the current {:.4} A, peak current {:.4} A, pgood {:.3} us after Regulate", soft * 1e6, settling * 1e3, peak.value, mean.value, spike.value, good * 1e6);
     assert!((0.0..=Timing::NEXT_SAMPLE).contains(&soft), "mode reads SoftStart {soft:e} s after en");
     assert!((settling - 1.06e-3).abs() <= 0.05e-3, "vout settles {settling:e} s after en");
     assert!(peak.value <= 3.315, "vout reaches {} V at {:e} s", peak.value, peak.time);
-    assert!(current.value <= 1.6, "the inductor current reaches {} A at {:e} s", current.value, current.time);
+    assert!(mean.value <= StartUpCurrent::CYCLE_MEAN, "the inductor current averages {} A in the period at {:e} s", mean.value, mean.time);
+    assert!(spike.value <= StartUpCurrent::PEAK, "the inductor current reaches {} A at {:e} s", spike.value, spike.time);
     assert!((good - 128e-6).abs() <= Timing::NEXT_SAMPLE, "pgood rises {good:e} s after Regulate");
 }
 

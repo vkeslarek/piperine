@@ -20,33 +20,53 @@ impl<'s> FrequencyRunner<'s> {
     }
 
     /// The `ac` sweep from `from` to `to` hertz.
-    pub(super) fn ac(self, from: f64, to: f64, grid: RequestGrid) -> Result<Table, Failure> {
-        let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
+    pub(super) fn ac(self, from: f64, to: f64, grid: RequestGrid) -> Result<(), Failure> {
+        let AnalysisRun { session, circuit, delivery, design, mut rows, .. } = self.run;
         let options = grid.sweep(from, to);
         // the terms of each printed branch that is no potential branch and of each explicit node, whose phasors the sweep gives
         let flows = session.probes.iter().map(|probe| probe.phasor_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
         let asked = flows.concat();
+        let probes = &session.probes;
+        rows.give(Table::frequency_columns(probes)?);
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
-        let result = solver.ac().and_then(|ac| ac.with_terms(asked).solve_sweep(options)).map_err(|error| Failure::from_fault("ac", error, None, &design))?;
-        // an operating-point variable holds its value at the operating point the sweep is linearized at (§21 rule 6)
-        let circuit = solver.circuit();
-        let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
-        Table::frequency(&session.probes, &result, &flows, &variable)
+        let solved = solver.ac().and_then(|ac| {
+            ac.with_terms(asked).solve_sweep_observed(options, &mut |step, circuit| {
+                // an operating-point variable holds its value at the operating point the sweep is linearized at (§21 rule 6)
+                let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
+                rows.push_read(Table::frequency_row(probes, step, &flows, &variable));
+            })
+        });
+        rows.finish()?;
+        solved.map_err(|error| Failure::from_fault("ac", error, None, &design, session.tick_resolution()))?;
+        Ok(())
     }
 
-    /// The `noise` density of the output the run resolved, from `from` to `to` hertz.
-    pub(super) fn noise(self, from: f64, to: f64, grid: RequestGrid) -> Result<Table, Failure> {
-        let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
+    /// The `noise` density of the output the run resolved, from `from` to `to` hertz. A run that is stopped keeps its rows
+    /// and reports no band total.
+    pub(super) fn noise(self, from: f64, to: f64, grid: RequestGrid) -> Result<(), Failure> {
+        let AnalysisRun { session, circuit, delivery, design, mut rows, .. } = self.run;
         let probe = session.noise.as_ref().ok_or_else(|| Failure::Backend("a noise run resolved no output".into()))?;
         let options = probe.options(grid.sweep(from, to));
         let unit = probe.unit();
+        let probes = &session.probes;
+        let mut header = Table::noise_columns(options.input_source_name.is_some());
+        header.extend_columns(Table::held_columns(probes));
+        rows.give(header);
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
-        let result = solver.noise(options).and_then(|mut noise| noise.solve()).map_err(|error| Failure::from_fault("noise", error, None, &design))?;
-        let report = NoiseReport::of(&result, unit);
-        let circuit = solver.circuit();
-        let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
-        let table = Table::noise(&report).with_operating_point_variables(&session.probes, &variable)?;
-        session.outcome.noise = Some(report);
-        Ok(table)
+        let solved = solver.noise(options).and_then(|mut noise| {
+            noise.solve_observed(&mut |point, circuit| {
+                let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
+                // the densities are the roots of the solver's powers, as `NoiseReport` gives them
+                let mut row = Table::noise_row(point.frequency, point.output_squared.sqrt(), point.input_squared.map(f64::sqrt));
+                rows.push_read(Table::operating_point_cells(probes, &variable).map(|cells| {
+                    row.extend(cells);
+                    row
+                }));
+            })
+        });
+        rows.finish()?;
+        let result = solved.map_err(|error| Failure::from_fault("noise", error, None, &design, session.tick_resolution()))?;
+        session.outcome.noise = Some(NoiseReport::of(&result, unit));
+        Ok(())
     }
 }

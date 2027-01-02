@@ -70,7 +70,7 @@ impl<'a> DigitalPrinter<'a> {
             }
             t.comment(&format!("{} of body {}: the commits are made here and flushed after the last statement", name, Text::body_label(self.body.name())), &origin);
             // a closure that makes commits holds a handle to the reaction's, which the commits are then made through
-            let shared = lines.iter().any(|line| line.contains(ExpressionPrinter::SHARE_COMMITS));
+            let shared = values.records().shares();
             let mutable = !shared && (!committed.is_empty() || values.records().finishes());
             let kind = if shared { "SharedCommits" } else { "Commits" };
             t.line(&format!("let {}commits_ = runtime::{kind}::new();", if mutable { "mut " } else { "" }));
@@ -104,7 +104,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(reaction) = self.body.reactions().get(r as usize) else {
             return Err(self.reaction_unsupported(&format!("reaction {r}")));
         };
-        let values = ExpressionPrinter::of_reaction(self.ir, self.body, r as usize, self.body_names.clone()).with_reads(self.reads.clone());
+        let values = ExpressionPrinter::of_reaction(self.names.values.facts.clone(), self.body, r as usize, self.body_names.clone()).with_reads(self.reads.clone());
         let mut lines = Vec::with_capacity(reaction.statements.len());
         for s in &reaction.statements {
             lines.push(values.statement(*s)?);
@@ -118,7 +118,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(drive) = self.body.drives().get(d as usize) else {
             return Err(self.reaction_unsupported(&format!("drive {d}")));
         };
-        let values = ExpressionPrinter::of_drive(self.ir, self.body, self.body_names.clone()).with_reads(self.reads.clone());
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let delay = match drive.after {
             Some(after) => values.expression(after)?,
             None => return Err(self.reaction_unsupported(&format!("drive {d} without an `after`"))),
@@ -143,18 +143,19 @@ impl<'a> DigitalPrinter<'a> {
         let EventSource::At(time) = event.source else {
             return Err(self.reaction_unsupported(&format!("event {e} as a timer")));
         };
-        let values = ExpressionPrinter::of_drive(self.ir, self.body, self.body_names.clone()).with_reads(self.reads.clone());
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let at = values.expression(time)?;
         // the time is compared with the instant's own `TIME` (ABI §7.1); outside a transient nothing is armed (§16.1)
         let now = self.names.read_name(PlanSource::Time);
         let timed = self.names.read_name(PlanSource::Analysis(ValueAnalysisKind::Transient));
         // a time a carrier or a param moves is armed once for each value (§13 rule 4): the timer's own pin holds the one it fired for
+        let (tick, alone) = (self.names.read_name(PlanSource::Tick), self.names.values.facts.discrete_alone());
         let line = if self.is_rearmed(e) {
             let (reached, resolution) = (self.names.read_name(PlanSource::Reached(e)), self.names.read_name(PlanSource::Resolution));
-            format!("commits_.rearm({at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: {reached} }}, {timed});")
+            format!("commits_.rearm({at}, runtime::TimerClock {{ alone: {alone}, tick: {tick}, now: {now}, resolution: {resolution}, reached: {reached} }}, {timed});")
         } else {
             let resolution = self.names.read_name(PlanSource::Resolution);
-            format!("commits_.arm(0, {at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: f64::NEG_INFINITY }}, {timed});")
+            format!("commits_.arm(0, {at}, runtime::TimerClock {{ alone: {alone}, tick: {tick}, now: {now}, resolution: {resolution}, reached: f64::NEG_INFINITY }}, {timed});")
         };
         Ok(ReactionLines { values, lines: vec![line], origin: event.origin.clone() })
     }
@@ -191,7 +192,7 @@ impl<'a> DigitalPrinter<'a> {
     pub(crate) fn forced_sources(plan: &ReactionPlan) -> Vec<PlanSource> {
         match plan.mode {
             ReactionMode::Delayed(d) => vec![PlanSource::Delayed(d)],
-            ReactionMode::Arm(e) => vec![PlanSource::Time, PlanSource::Analysis(ValueAnalysisKind::Transient), PlanSource::Reached(e), PlanSource::Resolution],
+            ReactionMode::Arm(e) => vec![PlanSource::Time, PlanSource::Analysis(ValueAnalysisKind::Transient), PlanSource::Reached(e), PlanSource::Resolution, PlanSource::Tick],
             ReactionMode::Reaction(_) => Vec::new(),
         }
     }

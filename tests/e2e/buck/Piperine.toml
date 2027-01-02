@@ -61,10 +61,11 @@ print = ["buck.vout", "buck.vin", "buck.isense", "buck.ctl.reference", "buck.cod
 streams = ["checks"]
 max_steps = 15000000
 
+# S1b: the run lasts the whole 2 ms ramp of the supply (SPEC §10), every set of it before the stop.
 [run.uvlo_startup]
 top = "Bench"
 analysis = "transient"
-stop = 1.60e-3
+stop = 2.00e-3
 max_step = 1e-8
 print_step = 1e-8
 print = ["buck.vout", "buck.vin", "buck.isense", "buck.ctl.reference", "buck.code", "mode", "fault", "pgood", "buck.hs_cmd", "buck.ls_cmd", "buck.oc", "buck.sink_oc", "buck.ctl.cut"]

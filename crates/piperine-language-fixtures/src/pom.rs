@@ -70,7 +70,7 @@ impl PomSource {
             .std_source("numbers.msl", numbers)
             .std_source("sequences.msl", sequences)
             .std_source("core.msl", PomSource::primitives_under_traits())
-            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\n")
+            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::numbers::*;\npub use crate::core::*;\n")
             .source("top.msl", src)
             .build()
     }
@@ -101,7 +101,7 @@ impl PomSource {
             .std_source("sequences.msl", sequences)
             .std_source("core.msl", core)
             .std_source("carriers.msl", carriers)
-            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\npub use crate::carriers::*;\n")
+            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::numbers::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\npub use crate::carriers::*;\n")
     }
 
     /// The code of every diagnostic of the design, in order.

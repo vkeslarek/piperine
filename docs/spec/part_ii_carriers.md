@@ -24,8 +24,7 @@ nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? ';'
 A nature declaration has no body and no field. It declares a type whose carriers a module owns and connects, and which
 has no values (a `nature` is a type kind, as `struct`, `enum` and `trait` are). A nature takes trait `impl`s
 ([§3.1.9](part_i_values.md#31-impl)); the capability traits below are the ones that say what its carriers hold and how
-they combine. A nature written with a body is a parse error (`E0900`) whose help names the `impl` that replaces each
-field.
+they combine. A nature written with a body is a parse error (`E0900`).
 
 **Static semantics**
 
@@ -157,7 +156,7 @@ impl<Q, N: Flow<Q>> Conservative for N {}
 | `E0203` | an `impl Resolve<X, V>` whose `V` is not the `V` of the nature's `Discrete<V>`, one for a continuous nature, or one whose `resolve` is not a pure function with one const parameter `N: usize` and the signature `fn([X; N]) -> V` | elaboration |
 | `E0204` | a `UNITS` of an impl of `Potential<Q>` or `Flow<Q>` that is not a string literal, an `ABSTOL` that is not positive, or either written twice | elaboration |
 
-> **Amendment.** (question 26, decided 2026-12-24 by delegation) §4: `E0204` is judged for every nature that a carrier of the design has; a nature no carrier has is not judged. *(PARA REVISÃO)*
+> **Amendment.** (question 26, decided 2026-12-24 by delegation) §4: `E0204` is judged for every nature that a carrier of the design has; a nature no carrier has is not judged.
 
 **Examples**
 
@@ -280,6 +279,8 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 - **§5.1.7** `changed`, `prev` and `others` are the functions of the intrinsic traits `Changes<V>` and `Shared<V>` of
   `std::core` (P1.5) and apply to **one carrier**, a param name or a field or element of a carrier. On an array of carriers and on a
   bundle they are written on an element or a field: `lines[k].changed()`; applied to the array or the bundle itself they are `E0211`.
+  In a part named by an index (`v[k].changed()`), the index may be chosen during the run: each element the index can name has a
+  history of its own, and the read takes the history of the element the index names when it is read.
   Two receivers are not a nature type, so the engine gives their impl of `Changes<V>`: a param name (§5.3.1) and a field or element of a
   discrete carrier.
 - **§5.1.11** A signal may carry a `where`: `signal code: Bit<u8> = 0 where code <= 168;`. It stands on a signal that is
@@ -289,8 +290,8 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
   of stage `param`: it reads the committed value and what the `where` of a param reads (`E0318` when it reads anything
   else, §8.1.1). It is checked at **each commit** to the carrier, in the run, and a commit that makes it false is `E0231`;
   a false initial value is `E0231` at elaboration, judged over the params each instance has. A delayed definition (`code = x after d`) is checked when its value is
-  computed, so a value the delay then cancels is judged too (**PARA REVISAO**). After a host `set` of a param the `where` reads, the first commit of the
-  analysis is checked like any commit: the initial value itself, committed at `(0, 0)` (rule 5) (**PARA REVISAO**).
+  computed, so a value the delay then cancels is judged too. After a host `set` of a param the `where` reads, the first commit of the
+  analysis is checked like any commit: the initial value itself, committed at `(0, 0)` (rule 5).
 
 > **Resolution.** Rule 5: an initial value is committed at `(0, 0)` before any solve, so it
 > can depend on nothing that exists over time. Rule 7 keeps the carrier methods per carrier;
@@ -517,11 +518,9 @@ the flow of a branch.
 
 **Static semantics**
 
-- **§6 rule 1.** **`gnd`** is a **contextual keyword** (Appendix A): the literal of the reference node of every continuous
-  nature, wherever a value name is read. It is not a global net: a model reaches any other node only through its ports. No item and no
-  binding of a value takes the name: an item of any kind (a `mod` included), a port, a signal, a `let`, a param, a function or closure
-  parameter, a loop variable and a pattern binding named `gnd` are `E0457`. A field and an enum variant named `gnd` stay legal: they
-  are read after `.` or `::`, never as a value name. This is **exception** 13.
+- **§6 rule 1.** **`gnd`** is a **keyword** (Appendix A.1): the literal of the reference node of every continuous
+  nature. It is not a global net: a model reaches any other node only through its ports. As for every added keyword, a
+  name spelled like it is written `r#gnd`; `gnd` written for a name is `E0903`.
 - **§6 rule 2.** A **signal-flow node** is a node no nature of which implements `Flow<Q>` (§4). It has
   exactly one potential driver, checked at elaboration. A signal-flow node whose driver does not read the node is
   **explicit** (rule 19).
@@ -554,12 +553,11 @@ the flow of a branch.
   port of a nature with `flow` (`impl<N: Conservative> Conserved for N`): on anything that is not a port, the call is `E0243`, the
   one condition of a carrier method that its trait bound cannot state (**exception** 9). A probe on a carrier whose nature lacks
   the capability is an unsatisfied bound, `E0187`.
-- **§6 rule 11.** `gnd` is a contextual keyword (§6 rule 1). It may be passed as a connection and named in a branch. It has no
+- **§6 rule 11.** `gnd` is a keyword (§6 rule 1). It may be passed as a connection and named in a branch. It has no
   initial value, no flow probe of its own and no `inflow()`.
 
-> **Resolution.** `gnd` is the one name the language reserves in the name space of values; `Nature` and `str` are declarations of `std`
-> (§3.4.2), and a model may shadow them like any prelude name. `E0457` is the code of an item or a binding of a value named `gnd` (§14
-> rule 1). The prelude (§3.4.2) holds the standard library and is replaceable (§22).
+> **Resolution.** `gnd` is a keyword (§6 rule 1); `Nature` and `str` are declarations of `std` (§3.4.2), and a model may
+> shadow them like any prelude name. The prelude (§3.4.2) holds the standard library and is replaceable (§22).
 
 > **Resolution.** Rule 2 counts a node as signal-flow only when every nature meeting there
 > lacks `flow`. Its one potential driver is one module that contributes potential to
@@ -569,7 +567,7 @@ the flow of a branch.
 
 > **Resolution.** Rule 9: two ports of a module may be connected to one net by the parent
 > (`Resistor(x, x)`). The branch still exists; a potential contribution on it then fails as a
-> singular solve naming the branch, not at elaboration.
+> singular solve naming the branch, not at elaboration; `check` **MAY** report it before a run (Part V §16).
 
 > **Resolution.** "This module's branches" in rule 5 includes the branches of the module's
 > instances that end on `p`. This makes `p.inflow()` the flow entering the module, as the
@@ -599,7 +597,7 @@ the flow of a branch.
   the solve ([§8.3.5](part_iii_structure.md#83-instances-inside-expressions)) is **explicit**: its potential is that
   expression, and a read of the node is a read of the expression. The solver holds no unknown and no matrix row for an explicit
   node that only its own module reads; it keeps the history of the expression for the functions that read its past in time
-  (`ddt`, `delay`, `last_accepted`, `convolve`, §14), one history for the node whatever the number of its readers. `cross` reads
+  (`ddt`, `delay`, `delay_within`, `last_accepted`, `convolve`, §14), one history for the node whatever the number of its readers. `cross` reads
   the node's last two solutions and keeps one state per crossing (§14.9); `limit` keeps one last value per limiting site
   (§14.7.2a). `last_accepted(q)` has no direct dependence on `q` (§14.15.3), so a node defined from its own
   last value is explicit. A node whose contribution reads the node's own potential within the solve keeps its unknown. The test
@@ -607,7 +605,7 @@ the flow of a branch.
   the next keep its unknown. An explicit node has no error code of its own: the one-driver rule is rule 2
   (`E0242`, `E0413`). An explicit node is a value over time and is read by the host as any named node is, at the accepted
   solution ([§21](part_vi_io.md#21-metadata)). What the host prints of it is worked out from that solution, its small-signal
-  quantities from the expression linearized there, and changes nothing the solver holds, solves, steps or records (PARA REVISAO).
+  quantities from the expression linearized there, and changes nothing the solver holds, solves, steps or records.
 
 **Errors**
 

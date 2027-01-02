@@ -3,13 +3,13 @@
 //! A private `logos` automaton (`Raw`) recognizes the lexical shapes; [`Lexer`]
 //! and [`NumberLiteral`] classify them: keywords against [`KEYWORDS`], number
 //! literals against Appendix A.2, doc comments against A.4. Contextual
-//! keywords (`analog`, `digital`, `potential`, `flow`, `value`, `resolve`, and `gnd`, A.1)
-//! stay [`Token::Identifier`]; the parser decides by position: `gnd` is the reference node where a value name is read
-//! and an ordinary identifier after `.` or `::` and as a field or variant name (A.1 rule 6).
+//! keywords (`analog`, `digital`, `potential`, `flow`, `value` and `resolve`, A.1)
+//! stay [`Token::Identifier`]; the parser decides by position.
 //!
 //! `>` is always a single [`Punctuation::GreaterThan`] token (so `Vec<Vec<T>>` needs no
 //! splitting); the parser joins `>>`, `>=` and `>>=` from adjacent spans.
 
+use crate::msl::words::LiteralWord;
 use logos::Logos;
 
 use super::diagnostic::Diagnostic;
@@ -139,6 +139,8 @@ pub enum Keyword {
     Flip,
     /// `after`.
     After,
+    /// `gnd`, the reference node.
+    Gnd,
 }
 
 /// Every reserved word and its spelling: the one place the two meet.
@@ -159,9 +161,14 @@ pub const KEYWORDS: &[(&str, Keyword)] = &[
     ("virtual", Keyword::Virtual), ("yield", Keyword::Yield), ("try", Keyword::Try), ("gen", Keyword::Generation),
     ("module", Keyword::Module), ("nature", Keyword::Nature), ("signal", Keyword::Signal),
     ("on", Keyword::On), ("out", Keyword::Out), ("flip", Keyword::Flip), ("after", Keyword::After),
+    ("gnd", Keyword::Gnd),
 ];
 
 impl Keyword {
+    /// The keywords A.1 adds to Rust's: the only words `r#` can spell as identifiers.
+    pub const ADDED: [Keyword; 8] =
+        [Keyword::Module, Keyword::Nature, Keyword::Signal, Keyword::On, Keyword::Out, Keyword::Flip, Keyword::After, Keyword::Gnd];
+
     /// The keyword spelled `s`, if it is one.
     pub fn from_str(s: &str) -> Option<Keyword> {
         KEYWORDS.iter().find(|(w, _)| *w == s).map(|(_, k)| *k)
@@ -305,7 +312,7 @@ impl Punctuation {
 pub enum Token {
     /// An identifier, contextual keywords included.
     Identifier(String),
-    /// `r#word` for one of the seven added keywords: the word, no prefix.
+    /// `r#word` for one of the eight added keywords: the word, no prefix.
     RawIdentifier(String),
     /// A reserved keyword.
     Keyword(Keyword),
@@ -380,7 +387,7 @@ enum Raw {
     // Rust's identifiers: `XID_Start` or `_`, then `XID_Continue`.
     #[regex(r"[\p{XID_Start}_][\p{XID_Continue}]*")]
     Identifier,
-    // `r#word`: a raw identifier (only the seven added keywords are accepted).
+    // `r#word`: a raw identifier (only the eight added keywords are accepted).
     #[regex(r"r#[\p{XID_Start}_][\p{XID_Continue}]*")]
     RawIdentifier,
     // `r"..."`, `r#"..."#`: the callback finds the closing quote and hashes.
@@ -600,16 +607,13 @@ impl<'source> Lexer<'source> {
         }
     }
 
-    /// The seven keywords A.1 adds: the only words `r#` can spell as identifiers.
-    const ADDED_KEYWORDS: [&'static str; 7] = ["module", "nature", "signal", "on", "out", "flip", "after"];
-
     /// `r#word`: an identifier for an added keyword, `E0900` for any other word.
     fn raw_identifier(&mut self, word: &str, span: Span) {
-        if Lexer::ADDED_KEYWORDS.contains(&word) {
+        if Keyword::from_str(word).is_some_and(|keyword| Keyword::ADDED.contains(&keyword)) {
             self.tokens.push((Token::RawIdentifier(word.to_string()), span));
             return;
         }
-        let list = Lexer::ADDED_KEYWORDS.map(|word| format!("`{word}`")).join(", ");
+        let list = Keyword::ADDED.map(|keyword| format!("`{}`", keyword.as_str())).join(", ");
         self.diagnostics.push(
             Diagnostic::new(
                 "E0900",
@@ -883,7 +887,7 @@ impl<'text> NumberLiteral<'text> {
 
     /// The width and signedness of an integer type suffix: `uN` and `iN` for `N` in
     /// `1..=128` (§1 rule 5), and `usize` and `isize` (64 bits).
-    fn integer_type(suffix: &str) -> Option<(bool, u32)> {
+    pub(crate) fn integer_type(suffix: &str) -> Option<(bool, u32)> {
         let signed = suffix.starts_with('i');
         let width = match suffix {
             "usize" | "isize" => 64,
@@ -995,6 +999,44 @@ impl<'text> NumberLiteral<'text> {
         let letter = suffix.chars().next()?;
         let (_, exponent) = SI_SUFFIXES.iter().find(|(symbol, _)| *symbol == letter)?;
         (suffix.chars().count() == 1).then_some(*exponent)
+    }
+
+    /// The number a host wrote as `text` for a value of the type named `ty` (`3.3k`, `-2u`, `1_000`, `8u8`) as plain digits,
+    /// read by the rules of Appendix A.2: the sign, then the literal without underscores, an SI suffix as its exponent and a
+    /// suffix that names `ty` dropped. `None` when `text` is no number literal of that type: the caller reads it as it stands.
+    pub fn plain_host_text(text: &str, ty: &str) -> Option<String> {
+        let body = text.strip_prefix(['-', '+']).unwrap_or(text);
+        let sign = &text[..text.len() - body.len()];
+        if !body.starts_with(|first: char| first.is_ascii_digit()) {
+            return None;
+        }
+        let literal = NumberLiteral::new(body);
+        let plain = match literal.classify(Span::default()).ok()? {
+            Token::Float { .. } if matches!(ty, "f16" | "f32" | "f64" | "f128") => {
+                let suffix = literal.float_suffix();
+                let number = body[..body.len() - suffix.len()].replace('_', "");
+                match NumberLiteral::si_exponent(suffix) {
+                    Some(exponent) => format!("{number}e{exponent}"),
+                    None if suffix.is_empty() || suffix == ty => number,
+                    None => return None,
+                }
+            }
+            Token::Integer(_) => {
+                let suffix = literal.integer_suffix_text();
+                if !suffix.is_empty() && suffix != ty {
+                    return None;
+                }
+                // decimal digits lose their underscores; a `0x` or `0b` literal is read by the integer reader, as it stands
+                let digits = &body[..body.len() - suffix.len()];
+                let (radix, value) = LiteralWord::radix_prefix(digits);
+                if value.starts_with('_') || value.ends_with('_') {
+                    return None;
+                }
+                if radix == 10 { digits.replace('_', "") } else { digits.to_string() }
+            }
+            _ => return None,
+        };
+        Some(format!("{sign}{plain}"))
     }
 
     /// The nearest `f64` to `number` scaled by `10^exponent`: the exact decimal
@@ -1151,6 +1193,10 @@ impl<'text> NumberLiteral<'text> {
 
     /// `E0900`: a suffix that is neither a type nor an SI letter.
     fn unknown_suffix(&self, span: Span) -> Diagnostic {
-        Diagnostic::new("E0900", format!("invalid literal `{}`", self.text), span, "unknown literal suffix")
+        let letters: Vec<String> = SI_SUFFIXES.iter().map(|(letter, _)| letter.to_string()).collect();
+        Diagnostic::new("E0900", format!("invalid literal `{}`", self.text), span, "unknown literal suffix").with_help(format!(
+            "a number takes one SI suffix of {} (`M` is mega, and no unit follows: `1k`, `1u`), or a type: f16, f32, f64, f128, i8, u8 and the other widths",
+            letters.join(" ")
+        ))
     }
 }

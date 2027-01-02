@@ -48,23 +48,82 @@ fn the_buck_readme_says_when_to_run_the_buck_on_demand() {
 #[test]
 fn the_roadmap_is_forward_looking() {
     // ROADMAP.md rewrite (user, 2026-11-21: "limpar ... coloca certinho, tabelado, o que tem no pool de
-    // desenvolvimento"): the roadmap lists only what is in flight or waits, in tables, and no longer
-    // carries delivery history (that lives in STATE.md; the tests that pinned its sentences left with code-clarity T10);
-    // what long-run, host-ii and msl-fixes left is still named as a future row
+    // desenvolvimento"), rearranged by the user on 2026-12-29: the roadmap lists only what is in flight or
+    // waits, in tables, and carries no delivery history (that lives in STATE.md). Order: written first,
+    // then approved, then not yet approved, numbered through; the ideas and specifications after them
     let roadmap = RepositoryRecords::read("ROADMAP.md");
-    for section in ["## Development pool", "### In flight", "### Waiting, in order", "### After the review", "## Decisions waiting for the user"] {
-        assert!(roadmap.contains(section), "ROADMAP.md has `{section}`");
+    for section in [
+        "## North star",
+        "## Order of work",
+        "### 1. Written: merge, verify, close",
+        "### 2. Approved: build",
+        "### 3. Not approved yet, in the order the Volterine editor needs them",
+        "### v0.6: what the Volterine editor waits for",
+        "## Decisions waiting for the user",
+    ] {
+        assert!(roadmap.lines().any(|line| line == section), "ROADMAP.md has the heading `{section}`");
     }
-    for stale in ["## Queue after ir-rust", "✅ **Delivered", "PHDL", "Python host:", "## V1 status"] {
+    for stale in [
+        "## Queue after ir-rust",
+        "✅ **Delivered",
+        "PHDL",
+        "Python host:",
+        "## V1 status",
+        "## Development pool",
+        "### In flight",
+        "### Waiting, in order",
+        "### After the review",
+        "stops after item 13",
+        "| `spec-closure` |",
+        "| `code-clarity` |",
+    ] {
         assert!(!roadmap.contains(stale), "ROADMAP.md still carries `{stale}`");
     }
-    let row = |name: &str| roadmap.lines().find(|l| l.contains(&format!("| `{name}`"))).unwrap_or_else(|| panic!("ROADMAP.md has a `{name}` row"));
-    for future in ["multi-rate", "surrogate-models", "periodic-small-signal", "host-iii", "transient-performance", "ngspice-models", "spec-closure", "code-clarity"] {
-        row(future);
+    // the rows of the order of work, as (number, feature cell)
+    let numbered: Vec<(usize, &str)> = roadmap
+        .lines()
+        .filter_map(|line| {
+            let mut cells = line.strip_prefix("| ")?.split(" | ");
+            Some((cells.next()?.parse().ok()?, cells.next()?))
+        })
+        .collect();
+    assert_eq!(numbered.iter().map(|row| row.0).collect::<Vec<_>>(), (1..=16).collect::<Vec<_>>(), "the order of work is numbered 1 to 16");
+    assert!(roadmap.contains("The list of v0.6 ends here"), "the roadmap says where v0.6 stops");
+    let specified = |name: &str| SourceTree::workspace_root().join(".specs/features").join(name).is_dir();
+    for (number, name) in [
+        (1, "cli-packages"),
+        (2, "host-iii"),
+        (2, "host-analyses"),
+        (3, "sweeps-montecarlo-optimization"),
+        (4, "gradients"),
+        (5, "conformance"),
+        (6, "spice-models"),
+        (9, "book-excellence"),
+        (10, "analog-optimization"),
+        (12, "source-edits"),
+        (13, "design-attributes"),
+        (14, "lang-server"),
+        (15, "pss-improvements"),
+        (16, "device-plugins"),
+    ] {
+        assert!(specified(name), ".specs/features/{name} exists");
+        let rows: Vec<usize> = numbered.iter().filter(|row| row.1.contains(&format!("`{name}`"))).map(|row| row.0).collect();
+        assert_eq!(rows, [number], "`{name}` has one row in the order of work");
     }
-    assert!(row("host-iii").contains("`force`") && row("host-iii").contains("continued transients"), "the host follow-up row");
-    assert!(row("spec-closure").contains("item 13"), "spec-closure is item 13");
-    assert!(roadmap.contains("stops after item 13"), "the roadmap says where the automatic run stops");
+    // planned after v0.6, or an idea
+    for name in [
+        "surrogate-models",
+        "periodic-small-signal",
+        "foreign-models",
+        "ngspice-models",
+        "arduino-simulator",
+        "kicad-plugin",
+        "esp32-simulator",
+    ] {
+        assert!(specified(name), ".specs/features/{name} exists");
+        let rows = roadmap.lines().filter(|line| line.starts_with(&format!("| `{name}` |"))).count();
+        assert_eq!(rows, 1, "`{name}` has one row");
+    }
 }
 
 #[test]

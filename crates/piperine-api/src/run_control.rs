@@ -2,6 +2,7 @@
 //! goes through and the calls each one takes, what a run waits for, why a call ended, when an action takes effect, and how
 //! far a run got.
 
+use piperine_solver::prelude::Seconds;
 use piperine_solver::prelude::CrossDirection;
 
 use crate::failure::Failure;
@@ -182,7 +183,7 @@ pub(crate) struct RunPast {
 impl RunPast {
     /// Why nothing is done after the `finish` of the model.
     fn after_the_finish(&self) -> String {
-        format!(": the model finished the run with a `finish` record at {:e} s, and nothing goes on after it", self.finish.unwrap_or_default())
+        format!(": the model finished the run with a `finish` record at {}, and nothing goes on after it", Seconds(self.finish.unwrap_or_default()))
     }
 }
 
@@ -191,8 +192,8 @@ impl SessionState {
     fn shown(self) -> String {
         match self {
             SessionState::Ready => "ready: it has not run".to_string(),
-            SessionState::Suspended(at) => format!("suspended at {:e} s, microstep {}", at.time, at.microstep),
-            SessionState::Finished(at) => format!("finished at {:e} s", at.time),
+            SessionState::Suspended(at) => format!("suspended at {}, microstep {}", Seconds(at.time), at.microstep),
+            SessionState::Finished(at) => format!("finished at {}", Seconds(at.time)),
             SessionState::Failed => "failed".to_string(),
         }
     }
@@ -309,6 +310,6 @@ mod tests {
         assert!(text(SessionState::Suspended(StateTable::AT), SessionCall::Drive, &finished).contains("`finish`"));
         let due = RunPast { still_due: true, ..StateTable::transient() };
         assert!(text(SessionState::Finished(StateTable::AT), SessionCall::AnalyzeHere, &due).contains("still due"));
-        assert!(text(SessionState::Suspended(StateTable::AT), SessionCall::Source, &StateTable::transient()).contains("suspended at 1e-6 s, microstep 2"));
+        assert!(text(SessionState::Suspended(StateTable::AT), SessionCall::Source, &StateTable::transient()).contains("suspended at 1 us, microstep 2"));
     }
 }

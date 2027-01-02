@@ -79,10 +79,18 @@ impl ReservedMarker {
         RESERVED_MARKERS.iter().find(|m| m.word == word)
     }
 
+    /// What to write in place of the keyword `word`: the help of its row, the raw identifier of an added keyword, or another name.
+    pub(crate) fn help(word: Keyword) -> String {
+        match Self::of(word) {
+            Some(marker) => marker.help.to_string(),
+            None if Keyword::ADDED.contains(&word) => format!("choose another name, or write the keyword as a raw identifier: `r#{}`", word.as_str()),
+            None => "choose another name".to_string(),
+        }
+    }
+
     /// `E0903` at the word `word` found at `span`, with the help of its row.
     pub(crate) fn report(word: Keyword, span: Span) -> Err<'static> {
-        let help = Self::of(word).map_or("choose another name", |m| m.help);
-        Rich::custom(span, Custom { code: "E0903", message: format!("{} is a reserved keyword", Token::Keyword(word)), help: Some(help.into()) })
+        Rich::custom(span, Custom { code: "E0903", message: format!("{} is a reserved keyword", Token::Keyword(word)), help: Some(Self::help(word)) })
     }
 }
 

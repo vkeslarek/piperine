@@ -6,7 +6,7 @@
 //! has a printed param, which is an input of the run. Where a derivative is missing its code stands in the cell.
 
 use piperine_ir::Ir;
-use piperine_solver::prelude::{CircuitInstance, FlowTerm, GradientRequest, GradientView, MissingGradient, NetId, ObservedReal};
+use piperine_solver::prelude::{CircuitInstance, GradientRequest, GradientView, MissingGradient, NetId, ObservedReal};
 
 use super::{FloatLeaf, GradientParams, NoGradient};
 use crate::failure::Failure;
@@ -73,7 +73,7 @@ impl PrintedReal {
     fn of(ir: &Ir, at: usize, probe: &Probe) -> Vec<PrintedReal> {
         let whole = |offset| vec![PrintedReal { probe: at, label: probe.label(), leaf: None, offset }];
         match probe {
-            Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. } => whole(Some(0)),
+            Probe::Node { .. } | Probe::Flow { .. } | Probe::Current { .. } => whole(Some(0)),
             Probe::Net { value_type, .. } | Probe::OperatingPointVariable { value_type, shape: None, .. } => FloatLeaf::of(ir, value_type).first().map(|float| whole(float.offset)).unwrap_or_default(),
             Probe::Shaped { path, leaf, .. } => {
                 // a composite param is an input, and no net
@@ -115,16 +115,26 @@ struct SignalColumn {
     /// Its path in the composite value the probe shows whole.
     leaf: Option<String>,
     /// Where a point holds its derivative.
-    read: SignalRead,
+    read: DerivativePlace,
     /// Which point a row between two steps reads.
     rule: ColumnRule,
 }
 
 /// Where a point holds the derivative of a signal.
-enum SignalRead {
-    /// An unknown of the solution, by its index.
-    Unknown(usize),
-    /// The sum of `count` observed reals, from `first` on: the terms of a flow, or one real.
+enum DerivativePlace {
+    /// An unknown of the solution less another, each by its index; `None` for ground.
+    Unknown(Option<usize>, Option<usize>),
+    /// A current that is a sum: unknowns of the solution and observed reals from `first` on, one for each of `negated`, each
+    /// taken off when its flag says so.
+    Current {
+        /// The unknowns, by index.
+        unknowns: Vec<(bool, usize)>,
+        /// The place of the first observed real in the request.
+        first: usize,
+        /// Whether each observed real is taken off.
+        negated: Vec<bool>,
+    },
+    /// The sum of `count` observed reals, from `first` on.
     Observed {
         /// The place of the first in the request.
         first: usize,
@@ -155,13 +165,17 @@ impl GradientColumns {
     fn bind(&mut self, signal: PrintedReal, column: Column) -> Result<(), Failure> {
         let first = self.observed.len();
         let mut rule = ColumnRule::Interpolated;
-        let mut read = SignalRead::NotCarried;
+        let mut read = DerivativePlace::NotCarried;
         if let Some(leaf) = signal.offset {
             match column {
-                Column::Unknown { index } => read = SignalRead::Unknown(index),
+                Column::Unknown { index, minus } => read = DerivativePlace::Unknown(index, minus),
                 // a constant of the design has no derivative asked (`PrintedReal::of`): this one is the potential of ground
-                Column::Constant { .. } => read = SignalRead::Zero,
-                Column::Term { instance, terms } => self.observed.extend(terms.into_iter().map(|term| ObservedReal::Flow(FlowTerm { instance: instance.clone(), term }))),
+                Column::Constant { .. } => read = DerivativePlace::Zero,
+                Column::Current { unknowns, terms } => {
+                    let negated = terms.iter().map(|(negated, _)| *negated).collect();
+                    read = DerivativePlace::Current { unknowns, first: self.observed.len(), negated };
+                    self.observed.extend(terms.into_iter().map(|(_, term)| ObservedReal::Flow(term)));
+                }
                 Column::Net { id, .. } | Column::Shaped { id, .. } => {
                     rule = ColumnRule::Held;
                     self.observed.push(ObservedReal::Net { net: NetId(id), leaf });
@@ -180,8 +194,8 @@ impl GradientColumns {
             }
         }
         let count = self.observed.len() - first;
-        if count > 0 {
-            read = SignalRead::Observed { first, count };
+        if count > 0 && !matches!(read, DerivativePlace::Current { .. }) {
+            read = DerivativePlace::Observed { first, count };
         }
         self.signals.push(SignalColumn { probe: signal.probe, leaf: signal.leaf, read, rule });
         Ok(())
@@ -190,6 +204,16 @@ impl GradientColumns {
     /// The names of the columns.
     pub(crate) fn names(&self) -> &[String] {
         &self.names
+    }
+
+    /// The full path of each param.
+    pub(crate) fn params(&self) -> &[String] {
+        &self.params
+    }
+
+    /// The param of each column of `names`: each signal stands by each param in turn.
+    pub(crate) fn column_params(&self) -> Vec<String> {
+        self.params.iter().cycle().take(self.names.len()).cloned().collect()
     }
 
     /// The names of the columns of an operating point, whose rows are the signals: one for each param.
@@ -226,7 +250,7 @@ impl GradientColumns {
         let cells = self.beside(values, view);
         let row = |probe: usize| match self.signals.iter().position(|signal| signal.probe == probe) {
             None => vec![TableCell::Absent; self.params.len()],
-            Some(at) if self.signals[at].leaf.is_some() => vec![SignalRead::not_carried(); self.params.len()],
+            Some(at) if self.signals[at].leaf.is_some() => vec![DerivativePlace::not_carried(); self.params.len()],
             Some(at) => cells[at * self.params.len()..(at + 1) * self.params.len()].to_vec(),
         };
         (0..values.len()).map(row).collect()
@@ -244,19 +268,27 @@ impl SignalColumn {
     }
 }
 
-impl SignalRead {
+impl DerivativePlace {
     /// The derivative by param `param` at the point of `view`, or the code of what it misses.
     fn cell(&self, view: &GradientView, param: usize) -> TableCell {
         let found = match self {
-            SignalRead::Unknown(index) => view.unknown(param, *index),
-            SignalRead::Observed { first, count } => SignalRead::sum((*first..first + count).map(|position| view.observed(param, position))),
-            SignalRead::Zero => Some(Ok(0.0)),
-            SignalRead::NotCarried => None,
+            DerivativePlace::Unknown(plus, minus) => {
+                let read = |at: &Option<usize>| at.map_or(Some(Ok(0.0)), |at| view.unknown(param, at));
+                DerivativePlace::sum([read(plus), read(minus).map(|found| found.map(|value| -value))].into_iter())
+            }
+            DerivativePlace::Observed { first, count } => DerivativePlace::sum((*first..first + count).map(|position| view.observed(param, position))),
+            DerivativePlace::Current { unknowns, first, negated } => {
+                let solved = unknowns.iter().map(|(negated, at)| view.unknown(param, *at).map(|found| found.map(|value| if *negated { -value } else { value })));
+                let seen = negated.iter().zip(*first..).map(|(negated, position)| view.observed(param, position).map(|found| found.map(|value| if *negated { -value } else { value })));
+                DerivativePlace::sum(solved.chain(seen))
+            }
+            DerivativePlace::Zero => Some(Ok(0.0)),
+            DerivativePlace::NotCarried => None,
         };
         match found {
             Some(Ok(value)) => TableCell::Real(value),
             Some(Err(missing)) => TableCell::Text(NoGradient::from(missing).code().to_string()),
-            None => SignalRead::not_carried(),
+            None => DerivativePlace::not_carried(),
         }
     }
 
@@ -348,7 +380,7 @@ impl GradientRows {
             (ColumnRule::Held, before, now) => match net(signal.probe) {
                 NetTangent::Before => before.clone(),
                 NetTangent::After => now.clone(),
-                NetTangent::Lost => SignalRead::not_carried(),
+                NetTangent::Lost => DerivativePlace::not_carried(),
             },
         }
     }
@@ -369,7 +401,7 @@ impl GradientRows {
         let first = row.len() - self.names().len();
         for (at, cell) in row[first..].iter_mut().enumerate() {
             if self.columns.signals[at / self.columns.params.len()].probe == probe {
-                *cell = SignalRead::not_carried();
+                *cell = DerivativePlace::not_carried();
             }
         }
     }
@@ -382,7 +414,7 @@ impl GradientColumns {
     pub(crate) fn of_an_unknown_and_a_net() -> GradientColumns {
         let signal = |probe, read, rule| SignalColumn { probe, leaf: None, read, rule };
         GradientColumns {
-            signals: vec![signal(0, SignalRead::Unknown(0), ColumnRule::Interpolated), signal(1, SignalRead::Observed { first: 0, count: 1 }, ColumnRule::Held)],
+            signals: vec![signal(0, DerivativePlace::Unknown(Some(0), None), ColumnRule::Interpolated), signal(1, DerivativePlace::Observed { first: 0, count: 1 }, ColumnRule::Held)],
             names: vec!["d(v)/d(Top.p)".into(), "d(T.q)/d(Top.p)".into()],
             params: vec!["Top.p".into()],
             observed: vec![ObservedReal::Net { net: NetId(0), leaf: 0 }],

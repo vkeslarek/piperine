@@ -9,11 +9,12 @@
 //! The solver creates each placement once; the analog and the digital side
 //! hold shares of the one instance.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::function_kind::FunctionKind;
-use piperine_abi::raw::{RawDeviceType, ShapeLayout, leaf};
+use piperine_abi::raw::{RawDeviceType, RawShape, ShapeLayout, leaf};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, TermEnd, TermSpecification, ToleranceSource, TypedWrite};
 use piperine_abi::shape::view::ShapeView;
@@ -21,16 +22,20 @@ use piperine_abi::shape::view::ShapeView;
 use crate::circuit::bind_pins::{BindPin, BindPinTable, BindShapePins};
 use crate::circuit::forceable::{BoundForce, ForceableNode};
 use crate::circuit::fused::{FusedDevice, FusedStateNets, SliceLayout};
+use crate::circuit::param_net::ParamNets;
 use piperine_analog_solver::device::{SolveEnvironment, AnalogBinding, AnalogInstance, AnalogPlan, Assembly, ForceRow};
-use piperine_analog_solver::error::{AnalogError, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, RunCode, RunError, SolverDomain};
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::Tolerances;
+use piperine_digital_solver::shared_bytes::{EqualBytes, SharedBytes};
 use piperine_digital_solver::array::{ArrayInitialValue, ElementRunInitialValue};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::engine::{EngineDigital, EngineShadow};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
-use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan};
+use piperine_digital_solver::param_block::{BlockShape, ParamBlocks};
+use piperine_digital_solver::change_measure::ChangeMeasure;
+use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan, OutputPins};
 use piperine_digital_solver::tick::{DigitalTick, Due, TickResolution};
 use piperine_digital_solver::limits::DigitalLimits;
 
@@ -94,9 +99,6 @@ pub enum ParamValue {
     Bool(bool),
     /// Exactly the pin's bytes.
     Bytes(Vec<u8>),
-    /// The pin is bound to the shared param net of this name
-    /// ([`CircuitBuilder::param_net`](crate::circuit::builder::CircuitBuilder::param_net)).
-    Shared(String),
 }
 
 impl ParamValue {
@@ -147,11 +149,11 @@ impl ParamValue {
     }
 
     /// The bytes of the value the session gave in the layout of a `SESSION_PARAMETER` pin: [`encode`](Self::encode),
-    /// and a second field named `known`, of leaf `BOOL`, set to 1 (ABI §5.3). A field of that name on a pin of
-    /// another linkage is an ordinary field.
+    /// and a second field of leaf `BOOL`, where the layout has one, set to 1 (ABI §5.3). The fields are read by position;
+    /// on a pin of another linkage a second field is an ordinary one.
     pub(crate) fn encode_session(&self, layout: &ShapeLayout) -> std::result::Result<Vec<u8>, String> {
         let mut bytes = self.encode(layout)?;
-        let flag = layout.fields.iter().nth(1).filter(|field| field.name.as_str() == "known" && field.leaf == leaf::BOOL);
+        let flag = layout.fields.iter().nth(1).filter(|field| field.leaf == leaf::BOOL);
         if let Some(byte) = flag.filter(|_| !matches!(self, ParamValue::Bytes(_))).and_then(|flag| bytes.get_mut(flag.offset as usize)) {
             *byte = 1;
         }
@@ -217,8 +219,30 @@ pub enum BoundNet {
         /// Number of consecutive bound elements.
         length: u64,
     },
+    /// A param in its instance's param net: the pin's bytes from `offset`, of a net of `size` bytes.
+    Field {
+        /// The param net.
+        net: DigitalNetId,
+        /// The first byte of the param.
+        offset: u32,
+        /// The bytes of the whole net.
+        size: u32,
+    },
     /// Nothing (an unbound `OPTIONAL` pin).
     Absent,
+}
+
+/// What names a design-wide net: each kind has its own namespace.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum NetKey {
+    /// A net of the design, by the name its ports give.
+    Wire(String),
+    /// A record stream's net, the stream's alone.
+    RecordStream(String),
+    /// The session parameter a `NAMED` global reads, by its name.
+    Session(String),
+    /// The one net of a global constant of the session.
+    Global(LinkageKind),
 }
 
 /// Where each thing of the design is, by name.
@@ -230,10 +254,12 @@ pub struct NameMap {
     pub pins: Vec<PinTables<BoundNet>>,
     /// `[instance]`: each pin's name in its module's shape, by table.
     pub pin_names: Vec<PinTables<String>>,
-    /// Design-wide net by name (named ports, globals, shared params).
-    pub nets: HashMap<String, DigitalNetId>,
-    /// The net of `(instance path, PARAM pin name)`.
+    /// The design-wide nets (of named ports, record streams and globals).
+    pub nets: HashMap<NetKey, DigitalNetId>,
+    /// The net of `(instance path, PARAM pin name)`, for a param with a net of its own.
     pub params: HashMap<(String, String), DigitalNetId>,
+    /// The param nets of the instances: every other param.
+    pub blocks: Arc<ParamBlocks>,
     /// Discrete slot of the analog copy, by net.
     pub slots: HashMap<DigitalNetId, u32>,
     /// The net behind each analog slot.
@@ -244,9 +270,46 @@ pub struct NameMap {
     pub window_slots: HashMap<(DigitalNetId, u32, u32), u32>,
     /// The nodes the host may hold at a voltage: their unknowns and their nets are the last of the design.
     pub forces: Vec<BoundForce>,
+    /// The name each node was declared with.
+    pub nodes: HashMap<NodeIdentifier, String>,
+    /// The name of each node's unknown: what names one no pin holds.
+    pub node_unknowns: HashMap<usize, String>,
+    /// The unknowns that are the temperature of a thermal node: those a pin in kelvin stands on.
+    pub thermal_unknowns: HashSet<usize>,
+    /// The name of each unknown that is the output of a term (ABI §6.1.3), which no pin holds.
+    pub definitions: HashMap<usize, String>,
 }
 
 impl NameMap {
+    /// The unit of a temperature (`std`'s `Thermal` nature).
+    const KELVIN: &'static str = "K";
+
+    /// What a singular solve adds when every unknown it could not determine is a temperature: such a node has heat that
+    /// goes in or out and nothing that says at what temperature.
+    const NO_THERMAL_REFERENCE: &'static str = "; the thermal net has no reference, so nothing fixes its temperature: join it \
+        to `gnd` through a thermal resistance (`pwr(t) +> temp(t) / rth;`) or fix a temperature on it (`temp(t) +> 25.0;`)";
+
+    /// The id of param `name` of the instance at `path`: its net, or its place in the instance's param net.
+    pub fn param(&self, path: &str, name: &str) -> Option<DigitalNetId> {
+        self.params.get(&(path.to_string(), name.to_string())).copied().or_else(|| self.blocks.find(path, name))
+    }
+
+    /// The names of the params of the instance at `path`, sorted.
+    pub fn param_names(&self, path: &str) -> Vec<&str> {
+        let mut names: Vec<&str> = self.params.keys().filter(|(holder, _)| holder == path).map(|(_, name)| name.as_str()).collect();
+        names.extend(self.blocks.of_path(path).into_iter().flat_map(|block| block.shape.fields().iter().map(|field| field.name.as_str())));
+        names.sort_unstable();
+        names
+    }
+
+    /// The instance path and name of the param `id` names, when it names one.
+    pub fn param_holder(&self, id: DigitalNetId) -> Option<(String, String)> {
+        match self.blocks.param(id) {
+            Some(place) => Some((place.block.path.clone(), place.field.name.clone())),
+            None => self.params.iter().find(|(_, held)| **held == id).map(|(holder, _)| holder.clone()),
+        }
+    }
+
     /// The net of an instance's event pin (a `CROSS` watch's), as bind placed it.
     pub(crate) fn event_net(&self, instance: usize, pin: EventPinIndex) -> Result<EventNetId> {
         match self.pins.get(instance).and_then(|p| p.get(PinPlace::Event(pin))) {
@@ -287,7 +350,7 @@ impl NameMap {
     /// at bytes of their own, else the net's seed (`slot_bytes`).
     pub(crate) fn initial_slot_bytes(&self, slot: u32, spec: &DigitalNetSpec) -> Result<Vec<u8>> {
         if spec.element_runs.is_empty() {
-            return self.slot_bytes(slot, &spec.name, &spec.initial_value, spec.size);
+            return self.slot_bytes(slot, &spec.name, spec.initial(), spec.size);
         }
         let (first, length) = self.slot_windows[slot as usize].map_or((0, spec.count), |(first, length)| (u64::from(first), u64::from(length)));
         Ok(spec.initial_elements(first, length))
@@ -339,16 +402,35 @@ impl NameMap {
         self.forces.iter().any(|force| force.current == *reference)
     }
 
-    /// The unknown `unknown` by what the author wrote: a node by every pin
+    /// The unknown `unknown` by what the author wrote: a node by its declared name and every pin
     /// bound to it (an instance once, its pins joined by `+`), a flow by the
     /// instance and the private pin that carries it; the row of a node the
     /// host may hold is `force(<node>)`. `None` when no pin is bound to that
     /// unknown.
     pub fn describe(&self, unknown: usize) -> Option<String> {
+        self.described(unknown, false)
+    }
+
+    /// A flow of the instance at `path` carried by the pin `pin`: the pin is named when it says more than "a branch of
+    /// the instance", which the plan's `b<k>.flow` does not.
+    fn flow_name(path: &str, pin: &str) -> String {
+        let branch = pin.strip_prefix('b').and_then(|rest| rest.strip_suffix(".flow"));
+        match branch {
+            Some(number) if number.bytes().all(|byte| byte.is_ascii_digit()) => format!("flow of {path}"),
+            _ => format!("flow of {path} ({pin})"),
+        }
+    }
+
+    /// [`NameMap::describe`]; with `parts_first` a node is told by the pins bound to it and then its name.
+    pub(crate) fn described(&self, unknown: usize, parts_first: bool) -> Option<String> {
         if let Some(force) = self.forces.iter().find(|force| force.current.index() == Some(unknown)) {
             return Some(force.node.label());
         }
+        if let Some(defined) = self.definitions.get(&unknown) {
+            return Some(defined.clone());
+        }
         let mut nodes: Vec<(&str, Vec<&str>)> = Vec::new();
+        let mut declared = None;
         for (instance, sites) in self.pins.iter().enumerate() {
             for (pin, site) in sites.iter() {
                 let BoundNet::Unknown(reference) = site else { continue };
@@ -358,7 +440,10 @@ impl NameMap {
                 let path = self.instances[instance].as_str();
                 let pin_name = self.pin_names[instance][pin].as_str();
                 if let AnalogVariable::Branch(_) = reference.variable().as_ref() {
-                    return Some(format!("flow of {path} ({pin_name})"));
+                    return Some(Self::flow_name(path, pin_name));
+                }
+                if let AnalogVariable::Node(id) = reference.variable().as_ref() {
+                    declared = self.nodes.get(id);
                 }
                 match nodes.last_mut() {
                     Some((last, pins)) if *last == path => pins.push(pin_name),
@@ -367,10 +452,18 @@ impl NameMap {
             }
         }
         if nodes.is_empty() {
-            return None;
+            // a node nothing connects has a name all the same
+            return self.node_unknowns.get(&unknown).map(|name| format!("node {name}"));
         }
-        let pins: Vec<String> = nodes.iter().map(|(path, pins)| format!("{path}.{}", pins.join("+"))).collect();
-        Some(format!("node of {}", pins.join(", ")))
+        let mut pins: Vec<String> = nodes.iter().map(|(path, pins)| format!("{path}.{}", pins.join("+"))).collect();
+        let Some(name) = declared else { return Some(format!("node of {}", pins.join(", "))) };
+        // a signal of the top is itself a pin of the top instance: its name is written once
+        pins.retain(|pin| pin != name);
+        Some(match (pins.is_empty(), parts_first) {
+            (true, _) => format!("node {name}"),
+            (false, false) => format!("node {name} ({})", pins.join(", ")),
+            (false, true) => format!("{} (node {name})", pins.join(", ")),
+        })
     }
 }
 
@@ -430,7 +523,8 @@ pub struct BindBound {
 pub(crate) struct Recipe {
     pub specs: Vec<DeviceSpec>,
     pub arrays: Vec<ArrayDeclaration>,
-    pub shared: Vec<(String, ParamValue)>,
+    /// How the changes of the nets whose layout does not tell their type are measured, by net name (part V §15 S3).
+    pub measures: Arc<HashMap<String, Arc<ChangeMeasure>>>,
     pub session: Vec<(String, ParamValue)>,
     pub resolution: f64,
     pub microsteps: usize,
@@ -470,10 +564,14 @@ impl BindBound {
     pub(crate) fn take_write(&mut self, net: DigitalNetId, bytes: Vec<u8>) {
         self.note_change(net);
         self.host_writes.retain(|(n, _)| *n != net);
-        if let Some(slot) = self.names.slots.get(&net) {
-            self.analog.set_discrete(*slot, &bytes);
+        let (held, offset, _) = self.digital.plan().place_of(net);
+        if let Some(slot) = self.names.slots.get(&held) {
+            match net.is_param_field() {
+                true => self.analog.set_discrete_part(*slot, offset, &bytes),
+                false => self.analog.set_discrete(*slot, &bytes),
+            }
         }
-        if self.digital.plan().nets[net.0 as usize].param {
+        if self.digital.plan().is_param(net) {
             self.digital.seed_param(net, &bytes);
         }
         self.host_writes.push((net, bytes));
@@ -492,12 +590,13 @@ impl BindBound {
     pub(crate) fn keep_writes(&mut self, earlier: &BindBound) -> Result<()> {
         let plan = earlier.digital.plan();
         for (net, bytes) in &earlier.host_writes {
+            // the params are not among them: the recipe holds their values
+            if plan.is_param(*net) {
+                continue;
+            }
             let Some(written) = plan.nets.get(net.0 as usize) else {
                 return Err(AnalogError::simple(SolverDomain::Device, "the circuit cannot be bound again while a run holds its digital engine"));
             };
-            if written.param {
-                continue;
-            }
             let gone = |why: &str| {
                 let name = &written.name;
                 Err(AnalogError::simple(SolverDomain::Device, format!("the host wrote the net `{name}`, and the circuit bound again {why}: the change is refused, for the value would be lost")))
@@ -546,10 +645,8 @@ impl BindBound {
 
     /// The param net of `(path, param)` and the bytes of `value` in its layout.
     pub(crate) fn param_bytes(&self, path: &str, param: &str, value: &ParamValue) -> Result<(DigitalNetId, Vec<u8>)> {
-        let net = *self.names.params.get(&(path.to_string(), param.to_string())).ok_or_else(|| {
-            let mut declared: Vec<&str> =
-                self.names.params.keys().filter(|(p, _)| p == path).map(|(_, n)| n.as_str()).collect();
-            declared.sort_unstable();
+        let net = self.names.param(path, param).ok_or_else(|| {
+            let declared = self.names.param_names(path);
             if declared.is_empty() {
                 Bind::error(path, format!("no PARAM pin `{param}`; the instance declares no writable parameters"))
             } else {
@@ -565,7 +662,7 @@ impl BindBound {
     pub(crate) fn net_bytes(&self, name: &str, value: &ParamValue) -> Result<(DigitalNetId, Vec<u8>)> {
         let fail = |why: String| AnalogError::simple(SolverDomain::Device, format!("net `{name}`: {why}"));
         let net = self.digital.plan().net_by_name(name).ok_or_else(|| fail("no discrete net of the design has that name".into()))?;
-        let session = name.strip_prefix('$').is_some_and(|parameter| self.names.nets.get(&format!("named:{parameter}")) == Some(&net));
+        let session = self.names.nets.iter().any(|(key, at)| *at == net && matches!(key, NetKey::Session(_)));
         let value = if session {
             let layout = self.digital.plan().net_layout(net).ok_or_else(|| fail("no device pin reads it, so it has no layout".into()))?;
             return Ok((net, value.encode_session(layout).map_err(fail)?));
@@ -606,12 +703,19 @@ impl BindBound {
             .unknowns
             .iter()
             .take(NAMED_UNKNOWNS)
-            .map(|&u| self.names.describe(u).unwrap_or_else(|| format!("unknown #{u}")))
+            .map(|&u| self.names.described(u, run.code == RunCode::E0503).unwrap_or_else(|| format!("unknown #{u}")))
             .collect();
+        // two branches of one instance have one name
+        names.dedup();
         if run.unknowns.len() > NAMED_UNKNOWNS {
             names.push(format!("and {} more", run.unknowns.len() - NAMED_UNKNOWNS));
         }
-        error.with_names(names)
+        let thermal = run.code == RunCode::E0503 && run.unknowns.iter().all(|unknown| self.names.thermal_unknowns.contains(unknown));
+        if !thermal {
+            return error.with_names(names);
+        }
+        let detail = format!("{}{}", run.detail, NameMap::NO_THERMAL_REFERENCE);
+        AnalogError::Run(RunError { detail, names, told: true, ..run.clone() })
     }
 
     /// The value the analysis global `net` holds in a run whose analyses are `active`: `true` for the global of one of
@@ -642,8 +746,8 @@ impl BindBound {
     /// seeded with its value and never moved needs no write.
     pub(crate) fn set_temperature(&mut self, t: f64, given: bool) {
         let temperature = |layout: &ShapeLayout| ParamValue::Real(t).encode(layout);
-        self.write_temperature_global("global:temperature", temperature);
-        self.write_temperature_global("global:temperature_given", |layout| Self::flag_bytes(layout, given));
+        self.write_temperature_global(LinkageKind::Temperature, temperature);
+        self.write_temperature_global(LinkageKind::TemperatureGiven, |layout| Self::flag_bytes(layout, given));
     }
 
     /// The bytes of a one-bit flag in `layout`: a `bool` when it takes one, `1.0` or `0.0` otherwise.
@@ -651,11 +755,11 @@ impl BindBound {
         ParamValue::Bool(on).encode(layout).or_else(|_| ParamValue::Real(if on { 1.0 } else { 0.0 }).encode(layout))
     }
 
-    /// Writes the global net named `key` with the bytes `encoded` gives for its layout, and records the write
+    /// Writes the net of the global `linkage` with the bytes `encoded` gives for its layout, and records the write
     /// in `temperature` when the net is not at its seed or an earlier write is already recorded, and as a change the next
     /// point of a sweep commits (§16.1 rule 1).
-    fn write_temperature_global(&mut self, key: &str, encoded: impl FnOnce(&ShapeLayout) -> std::result::Result<Vec<u8>, String>) {
-        let Some(net) = self.names.nets.get(key).copied() else { return };
+    fn write_temperature_global(&mut self, linkage: LinkageKind, encoded: impl FnOnce(&ShapeLayout) -> std::result::Result<Vec<u8>, String>) {
+        let Some(net) = self.names.nets.get(&NetKey::Global(linkage)).copied() else { return };
         let Some(layout) = self.digital.plan().net_layout(net) else { return };
         let Ok(bytes) = encoded(layout) else { return };
         let seeded = self.digital.plan().nets[net.0 as usize].initial_value == bytes;
@@ -674,10 +778,10 @@ impl BindBound {
 
     /// Tightens `tol` with the per-node tolerances of the pins: a node keeps
     /// the smaller of its present override and the pins' (design AC 4). A branch
-    /// unknown takes the flow `abstol` of its pins (§17.1 rules 1 and 2). The rates of
-    /// the circuit's `ddt` states are named, so that the update test leaves them out.
+    /// unknown takes the flow `abstol` of its pins (§17.1 rules 1 and 2). The unknowns the
+    /// solver defines are named, so that the update test leaves them out.
     pub fn tighten(&self, tol: &mut Tolerances) {
-        tol.rates = self.analog.plan().rates();
+        tol.defined_unknowns = self.analog.plan().defined_unknowns();
         if !self.vntol.is_empty() {
             let mut map = (*tol.node_vntol_overrides).clone();
             for (id, v) in &self.vntol {
@@ -695,22 +799,12 @@ impl BindBound {
 }
 
 
-/// What the builder hands to [`Bind::run`].
+/// What [`Bind::run`] takes: the recipe, and the netlist its devices add their unknowns to.
 pub(crate) struct BindInput<'a> {
-    pub specs: Vec<DeviceSpec>,
-    /// The array nets: name, element count and initial value.
-    pub arrays: Vec<ArrayDeclaration>,
-    /// Shared param nets: name and seed.
-    pub shared: Vec<(String, ParamValue)>,
-    /// Session parameters for `NAMED` globals.
-    pub session: Vec<(String, ParamValue)>,
+    /// What bind runs on.
+    pub recipe: Recipe,
+    /// The netlist the devices add their unknowns to.
     pub netlist: &'a mut AnalogNetlist,
-    pub resolution: f64,
-    pub microsteps: usize,
-    pub time_point_rule: TimePointRule,
-    pub temperature: f64,
-    /// The nodes the host may hold at a voltage.
-    pub forceable: Vec<ForceableNode>,
 }
 
 /// The analysis a global pin's linkage names.
@@ -728,29 +822,31 @@ impl BindGlobals {
 #[derive(Default)]
 struct BindNets {
     specs: Vec<DigitalNetSpec>,
-    named: HashMap<String, usize>,
+    named: HashMap<NetKey, usize>,
+    /// The distinct bytes the param nets start with.
+    blocks: EqualBytes,
 }
 
 impl BindNets {
     /// The net `key`, created with the shape of `pin` on first use.
-    fn get_or_add(&mut self, key: &str, name: &str, pin: &BindPin<'_>) -> usize {
-        if let Some(i) = self.named.get(key) {
+    fn get_or_add(&mut self, key: NetKey, name: &str, pin: &BindPin<'_>) -> usize {
+        if let Some(i) = self.named.get(&key) {
             return *i;
         }
         let i = self.add(name, pin);
-        self.named.insert(key.to_string(), i);
+        self.named.insert(key, i);
         i
     }
 
     /// The array net `decl`, created with the element shape of `pin` on first use.
-    fn get_or_add_array(&mut self, key: &str, decl: &ArrayDeclaration, pin: &BindPin<'_>) -> usize {
-        if let Some(i) = self.named.get(key) {
+    fn get_or_add_array(&mut self, key: NetKey, decl: &ArrayDeclaration, pin: &BindPin<'_>) -> usize {
+        if let Some(i) = self.named.get(&key) {
             return *i;
         }
         let spec = DigitalNetSpec { initial_value: decl.initial_value.clone(), ..DigitalNetSpec::array(&decl.name, pin.layout.size, pin.layout.align, decl.count) };
         self.specs.push(spec);
         let i = self.specs.len() - 1;
-        self.named.insert(key.to_string(), i);
+        self.named.insert(key, i);
         i
     }
 
@@ -765,6 +861,14 @@ impl BindNets {
             DigitalNetSpec::discrete(name, pin.layout.size, pin.layout.align)
         };
         self.specs.push(spec);
+        self.specs.len() - 1
+    }
+
+    /// The param net `name` of `size` bytes aligned to `align`, which start at `bytes`.
+    fn add_block(&mut self, name: &str, size: u32, align: u32, bytes: Vec<u8>) -> usize {
+        let mut bytes = SharedBytes::from(bytes);
+        self.blocks.join(&mut bytes);
+        self.specs.push(DigitalNetSpec { param: true, block: Some(bytes), ..DigitalNetSpec::discrete(name, size, align) });
         self.specs.len() - 1
     }
 
@@ -788,7 +892,7 @@ impl BindNets {
     /// rule 10). An array no pin gave an element of starts at its own value, which is the kept one.
     fn keep_elements(&mut self, arrays: &[ArrayDeclaration]) -> Result<()> {
         for array in arrays.iter().filter(|array| !array.kept.is_empty()) {
-            let Some(net) = self.named.get(&format!("net:{}", array.name)) else { continue };
+            let Some(net) = self.named.get(&NetKey::Wire(array.name.clone())) else { continue };
             let spec = &mut self.specs[*net];
             if spec.element_runs.is_empty() {
                 continue;
@@ -945,6 +1049,10 @@ impl InstanceBinding {
                 let analog = if held { AnalogBinding::Discrete(names.slot_of(*net, Some((*first as u32, *length as u32))).0) } else { AnalogBinding::Absent };
                 (analog, DigitalBinding::ArrayWindow { net: *net, first: *first, length: *length })
             }
+            BoundNet::Field { net, offset, size } => {
+                let analog = if held { AnalogBinding::Field { slot: names.slot_of(*net, None).0, offset: *offset, size: *size } } else { AnalogBinding::Absent };
+                (analog, DigitalBinding::Field { net: *net, offset: *offset })
+            }
             BoundNet::Absent => (AnalogBinding::Absent, DigitalBinding::Absent),
         }
     }
@@ -965,6 +1073,18 @@ impl InstanceBinding {
             let (analog_binding, digital_binding) = Self::site_bindings(site, pin, read.get(place).copied().unwrap_or(false), sample, names);
             analog.table_mut(place).push(analog_binding);
             digital.table_mut(place).push(digital_binding);
+            if let BoundNet::Unknown(reference) = site
+                && pin.unit == NameMap::KELVIN
+                && matches!(reference.variable().as_ref(), AnalogVariable::Node(_))
+            {
+                names.thermal_unknowns.extend(reference.index());
+            }
+        }
+        let pinned = facts.pins().continuous.len();
+        let view = ShapeView::of(self.analog.shape()).map_err(|e| Bind::error(&self.path, format!("shape: {e}")))?;
+        for at in 0..OutputPins::of(&view).terms().len() {
+            let sample = sample_of.get(&(index, ContinuousPinIndex::at((pinned + at) as u32))).copied().unwrap_or(SampleIndex::UNREAD);
+            digital.continuous.push(DigitalBinding::Sample(sample.0));
         }
         names.instances.push(self.path.clone());
         names.pin_names.push(facts.pins().map(|p| p.name.to_string()));
@@ -976,7 +1096,7 @@ impl InstanceBinding {
 }
 
 /// What one instance hands its pins while they are bound: its path, its `PORT` connections in position order (and
-/// how many a pin took), and the bytes and shared nets of the `PARAM` values given, by prototype pin.
+/// how many a pin took), and the bytes of the `PARAM` values given, by prototype pin.
 struct InstanceInput<'s> {
     /// The instance's path.
     path: &'s str,
@@ -986,8 +1106,6 @@ struct InstanceInput<'s> {
     taken: usize,
     /// The bytes of each `PARAM` value given.
     seeds: HashMap<DiscretePinIndex, Vec<u8>>,
-    /// The shared param net each `PARAM` pin given one is bound to.
-    shared_pins: HashMap<DiscretePinIndex, String>,
 }
 
 impl InstanceInput<'_> {
@@ -1009,8 +1127,8 @@ impl InstanceInput<'_> {
 pub(crate) struct Bind<'a> {
     /// The array nets the builder declared.
     arrays: Vec<ArrayDeclaration>,
-    /// The shared param nets by name, with their seeds.
-    shared: HashMap<String, ParamValue>,
+    /// The measures the builder declared, by net name.
+    measures: Arc<HashMap<String, Arc<ChangeMeasure>>>,
     /// The session parameters by name, for `NAMED` globals.
     session: HashMap<String, ParamValue>,
     /// The netlist the continuous pins connect into.
@@ -1033,6 +1151,10 @@ pub(crate) struct Bind<'a> {
     analyses: Vec<(LinkageKind, DigitalNetId, Vec<u8>)>,
     /// The nodes the host may hold at a voltage.
     forceable: Vec<ForceableNode>,
+    /// The param net of each shape met.
+    param_nets: ParamNets,
+    /// The param nets of the instances bound so far.
+    blocks: ParamBlocks,
 }
 
 impl Bind<'_> {
@@ -1043,16 +1165,11 @@ impl Bind<'_> {
 
     /// Binds `input` to its two plans.
     pub(crate) fn run(input: BindInput<'_>) -> Result<BindBound> {
-        let BindInput { specs, arrays, shared, session, netlist, resolution, microsteps, time_point_rule, temperature, forceable } = input;
-        let mut shared_by_name: HashMap<String, ParamValue> = HashMap::new();
-        for (name, seed) in shared {
-            if shared_by_name.insert(name.clone(), seed).is_some() {
-                return Err(AnalogError::simple(SolverDomain::Device, format!("shared param net `{name}` is declared twice")));
-            }
-        }
+        let BindInput { recipe, netlist } = input;
+        let Recipe { specs, arrays, measures, session, resolution, microsteps, time_point_rule, temperature, forceable, run_temperature: _ } = recipe;
         let mut bind = Bind {
             arrays,
-            shared: shared_by_name,
+            measures,
             session: session.into_iter().collect(),
             netlist,
             resolution,
@@ -1064,6 +1181,8 @@ impl Bind<'_> {
             params: HashMap::new(),
             analyses: Vec::new(),
             forceable,
+            param_nets: ParamNets::default(),
+            blocks: ParamBlocks::default(),
         };
         let mut paths = std::collections::HashSet::new();
         let mut instances: Vec<InstanceBinding> = Vec::with_capacity(specs.len());
@@ -1071,13 +1190,14 @@ impl Bind<'_> {
             if !paths.insert(spec.path.clone()) {
                 return Err(Bind::error(&spec.path, "an instance of this path exists"));
             }
-            instances.push(bind.instance(spec)?);
+            let position = instances.len() as u32;
+            instances.push(bind.instance(spec, position)?);
         }
         bind.finish(instances, microsteps, time_point_rule)
     }
 
     /// The values `spec` gives, by prototype pin (P5: `Value.pin` means the same pin in every shape), in the order
-    /// given: their bytes, recorded with the shared nets they name in `input`.
+    /// given: their bytes, recorded in `input`.
     fn given_values(&self, spec: &DeviceSpec, input: &mut InstanceInput<'_>) -> Result<Vec<(DiscretePinIndex, Vec<u8>)>> {
         let path = input.path;
         let proto = BindShapePins::of(spec.device_type.default_shape()).map_err(|e| Bind::error(path, format!("prototype: {e}")))?;
@@ -1086,15 +1206,7 @@ impl Bind<'_> {
             let Some((pi, pin)) = proto.parameter(name) else {
                 return Err(Bind::error(path, format!("no PARAM pin `{name}`")));
             };
-            let resolved = match value {
-                ParamValue::Shared(net) => {
-                    let seed = self.shared.get(net).ok_or_else(|| Bind::error(path, format!("`{name}`: no shared param net `{net}`")))?;
-                    input.shared_pins.insert(pi, net.clone());
-                    seed.clone()
-                }
-                v => v.clone(),
-            };
-            let bytes = resolved.encode(pin.layout).map_err(|e| Bind::error(path, format!("`{name}`: {e}")))?;
+            let bytes = value.encode(pin.layout).map_err(|e| Bind::error(path, format!("`{name}`: {e}")))?;
             input.seeds.insert(pi, bytes.clone());
             values.push((pi, bytes));
         }
@@ -1116,9 +1228,9 @@ impl Bind<'_> {
     }
 
     /// Creates the instance `spec` places and binds each of its pins.
-    fn instance(&mut self, spec: &DeviceSpec) -> Result<InstanceBinding> {
+    fn instance(&mut self, spec: &DeviceSpec, position: u32) -> Result<InstanceBinding> {
         let path = spec.path.as_str();
-        let mut input = InstanceInput { path, ports: &spec.ports, taken: 0, seeds: HashMap::new(), shared_pins: HashMap::new() };
+        let mut input = InstanceInput { path, ports: &spec.ports, taken: 0, seeds: HashMap::new() };
         let values = self.given_values(spec, &mut input)?;
         // `create` names a value by the parameter's row in the prototype's discrete pin table.
         let given: Vec<(u32, &[u8])> = values.iter().map(|(p, b)| (p.position(), b.as_slice())).collect();
@@ -1127,9 +1239,16 @@ impl Bind<'_> {
         let facts = BindShapePins::of(analog.shape()).map_err(|e| Bind::error(path, format!("shape: {e}")))?;
         let mut sites = PinTables::default();
         let mut pin_nets = PinTables::default();
+        let block = self.param_net(&input, position, analog.shape(), &facts)?;
         for (place, pin) in facts.pins().iter() {
             let (site, net) = match place {
                 PinPlace::Continuous(_) => (self.continuous_pin(&mut input, pin)?, None),
+                PinPlace::Discrete(_) if pin.is_parameter() && block.as_ref().is_some_and(|(_, shape)| shape.position(pin.name).is_some()) => {
+                    let Some((net, shape)) = block.as_ref() else { continue };
+                    let Some(at) = shape.position(pin.name) else { continue };
+                    let offset = shape.fields()[at].offset;
+                    (BoundNet::Field { net: DigitalNetId(*net as u32), offset, size: shape.size() }, Some(*net))
+                }
                 PinPlace::Discrete(row) => self.discrete_pin(&mut input, Some(row), pin)?,
                 PinPlace::Event(_) => self.discrete_pin(&mut input, None, pin)?,
             };
@@ -1145,11 +1264,36 @@ impl Bind<'_> {
         Ok(InstanceBinding { path: spec.path.clone(), analog, digital, sites, nets: pin_nets, fused: spec.fused.clone() })
     }
 
+    /// The param net of the instance at `position`, whose shape is `shape`: the net and its layout, its bytes each
+    /// param's value given, or its pin's initial value, or zero. `None` when no param of the shape lies in one.
+    fn param_net(&mut self, input: &InstanceInput<'_>, position: u32, shape: &RawShape<'_>, facts: &BindShapePins<'_>) -> Result<Option<(usize, Arc<BlockShape>)>> {
+        let path = input.path;
+        let block = self.param_nets.of(shape).map_err(|e| Bind::error(path, format!("shape: {e}")))?;
+        if block.fields().is_empty() {
+            return Ok(None);
+        }
+        let mut bytes = vec![0u8; block.size() as usize];
+        let mut seeded = Vec::new();
+        for (at, field) in block.fields().iter().enumerate() {
+            let row = DiscretePinIndex::at(field.pin);
+            let initial = facts.pins().get(PinPlace::Discrete(row)).and_then(|pin| pin.initial_value);
+            let Some(seed) = input.seeds.get(&row).map(Vec::as_slice).or(initial) else { continue };
+            if seed.len() != field.size as usize {
+                return Err(Bind::error(path, format!("`{}` holds {} bytes and its seed {}", field.name, field.size, seed.len())));
+            }
+            bytes[field.range()].copy_from_slice(seed);
+            seeded.push(at);
+        }
+        let net = self.nets.add_block(&format!("{path}.param:block"), block.size(), block.align(), bytes);
+        self.blocks.add(DigitalNetId(net as u32), position, path, Arc::clone(&block), seeded);
+        Ok(Some((net, block)))
+    }
+
     /// The params of the members of the unit at `path`: each port's net becomes a param net seeded with the param's
     /// value, filed under the member's path and the param's name.
     fn fused_params(&mut self, path: &str, fused: &FusedDevice) -> Result<()> {
         for param in &fused.params {
-            let Some(&n) = self.nets.named.get(&format!("net:{}", param.net)) else {
+            let Some(&n) = self.nets.named.get(&NetKey::Wire(param.net.clone())) else {
                 return Err(Bind::error(path, format!("the param `{}.{}` names net `{}`, which no port of the unit is bound to", param.member, param.param, param.net)));
             };
             let spec = &mut self.nets.specs[n];
@@ -1173,12 +1317,12 @@ impl Bind<'_> {
             let mut unit = fused.declare(&binding.path, state, &mut self.nets.specs, layouts).map_err(|e| Bind::error(&binding.path, e))?;
             for at in first..self.nets.specs.len() {
                 let name = self.nets.specs[at].name.clone();
-                if self.nets.named.insert(format!("net:{name}"), at).is_some() {
+                if self.nets.named.insert(NetKey::Wire(name.clone()), at).is_some() {
                     return Err(Bind::error(&binding.path, format!("the member net `{name}` is a net of the design already")));
                 }
             }
             let named = &self.nets.named;
-            unit.definitions = fused.definitions(|name| named.get(&format!("net:{name}")).map(|at| DigitalNetId(*at as u32))).map_err(|e| Bind::error(&binding.path, e))?;
+            unit.definitions = fused.definitions(|name| named.get(&NetKey::Wire(name.to_string())).map(|at| DigitalNetId(*at as u32))).map_err(|e| Bind::error(&binding.path, e))?;
             units.push((position, unit));
         }
         Ok(units)
@@ -1257,12 +1401,12 @@ impl Bind<'_> {
         let (path, pname) = (input.path, pin.name);
         match input.port(pin.linkage.port_position()) {
             BindPort::Net(n) => match self.arrays.iter().find(|decl| decl.name == n) {
-                Some(decl) if pin.element_count == decl.count => Ok((Some(self.nets.get_or_add_array(&format!("net:{n}"), decl, pin)), None)),
+                Some(decl) if pin.element_count == decl.count => Ok((Some(self.nets.get_or_add_array(NetKey::Wire(n), decl, pin)), None)),
                 Some(decl) => Err(Bind::error(path, format!("pin `{pname}` of {} elements bound to array net `{n}` of {} elements", pin.element_count, decl.count))),
                 // a record stream's net is the stream's alone: one of that name is no design net (a unit's ports of one
                 // member stream share it, and the member's own record pin would have made it under the same name)
-                None if pin.has(DiscretePinFlag::RecordStream) => Ok((Some(self.nets.get_or_add(&format!("record:{n}"), &n, pin)), None)),
-                None => Ok((Some(self.nets.get_or_add(&format!("net:{n}"), &n, pin)), None)),
+                None if pin.has(DiscretePinFlag::RecordStream) => Ok((Some(self.nets.get_or_add(NetKey::RecordStream(n.clone()), &n, pin)), None)),
+                None => Ok((Some(self.nets.get_or_add(NetKey::Wire(n.clone()), &n, pin)), None)),
             },
             BindPort::Window { net: n, first, length } => {
                 let Some(decl) = self.arrays.iter().find(|decl| decl.name == n) else {
@@ -1274,7 +1418,7 @@ impl Bind<'_> {
                 if length != pin.element_count.max(1) {
                     return Err(Bind::error(path, format!("pin `{pname}` of {} elements bound to a window of {length} elements of `{n}`", pin.element_count.max(1))));
                 }
-                Ok((Some(self.nets.get_or_add_array(&format!("net:{n}"), decl, pin)), Some((first, length))))
+                Ok((Some(self.nets.get_or_add_array(NetKey::Wire(n), decl, pin)), Some((first, length))))
             }
             BindPort::Open if pin.is_optional() => Ok((None, None)),
             BindPort::Open => Ok((Some(self.nets.add(&format!("{path}.{pname}"), pin)), None)),
@@ -1282,15 +1426,11 @@ impl Bind<'_> {
         }
     }
 
-    /// A `PARAM` pin: the shared param net it is given or a net of its own, seeded with the value given or the pin's
-    /// `init`.
+    /// A `PARAM` pin: a net of its own, seeded with the value given or the pin's `init`.
     fn parameter_pin(&mut self, input: &InstanceInput<'_>, pi: DiscretePinIndex, pin: &BindPin<'_>) -> usize {
         let (path, pname) = (input.path, pin.name);
         let seed = input.seeds.get(&pi).cloned().or_else(|| pin.initial_value.map(<[u8]>::to_vec));
-        let n = match input.shared_pins.get(&pi) {
-            Some(name) => self.nets.get_or_add(&format!("param:{name}"), name, pin),
-            None => self.nets.add(&format!("{path}.{pname}"), pin),
-        };
+        let n = self.nets.add(&format!("{path}.{pname}"), pin);
         if self.nets.specs[n].initial_value.is_empty() {
             self.nets.specs[n].initial_value = seed.unwrap_or_default();
         }
@@ -1304,7 +1444,7 @@ impl Bind<'_> {
     /// named global no session parameter sets.
     fn global_pin(&mut self, path: &str, pin: &BindPin<'_>) -> Result<Option<usize>> {
         let Some((key, name, seed)) = self.global_net(path, pin)? else { return Ok(None) };
-        let n = self.nets.get_or_add(&key, &name, pin);
+        let n = self.nets.get_or_add(key, &name, pin);
         if self.nets.specs[n].initial_value.is_empty() {
             self.nets.specs[n].initial_value = seed.unwrap_or_default();
         }
@@ -1319,21 +1459,21 @@ impl Bind<'_> {
 
     /// The key, name and seed of the net of the global pin `pin`; `None` for an `OPTIONAL` named global no session
     /// parameter sets.
-    fn global_net(&self, path: &str, pin: &BindPin<'_>) -> Result<Option<(String, String, Option<Vec<u8>>)>> {
+    fn global_net(&self, path: &str, pin: &BindPin<'_>) -> Result<Option<(NetKey, String, Option<Vec<u8>>)>> {
         let pname = pin.name;
         let seeded = |value: std::result::Result<Vec<u8>, String>| value.map(Some).map_err(|e| Bind::error(path, format!("`{pname}`: {e}")));
-        let net = |key: &str, name: &str, seed: Option<Vec<u8>>| Ok(Some((key.to_string(), name.to_string(), seed)));
+        let net = |name: &str, seed: Option<Vec<u8>>| Ok(Some((NetKey::Global(pin.linkage.kind()), name.to_string(), seed)));
         match pin.linkage.kind() {
-            LinkageKind::Temperature => net("global:temperature", "$temperature", seeded(ParamValue::Real(self.temperature).encode(pin.layout))?),
-            LinkageKind::TemperatureGiven => net("global:temperature_given", "$temperature_given", seeded(BindBound::flag_bytes(pin.layout, false))?),
-            LinkageKind::Resolution => net("global:resolution", "$resolution", seeded(ParamValue::Real(self.resolution).encode(pin.layout))?),
-            LinkageKind::AnalysisDc => net("global:dc", "$dc", None),
-            LinkageKind::AnalysisTransient => net("global:tran", "$tran", None),
-            LinkageKind::AnalysisAc => net("global:ac", "$ac", None),
-            LinkageKind::AnalysisNoise => net("global:noise", "$noise", None),
-            LinkageKind::AnalysisDcSweep => net("global:dc_sweep", "$dc_sweep", None),
-            LinkageKind::Start => net("global:start", "$start", None),
-            LinkageKind::Settle => net("global:settle", "$settle", None),
+            LinkageKind::Temperature => net("$temperature", seeded(ParamValue::Real(self.temperature).encode(pin.layout))?),
+            LinkageKind::TemperatureGiven => net("$temperature_given", seeded(BindBound::flag_bytes(pin.layout, false))?),
+            LinkageKind::Resolution => net("$resolution", seeded(ParamValue::Real(self.resolution).encode(pin.layout))?),
+            LinkageKind::AnalysisDc => net("$dc", None),
+            LinkageKind::AnalysisTransient => net("$tran", None),
+            LinkageKind::AnalysisAc => net("$ac", None),
+            LinkageKind::AnalysisNoise => net("$noise", None),
+            LinkageKind::AnalysisDcSweep => net("$dc_sweep", None),
+            LinkageKind::Start => net("$start", None),
+            LinkageKind::Settle => net("$settle", None),
             _ => {
                 let Some(value) = self.session.get(pname) else {
                     if pin.is_optional() {
@@ -1342,7 +1482,7 @@ impl Bind<'_> {
                     return Err(Bind::error(path, format!("global `{pname}` names a session parameter nobody set")));
                 };
                 let bytes = value.encode_session(pin.layout).map_err(|e| Bind::error(path, format!("`{pname}`: {e}")))?;
-                Ok(Some((format!("named:{pname}"), format!("${pname}"), Some(bytes))))
+                Ok(Some((NetKey::Session(pname.to_string()), format!("${pname}"), Some(bytes))))
             }
         }
     }
@@ -1377,14 +1517,18 @@ impl Bind<'_> {
         let mut sample_of: HashMap<(usize, ContinuousPinIndex), SampleIndex> = HashMap::new();
         for (i, b) in instances.iter().enumerate() {
             let view = b.view()?;
+            let outputs = OutputPins::of(&view);
+            let pinned = view.continuous_pins().count();
             for (_, reaction) in view.reactions() {
                 for typed in &reaction.reads {
-                    if typed.read.aspect() != Aspect::ContinuousPinValue {
-                        continue;
-                    }
-                    let row = ContinuousPinIndex::at(typed.read.index());
-                    if b.sites.get(PinPlace::Continuous(row)).is_some() {
-                        sample_of.entry((i, row)).or_insert(SampleIndex(sample_count));
+                    let row = match typed.read.aspect() {
+                        Aspect::ContinuousPinValue => Some(typed.read.index() as usize).filter(|row| b.sites.get(PinPlace::Continuous(ContinuousPinIndex::at(*row as u32))).is_some()),
+                        // the output of a term is sampled through a pin of the digital plan after those of the shape
+                        Aspect::TermOutput => outputs.position(typed.read.index() as usize).map(|at| pinned + at),
+                        _ => None,
+                    };
+                    if let Some(row) = row {
+                        sample_of.entry((i, ContinuousPinIndex::at(row as u32))).or_insert(SampleIndex(sample_count));
                         sample_count += 1;
                     }
                 }
@@ -1426,6 +1570,7 @@ impl Bind<'_> {
         self.nets.keep_elements(&self.arrays)?;
         names.nets = self.nets.named.iter().map(|(k, v)| (k.clone(), DigitalNetId(*v as u32))).collect();
         names.params = self.params;
+        names.blocks = Arc::new(self.blocks);
         // an array net the analog side reads hands it the windows its slots hold, no more
         for (net, spec) in self.nets.specs.iter_mut().enumerate().filter(|(_, spec)| spec.count > 0) {
             spec.analog_windows = names.array_slots(DigitalNetId(net as u32), spec.count).into_iter().map(|(_, first, length)| (first, length)).collect();
@@ -1440,8 +1585,11 @@ impl Bind<'_> {
             })
             .collect::<Result<_>>()?;
         let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?.with_forces(forces);
-        let digital_plan = DigitalPlan::bind_fused(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution }, units)
-            .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
+        names.definitions = analog_plan.definitions().map(|(unknown, path, term)| (unknown, NameMap::flow_name(path, term))).collect();
+        let digital_plan = DigitalPlan::bind_fused(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution, discrete_alone: false }, units)
+            .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?
+            .with_params(Arc::clone(&names.blocks))
+            .with_change_measures(&self.measures);
         let constant: Vec<bool> = names.slot_nets.iter().map(|net| digital_plan.is_parameter_net(*net)).collect();
         analog_plan.refuse_kernel_reads(&constant)?;
         let mut analog = Assembly::new(analog_plan);

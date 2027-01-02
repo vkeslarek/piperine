@@ -101,7 +101,7 @@ impl<'a> AnalysisConstants<'a> {
             Expression::Environment(read) => matches!(read, ValueEnvironment::Analysis(_) | ValueEnvironment::Temperature | ValueEnvironment::TemperatureGiven),
             Expression::Call { function, .. } | Expression::FunctionRef(function) => code.call(self, *function),
             // the solution, a past of it, and a site of the body
-            Expression::Probe { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) => false,
+            Expression::Probe { .. } | Expression::Flow { .. } | Expression::History(_) => false,
             Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Noise(_) | Expression::Ddx { .. } => false,
             // the discrete state, which a reaction may change
             Expression::Carrier(_) | Expression::CarrierElement { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::ElementPrevious { .. } => false,

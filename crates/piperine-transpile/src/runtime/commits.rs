@@ -12,6 +12,7 @@ use std::rc::Rc;
 use piperine_abi::device::{Fault, ReactionOutcome};
 use piperine_abi::lens::ReactionFrameLens;
 use piperine_abi::shape::index::CommitSiteIndex;
+use piperine_abi::seconds::Seconds;
 
 use super::array::ElementIndex;
 use super::pin::Carried;
@@ -111,7 +112,12 @@ impl InlineCommit {
 /// The instant an arming reaction runs at, as the timer it re-arms sees it.
 #[derive(Clone, Copy, Debug)]
 pub struct TimerClock {
-    /// The time of the instant, in seconds.
+    /// Whether the discrete side holds the design alone. With an analog side a timer is armed by the difference of the two
+    /// times, which its runs are made of (GAPS V46).
+    pub alone: bool,
+    /// The tick of the instant.
+    pub tick: i64,
+    /// The time of the instant, in seconds: the number of that tick.
     pub now: f64,
     /// The seconds of a tick.
     pub resolution: f64,
@@ -120,14 +126,43 @@ pub struct TimerClock {
 }
 
 impl TimerClock {
-    /// Whether `at` is a time of this instant: the two round to one tick (§15 T2).
-    fn is_now(&self, at: f64) -> bool {
-        (at / self.resolution).round() == (self.now / self.resolution).round()
+    /// The tick nearest the time `at`, by the rule the host's times are counted by (`Seconds::nearest_tick`).
+    fn nearest_tick(&self, at: f64) -> i64 {
+        Seconds(at).nearest_tick(self.resolution)
     }
 
-    /// How long after now a timer armed for `at` fires: 0, the next microstep, for a time of this instant; never for a past one.
+    /// Whether `at` is a time of this instant: its tick is the instant's. With an analog side the two are compared as the
+    /// counts of their numbers.
+    fn is_now(&self, at: f64) -> bool {
+        if !self.alone {
+            return (at / self.resolution).round() == (self.now / self.resolution).round();
+        }
+        at.is_finite() && self.nearest_tick(at) == self.tick
+    }
+
+    /// The delay a timer armed for `at` commits with: 0, the next microstep, for a time of this instant; never for a past
+    /// one. Where the discrete side is alone it comes due at the tick nearest `at` (§15 T2): it is `at - now` where that
+    /// rounds to the ticks between the two, as it does near time 0, and those ticks in seconds where the rounding of `now`
+    /// and of the difference does not. Where no number of seconds rounds to them, past 2^53 ticks, it is the one before:
+    /// early by less than the spacing of the numbers, and never after a stop at `at`. With an analog side it is `at - now`.
     fn delay(&self, at: f64) -> f64 {
-        if self.is_now(at) { 0.0 } else if at > self.now { at - self.now } else { f64::INFINITY }
+        if !self.alone || !at.is_finite() {
+            return if self.is_now(at) { 0.0 } else if at > self.now { at - self.now } else { f64::INFINITY };
+        }
+        let ahead = self.nearest_tick(at).saturating_sub(self.tick);
+        let difference = at - self.now;
+        match ahead {
+            0 => 0.0,
+            ..0 => f64::INFINITY,
+            // outside the tick range: the commit is refused with the delay as it is
+            _ if difference / self.resolution >= i64::MAX as f64 => difference,
+            _ if self.nearest_tick(difference) == ahead => difference,
+            _ => {
+                let per_second = (1.0 / self.resolution).round();
+                let seconds = if 1.0 / per_second == self.resolution { ahead as f64 / per_second } else { ahead as f64 * self.resolution };
+                if self.nearest_tick(seconds) > ahead { seconds.next_down() } else { seconds }
+            }
+        }
     }
 }
 
@@ -221,7 +256,9 @@ impl Commits {
     /// statement 1 the pin of the time it fires for, due with the firing. A time of the instant the timer fired for already is not
     /// armed again (§13 rule 4, §22.1.7), whichever value rounds to its tick, so no microstep repeats for it.
     pub fn rearm(&mut self, at: f64, clock: TimerClock, timed: bool) {
-        if timed && clock.is_now(at) && clock.is_now(clock.reached) {
+        // a timer that fired early, before its own time (`TimerClock::delay`), is not armed for that time again
+        let fired_early = clock.alone && clock.reached == at && at >= clock.now;
+        if timed && (fired_early || clock.is_now(at) && clock.is_now(clock.reached)) {
             return;
         }
         let after = self.arming_delay(at, clock, timed);
@@ -457,7 +494,7 @@ pub(crate) mod tests {
         // later, at the next microstep for `t == now`, and never (`+inf`) for a past time or in an analysis without time
         let made = RecordedReaction::react_with(vec![CommitSiteTarget::new(true, 0); 4], |cx| {
             let mut commits = Commits::new();
-            let clock = TimerClock { now: 5e-9, resolution: 1e-15, reached: f64::NEG_INFINITY };
+            let clock = TimerClock { alone: true, tick: 5_000_000, now: 5e-9, resolution: 1e-15, reached: f64::NEG_INFINITY };
             commits.arm(0, 15e-9, clock, true);
             commits.arm(1, 5e-9, clock, true);
             commits.arm(2, 0.0, clock, true);
@@ -468,7 +505,7 @@ pub(crate) mod tests {
         // a time is told from the instant's by its tick (§15 T2): 0.4 ticks before is the instant, 0.6 ticks before is past
         let rounded = RecordedReaction::react_with(vec![CommitSiteTarget::new(true, 0); 2], |cx| {
             let mut commits = Commits::new();
-            let clock = TimerClock { now: 0.0, resolution: 1e-9, reached: f64::NEG_INFINITY };
+            let clock = TimerClock { alone: true, tick: 0, now: 0.0, resolution: 1e-9, reached: f64::NEG_INFINITY };
             commits.arm(0, -0.4e-9, clock, true);
             commits.arm(1, -0.6e-9, clock, true);
             commits.flush(cx).expect("every arming accepted");
@@ -479,7 +516,7 @@ pub(crate) mod tests {
     #[test]
     fn a_timer_for_no_time_of_any_run_is_refused() {
         // §13 rule 4 and §15 T2: `+inf` and NaN are outside the tick range, `E0502`; without time nothing is armed
-        let clock = TimerClock { now: 0.0, resolution: 1e-15, reached: f64::NEG_INFINITY };
+        let clock = TimerClock { alone: true, tick: 0, now: 0.0, resolution: 1e-15, reached: f64::NEG_INFINITY };
         for at in [f64::INFINITY, f64::NAN] {
             RecordedReaction::react_with(vec![CommitSiteTarget::new(true, 0)], |cx| {
                 let mut commits = Commits::new();
@@ -504,7 +541,7 @@ pub(crate) mod tests {
             let targets = vec![CommitSiteTarget::new(true, 0), CommitSiteTarget::new(false, 0)];
             RecordedReaction::react_with(targets, |cx| {
                 let mut commits = Commits::new();
-                commits.rearm(at, TimerClock { now: 4e-9, resolution: 1e-15, reached }, true);
+                commits.rearm(at, TimerClock { alone: true, tick: 4_000_000, now: 4e-9, resolution: 1e-15, reached }, true);
                 commits.flush(cx).expect("every arming accepted");
             })
         };

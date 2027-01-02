@@ -30,7 +30,7 @@ mod typing;
 
 pub use check::Broken;
 pub use compile_stack::CompileStack;
-pub use differentiate::{DelayedValue, Differentiation, NotDifferentiable, SignalValues, TangentCode, Variable};
+pub use differentiate::{DelayedValue, Differentiation, NotDifferentiable, PartialCode, ReadColumn, SignalValues, TangentCode, Variable};
 pub use contributions::{Condition, IrContribution};
 pub use dependencies::{BranchIndex, Dependencies, ParamIndex, SiteIndex, DependencyTarget};
 pub use build::{BodySpec, BuildError, BuildFunctionSpec, InstanceSpec, IrBuilder, BuildNetSpec, NodeSpec};
@@ -38,10 +38,11 @@ pub use reading::net_windows::NetWindows;
 pub use reading::{Body, FaultFree, FunctionHandle, InstanceHandle, NatureHandle, NetHandle, Node, RecordSite};
 pub use ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 pub use model::{
-    Addend, AggregateData, WideData, ValueAnalysisKind, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeReach, TypeVariantData, BinaryOp, BodyData, BodyNode, Branch, BranchKind, ExternalAbi, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, HistoryInterpolation, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, ObservableFaults, ObservableScope, UnlistedObservable, UnlistedPlacement, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, ValueEnvironment, Event, EventSource, Expression,
-    DispatchArm, ExpressionData, FunctionData, FunctionName, GenericInstance, Hoisted, HoistedParam, OperatorHandle, InstancePathComponent, InstanceData, FrozenParam, Inflow, Merge, Reach, ReachedItem, Ir, LeafEnum, PresencePart, Local, MathFn, ValueMethod, ExpressionRead, IrNatureData, NetData, Holder, IrResolution, NodeAlias, NodeData, NodeRef,
-    NodeRole, Operator, IrOrigin, ParamOrigin, BodyParam, ParamProvenance, Place, Projection, IrQuantity, QuantityRole, DigitalReaction, AnalogSite, Statement, Stream, StreamField, Terminal, UnaryOp,
+    Addend, AggregateData, BranchShare, TerminalCurrent, WideData, ValueAnalysisKind, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeReach, TypeVariantData, BinaryOp, BodyData, BodyNode, Branch, BranchKind, ExternalAbi, ExternalBody, Carrier, CarrierRole, Child, ChildValue, TypeConstant, HistoryInterpolation, HistoryOperator, HistoryRole, HistorySite, HistorySiteId, HistorySites, Drive, NoiseSource, Observable, ObservableFaults, ObservableScope, UnlistedObservable, UnlistedPlacement, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, ValueEnvironment, Event, EventSource, Expression,
+    DispatchArm, ExpressionData, FunctionData, FunctionName, GenericInstance, Hoisted, HoistedParam, OperatorHandle, InstancePathComponent, InstanceData, FrozenParam, Inflow, Merge, Reach, ReachedItem, Ir, LeafEnum, PresencePart, Local, ValueMethod, ExpressionRead, IrNatureData, NetData, Holder, IrResolution, NodeAlias, NodeData, NodeRef,
+    NodeRole, Operator, IrOrigin, ParamOrigin, BodyParam, ParamProvenance, ParamStructure, Place, Projection, IrQuantity, QuantityRole, DigitalReaction, AnalogSite, Statement, Stream, StreamField, Terminal, UnaryOp,
     ValueType, ValueExtrapolation, TableControl, TableDegree, CarrierWindow, CommitTarget, ElementNames, EmptyArray, NodeArray, TagWidth,
 };
 pub use real::IrReal;
+pub use differentiate::BodyPartials;
 pub use reserved::{ReservedField, ReservedStream};

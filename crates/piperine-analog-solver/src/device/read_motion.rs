@@ -20,8 +20,8 @@ use crate::error::{AnalogError, SolverDomain};
 use super::assembly::{AssemblyReads, InstanceState};
 use super::cell::RealCell;
 use super::convolution::{KernelRead, KernelValue};
-use super::plan::{AmbientRead, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole};
-use super::tangent::{LeafTangent, SensitivityEngine};
+use super::plan::{AmbientRead, DeviceInstancePlan, DevicePlanSource, FnPlan};
+use super::tangent::LeafTangent;
 
 use sides::SideCalls;
 
@@ -127,7 +127,6 @@ impl KernelRead for MovedKernel<'_, '_> {
         }
         let mut difference = ReadDifference { moving, input, middle, moved: HashMap::new() };
         let moved = self.instance.slope(plan, &mut difference, (self.place.1, 0))?;
-        self.instance.note_difference(plan, moved);
         Ok(KernelValue { value, moved })
     }
 
@@ -197,15 +196,13 @@ pub(super) struct InstanceMotion<'a> {
     outputs: Vec<Option<f64>>,
     /// Each function asked for so far.
     functions: Vec<Option<FunctionMotion>>,
-    /// Whether a difference of a function gave part of what was asked, and whether one of a kernel did.
-    differenced: (bool, bool),
 }
 
 impl<'a> InstanceMotion<'a> {
     /// `instance` along `motion`, its limits followed in the order they are written in.
     pub(super) fn new(instance: &'a DeviceInstancePlan, state: &'a InstanceState, reads: AssemblyReads<'a>, motion: ReadMotion<'a>) -> Result<Self, AnalogError> {
         let functions = vec![None; instance.functions.len()];
-        let mut moved = InstanceMotion { instance, state, reads, motion, limits: vec![0.0; instance.limits.len()], outputs: vec![None; instance.terms.len()], functions, differenced: (false, false) };
+        let mut moved = InstanceMotion { instance, state, reads, motion, limits: vec![0.0; instance.limits.len()], outputs: vec![None; instance.terms.len()], functions };
         for &function in &instance.limit_order {
             for (position, limit) in instance.limits.iter().enumerate().filter(|(_, limit)| limit.is_written_by(function)) {
                 match limit.proposed {
@@ -229,9 +226,7 @@ impl<'a> InstanceMotion<'a> {
         let open = self.undeclared(plan, &motion, write, declared);
         let mut derivative = declared.map_or(0.0, |declared| declared.sum);
         if !open.is_empty() {
-            let difference = self.difference(plan, &mut motion, open, (write, byte))?;
-            self.note_difference(plan, difference);
-            derivative += difference;
+            derivative += self.difference(plan, &mut motion, open, (write, byte))?;
         }
         self.functions[function] = Some(motion);
         if derivative.is_finite() { Ok(derivative) } else { Err(self.refusal(plan, &format!("has a derivative that is not finite: {derivative}"))) }
@@ -245,26 +240,6 @@ impl<'a> InstanceMotion<'a> {
     /// The kernel that write `place.1` of function `place.0` gives, as a convolution reads it along the motion.
     pub(super) fn kernel(&mut self, place: (usize, usize)) -> MovedKernel<'_, 'a> {
         MovedKernel { instance: self, place }
-    }
-
-    /// The engine that gave what was asked so far.
-    pub(super) fn engine(&self) -> SensitivityEngine {
-        match self.differenced {
-            (true, _) => SensitivityEngine::StampPerturbation,
-            (false, true) => SensitivityEngine::SteadyGainDifference,
-            (false, false) => SensitivityEngine::Analytic,
-        }
-    }
-
-    /// Notes which kind of function a difference that moved something was of.
-    fn note_difference(&mut self, plan: &FnPlan, difference: f64) {
-        if difference != 0.0 {
-            if plan.kernel == KernelRole::None {
-                self.differenced.0 = true;
-            } else {
-                self.differenced.1 = true;
-            }
-        }
     }
 
     /// Function `function` along the motion: the reals it reads that move and what its declared partials make of them.
@@ -314,8 +289,9 @@ impl<'a> InstanceMotion<'a> {
     /// The reals `plan` reads that move, but for a lag.
     fn moving_reals(&self, plan: &FnPlan) -> Result<Vec<MovingReal>, AnalogError> {
         let mut moving = Vec::new();
-        for (read, (source, length)) in plan.reads.iter().enumerate() {
-            match *source {
+        for read in 0..plan.reads.len() {
+            let length = &plan.reads.cell(read).len();
+            match plan.reads.source(read) {
                 DevicePlanSource::Unknown(unknown) => moving.push(MovingReal { read, byte: 0, motion: self.motion.unknowns.get(unknown).copied().unwrap_or(0.0) }),
                 DevicePlanSource::LimitValue(limit) => moving.push(MovingReal { read, byte: 0, motion: self.limits[limit] }),
                 DevicePlanSource::Ambient(AmbientRead::Time) => moving.push(MovingReal { read, byte: 0, motion: self.motion.time }),
@@ -326,6 +302,16 @@ impl<'a> InstanceMotion<'a> {
                 DevicePlanSource::Slot(slot) => {
                     for leaf in self.leaves(slot) {
                         let byte = leaf.byte as usize;
+                        if byte + RealCell::WIDTH > *length {
+                            return Err(self.refusal(plan, &format!("reads {}, which has no real at byte {byte}", self.read_name(plan, read))));
+                        }
+                        moving.push(MovingReal { read, byte, motion: leaf.value });
+                    }
+                }
+                DevicePlanSource::Field { slot, offset, .. } => {
+                    let held = offset as usize..offset as usize + *length;
+                    for leaf in self.leaves(slot as usize).iter().filter(|leaf| held.contains(&(leaf.byte as usize))) {
+                        let byte = leaf.byte as usize - held.start;
                         if byte + RealCell::WIDTH > *length {
                             return Err(self.refusal(plan, &format!("reads {}, which has no real at byte {byte}", self.read_name(plan, read))));
                         }
@@ -393,7 +379,7 @@ impl<'a> InstanceMotion<'a> {
     /// follows; 0 of what no solve finds.
     fn tolerance(&self, plan: &FnPlan, read: usize) -> f64 {
         let of = |unknown: usize| self.motion.tolerances.get(unknown).copied().unwrap_or(0.0);
-        match plan.reads[read].0 {
+        match plan.reads.source(read) {
             DevicePlanSource::Unknown(unknown) => of(unknown),
             DevicePlanSource::LimitValue(limit) => self.instance.limits[limit].columns.iter().filter_map(|column| column.index()).map(of).fold(0.0, f64::max),
             _ => 0.0,
@@ -407,7 +393,7 @@ impl<'a> InstanceMotion<'a> {
 
     /// The byte of `real` in what `plan` reads.
     fn place_of(plan: &FnPlan, real: &MovingReal) -> usize {
-        plan.reads[..real.read].iter().map(|(_, length)| length).sum::<usize>() + real.byte
+        plan.reads.cell(real.read).start + real.byte
     }
 
     /// Calls `plan` on `input`, with buffers of its own: its writes, and the partials `seed` wants.
@@ -426,7 +412,7 @@ impl<'a> InstanceMotion<'a> {
 
     /// What read `read` of `plan` is, for an error.
     fn read_name(&self, plan: &FnPlan, read: usize) -> String {
-        match plan.reads[read].0 {
+        match plan.reads.source(read) {
             DevicePlanSource::Ambient(AmbientRead::Time) => "the time".into(),
             DevicePlanSource::LimitValue(limit) => format!("the limit `{}`", self.instance.limits[limit].name),
             DevicePlanSource::Unknown(unknown) => format!("unknown {unknown}"),
@@ -437,7 +423,7 @@ impl<'a> InstanceMotion<'a> {
 
     /// The name of the discrete pin read `read` of `plan` reads; `None` for any other read.
     fn pin_name(&self, plan: &FnPlan, read: usize) -> Option<String> {
-        let pin = plan.discrete_reads[read]?;
+        let pin = plan.reads.pin(read)?;
         let view = ShapeView::of(self.instance.handle.shape()).ok()?;
         view.discrete_pins().find(|(index, _)| *index == pin).map(|(_, pin)| format!("`{}`", pin.name))
     }

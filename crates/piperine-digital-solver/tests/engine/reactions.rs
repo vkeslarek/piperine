@@ -7,7 +7,7 @@ use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_device_fixtures::examples::ShapeParts;
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
-use piperine_abi::layout::{BIT, HIGH, LOW};
+use piperine_abi::layout::{BIT, F64, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
@@ -144,7 +144,7 @@ fn a_later_commit_below_its_bound_is_a_fault() {
         other => panic!("expected a fault, got {other:?}"),
     }
     // at a resolution of 1 us the flag is dropped at bind, and the same commit is no fault
-    let plan = PlanBinding::bind_by_name(vec![("o", Odd::handle(), vec![])], TickResolution { seconds_per_tick: 1e-6 }).unwrap();
+    let plan = PlanBinding::bind_by_name(vec![("o", Odd::handle(), vec![])], TickResolution { seconds_per_tick: 1e-6, discrete_alone: false }).unwrap();
     let mut store = Store::new(&plan.nets);
     let (mut queue, mut obs, mut dirty, mut calls) = (Queue::new(), ObservationBuffer::new(), DirtyOrder::none(&plan), 0);
     let mut plan = plan;
@@ -239,7 +239,7 @@ fn a_reader_reads_the_cap_the_scan_gave() {
 }
 
 /// A device that commits three times and looks at no status: a good commit, one earlier than its site allows, and a good one.
-/// pins: out=0 (PORT BIT); go=0 (PORT event)
+/// pins: out=0 (PORT BIT), least (private F64, 1 ns); go=0 (PORT event)
 /// reaction 0 on [go], sites [S0 {out}, S1 {out, minimum delay 1 ns}]
 struct IgnoresStatus;
 
@@ -252,7 +252,9 @@ impl IgnoresStatus {
         let mut react = ReactionSpecification::new("ignores_status");
         react.triggered_by(go);
         react.commit_site(CommitSiteSpecification::discrete_pin(out, 0, 1));
-        react.commit_site(CommitSiteSpecification::discrete_pin(out, 0, 1).minimum_delay(1e-9));
+        let nanosecond = 1e-9_f64.to_le_bytes();
+        let least = builder.discrete_pin(DiscretePinSpecification::new("least", &F64, Linkage::private()).initial_value(&nanosecond));
+        react.commit_site(CommitSiteSpecification::discrete_pin(out, 0, 1).minimum_delay(least));
         builder.reaction(react);
         builder.freeze().expect("the shape of the device freezes")
     }

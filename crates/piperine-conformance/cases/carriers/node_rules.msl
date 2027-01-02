@@ -3,7 +3,7 @@
 //! checks: 6/1 a field named gnd, 6/3 one branch read both ways, 6/4 a model declares its own probe, 6/5 i is the branch to gnd, 6/5 inflow is the total at the port, 6/6 an initial value of params and constants, 6/7 a pub node of an instance is probed, 6/9 a branch of a node to itself reads zero, 6/11 gnd is passed and named, 6/12 potential is antisymmetric and gnd is zero, 6/13 flow sums the contributions, 6/13 a branch without contribution has no flow, 6/16 a probe is a plain f64, 6/17 a flow probe of an own branch is per copy, 6/19 an explicit node is its expression, 6.1.1 a module crosses to a node and back, 6.1.2 an analog block reads a discrete carrier, 6/2 a signal-flow node has its one driver, 6/8 both nodes of a branch have one nature, 6/10 potential reads any continuous nature and flow a conservative one, 6.1.3 compatible continuous natures connect, 6.1.4 the solve before the change reads the old value, 6.1.4 the step after the change reads the new value, 6.1.5 a probing reaction makes its instant a point, 6/15 a reaction probes the solution of its instant, 6/10 flow reads a conservative nature, note 6/3 a flow contribution between two ports on one net is accepted, 6/18 a node has a left and a right value at a jump, 4/16 a discrete carrier is constant through a solve and a node is solved, 5.1.2 a solve reads one value of a discrete carrier, 6/14 a probe reads the solution in a transient
 
 /// A field named `gnd` is read after `.` (§6 rule 1).
-struct Names { gnd: f64 }
+struct Names { r#gnd: f64 }
 
 /// A probe a model declares, over every nature whose quantity is the voltage (§6 rule 4).
 fn volts<N: Potential<Voltage>>(a: N, b: Option<N>) -> f64 {
@@ -84,7 +84,7 @@ analog for Draw {
 
 module Top() {
     initial: f64 = 0.5;
-    let named = Names { gnd: 4.0 };
+    let named = Names { r#gnd: 4.0 };
 
     signal signalled: VSignal;
     let s = Source(signalled);
@@ -160,7 +160,7 @@ digital for Top {
         require("6/10 potential reads any continuous nature and flow a conservative one", (potential(signalled) - 2.0).abs() < 1e-9);
         require("6.1.3 compatible continuous natures connect", (v(signalled) - 2.0).abs() < 1e-9);
         require("note 6/3 a flow contribution between two ports on one net is accepted", (v(joined) - 2.0).abs() < 1e-9);
-        require("6/1 a field named gnd", named.gnd == 4.0);
+        require("6/1 a field named gnd", named.r#gnd == 4.0);
         require("6/4 a model declares its own probe", (volts(signalled) - 2.0).abs() < 1e-9 && (volts(pair_a, pair_b) - 1.5).abs() < 1e-9);
         require("6/6 an initial value of params and constants", v(seed) > 0.99 && v(seed) < 1.0);
         require("6/7 a pub node of an instance is probed", (v(child.inside) - 3.0).abs() < 1e-9);

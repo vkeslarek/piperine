@@ -32,9 +32,13 @@ pub struct SuiteCensus {
 impl SuiteCensus {
     /// Counts the workspace this crate sits in.
     pub fn take() -> SuiteCensus {
-        let tree = SourceTree::of_workspace();
-        let scan = ItemScan::of(&tree);
-        let targets = TestTargets::of_workspace(&tree, &scan);
+        let scan = ItemScan::of_workspace();
+        SourceTree::with_workspace(move |tree| SuiteCensus::over(tree, scan))
+    }
+
+    /// Counts the packages of a tree and its scan.
+    fn over(tree: &SourceTree, scan: &ItemScan) -> SuiteCensus {
+        let targets = TestTargets::of_workspace(tree, scan);
         let mut lines: BTreeMap<String, usize> = BTreeMap::new();
         for file in tree.files().iter().filter(|file| file.path().components().any(|part| part.as_os_str() == "tests")) {
             *lines.entry(file.crate_name().to_string()).or_default() += file.line_count();

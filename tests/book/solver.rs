@@ -262,13 +262,14 @@ fn every_default_the_chapter_states_is_the_default_of_the_solver() {
 
 #[test]
 fn the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_microsteps() {
-    // solver~646ead0b "1e-15 (1 fs)": a reaction at 1 us runs at tick 1000000000, and at tick 1000000 with a
-    // resolution of 1 ps; solver~0d8269f0 "1000" and solver~e8f12a9b "How many microsteps one instant may take
+    // solver~646ead0b "1e-15 (1 fs)": a time between two ticks runs at the nearer one, so `at(2.4f)` runs at 2 fs, and
+    // `at(2.4p)` at 2 ps with a resolution of 1 ps; solver~0d8269f0 "1000" and solver~e8f12a9b "How many microsteps one instant may take
     // before the run fails with E0501.": the bound the error names is 1000, and 50 when the run says so
-    let faulting = "module Top() {}\ndigital for Top { on at(1u) { let a = 1u8; let b = 0u8; emit(\"q\", q: a / b); } }\n";
-    let tick = |resolution: Option<f64>| format!("{:#}", Model::written("m.msl", faulting).run(RequestOverrides { resolution, ..Faulty::transient_of_top(2e-6, None) }).err().expect("the division faults"));
-    assert!(tick(None).contains("in `Top` at tick 1000000000:"), "{}", tick(None));
-    assert!(tick(Some(1e-12)).contains("in `Top` at tick 1000000:"), "{}", tick(Some(1e-12)));
+    let faulting = |at: &str| format!("module Top() {{}}\ndigital for Top {{ on at({at}) {{ let a = 1u8; let b = 0u8; emit(\"q\", q: a / b); }} }}\n");
+    let fault = |at: &str, resolution: Option<f64>| format!("{:#}", Model::written("m.msl", &faulting(at)).run(RequestOverrides { resolution, ..Faulty::transient_of_top(2e-6, None) }).err().expect("the division faults"));
+    let (fine, coarse) = (fault("2.4f", None), fault("2.4p", Some(1e-12)));
+    assert!(fine.contains("in `Top` at t = 2 fs:"), "{fine}");
+    assert!(coarse.contains("in `Top` at t = 2 ps:"), "{coarse}");
     let restless = "module Top() { signal x: Bit = false; }\ndigital for Top { on x.changed() { x <- !x; } }\n";
     let bound = |maxmicro: Option<u32>| format!("{:#}", Model::written("m.msl", restless).run(RequestOverrides { maxmicro, ..Faulty::transient_of_top(2e-6, None) }).err().expect("the instant does not go quiet"));
     assert!(bound(None).contains("E0501") && bound(None).contains("(the bound is 1000 microsteps)"), "{}", bound(None));
@@ -311,7 +312,7 @@ fn the_step_options_of_a_transient_bound_its_steps_and_its_budget() {
     assert_eq!(steps(|o| o.print_step = Some(1e-3)).len(), 6, "`print_step` gives a row per multiple of it");
     // solver~8cf56b9b "A run that uses it up stops with an error that says where it was." (the listing solver#18)
     let spent = Filter::refused(Filter::asked("transient", |o| (o.stop, o.max_steps) = (Some(5e-3), Some(20))));
-    assert!(spent.contains("exceeded the 20 step budget at t = 5.528574e-4 s of 5.000000e-3 s") && spent.contains("accepted 20, rejected 0"), "{spent}");
+    assert!(spent.contains("exceeded the 20 step budget at t = 552.8574 us of 5 ms") && spent.contains("accepted 20, rejected 0"), "{spent}");
 }
 
 #[test]

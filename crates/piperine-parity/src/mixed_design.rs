@@ -94,6 +94,11 @@ impl Seen {
             .collect()
     }
 
+    /// The observations of a run already made.
+    pub fn from_observations(observations: Vec<SideObservation>) -> Seen {
+        Seen(Rc::new(RefCell::new(observations)))
+    }
+
     /// Every observation, in the order the sink saw them.
     pub fn all(&self) -> Vec<SideObservation> {
         self.0.borrow().clone()
@@ -128,9 +133,10 @@ impl BuiltDesign {
     }
 
     /// Runs a transient to `stop` seconds, at most `step` between points, and returns what the
-    /// solver observed.
+    /// solver observed. The analog result, which nobody reads here, holds the last step alone: a run of the buck takes
+    /// hundreds of thousands of steps, and each one kept holds every unknown.
     pub fn run(&self, stop: f64, step: f64) -> Seen {
-        self.run_with(stop, step).0
+        self.solve(AnalysisContext::default(), TransientAnalysisOptions::new(stop, step).with_record_from(stop), step).0
     }
 
     /// The same, with the analog result of the transient.
@@ -140,9 +146,13 @@ impl BuiltDesign {
 
     /// The same, in the session `context` (its temperature, its `gmin`, ...).
     pub fn run_in(&self, context: AnalysisContext, stop: f64, step: f64) -> (Seen, TransientAnalysisResult) {
+        self.solve(context, TransientAnalysisOptions::new(stop, step), step)
+    }
+
+    /// Runs the transient `options` states, at most `step` between points.
+    fn solve(&self, context: AnalysisContext, mut options: TransientAnalysisOptions, step: f64) -> (Seen, TransientAnalysisResult) {
         let circuit = self.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let seen = Seen::default();
-        let mut options = TransientAnalysisOptions::new(stop, step);
         options.max_time_step = step;
         let mut solver = Solver::new(circuit)
             .with_context(context)

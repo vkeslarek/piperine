@@ -215,7 +215,7 @@ impl ModuleTyping<'_, '_> {
             },
             BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(expr) => Some("a probe".to_string()),
             // the values a template's block binds choose no template: each is judged as a bound value (row 8, `E0321`)
-            BodyExpressionKind::Struct { class: crate::pom::StructClass::Template(_), .. } => None,
+            BodyExpressionKind::Struct { .. } if self.state.result.template_expression(expr).is_some() => None,
             kind => crate::pom::BodyWalk::new(self.state.design).expression_children(kind).into_iter().find_map(|child| self.runtime_read(child)),
         }
     }

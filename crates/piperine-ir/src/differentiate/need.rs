@@ -347,7 +347,7 @@ impl<'b> Demands<'b> {
                 false
             }
             Expression::Ddx { value, variable } => self.derivative(*value, *variable, order, &data.origin),
-            Expression::Derivative(_) | Expression::Delay(_) if order > 0 && let Some(read) = self.signals.moves_with(&data.kind) => {
+            Expression::History(_) if order > 0 && let Some(read) = self.signals.moves_with(&data.kind) => {
                 self.expression(read, order);
                 false
             }

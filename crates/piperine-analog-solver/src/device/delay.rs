@@ -13,18 +13,78 @@
 use piperine_abi::shape::specification::DelayInterpolation;
 
 use crate::error::AnalogError;
-use crate::math::linear::Stamp;
+use crate::math::linear::StampList;
 use crate::netlist::AnalogReference;
 
 use super::flow::{FlowStamp, Linear};
+use super::history_period::{HistoryRead, PeriodRepeat};
 use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 
 /// The accepted `(t, v)` of one `DELAY` term, in time order.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Delayed {
     /// The accepted points, oldest first.
     points: Vec<(f64, f64)>,
+    /// What the last read of [`moves`](Self::moves) found at rest, while it stands: a read that found motion, or an accepted
+    /// value outside it, drops it.
+    still: Option<Still>,
+    /// How far the value went from the one the analysis began with.
+    travel: Travel,
+}
+
+/// How far an accepted value went from its first one: the scale its motion is told by, which leaves out the level it rides on.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Travel {
+    /// The first value, the one of the operating point; `None` before it.
+    start: Option<f64>,
+    /// The largest distance from it.
+    reach: f64,
+}
+
+impl Travel {
+    /// Takes the accepted value `v`.
+    fn take(&mut self, v: f64) {
+        self.reach = self.reach.max((v - *self.start.get_or_insert(v)).abs());
+    }
+}
+
+/// How far the values of a delay may differ over the delay and be at rest (docs/spec §14.6.6).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RestBound {
+    /// The share of how far the value went since the analysis began, or of its largest magnitude over the delay where that is
+    /// less: `trtol` x `reltol`.
+    pub(super) of_travel: f64,
+    /// The share of the largest magnitude: `reltol` x `reltol`.
+    pub(super) of_magnitude: f64,
+    /// `reltol` times the absolute tolerance.
+    pub(super) absolute: f64,
+}
+
+/// A span of accepted values found at rest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Still {
+    /// The time it was read from.
+    from: f64,
+    /// The smallest value.
+    low: f64,
+    /// The largest value.
+    high: f64,
+}
+
+impl Clone for Delayed {
+    fn clone(&self) -> Self {
+        let Self { points, still, travel } = self;
+        Self { points: points.clone(), still: *still, travel: *travel }
+    }
+
+    /// Copies into the buffer it has: a checkpoint is taken at every step.
+    fn clone_from(&mut self, source: &Self) {
+        let Self { points, still, travel } = source;
+        self.points.clone_from(points);
+        self.still = *still;
+        self.travel = *travel;
+    }
 }
 
 /// What recording one accepted value does to the points of a `Delayed`.
@@ -180,6 +240,12 @@ impl Delayed {
     /// the solution there) replaces it.
     pub fn push(&mut self, t: f64, v: f64, max: f64) {
         let admission = self.admission(t, max);
+        self.still = self.still.filter(|still| (still.low..=still.high).contains(&v));
+        if admission.replaces && self.points.len() == 1 {
+            // solved again at the first time: the analysis begins with this value
+            self.travel = Travel::default();
+        }
+        self.travel.take(v);
         match self.points.last_mut() {
             Some(last) if admission.replaces => last.1 = v,
             _ => self.points.push((t, v)),
@@ -195,6 +261,18 @@ impl Delayed {
         let times = self.points.iter().map(|(s, _)| *s).chain((!replaces).then_some(t));
         let before = times.take_while(|s| *s < horizon).count();
         DelayAdmission { replaces, dropped: before.saturating_sub(2) }
+    }
+
+    /// Whether this history, the one a period starts with, repeats over the `max` a delay reaches, `ends` being the ones
+    /// the period and the second period end with (§16.3 rule 4).
+    pub(super) fn repeats(&self, ends: [&Delayed; 2], max: f64, interpolation: DelayInterpolation, repeat: &PeriodRepeat) -> bool {
+        let read = |history| HistoryRead { history, interpolation };
+        repeat.repeats([read(self), read(ends[0]), read(ends[1])], repeat.start - max)
+    }
+
+    /// The history of the accepted points `points`, oldest first.
+    pub(super) fn of(points: &[(f64, f64)]) -> Delayed {
+        Delayed { points: points.to_vec(), still: None, travel: Travel::default() }
     }
 
     /// The accepted points, oldest first.
@@ -229,6 +307,31 @@ impl Delayed {
         let bracket = Bracket { before: before.as_ref().map(place), earlier: place(&earlier), newer: (newer.time, newer_value) };
         let nodes: Vec<HistoryNode> = before.filter(|_| bracket.reads_quadratic(s, interpolation, current)).into_iter().chain([earlier, newer]).collect();
         Some(HistoryNode::interpolant_motion(&nodes, s, motion.read))
+    }
+
+    /// Whether the accepted values since `from`, the one the line between its neighbours gives at `from` among them, span
+    /// more than `bound`. A value that went far and is near zero again is told by its magnitude, not by its way there. The
+    /// newest is read first: the span only grows against that bound, so a moving value is told at once. A span found at rest is
+    /// kept, and answers without a read while every value accepted after it lies inside it, so a long history at rest is not
+    /// read again at every step.
+    pub(super) fn moves(&mut self, from: f64, bound: RestBound) -> bool {
+        if self.still.is_some_and(|still| still.from <= from) {
+            return false;
+        }
+        let after = self.points.partition_point(|(t, _)| *t <= from);
+        let start = match (after.checked_sub(1).map(|k| self.points[k]), self.points.get(after)) {
+            (Some((t0, v0)), Some(&(t1, v1))) => v0 + (v1 - v0) * (from - t0) / (t1 - t0),
+            (Some((_, v)), None) | (None, Some(&(_, v))) => v,
+            (None, None) => return false,
+        };
+        let (mut low, mut high) = (start, start);
+        let moved = self.points[after..].iter().rev().any(|&(_, v)| {
+            (low, high) = (low.min(v), high.max(v));
+            let magnitude = low.abs().max(high.abs());
+            high - low > bound.of_travel * self.travel.reach.min(magnitude) + bound.of_magnitude * magnitude + bound.absolute
+        });
+        self.still = (!moved).then_some(Still { from, low, high });
+        moved
     }
 
     /// The value at `s` as `(h, w)`: the history's part `h` and the weight
@@ -282,7 +385,7 @@ pub(crate) struct DelayStamp<'a> {
 impl DelayStamp<'_> {
     /// The stamps of a `DELAY` term of current value `linear` at time `now` with
     /// delay `td` and bound `max`, in a transient stage.
-    pub fn stamp(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) -> Result<(), AnalogError> {
+    pub fn stamp(&self, x: &[f64], out: &mut StampList<AnalogReference, f64>) -> Result<(), AnalogError> {
         FlowStamp::new(self.term, self.delayed()?).norton(x, out);
         Ok(())
     }

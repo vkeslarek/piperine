@@ -1,5 +1,8 @@
 //! The types of the supported subset, as data.
 
+mod given_expression;
+mod placed_term;
+
 use std::cell::RefCell;
 
 use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, DeclarationKind, Design, NumberFamily, PrimitiveType, Reflect};
@@ -277,6 +280,51 @@ impl RecordType {
     }
 }
 
+/// Instances of generic structs and enums, each once, in the order met. A check meets an instance at every expression
+/// of its type, so whether one is held is asked of an index.
+#[derive(Default)]
+pub struct GenericInstances {
+    /// The instances in the order met.
+    ordered: Vec<Nominal>,
+    /// The same instances, by their order as values.
+    held: std::collections::BTreeSet<Nominal>,
+}
+
+impl GenericInstances {
+    /// Whether `nominal` is one of them.
+    pub fn holds(&self, nominal: &Nominal) -> bool {
+        self.held.contains(nominal)
+    }
+
+    /// Adds `nominal` after the ones held, when it is none of them.
+    pub fn push(&mut self, nominal: Nominal) {
+        if self.held.insert(nominal.clone()) {
+            self.ordered.push(nominal);
+        }
+    }
+
+    /// The instance met after `position` others.
+    pub fn at(&self, position: usize) -> Option<&Nominal> {
+        self.ordered.get(position)
+    }
+
+    /// Keeps the instances `keeps` accepts, in their order.
+    pub fn keep(&mut self, mut keeps: impl FnMut(&Nominal) -> bool) {
+        self.ordered.retain(|nominal| keeps(nominal));
+        self.held.retain(|nominal| keeps(nominal));
+    }
+
+    /// Whether there is none.
+    pub fn is_empty(&self) -> bool {
+        self.ordered.is_empty()
+    }
+
+    /// The instances in the order met.
+    pub fn into_ordered(self) -> Vec<Nominal> {
+        self.ordered
+    }
+}
+
 /// A struct or an enum by its declaration and the generic arguments it is written with: `Pair<f64>`
 /// is `Nominal { decl: Pair, arguments: [f64] }`. The arguments of a type that is not generic are
 /// empty, and two uses are one type exactly when their `Nominal`s are equal.
@@ -455,7 +503,7 @@ impl CheckedType {
 
     /// Every instance of a generic struct or enum the type holds, each with all its arguments given (no parameter in
     /// them), an instance's own arguments before it: what the elaborator gives an arena entry.
-    pub fn generic_instances(&self, out: &mut Vec<Nominal>) {
+    pub fn generic_instances(&self, out: &mut GenericInstances) {
         match self {
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
                 nominal.arguments.iter().for_each(|argument| {
@@ -463,7 +511,7 @@ impl CheckedType {
                         ty.generic_instances(out);
                     }
                 });
-                if !nominal.arguments.is_empty() && !self.has_param() && !out.contains(nominal) {
+                if !nominal.arguments.is_empty() && !out.holds(nominal) && !self.has_param() {
                     out.push(nominal.clone());
                 }
             }
@@ -1168,6 +1216,16 @@ impl CheckedType {
     /// The type as a model author writes it, for messages.
     pub fn name(&self, design: &Design) -> String {
         self.spell(design, TypeSpelling::Message)
+    }
+
+    /// [`CheckedType::name`] as a message quotes it: between backticks, the word that says what a name is (`struct`, `module`)
+    /// left outside them, so that no quote stands inside another.
+    pub fn quoted(&self, design: &Design) -> String {
+        let name = self.name(design);
+        match self {
+            CheckedType::Struct(_) | CheckedType::Module(_) if name.ends_with('`') => name,
+            _ => format!("`{}`", name.replace('`', "")),
+        }
     }
 
     /// The type with the declarations in it spelled as `spelling` says.

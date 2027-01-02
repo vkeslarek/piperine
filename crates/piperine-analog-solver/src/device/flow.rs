@@ -4,7 +4,7 @@
 //! (`minus`, `j`), `−(v − Σ g_j·x_j)` to the right side of `plus` and its
 //! negative to `minus`. A `GROUND` side has no row.
 
-use crate::math::linear::Stamp;
+use crate::math::linear::StampList;
 use crate::netlist::AnalogReference;
 
 use super::assembly::InstanceState;
@@ -68,11 +68,6 @@ impl<'a> Linear<'a> {
             direct.chain(through)
         })
     }
-
-    /// `Σ g_j·x_j` over the iterate. The compiled affine term writes a linear row as `c + this fold`; its test `an_affine_term_is_constant_plus_folded_products` (`piperine-transpile`) fails if the fold order changes.
-    pub fn dot(&self, x: &[f64]) -> f64 {
-        self.cols().fold(0.0, |s, (c, g)| c.index().map_or(s, |unknown| s + g * x[unknown]))
-    }
 }
 
 /// The Norton stamps of one term at its linearization: the part of the assembly `FLOW`, `DDT` and
@@ -93,37 +88,64 @@ impl<'a> FlowStamp<'a> {
 
     /// Adds `weight·g_j` at (`plus`, `j`) and its negative at (`minus`, `j`),
     /// and `rhs` to the right side of `plus` and its negative to `minus`.
-    pub fn rows(&self, weight: f64, rhs: f64, out: &mut Vec<Stamp<AnalogReference, f64>>) {
-        for (c, g) in self.linear.cols() {
+    pub fn rows(&self, weight: f64, rhs: f64, out: &mut StampList<AnalogReference, f64>) {
+        out.contribution(|out| {
+            self.matrix_rows(weight, out, |_, _| ());
+            self.right_hand_side(rhs, out);
+        });
+    }
+
+    /// The matrix entries of [`rows`](Self::rows), in one walk over the partials, which `each` is given too: every partial
+    /// `g_j` and its column, unweighted.
+    fn matrix_rows(&self, weight: f64, out: &mut StampList<AnalogReference, f64>, mut each: impl FnMut(&AnalogReference, f64)) {
+        // `for_each`, not a `for` loop: the partials are a chain of iterators, which walks itself faster than it is stepped
+        self.linear.cols().for_each(|(c, g)| {
+            each(c, g);
             let g = weight * g;
             if let Some(p) = &self.term.plus {
-                out.push(Stamp::Matrix(p.clone(), c.clone(), g));
+                out.matrix(p, c, g);
             }
             if let Some(m) = &self.term.minus {
-                out.push(Stamp::Matrix(m.clone(), c.clone(), -g));
+                out.matrix(m, c, -g);
             }
-        }
+        });
+    }
+
+    /// Adds `rhs` to the right side of `plus` and its negative to `minus`.
+    fn right_hand_side(&self, rhs: f64, out: &mut StampList<AnalogReference, f64>) {
         if let Some(p) = &self.term.plus {
-            out.push(Stamp::RightHandSide(p.clone(), rhs));
+            out.right_hand_side(p, rhs);
         }
         if let Some(m) = &self.term.minus {
-            out.push(Stamp::RightHandSide(m.clone(), -rhs));
+            out.right_hand_side(m, -rhs);
         }
+    }
+
+    /// The stamps of the linearization at iterate `x`: the partials weighted by `weight`, and on the right side what `rhs`
+    /// makes of `Σ g_j·x_j`, summed in the walk that stamps them, in the order of the partials. The compiled affine term
+    /// writes a linear row as `c + this fold`; its test `an_affine_term_is_constant_plus_folded_products`
+    /// (`piperine-transpile`) fails if the order changes.
+    pub fn linearized(&self, weight: f64, x: &[f64], out: &mut StampList<AnalogReference, f64>, rhs: impl FnOnce(f64) -> f64) {
+        out.contribution(|out| {
+            let mut dot = 0.0;
+            self.matrix_rows(weight, out, |c, g| {
+                if let Some(unknown) = c.index() {
+                    dot += g * x[unknown];
+                }
+            });
+            self.right_hand_side(rhs(dot), out);
+        });
     }
 
     /// Zeros at the positions of a `DDT` term, whose value and partials an equilibrium does not read: they may be no number.
-    pub fn zeros(&self, out: &mut Vec<Stamp<AnalogReference, f64>>) {
-        let first = out.len();
+    pub fn zeros(&self, out: &mut StampList<AnalogReference, f64>) {
+        let first = out.mark();
         self.rows(0.0, 0.0, out);
-        for stamp in &mut out[first..] {
-            match stamp {
-                Stamp::Matrix(_, _, value) | Stamp::RightHandSide(_, value) => *value = 0.0,
-            }
-        }
+        out.zero_since(first);
     }
 
     /// The Norton stamps of a `FLOW` term at iterate `x`.
-    pub fn norton(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) {
-        self.rows(1.0, -(self.linear.value - self.linear.dot(x)), out);
+    pub fn norton(&self, x: &[f64], out: &mut StampList<AnalogReference, f64>) {
+        self.linearized(1.0, x, out, |dot| -(self.linear.value - dot));
     }
 }

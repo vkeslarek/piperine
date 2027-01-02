@@ -70,7 +70,7 @@ impl TraitTyping<'_, '_> {
             }
             _ => {
                 let table = std::rc::Rc::clone(&self.state.traits);
-                table.overlap(first, second, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound))
+                table.overlap(first, second, &mut crate::types::generics::bounds::BoundCheck::new(self))
             }
         }
     }

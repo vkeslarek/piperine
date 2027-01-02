@@ -8,13 +8,15 @@ mod scattering;
 use std::ops::Range;
 
 use piperine_abi::raw::leaf;
+use piperine_digital_solver::tick::TickResolution;
 use piperine_ir::ValueType;
 use piperine_plan::CarrierLayout;
-use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, FlowTerm, PoleZeroResult, SensitivityResult, VariableValue, TransferFunctionAnalysisResult, TransientAnalysisResult};
+use piperine_solver::prelude::{AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, FlowTerm, PoleZeroResult, SensitivityResult, VariableValue, TransferFunctionAnalysisResult, TransientAnalysisResult};
 
 use crate::composite::{ArrayPart, CompositeCell};
 use crate::number_cell::{FloatCell, NumberCell, WideCell};
 use crate::failure::Failure;
+use crate::print_grid::PrintGrid;
 use crate::gradients::NoGradient;
 use crate::noise::NoiseReport;
 use crate::probe::Probe;
@@ -39,6 +41,8 @@ pub enum TableCell {
     Wide(WideCell),
     /// A name, such as the signal column of an operating point.
     Text(String),
+    /// The pattern of a `Logic<N>`: `N` characters of `0`, `1`, `x` and `z`, the highest level first (§22.1.1).
+    Logic(String),
     /// A tuple, an array, a struct, an enum with a payload or an `Option`: the tree of its parts
     /// (`CompositeCell`), which the formats write as a literal or as leaves.
     Composite(Box<CompositeCell>),
@@ -49,13 +53,100 @@ pub enum TableCell {
     Absent,
 }
 
-/// Columns and rows; every row has one cell per column.
-#[derive(Debug, Clone, PartialEq)]
+/// What a column of a table, or a row of a table of signals, shows beside its name. A reader of a table takes it from here
+/// and reads nothing out of a name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Shown {
+    /// Nothing a probe of the run gave: a param, a quantity, a derivative.
+    #[default]
+    Other,
+    /// The value of the probe at this place among the printed ones, or a leaf of it.
+    Probe(usize),
+    /// The magnitude of a phasor; its phase is the column after it.
+    Magnitude {
+        /// The name of the signal the phasor is of.
+        signal: String,
+        /// The place of its probe among the printed ones; none for an entry of a matrix.
+        probe: Option<usize>,
+    },
+    /// The phase of a phasor, in degrees.
+    Phase {
+        /// The name of the signal the phasor is of.
+        signal: String,
+        /// The place of its probe among the printed ones; none for an entry of a matrix.
+        probe: Option<usize>,
+    },
+}
+
+impl Shown {
+    /// The place among the printed probes of the one shown; none where no probe is.
+    pub fn probe(&self) -> Option<usize> {
+        match self {
+            Shown::Other => None,
+            Shown::Probe(at) => Some(*at),
+            Shown::Magnitude { probe, .. } | Shown::Phase { probe, .. } => *probe,
+        }
+    }
+}
+
+/// A column of a table: its name and what it shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableColumn {
+    /// The name the table prints.
+    pub name: String,
+    /// What it shows.
+    pub shown: Shown,
+}
+
+impl TableColumn {
+    /// The column `name` of the value of the probe at `at`.
+    pub fn probe(name: impl Into<String>, at: usize) -> TableColumn {
+        TableColumn { name: name.into(), shown: Shown::Probe(at) }
+    }
+
+    /// The column `mag(<signal>)`.
+    pub fn magnitude(signal: impl Into<String>, probe: Option<usize>) -> TableColumn {
+        let signal = signal.into();
+        TableColumn { name: format!("mag({signal})"), shown: Shown::Magnitude { signal, probe } }
+    }
+
+    /// The column `phase(<signal>)`.
+    pub fn phase(signal: impl Into<String>, probe: Option<usize>) -> TableColumn {
+        let signal = signal.into();
+        TableColumn { name: format!("phase({signal})"), shown: Shown::Phase { signal, probe } }
+    }
+}
+
+impl<Name: Into<String>> From<Name> for TableColumn {
+    /// The column `name`, which shows no probe.
+    fn from(name: Name) -> TableColumn {
+        TableColumn { name: name.into(), shown: Shown::Other }
+    }
+}
+
+/// Columns and rows; every row has one cell per column. Two tables with the same names and cells are equal, whatever their
+/// columns show.
+#[derive(Debug, Clone, Default)]
 pub struct Table {
     /// Column names in row order.
     pub columns: Vec<String>,
     /// Rows of cells in column order; a clone of the table shares them (`TableRows`).
     pub rows: TableRows,
+    /// What each column shows, by place; a column past its end shows no probe.
+    shown: Vec<Shown>,
+    /// What each row shows in a table whose rows are signals, by place; a row past its end shows no probe.
+    row_shown: Vec<Shown>,
+    /// The fast step of the fast run whose table this is, in seconds, which whatever shows the table says; `None` for any
+    /// other. Two tables are compared by names and cells alone.
+    pub fast_step: Option<f64>,
+    /// The tick of the session whose run this table is of, by which a print grid compares its rows with the steps.
+    pub(crate) resolution: TickResolution,
+}
+
+impl PartialEq for Table {
+    fn eq(&self, other: &Table) -> bool {
+        self.columns == other.columns && self.rows == other.rows
+    }
 }
 
 impl TableCell {
@@ -142,6 +233,56 @@ impl TableCell {
 }
 
 impl Table {
+    /// The table of `rows` under the columns `names`, none of which shows a probe.
+    pub fn new(names: Vec<String>, rows: TableRows) -> Table {
+        Table { columns: names, rows, shown: Vec::new(), row_shown: Vec::new(), fast_step: None, resolution: TickResolution::default() }
+    }
+
+    /// The table of `rows` under `columns`.
+    pub fn of(columns: Vec<TableColumn>, rows: TableRows) -> Table {
+        let (columns, shown) = columns.into_iter().map(|column| (column.name, column.shown)).unzip();
+        Table { columns, rows, shown, row_shown: Vec::new(), fast_step: None, resolution: TickResolution::default() }
+    }
+
+    /// What the column at `column` shows.
+    pub fn shown(&self, column: usize) -> &Shown {
+        self.shown.get(column).unwrap_or(&Shown::Other)
+    }
+
+    /// What the row at `row` shows, in a table whose rows are signals.
+    pub fn row_shown(&self, row: usize) -> &Shown {
+        self.row_shown.get(row).unwrap_or(&Shown::Other)
+    }
+
+    /// The columns, each with what it shows.
+    pub(crate) fn named_columns(&self) -> impl Iterator<Item = TableColumn> + '_ {
+        self.columns.iter().enumerate().map(|(at, name)| TableColumn { name: name.clone(), shown: self.shown(at).clone() })
+    }
+
+    /// The signal whose phasor the columns `at` and `at + 1` are, with the place of its probe.
+    pub(crate) fn phasor(&self, at: usize) -> Option<(&str, Option<usize>)> {
+        match (self.shown(at), self.shown(at + 1)) {
+            (Shown::Magnitude { signal, probe }, Shown::Phase { signal: paired, .. }) if signal == paired => Some((signal.as_str(), *probe)),
+            _ => None,
+        }
+    }
+
+    /// Names `columns` after the table's own; the rows are the caller's to extend.
+    pub(crate) fn extend_columns(&mut self, columns: impl IntoIterator<Item = TableColumn>) {
+        self.shown.resize(self.columns.len(), Shown::Other);
+        for column in columns {
+            self.columns.push(column.name);
+            self.shown.push(column.shown);
+        }
+    }
+
+    /// Adds the row `cells`, which shows `shown`.
+    pub(crate) fn push_row(&mut self, cells: Vec<TableCell>, shown: Shown) {
+        self.row_shown.resize(self.rows.len(), Shown::Other);
+        self.row_shown.push(shown);
+        self.rows.push(cells);
+    }
+
     /// The table as a plot reads it: a cell of a number width (`f16`, `f32`, `f128`, an integer wider than 64 bits) is the
     /// nearest `f64` (Q2 (c): the plot is the one place a value goes through an `f64`).
     pub fn plotted(&self) -> Table {
@@ -150,7 +291,8 @@ impl Table {
             TableCell::Wide(wide) => TableCell::Real(wide.nearest_f64()),
             other => other.clone(),
         };
-        Table { columns: self.columns.clone(), rows: self.rows.iter().map(|row| row.iter().map(plot).collect()).collect() }
+        let rows = self.rows.iter().map(|row| row.iter().map(plot).collect()).collect();
+        Table { columns: self.columns.clone(), rows, shown: self.shown.clone(), row_shown: self.row_shown.clone(), fast_step: self.fast_step, resolution: self.resolution }
     }
 
     /// The table with each column that holds composite values replaced by one column per leaf, named
@@ -171,7 +313,7 @@ impl Table {
             for row in &self.rows {
                 if let Some(TableCell::Composite(value)) = row.get(c) {
                     for (leaf, cell) in value.leaves() {
-                        if (with_text || !matches!(cell, TableCell::Text(_))) && !leaves.contains(&leaf) {
+                        if (with_text || !matches!(cell, TableCell::Text(_) | TableCell::Logic(_))) && !leaves.contains(&leaf) {
                             leaves.push(leaf);
                         }
                     }
@@ -183,12 +325,13 @@ impl Table {
                 leaves.insert(0, String::new());
             }
             if leaves.is_empty() {
-                columns.push(name.clone());
+                columns.push(TableColumn { name: name.clone(), shown: self.shown(c).clone() });
                 source.push((c, None));
                 continue;
             }
             for leaf in leaves {
-                columns.push(if leaf.is_empty() { name.clone() } else if leaf.starts_with('[') { format!("{name}{leaf}") } else { format!("{name}.{leaf}") });
+                let name = if leaf.is_empty() { name.clone() } else if leaf.starts_with('[') { format!("{name}{leaf}") } else { format!("{name}.{leaf}") };
+                columns.push(TableColumn { name, shown: self.shown(c).clone() });
                 source.push((c, Some(leaf)));
             }
         }
@@ -210,7 +353,7 @@ impl Table {
                     .collect::<Result<Vec<_>, Failure>>()
             })
             .collect::<Result<Vec<_>, Failure>>()?;
-        Ok(Table { columns, rows: rows.into() })
+        Ok(Table { row_shown: self.row_shown.clone(), fast_step: self.fast_step, ..Table::of(columns, rows.into()) })
     }
 
     /// Whether the rows are signals, each with a type of its own, as an operating point's are: the table whose
@@ -221,7 +364,7 @@ impl Table {
 
     /// This table with the columns `names` after its own, `cells` giving those of each row.
     pub(crate) fn beside(mut self, names: Vec<String>, cells: Vec<Vec<TableCell>>) -> Table {
-        self.columns.extend(names);
+        self.extend_columns(names.into_iter().map(TableColumn::from));
         for (row, cells) in cells.into_iter().enumerate() {
             self.rows[row].extend(cells);
         }
@@ -231,7 +374,8 @@ impl Table {
     /// This table without its last `count` columns.
     pub(crate) fn without_last(&self, count: usize) -> Table {
         let kept = self.columns.len().saturating_sub(count);
-        Table { columns: self.columns[..kept].to_vec(), rows: self.rows.iter().map(|row| row.iter().take(kept).cloned().collect()).collect() }
+        let rows = self.rows.iter().map(|row| row.iter().take(kept).cloned().collect()).collect();
+        Table { row_shown: self.row_shown.clone(), fast_step: self.fast_step, ..Table::of(self.named_columns().take(kept).collect(), rows) }
     }
 
     /// The operating point: columns `signal` and `value`, one row per probe in order. `net`
@@ -244,7 +388,7 @@ impl Table {
     /// value of each probe in order.
     pub(crate) fn signals(probes: &[Probe], values: Vec<TableCell>) -> Table {
         let rows = probes.iter().zip(values).map(|(probe, value)| vec![TableCell::Text(probe.label()), value]).collect();
-        Table { columns: vec!["signal".into(), "value".into()], rows }
+        Table { row_shown: (0..probes.len()).map(Shown::Probe).collect(), ..Table::new(vec!["signal".into(), "value".into()], rows) }
     }
 
     /// The value of every probe at one operating point, in order. The current of a branch that is no potential branch is the sum
@@ -257,7 +401,7 @@ impl Table {
             .enumerate()
             .map(|(at, probe)| {
                 let value = match probe {
-                    Probe::Node { id, .. } => Probe::potential_at(id, result.get_node(id)).map(TableCell::Real),
+                    Probe::Node { id, minus, .. } => Probe::potential(id, minus.as_ref(), |node| result.get_node(node)).map(TableCell::Real),
                     Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(TableCell::Real),
                     Probe::Net { path, value_type: ty, .. } => net(path, None).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
                     Probe::Param { path, value_type: ty } => net(path, None).map(|bytes| TableCell::of_param(path, ty, &bytes)).transpose()?,
@@ -266,7 +410,7 @@ impl Table {
                         let part = ArrayPart::of(shape, leaf.as_deref());
                         net(path, Some(part.range())).map(|bytes| Probe::shown(&part.shape, part.leaf.as_deref(), &bytes)).transpose()?
                     }
-                    Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|asked| term(&asked.instance, &asked.term)).sum::<Option<f64>>().map(TableCell::Real),
+                    Probe::Current { .. } => probe.sum_of_flows(Table::current_terms(probe, flows, at)?, |asked| term(&asked.instance, &asked.term), |branch| result.get_branch(branch.clone())).map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
                     Probe::Constant { cell, .. } => Some(cell.clone()),
                     Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => variable(instance, name).map(|value| ObservablePath::cell(path, value_type, shape.as_ref(), value.reading())).transpose()?,
@@ -285,7 +429,7 @@ impl Table {
             .into_iter()
             .map(|(quantity, value)| vec![TableCell::Text(quantity.into()), TableCell::Real(value)])
             .collect();
-        Table { columns: vec!["quantity".into(), "value".into()], rows }
+        Table::new(vec!["quantity".into(), "value".into()], rows)
     }
 
     /// The poles and zeros: columns `kind`, `real` and `imag` (radians per second), one row per
@@ -296,7 +440,7 @@ impl Table {
             .into_iter()
             .flat_map(|(kind, roots)| roots.iter().map(move |root| vec![TableCell::Text(kind.into()), TableCell::Real(root.re), TableCell::Real(root.im)]))
             .collect();
-        Table { columns: vec!["kind".into(), "real".into(), "imag".into()], rows }
+        Table::new(vec!["kind".into(), "real".into(), "imag".into()], rows)
     }
 
     /// The sensitivities: the column `param` (the full path), then `d(<label>)` per probe; one row
@@ -322,23 +466,29 @@ impl Table {
                 Ok(row)
             })
             .collect::<Result<Vec<_>, Failure>>()?;
-        Ok(Table { columns, rows: rows.into() })
+        Ok(Table::new(columns, rows.into()))
     }
 
     /// A DC sweep: the column `swept` (the param's full path), then one column per probe; one
     /// row per point, `points` giving the swept value and the probes' values at it.
     pub fn sweep(swept: &str, probes: &[Probe], points: Vec<(f64, Vec<TableCell>)>) -> Table {
-        let mut columns = vec![swept.to_string()];
-        columns.extend(probes.iter().map(Probe::label));
-        let rows = points
-            .into_iter()
-            .map(|(value, cells)| {
-                let mut row = vec![TableCell::Real(value)];
-                row.extend(cells);
-                row
-            })
-            .collect();
-        Table { columns, rows }
+        let mut table = Table::sweep_columns(swept, probes);
+        table.rows = points.into_iter().map(|(value, cells)| Table::sweep_row(value, cells)).collect();
+        table
+    }
+
+    /// The columns of [`Table::sweep`], with no row.
+    pub(crate) fn sweep_columns(swept: &str, probes: &[Probe]) -> Table {
+        let mut columns = vec![TableColumn::from(swept)];
+        columns.extend(probes.iter().enumerate().map(|(at, probe)| TableColumn::probe(probe.label(), at)));
+        Table::of(columns, TableRows::default())
+    }
+
+    /// The row of [`Table::sweep`] at the swept `value`, `cells` holding the probes' values there.
+    pub(crate) fn sweep_row(value: f64, cells: Vec<TableCell>) -> Vec<TableCell> {
+        let mut row = vec![TableCell::Real(value)];
+        row.extend(cells);
+        row
     }
 
     /// An AC sweep: the column `freq`, then `mag(<path>)` and `phase(<path>)` per probe, the
@@ -347,44 +497,48 @@ impl Table {
     /// of an explicit node, and the current of a branch that is no potential branch, is the sum of the terms `flows` gives at its probe's place, which the sweep
     /// was asked for (`AcSolver::with_terms`). A discrete net has no phasor: `E0801`.
     pub fn frequency(probes: &[Probe], result: &AcAnalysisResult, flows: &[Vec<FlowTerm>], variable: &dyn Fn(&str, &str) -> Option<VariableValue>) -> Result<Table, Failure> {
-        let mut columns = vec!["freq".to_string()];
-        let mut held = Vec::new();
-        for probe in probes {
+        let mut table = Table::frequency_columns(probes)?;
+        table.rows = result.iter().map(|step| Table::frequency_row(probes, step, flows, variable)).collect::<Result<Vec<_>, Failure>>()?.into();
+        Ok(table)
+    }
+
+    /// The columns of [`Table::frequency`], with no row.
+    pub(crate) fn frequency_columns(probes: &[Probe]) -> Result<Table, Failure> {
+        let mut columns = vec![TableColumn::from("freq")];
+        for (at, probe) in probes.iter().enumerate() {
             if probe.is_held_variable() {
-                columns.push(probe.label());
-                held.push(Table::operating_point_cell(probe, variable)?);
+                columns.push(TableColumn::probe(probe.label(), at));
                 continue;
             }
             if let Some(refusal) = probe.without_phasor() {
                 return Err(refusal);
             }
-            columns.push(format!("mag({})", probe.label()));
-            columns.push(format!("phase({})", probe.label()));
+            columns.push(TableColumn::magnitude(probe.label(), Some(at)));
+            columns.push(TableColumn::phase(probe.label(), Some(at)));
         }
-        let rows = result
-            .iter()
-            .map(|step| {
-                let mut row = vec![TableCell::Real(step.frequency)];
-                let mut held = held.iter();
-                for (at, probe) in probes.iter().enumerate() {
-                    if probe.is_held_variable() {
-                        row.push(held.next().cloned().ok_or_else(|| Failure::Backend(format!("no value was read for `{}`", probe.label())))?);
-                        continue;
-                    }
-                    let phasor = match probe {
-                        Probe::Node { id, .. } => Probe::potential_at(id, step.get_node(id).copied()),
-                        Probe::Flow { branch, .. } => step.get_branch(branch.clone()).copied(),
-                        Probe::Term { .. } | Probe::OperatingPointVariable { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
-                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Empty { .. } | Probe::Constant { .. } => None,
-                    };
-                    let phasor = phasor.ok_or_else(|| Failure::Backend(format!("the step at {} Hz holds no value for `{}`", step.frequency, probe.label())))?;
-                    row.push(TableCell::Real(phasor.norm()));
-                    row.push(TableCell::Real(phasor.arg().to_degrees()));
-                }
-                Ok(row)
-            })
-            .collect::<Result<Vec<_>, Failure>>()?;
-        Ok(Table { columns, rows: rows.into() })
+        Ok(Table::of(columns, TableRows::default()))
+    }
+
+    /// The row of [`Table::frequency`] for one solved `step`.
+    pub(crate) fn frequency_row(probes: &[Probe], step: &AcAnalysisStep, flows: &[Vec<FlowTerm>], variable: &dyn Fn(&str, &str) -> Option<VariableValue>) -> Result<Vec<TableCell>, Failure> {
+        let mut row = vec![TableCell::Real(step.frequency)];
+        for (at, probe) in probes.iter().enumerate() {
+            if probe.is_held_variable() {
+                row.push(Table::operating_point_cell(probe, variable)?);
+                continue;
+            }
+            let phasor = match probe {
+                Probe::Node { id, minus, .. } => Probe::potential(id, minus.as_ref(), |node| step.get_node(node).copied()),
+                Probe::Flow { branch, .. } => step.get_branch(branch.clone()).copied(),
+                Probe::Current { .. } => probe.sum_of_flows(Table::current_terms(probe, flows, at)?, |term| step.term_phasor(term), |branch| step.get_branch(branch.clone()).copied()),
+                Probe::OperatingPointVariable { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
+                Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Empty { .. } | Probe::Constant { .. } => None,
+            };
+            let phasor = phasor.ok_or_else(|| Failure::Backend(format!("the step at {} Hz holds no value for `{}`", step.frequency, probe.label())))?;
+            row.push(TableCell::Real(phasor.norm()));
+            row.push(TableCell::Real(phasor.arg().to_degrees()));
+        }
+        Ok(row)
     }
 
     /// The cell of the operating-point variable `probe` at the solution `variable` reads it from.
@@ -399,34 +553,49 @@ impl Table {
     /// This table with the column `<path>` of each operating-point variable among `probes` appended, the variable's value at
     /// the operating point the run is linearized at (§21 rule 6) in every row: what a `noise` run prints of them.
     pub fn with_operating_point_variables(mut self, probes: &[Probe], variable: &dyn Fn(&str, &str) -> Option<VariableValue>) -> Result<Table, Failure> {
-        for probe in probes.iter().filter(|probe| probe.is_held_variable()) {
-            let cell = Table::operating_point_cell(probe, variable)?;
-            self.columns.push(probe.label());
-            self.rows.iter_mut().for_each(|row| row.push(cell.clone()));
-        }
+        let cells = Table::operating_point_cells(probes, variable)?;
+        self.extend_columns(Table::held_columns(probes));
+        self.rows.iter_mut().for_each(|row| row.extend(cells.iter().cloned()));
         Ok(self)
+    }
+
+    /// The columns of the operating-point variables among `probes`, in order.
+    pub(crate) fn held_columns(probes: &[Probe]) -> Vec<TableColumn> {
+        probes.iter().enumerate().filter(|(_, probe)| probe.is_held_variable()).map(|(at, probe)| TableColumn::probe(probe.label(), at)).collect()
+    }
+
+    /// The cell of each operating-point variable among `probes`, in the order of [`Table::held_columns`].
+    pub(crate) fn operating_point_cells(probes: &[Probe], variable: &dyn Fn(&str, &str) -> Option<VariableValue>) -> Result<Vec<TableCell>, Failure> {
+        probes.iter().filter(|probe| probe.is_held_variable()).map(|probe| Table::operating_point_cell(probe, variable)).collect()
     }
 
     /// A noise run: the column `freq`, `onoise`, and `inoise` when the run has an input; one row
     /// per frequency, the densities in the report's unit.
     pub fn noise(report: &NoiseReport) -> Table {
-        let mut columns = vec!["freq".to_string(), "onoise".to_string()];
-        if report.input.is_some() {
-            columns.push("inoise".into());
-        }
-        let rows = report
+        let mut table = Table::noise_columns(report.input.is_some());
+        table.rows = report
             .frequencies
             .iter()
             .enumerate()
-            .map(|(k, frequency)| {
-                let mut row = vec![TableCell::Real(*frequency), TableCell::Real(report.output[k])];
-                if let Some(input) = &report.input {
-                    row.push(TableCell::Real(input[k]));
-                }
-                row
-            })
+            .map(|(k, frequency)| Table::noise_row(*frequency, report.output[k], report.input.as_ref().map(|input| input[k])))
             .collect();
-        Table { columns, rows }
+        table
+    }
+
+    /// The columns of [`Table::noise`] for a run that has an input or not, with no row.
+    pub(crate) fn noise_columns(has_input: bool) -> Table {
+        let mut columns = vec!["freq".to_string(), "onoise".to_string()];
+        if has_input {
+            columns.push("inoise".into());
+        }
+        Table::new(columns, TableRows::default())
+    }
+
+    /// The row of [`Table::noise`] at `frequency`, `output` and `input` being densities.
+    pub(crate) fn noise_row(frequency: f64, output: f64, input: Option<f64>) -> Vec<TableCell> {
+        let mut row = vec![TableCell::Real(frequency), TableCell::Real(output)];
+        row.extend(input.map(TableCell::Real));
+        row
     }
 
     /// The summary lines a noise run prints after its rows: `onoise_total`, and `inoise_total`
@@ -453,15 +622,15 @@ impl Table {
     /// potential branch as the sum of the terms `flows` gives at its probe's place, which the run recorded
     /// (`PssAnalysisOptions::record_terms`).
     pub fn transient_with(probes: &[Probe], result: &TransientAnalysisResult, held: &[Held], flows: &[Vec<FlowTerm>]) -> Result<Table, Failure> {
-        let mut columns = vec!["time".to_string()];
-        columns.extend(probes.iter().map(Probe::label));
+        let mut columns = vec![TableColumn::from("time")];
+        columns.extend(probes.iter().enumerate().map(|(at, probe)| TableColumn::probe(probe.label(), at)));
         let rows = result
             .iter()
             .map(|step| {
                 let mut row = vec![TableCell::Real(step.time())];
                 for (at, probe) in probes.iter().enumerate() {
                     let value = match probe {
-                        Probe::Node { id, .. } => Probe::potential_at(id, step.get_node(id)).map(TableCell::Real),
+                        Probe::Node { id, minus, .. } => Probe::potential(id, minus.as_ref(), |node| step.get_node(node)).map(TableCell::Real),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).map(TableCell::Real),
                         Probe::Net { path, value_type: ty, .. } => step.digital_named(path).map(|bytes| TableCell::decode(ty, bytes)).transpose()?,
                         // a composite param is the host's own value; any other shaped probe reads its net
@@ -473,7 +642,7 @@ impl Table {
                             Some(bytes) => Some(TableCell::of_param(path, ty, bytes)?),
                             None => held.iter().find(|h| h.path == *path).map(|h| h.cell_at(step.time())),
                         },
-                        Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_value(term)).sum::<Option<f64>>().map(TableCell::Real),
+                        Probe::Current { .. } => probe.sum_of_flows(Table::current_terms(probe, flows, at)?, |term| step.term_value(term), |branch| step.get_branch(branch.clone())).map(TableCell::Real),
                         Probe::Empty { .. } => Some(Probe::empty_array()),
                         Probe::Constant { cell, .. } => Some(cell.clone()),
                         Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => {
@@ -486,10 +655,15 @@ impl Table {
                 Ok(row)
             })
             .collect::<Result<Vec<_>, Failure>>()?;
-        Ok(Table { columns, rows: rows.into() })
+        Ok(Table::of(columns, rows.into()))
     }
 
-    /// The terms `flows` holds for `probe`, a flow term or an explicit node, at the place `at`. None is a refusal, never a sum of nothing.
+    /// The terms of the current `probe` at the place `at`: none for a current that is branch unknowns alone.
+    fn current_terms<'f>(probe: &Probe, flows: &'f [Vec<FlowTerm>], at: usize) -> Result<&'f [FlowTerm], Failure> {
+        if probe.has_flow_terms() { Table::terms_of(probe, flows, at) } else { Ok(&[]) }
+    }
+
+    /// The terms `flows` holds for `probe`, a current or an explicit node, at the place `at`. None is a refusal, never a sum of nothing.
     fn terms_of<'f>(probe: &Probe, flows: &'f [Vec<FlowTerm>], at: usize) -> Result<&'f [FlowTerm], Failure> {
         let missing = || Failure::Host { code: "E0801", message: format!("`{}` is read from the terms of its instance and this result records none for it", probe.label()) };
         flows.get(at).map(Vec::as_slice).filter(|terms| !terms.is_empty()).ok_or_else(missing)
@@ -509,21 +683,19 @@ impl Table {
         };
         let times = self.rows.iter().map(time).collect::<Result<Vec<f64>, Failure>>()?;
         let (Some(&first), Some(&last)) = (times.first(), times.last()) else { return Ok(self.clone()) };
-        // the tolerance on k absorbs the rounding of `stop / step` and `from / step`
-        let kmin = (from / step - 1e-9).ceil().max(0.0) as u64;
-        let kmax = (stop / step + 1e-9).floor() as u64;
-        let slack = 1e-9 * step;
+        let grid = PrintGrid { step, resolution: self.resolution };
         let mut rows = Vec::new();
-        for k in kmin..=kmax {
-            let at = k as f64 * step;
-            if at < first {
+        for k in grid.first_from(from)..=grid.last_to(stop) {
+            let at = grid.time(k);
+            if !grid.takes(at, first) {
                 continue;
             }
-            if at > last + slack {
+            if !grid.takes(last, at) {
                 return Err(Failure::Backend(format!("the print grid reaches {at}, past the last step of the run at {last}")));
             }
-            // the last step at or before `at`
+            // the last step at or before `at`, and the last one on its tick or before, whose values a held column shows
             let lo = times.partition_point(|t| *t <= at).saturating_sub(1);
+            let held = times.partition_point(|t| grid.takes(at, *t)).saturating_sub(1);
             let mut row = vec![TableCell::Real(at)];
             for column in 1..self.columns.len() {
                 let low = &self.rows[lo][column];
@@ -533,13 +705,13 @@ impl Table {
                         TableCell::Real(b) => TableCell::Real(a + (b - a) * (at - times[lo]) / (times[lo + 1] - times[lo])),
                         _ => return Err(Failure::Backend(format!("column `{}` is real at {} and not at the next step: it cannot be interpolated", self.columns[column], times[lo]))),
                     },
-                    (other, _) => other.clone(),
+                    _ => self.rows[held][column].clone(),
                 };
                 row.push(value);
             }
             rows.push(row);
         }
-        Ok(Table { columns: self.columns.clone(), rows: rows.into() })
+        Ok(Table { fast_step: self.fast_step, resolution: self.resolution, ..Table::of(self.named_columns().collect(), rows.into()) })
     }
 }
 
@@ -555,10 +727,7 @@ mod tests {
     impl SampleTable {
         /// time, a real, a bool, an integer.
         fn run(steps: &[(f64, f64, bool, i128)]) -> Table {
-            Table {
-                columns: vec!["time".into(), "v".into(), "b".into(), "n".into()],
-                rows: steps.iter().map(|(t, v, b, n)| vec![TableCell::Real(*t), TableCell::Real(*v), TableCell::Bool(*b), TableCell::Integer(*n)]).collect(),
-            }
+            Table::new(vec!["time".into(), "v".into(), "b".into(), "n".into()], steps.iter().map(|(t, v, b, n)| vec![TableCell::Real(*t), TableCell::Real(*v), TableCell::Bool(*b), TableCell::Integer(*n)]).collect())
         }
 
         fn times(table: &Table) -> Vec<f64> {
@@ -567,7 +736,9 @@ mod tests {
 
         /// An `Option<u8>` cell: `None`, or `Some(n)`.
         fn option(held: Option<i128>) -> TableCell {
-            TableCell::Composite(Box::new(CompositeCell::Option(held.map(|n| Box::new(CompositeCell::Scalar(TableCell::Integer(n)))))))
+            let (variant, form) = if held.is_some() { ("Some", piperine_ir::TypeFieldsForm::Tuple) } else { ("None", piperine_ir::TypeFieldsForm::Unit) };
+            let fields = held.map(|n| ("0".to_string(), CompositeCell::Scalar(TableCell::Integer(n)))).into_iter().collect();
+            TableCell::Composite(Box::new(CompositeCell::Variant { enum_name: "Option".into(), variant: variant.into(), form, optional: true, fields }))
         }
     }
 
@@ -592,6 +763,19 @@ mod tests {
     }
 
     #[test]
+    fn a_step_at_the_instant_of_a_row_is_in_it_far_from_the_start() {
+        // the edges `start + j * step` as a run tells them, in whole femtoseconds, and the rows `k * step`: at these times
+        // the two numbers of one instant differ by units in the last place
+        for (start, step, femtoseconds) in [(4_i64, 1e-6, 1_000_000_000_i64), (64, 1e-7, 100_000_000), (1000, 3.3e-8, 33_000_000)] {
+            let first = start * 1_000_000_000_000_000 / femtoseconds + 1;
+            let edges: Vec<(f64, f64, bool, i128)> = (0..100).map(|j| (((first + j) * femtoseconds) as f64 / 1e15, 0.0, false, i128::from(j))).collect();
+            let grid = SampleTable::run(&edges).on_grid(step, edges[0].0, edges[99].0).expect("grid");
+            let counts: Vec<&TableCell> = grid.rows.iter().map(|row| &row[3]).collect();
+            assert_eq!(counts, (0..100).map(TableCell::Integer).collect::<Vec<_>>().iter().collect::<Vec<_>>(), "start {start} step {step:e}");
+        }
+    }
+
+    #[test]
     fn continuous_is_interpolated_and_discrete_is_held() {
         // CLI-11 AC 5: v is 1 at 0.7 and 9 at 1.0, so at 0.9 it is 1 + 8 * 0.2 / 0.3 = 6.333...;
         // at 1.0, an accepted step, it is that step's 9 exactly; b and n hold the last step at
@@ -611,13 +795,10 @@ mod tests {
         assert_eq!(grid.rows[2], vec![TableCell::Real(2.0), TableCell::Real(3.0), TableCell::Bool(true), TableCell::Integer(20)]);
         // a real is interpolated between two steps and a bool is held: at 0.5 between 1.0 and 3.0
         // the real is 2.0 and the bool is still false
-        let table = Table {
-            columns: vec!["time".into(), "v".into(), "b".into()],
-            rows: vec![
+        let table = Table::new(vec!["time".into(), "v".into(), "b".into()], vec![
                 vec![TableCell::Real(0.0), TableCell::Real(1.0), TableCell::Bool(false)],
                 vec![TableCell::Real(1.0), TableCell::Real(3.0), TableCell::Bool(true)],
-            ].into(),
-        };
+            ].into());
         let grid = table.on_grid(0.5, 0.0, 1.0).expect("grid");
         assert_eq!(grid.rows[1], vec![TableCell::Real(0.5), TableCell::Real(2.0), TableCell::Bool(false)]);
         assert_eq!(grid.rows[2], vec![TableCell::Real(1.0), TableCell::Real(3.0), TableCell::Bool(true)]);
@@ -638,16 +819,16 @@ mod tests {
         // part VIII, the absent cell: the `Some.0` leaf of a `None` is `TableCell::Absent`, never an empty text, and the
         // leaves are those of every row; a row with no cell for a column, or a plain cell in a composite column, is
         // a `Failure` the host does not fill in
-        let table = Table { columns: vec!["time".into(), "o".into()], rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0), SampleTable::option(Some(7))]].into() };
+        let table = Table::new(vec!["time".into(), "o".into()], vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0), SampleTable::option(Some(7))]].into());
         let expanded = table.expanded(true).expect("every row is readable");
         assert_eq!(expanded.columns, ["time", "o", "o.Some.0"]);
         assert_eq!(expanded.rows[0], [TableCell::Real(0.0), TableCell::Text("None".into()), TableCell::Absent], "no payload in a `None`");
         assert_eq!(expanded.rows[1], [TableCell::Real(1.0), TableCell::Text("Some".into()), TableCell::Integer(7)]);
 
-        let short = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0)]].into() };
+        let short = Table::new(table.columns.clone(), vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0)]].into());
         let refused = short.expanded(true).expect_err("a row with no cell for a column");
         assert!(refused.to_string().contains("row 1 has no cell for column `o`"), "{refused}");
-        let plain = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(Some(1))], vec![TableCell::Real(1.0), TableCell::Integer(2)]].into() };
+        let plain = Table::new(table.columns.clone(), vec![vec![TableCell::Real(0.0), SampleTable::option(Some(1))], vec![TableCell::Real(1.0), TableCell::Integer(2)]].into());
         let refused = plain.expanded(true).expect_err("a plain cell in a composite column");
         assert!(refused.to_string().contains("plain value"), "{refused}");
     }
@@ -657,7 +838,7 @@ mod tests {
         // part VIII: the rows of an operating point are different signals, so its `value` holds plain values and composite
         // ones; the plain ones keep the column and each row is absent where it has no value
         let signal = |label: &str, value: TableCell| vec![TableCell::Text(label.into()), value];
-        let table = Table { columns: vec!["signal".into(), "value".into()], rows: vec![signal("Top.x", TableCell::Real(1.0)), signal("Top.o", SampleTable::option(Some(7)))].into() };
+        let table = Table::new(vec!["signal".into(), "value".into()], vec![signal("Top.x", TableCell::Real(1.0)), signal("Top.o", SampleTable::option(Some(7)))].into());
         let expanded = table.expanded(true).expect("every row is readable");
         assert_eq!(expanded.columns, ["signal", "value", "value.Some.0"]);
         assert_eq!(expanded.rows[0], [TableCell::Text("Top.x".into()), TableCell::Real(1.0), TableCell::Absent]);
@@ -668,7 +849,7 @@ mod tests {
     fn a_real_column_that_stops_being_real_cannot_be_interpolated() {
         // a print grid between two rows needs two reals in a real column; a next row that holds another kind of cell
         // is a `Failure`, never the held low value
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![vec![TableCell::Real(0.0), TableCell::Real(1.0)], vec![TableCell::Real(1.0), TableCell::Integer(2)]].into() };
+        let table = Table::new(vec!["time".into(), "v".into()], vec![vec![TableCell::Real(0.0), TableCell::Real(1.0)], vec![TableCell::Real(1.0), TableCell::Integer(2)]].into());
         let refused = table.on_grid(0.5, 0.0, 1.0).expect_err("0.5 lies between a real and an integer");
         assert!(refused.to_string().contains("column `v`") && refused.to_string().contains("cannot be interpolated"), "{refused}");
     }
@@ -711,8 +892,8 @@ mod tests {
         // HII-06 AC 1: `param`, then `d(<signal>)` per printed signal; one row per `wrt` entry in
         // the order given, each cell the derivative the result holds under that signal's net
         let probes = [
-            Probe::Node { path: "Top.out".into(), id: NodeIdentifier::Anonymous(2) },
-            Probe::Node { path: "Top.mid".into(), id: NodeIdentifier::Anonymous(3) },
+            Probe::Node { path: "Top.out".into(), id: NodeIdentifier::Anonymous(2), minus: None },
+            Probe::Node { path: "Top.mid".into(), id: NodeIdentifier::Anonymous(3), minus: None },
         ];
         let outputs = ["v(n2)".to_string(), "v(n3)".to_string()];
         let wrt = [ParamPath { instance: "Top.r2".into(), param: "r".into() }, ParamPath { instance: "Top.r1".into(), param: "r".into() }];

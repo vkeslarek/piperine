@@ -15,7 +15,7 @@ use piperine_ir::{FunctionName, Addend, Branch, BranchKind, BodyId, BodyNode, Bo
 use piperine_transpile::Transpiler;
 use std::sync::Arc;
 use piperine_ir::{Derives, Expression, TypeFieldsForm, BuildFunctionSpec, GenericInstance, Ir, IrBuilder, Local, IrOrigin, ReprForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
-use piperine_transpile::print::{TypeItems, ExpressionPrinter, Text};
+use piperine_transpile::print::{PrintFacts, TypeItems, ExpressionPrinter, Text};
 use probe::Probe;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -65,7 +65,7 @@ fn instance_names_compile_and_nested_arguments_spell_apart() {
     // capitals it had: `Text::spelled`) and a type instance in upper camel case (`PairGu8E`); two instances whose
     // arguments nest differently are two Rust items, and the functions run
     let ir = Instances::design();
-    let mut texts = TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"));
+    let mut texts = TypeItems::new(&ir).items(&PrintFacts::of(&ir)).unwrap_or_else(|e| panic!("{e}"));
     texts.extend(ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
     let text = texts.join("\n");
     for name in ["PairGu8E", "PairGPairGu8ECu8E", "PairGPairGu8Cu8EE", "swap_gu8_e", "swap_gpair_gu8_e_e_k6"] {
@@ -158,7 +158,7 @@ fn a_hand_written_repr_round_trips_and_none_is_returned_to_the_caller() {
     // `None` is returned by `try_from_levels` (§2 rule 9 as MD-78 amends it); `from_levels` and the
     // pin's `decode`, which cannot fail, give the type's default, as an enum does for a bad tag
     let ir = OneHot::design();
-    let mut texts = TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"));
+    let mut texts = TypeItems::new(&ir).items(&PrintFacts::of(&ir)).unwrap_or_else(|e| panic!("{e}"));
     texts.extend(ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
     let main = "\
 fn main() {

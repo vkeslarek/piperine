@@ -7,6 +7,7 @@
 //! a reaction body it reads as a `bool` that says whether it fired in the microstep (part IV §13
 //! rules 2 and 9), recorded as an event read for the elaborator.
 
+use crate::types::OperatorTrait;
 use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, LanguageItem};
 
 use crate::types::check::TypeCheckContext;
@@ -159,7 +160,7 @@ impl CarrierTyping<'_, '_> {
                 Some(CheckedType::Bool)
             }
             // every other type takes `||` and `&&` from its `impl` of `LogicalOr` or `LogicalAnd` (H.10)
-            (_, Some(ty)) => self.expressions().logical_operator_call(whole, is_and, &ty, rhs),
+            (_, Some(ty)) => self.expressions().logical_operator_call(whole, if is_and { OperatorTrait::LogicalAnd } else { OperatorTrait::LogicalOr }, &ty, rhs),
         }
     }
 
@@ -195,14 +196,6 @@ impl CarrierTyping<'_, '_> {
                 None
             }
             Err(other) => self.no_carrier_impl((file, span), "changed", "Changes<V>", "E0230", other),
-        }
-    }
-
-    /// The argument of `at`: a position of row 14 of T1, so one later than `discrete` is `E0442` (§13 rule 11), which the judge
-    /// reports.
-    pub(in crate::types) fn scheduled_time(&mut self, args: &[BodyArgument]) {
-        if let Some(arg) = args.first() {
-            self.state.positions.note(arg.value, 14, "the argument of `at`");
         }
     }
 

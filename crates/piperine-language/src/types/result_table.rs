@@ -1,16 +1,22 @@
 //! The result table of a check, and the entry point that makes it.
 
+mod evaluated_instances;
+mod folded_lengths;
+mod placements;
+mod type_parts;
+pub(in crate::types) mod instance_impls;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Reflect, BodyTypeId};
+use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, BodyWalk, FileId, FnData, LanguageItem, LiteralKind, Reflect, BodyTypeId};
 
 use super::check;
 use super::crate_check::CrateCheck;
 use super::callee::{Builtin, Callee};
 use super::carrier::event_sources::EventSources;
 use crate::pom::CalleeMethod;
-use super::{GenericBound, GenericValue, Nominal, CheckedType, Length, Substitution};
+use super::{GenericBound, GenericInstances, GenericValue, Nominal, CheckedType, Length, Substitution};
 
 /// One instantiation of a generic item: the item and the arguments it is given, in the order of its
 /// parameters (§3.8.10: two uses with equal arguments are one instance).
@@ -60,9 +66,14 @@ pub struct Types<'d> {
     pub(super) locals: BTreeMap<DeclarationId, CheckedType>,
     pub(super) methods: BTreeMap<BodyExpressionId, CalleeMethod>,
     pub(super) callees: BTreeMap<BodyExpressionId, Callee>,
+    /// The calls that place a module because the type of their head is a module's, which the POM classifies as no placement
+    /// (§8.4.1), each with the module of the design it stands in (`placements.rs`).
+    pub(super) typed_placements: BTreeMap<BodyExpressionId, DeclarationId>,
+    /// The templates applied to a value of module type whose module the text does not name (`one { r: 1k }`), with the params
+    /// their blocks bind, linked (`placements.rs`).
+    pub(super) typed_templates: BTreeMap<BodyExpressionId, super::placements::TypedTemplate>,
     pub(super) bindings: BTreeMap<BodyExpressionId, Vec<Option<BodyExpressionId>>>,
     pub(super) reached: Vec<DeclarationId>,
-    pub(super) somes: BTreeSet<BodyExpressionId>,
     /// The `omitted` function each parameter left out of a call takes its value from (§3.2.2), by the call and the slot.
     pub(super) omissions: BTreeMap<(BodyExpressionId, usize), Instantiation>,
     /// The `lift` function each argument that did not unify with its parameter is passed through (§3.2.3), by the argument.
@@ -133,9 +144,10 @@ pub struct Types<'d> {
     pub(super) template_items: BTreeMap<BodyExpressionId, CheckedType>,
     /// The stage of each typed expression and of each value read through (`stage/inference.rs`).
     pub(super) stages: super::stage::StageTable,
-    pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
     pub(super) structural_params: BTreeSet<DeclarationId>,
+    /// Those of `structural_params` of which no such row reads more than the variant of its enum (§8.1.2).
+    pub(super) variant_structural_params: BTreeSet<DeclarationId>,
     /// The parameters of functions that choose structure where the function is written out (`stage/structural_arguments.rs`).
     pub(super) structural_arguments: BTreeSet<DeclarationId>,
     /// The params the head of a placement through a template reads, those of the block of the template included (`stage/structural.rs`).
@@ -257,7 +269,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.part_histories == other.part_histories && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.part_histories == other.part_histories && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.assigned == other.assigned
     }
 }
 
@@ -310,9 +322,10 @@ impl<'d> Types<'d> {
             locals: BTreeMap::new(),
             methods: BTreeMap::new(),
             callees: BTreeMap::new(),
+            typed_placements: BTreeMap::new(),
+            typed_templates: BTreeMap::new(),
             bindings: BTreeMap::new(),
             reached: Vec::new(),
-            somes: BTreeSet::new(),
             omissions: BTreeMap::new(),
             lifts: BTreeMap::new(),
             carriers: BTreeMap::new(),
@@ -349,8 +362,8 @@ impl<'d> Types<'d> {
             record_arguments: BTreeMap::new(),
             template_items: BTreeMap::new(),
             stages: super::stage::StageTable::default(),
-            emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
+            variant_structural_params: BTreeSet::new(),
             structural_arguments: BTreeSet::new(),
             template_params: BTreeSet::new(),
             bundle_handle_connections: BTreeSet::new(),
@@ -419,12 +432,6 @@ impl<'d> Types<'d> {
     pub fn literal(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
         let is_integer_literal = matches!(&self.design.expression_node(expr).kind, BodyExpressionKind::Literal(lit) if matches!(&lit.kind, LiteralKind::Integer(text) if !crate::msl::lexer::NumberLiteral::new(text).has_double_suffix()));
         self.value_type(expr).filter(|ty| is_integer_literal && ty.is_integer())
-    }
-
-    /// Whether `expr`, an argument of type `T` for a parameter of type `Option<T>`, is read as
-    /// `Some` of it (§3.2.3).
-    pub fn implicit_some(&self, expr: BodyExpressionId) -> bool {
-        self.somes.contains(&expr)
     }
 
     /// The `lift` function the argument `expr` is passed through (§3.2.3), with the arguments of its `impl` when that is
@@ -517,8 +524,8 @@ impl<'d> Types<'d> {
 
     /// Every instance of a generic struct or enum a type of the check holds, with all its arguments given, each after
     /// the instances inside its arguments: the arena entries the bodies that are not generic need.
-    pub fn generic_instances(&self) -> Vec<Nominal> {
-        let mut found = Vec::new();
+    pub fn generic_instances(&self) -> GenericInstances {
+        let mut found = GenericInstances::default();
         self.expressions.iter().flatten().chain(self.locals.values()).chain(self.written.values()).for_each(|ty| ty.generic_instances(&mut found));
         found
     }
@@ -542,7 +549,7 @@ impl<'d> Types<'d> {
 
     /// Whether the struct or enum `decl` writes `#[derive(.., Tr, ..)]` where `Tr` is the library trait `item`.
     pub fn derives(&self, decl: DeclarationId, item: LanguageItem) -> bool {
-        super::traits::derives::DerivedTrait::is_listed(self.design, decl, item)
+        super::ImplTable::is_derived(self.design, decl, item)
     }
 
     /// The stage of an expression of the reachable set (Part I §3, P4.1): the latest stage of its parts and of what it names
@@ -572,6 +579,11 @@ impl<'d> Types<'d> {
     /// No other read marks a param; a param that alone selects the kind of a branch (§11 rule 3) is marked by elaboration.
     pub fn is_structural_param(&self, param: DeclarationId) -> bool {
         self.structural_params.contains(&param)
+    }
+
+    /// Whether `param` is structural by the position table for its variant alone (§8.1.2).
+    pub fn is_variant_structural_param(&self, param: DeclarationId) -> bool {
+        self.variant_structural_params.contains(&param)
     }
 
     /// Whether the parameter `parameter` of a function chooses structure where the function is written out: the index of a node or the
@@ -619,10 +631,16 @@ impl<'d> Types<'d> {
         self.stages.chain(expr)
     }
 
-    /// The streams a function of the reachable set writes, directly or through the functions it
-    /// calls; `None` for a function that reaches no record site (part VI §19).
-    pub fn emits(&self, function: DeclarationId) -> Option<&BTreeSet<super::WrittenStream>> {
-        self.emits.get(&function)
+    /// Whether the body of the function `function` of `design` holds an expression that emits (part VI §19), by whatever
+    /// call it reaches `emit`: a function, a method, a bound or a function value.
+    pub fn function_emits(&self, design: &Design, function: DeclarationId) -> bool {
+        let DeclarationKind::Fn(FnData { body: Some(body), .. }) = &design.declaration_data(function).kind else { return false };
+        let walk = BodyWalk::new(design);
+        let mut inside = Vec::new();
+        for expression in walk.block_expressions(body) {
+            walk.descendants_depth_first(expression, &mut inside);
+        }
+        inside.into_iter().any(|expression| self.expression_emits(expression))
     }
 
     /// The type of a discrete port or signal declaration, `CheckedType::Carrier`; `None` for a node, a

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
+use piperine_digital_solver::shared_bytes::SharedBytes;
 use piperine_digital_solver::advance::AdvanceStep;
 use piperine_digital_solver::engine::{
     EngineCheckpoint, EngineDigital, EngineHorizon as DigitalHorizon, EngineMode, EngineShadow as DigitalShadow, Mark as DigitalMark,
@@ -71,7 +72,7 @@ pub(crate) struct DigitalSolverAdapter {
     /// The bytes of each slot as the analog copy holds them: bind seeded the
     /// copy with each net's `init`, so a boundary is a slot whose bytes differ
     /// from it (the engine's own store starts at zero).
-    copy: Vec<Vec<u8>>,
+    copy: Vec<SharedBytes>,
     /// Host commits made at the start of the analysis (its kind's global).
     on_start: Vec<(DigitalNetId, Vec<u8>)>,
     /// Where each mark also leaves the settled state (a transient's steps).
@@ -117,7 +118,7 @@ impl DigitalSolverAdapter {
 
     /// A `Digital` over an empty plan: what `Bound` holds while a run owns the real one.
     pub(crate) fn empty_digital(seconds_per_tick: f64) -> Result<EngineDigital> {
-        let plan = DigitalPlan::bind(Vec::new(), Vec::new(), TickResolution { seconds_per_tick }).map_err(DigitalSolverAdapter::digital_error)?;
+        let plan = DigitalPlan::bind(Vec::new(), Vec::new(), TickResolution { seconds_per_tick, discrete_alone: false }).map_err(DigitalSolverAdapter::digital_error)?;
         Ok(EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()))
     }
 
@@ -141,12 +142,18 @@ impl DigitalSolverAdapter {
             .enumerate()
             .map(|(slot, n)| {
                 let spec = &digital.plan().nets[n.0 as usize];
+                if let Some(initial) = &spec.block {
+                    // the engine's own copy of these bytes, when it holds them
+                    let bytes = Self::block_bytes(digital.plan(), *n, &bound.host_writes);
+                    let held = digital.read_block(*n).filter(|held| ***held == *bytes).unwrap_or(initial);
+                    return Ok(if **held == *bytes { held.clone() } else { SharedBytes::from(bytes) });
+                }
                 match written(*n).or_else(|| bound.analysis_value(*n, &spec.initial_value, analyses)) {
-                    Some(whole) => NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size),
-                    None => names.initial_slot_bytes(slot as u32, spec),
+                    Some(whole) => NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size).map(SharedBytes::from),
+                    None => names.initial_slot_bytes(slot as u32, spec).map(SharedBytes::from),
                 }
             })
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Result<Vec<SharedBytes>>>()?;
         let mut net_slots: HashMap<DigitalNetId, Vec<AnalogCopySlot>> = HashMap::new();
         for (slot, net) in names.slot_nets.iter().enumerate() {
             net_slots.entry(*net).or_default().push(AnalogCopySlot(slot as u32));
@@ -173,6 +180,27 @@ impl DigitalSolverAdapter {
         Ok(DigitalSolverAdapter { digital, net_slots, slot_nets, first_force_net, slot_windows, slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, changes: Vec::new(), refusal: None, reasons: None, failed_instant: None })
     }
 
+    /// What the copy of slot `slot` holds for `bytes`: of a param net the engine's own copy of them, when it holds those.
+    fn held_copy(&self, slot: usize, bytes: Vec<u8>) -> SharedBytes {
+        match self.digital.read_block(self.slot_nets[slot]) {
+            Some(held) if **held == *bytes => held.clone(),
+            _ => SharedBytes::from(bytes),
+        }
+    }
+
+    /// The bytes the param net `net` starts an analysis with: its initial ones with each write of the host's to a param
+    /// of it over them, in the order made.
+    fn block_bytes(plan: &DigitalPlan, net: DigitalNetId, writes: &[(DigitalNetId, Vec<u8>)]) -> Vec<u8> {
+        let mut bytes = plan.nets[net.0 as usize].initial().to_vec();
+        for (written, value) in writes {
+            let (held, offset, size) = plan.place_of(*written);
+            if held == net && written.is_param_field() {
+                bytes[offset as usize..(offset + size) as usize].copy_from_slice(value);
+            }
+        }
+        bytes
+    }
+
     /// This side as the next point of a sweep: the engine holds what the point before left, `changes` are the nets the
     /// host wrote since, with the values they held, and the analog copy holds what the engine's nets read now. So does the
     /// assembly of `bound`, which the settle phase of the point before did not reach (§16.1 rule 4).
@@ -180,8 +208,8 @@ impl DigitalSolverAdapter {
         if self.digital.is_running() {
             for slot in 0..self.slot_nets.len() {
                 let whole = self.digital.read_analog(self.slot_nets[slot]);
-                self.copy[slot] = self.slot_of_bytes(slot, &whole)?;
-                if bound.analog.discrete(slot as u32) != self.copy[slot].as_slice() {
+                self.copy[slot] = self.held_copy(slot, self.slot_of_bytes(slot, &whole)?);
+                if *bound.analog.discrete(slot as u32) != *self.copy[slot] {
                     bound.analog.set_discrete(slot as u32, &self.copy[slot]);
                 }
             }
@@ -284,10 +312,12 @@ impl DigitalSolverAdapter {
     /// The real of a param net that `moved` is.
     fn seed(&self, names: &NameMap, moved: &ParamTangent) -> Result<TangentSeed> {
         let ParamTangent { label, param, leaf, value } = moved;
-        let Some(net) = names.params.get(&(label.clone(), param.clone())) else {
+        let Some(id) = names.param(label, param) else {
             return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("the circuit has no param `{label}.{param}` to differentiate by")));
         };
-        Ok(TangentSeed { net: *net, leaf: *leaf, value: *value })
+        // of a param in a param net, the real is at its place in that net
+        let (net, offset, _) = self.digital.plan().place_of(id);
+        Ok(TangentSeed { net, leaf: offset + *leaf, value: *value })
     }
 
     /// The motion `tangent` is for the owner, whose reasons are `reasons`.
@@ -370,7 +400,7 @@ impl DigitalSolverAdapter {
         let mut slots = Vec::with_capacity(self.slot_nets.len());
         for slot in 0..self.slot_nets.len() {
             let bytes = self.slot_of_bytes(slot, &nets[self.slot_nets[slot].0 as usize])?;
-            self.copy[slot].clone_from(&bytes);
+            self.copy[slot] = self.held_copy(slot, bytes.clone());
             slots.push((AnalogCopySlot(slot as u32), bytes));
         }
         Ok(slots)
@@ -383,8 +413,8 @@ impl DigitalSolverAdapter {
         for (net, whole) in nets {
             for slot in self.net_slots[&net].clone() {
                 let bytes = self.slot_of_bytes(slot.position(), &whole)?;
-                if self.copy[slot.position()] != bytes {
-                    self.copy[slot.position()].clone_from(&bytes);
+                if *self.copy[slot.position()] != *bytes {
+                    self.copy[slot.position()] = self.held_copy(slot.position(), bytes.clone());
                     boundary.push(DeliveredChange { slot, bytes });
                 }
             }
@@ -410,8 +440,8 @@ impl DigitalSolverAdapter {
     fn restore_passed(&self, passing: &[DeliveredChange], boundary: &mut Vec<DeliveredChange>) {
         for passed in passing {
             let kept = &self.copy[passed.slot.position()];
-            if passed.bytes != *kept && !boundary.iter().any(|b| b.slot == passed.slot) {
-                boundary.push(DeliveredChange { slot: passed.slot, bytes: kept.clone() });
+            if *passed.bytes != **kept && !boundary.iter().any(|b| b.slot == passed.slot) {
+                boundary.push(DeliveredChange { slot: passed.slot, bytes: kept.to_vec() });
             }
         }
     }
@@ -428,7 +458,7 @@ impl DigitalSide for DigitalSolverAdapter {
         self.digital.observe_again();
         for (net, bytes) in &self.on_start {
             // A param bound before the run holds that value from the start: it is no change (§5.3.1).
-            if self.digital.plan().nets[net.0 as usize].param {
+            if self.digital.plan().is_param(*net) {
                 self.digital.seed_param(*net, bytes);
             } else if *net >= self.first_force_net {
                 self.digital.host_force(*net, None, bytes, DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
@@ -454,7 +484,7 @@ impl DigitalSide for DigitalSolverAdapter {
             let Some((_, bytes)) = self.on_start.iter().rev().find(|(n, _)| *n == net) else { continue };
             // a param the engine was seeded with when the host wrote it holds its old value again, so that the commit
             // is the change it is (`changed()`, and the definitions that read it)
-            if self.digital.plan().nets[net.0 as usize].param {
+            if self.digital.plan().is_param(net) {
                 self.digital.seed_param(net, &before);
             }
             self.digital.host_commit(net, 0, bytes, DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
@@ -513,7 +543,8 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn real_motion(&self, param: usize, net: NetId, leaf: u32) -> Option<Motion> {
         let (reasons, tangents) = (self.reasons.as_ref()?, self.digital.tangents()?);
-        Some(DigitalSolverAdapter::motion(self.digital.plan(), reasons, tangents.carrier(param, DigitalNetId(net.0), leaf)))
+        let (net, offset, _) = self.digital.plan().place_of(DigitalNetId(net.0));
+        Some(DigitalSolverAdapter::motion(self.digital.plan(), reasons, tangents.carrier(param, net, offset + leaf)))
     }
 
     fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome> {
@@ -576,10 +607,9 @@ impl DigitalSide for DigitalSolverAdapter {
         let passing = self.passing_slots(out.passing)?;
         let mut boundary = self.changed_slots(out.boundary)?;
         self.restore_passed(&passing, &mut boundary);
-        let host_events = out.host_events.iter().map(|n| EventNetId(n.0)).collect();
         let settle_boundary = self.changed_slots(out.settle_boundary)?;
         let host_stop = out.host_stop.map(|stop| HostStop { fired: stop.fired, microstep: stop.microstep });
-        Ok(InstantOutcome { boundary, host_param_write: out.host_param_write, finish: out.finish, host_events, settle_boundary, passing, host_stop })
+        Ok(InstantOutcome { boundary, host_param_write: out.host_param_write, finish: out.finish, settle_boundary, settle_continues: out.settle_continues, passing, host_stop })
     }
 
     fn land_settle_commits(&mut self, tick: Tick) {
@@ -628,14 +658,16 @@ impl DigitalSide for DigitalSolverAdapter {
     }
 
     fn net(&self, id: NetId) -> Option<&[u8]> {
-        ((id.0 as usize) < self.digital.plan().nets.len()).then(|| self.digital.read(DigitalNetId(id.0)))
+        let id = DigitalNetId(id.0);
+        let held = self.digital.plan().param_blocks().param(id).is_some() || (id.0 as usize) < self.digital.plan().nets.len();
+        held.then(|| self.digital.read(id))
     }
 
     fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
-        let spec = self.digital.plan().nets.get(id.0 as usize)?;
-        if spec.count == 0 {
+        let spec = self.digital.plan().nets.get(id.0 as usize);
+        let Some(spec) = spec.filter(|spec| spec.count > 0) else {
             return self.net(id).map(std::borrow::Cow::Borrowed);
-        }
+        };
         // an array net: every element, an element never committed at its initial value
         self.net_window(id, 0, usize::try_from(spec.count.checked_mul(u64::from(spec.size))?).ok()?)
     }
@@ -646,10 +678,6 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn net_name(&self, slot: AnalogCopySlot) -> String {
         self.digital.net_name(self.slot_nets[slot.position()])
-    }
-
-    fn wait(&mut self, net: EventNetId) {
-        self.digital.wait(DigitalNetId(net.0));
     }
 
     fn watch_host(&mut self, waits: &DigitalWaits) {
@@ -715,7 +743,6 @@ impl DigitalSide for DigitalSolverAdapter {
     }
 
     fn drain(&mut self, out: &mut SideObservations) {
-        let seconds_per_tick = self.digital.plan().resolution.seconds_per_tick;
         let names = Arc::clone(self.digital.plan().observation_names());
         let first_force_net = self.first_force_net;
         let mut motions = self.record_motions();
@@ -723,7 +750,7 @@ impl DigitalSide for DigitalSolverAdapter {
         let mut records: HashMap<RecordPlace, u32> = HashMap::new();
         self.digital.drain_each(|plan, event| {
             // the force or the release that made it is observed on its own
-            if matches!(&event, ObservedEvent::Change { net, .. } if *net >= first_force_net) {
+            if matches!(&event, ObservedEvent::Change { net, .. } if *net >= first_force_net && !net.is_param_field()) {
                 return;
             }
             let mut record = None;
@@ -754,7 +781,7 @@ impl DigitalSide for DigitalSolverAdapter {
                 }
                 ObservedEvent::Force { net, at, bytes: forced, .. } => {
                     BoundForce::rename(&mut o.path);
-                    bytes.extend_from_slice(if net >= first_force_net { BoundForce::voltage(forced) } else { forced });
+                    bytes.extend_from_slice(if net >= first_force_net && !net.is_param_field() { BoundForce::voltage(forced) } else { forced });
                     (at, ObservationKind::Force { bytes })
                 }
                 ObservedEvent::Release { at, .. } => {
@@ -763,7 +790,7 @@ impl DigitalSide for DigitalSolverAdapter {
                 }
             };
             o.analysis = Default::default();
-            o.time = instant.0 .0 as f64 * seconds_per_tick;
+            o.time = plan.time_of(instant.0 .0);
             o.microstep = instant.1;
             o.kind = kind;
             out.push(o);

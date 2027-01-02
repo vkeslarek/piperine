@@ -17,6 +17,7 @@ use crate::support;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use piperine::{At, Batch, BatchOptions, BatchReport, CancelToken, CompiledDesign, CrossDirection, Failure, Fourier, FourierRequest, HostValue, MonteCarloReport, Project, RecordField, RequestAnalysis, RequestOverrides, Session, SessionState, StopReason, Table, TableCell, Unobserved, Unwatched, Wait};
 use piperine_parity::compile_cache::CompileCache;
@@ -115,18 +116,33 @@ impl ListingDirectory {
 
 /// The Rust listings built as a user of the `piperine` crate would build them: one package, a binary each.
 struct BuiltListings {
-    /// The directory that holds the package; it lives as long as the programs run.
-    _package: tempfile::TempDir,
     /// The directory the binaries were built into.
     built: PathBuf,
 }
 
 impl BuiltListings {
-    /// The target directory of this test run: the one the test binary lives in, so the crates the Book's
-    /// other tests built are reused.
+    /// The target directory of this test run, where the crates of the workspace are already built, so the
+    /// listings' package compiles its own binaries and little else.
     fn target() -> PathBuf {
-        let exe = std::env::current_exe().expect("the test binary's path");
-        exe.ancestors().nth(3).expect("a target directory above the test binary").to_path_buf()
+        CompileCache::target_directory()
+    }
+
+    /// The workspace's `[profile.…]` tables. The listings' package takes them so that the crates this run already
+    /// built are the ones it links: a crate built under another profile is built again.
+    fn manifest_sections() -> String {
+        let manifest = std::fs::read_to_string(ListingDirectory::repository().join("Cargo.toml")).expect("the workspace manifest");
+        let mut kept = false;
+        let mut manifest_sections = String::new();
+        for line in manifest.lines() {
+            if line.starts_with('[') {
+                kept = line.starts_with("[profile.");
+            }
+            if kept {
+                manifest_sections.push_str(line);
+                manifest_sections.push('\n');
+            }
+        }
+        manifest_sections
     }
 
     /// The name of the binary of the scenario `name`.
@@ -134,20 +150,49 @@ impl BuiltListings {
         format!("book_host_{}", name.replace('-', "_"))
     }
 
-    /// Builds every listing of `listings` as `src/bin/<binary>.rs` of one package that depends on `piperine`.
-    fn build(listings: &[(String, &Block)]) -> BuiltListings {
-        let package = tempfile::Builder::new().prefix("piperine-host-").tempdir().expect("a package directory");
-        std::fs::create_dir_all(package.path().join("src/bin")).expect("a source directory");
-        let manifest = format!("[package]\nname = \"book_host_listings\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\npiperine = {{ path = \"{}\" }}\n\n[workspace]\n", ListingDirectory::repository().display());
-        std::fs::write(package.path().join("Cargo.toml"), manifest).expect("a manifest");
-        std::fs::copy(ListingDirectory::repository().join("Cargo.lock"), package.path().join("Cargo.lock")).expect("the lockfile");
-        for (name, block) in listings {
-            std::fs::write(package.path().join("src/bin").join(format!("{}.rs", BuiltListings::binary(name))), block.text()).expect("a source");
+    /// The programs of every Rust listing of the Book, built by the first test that asks: one call of cargo, since
+    /// each call waits for the others on the lock of the one target directory.
+    fn shared() -> &'static BuiltListings {
+        static BUILT: OnceLock<BuiltListings> = OnceLock::new();
+        BUILT.get_or_init(|| BuiltListings::build(&Scenarios::listings(&Book::read(), "rust")))
+    }
+
+    /// Writes `text` to `path` unless the file holds it: cargo builds again what was written again.
+    fn write(path: &Path, text: &str) {
+        if std::fs::read_to_string(path).is_ok_and(|held| held == text) {
+            return;
         }
+        std::fs::write(path, text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    }
+
+    /// Builds every listing of `listings` as `src/bin/<binary>.rs` of one package that depends on `piperine`. The
+    /// package keeps its place in the target directory, so a run that changed no listing links nothing again.
+    fn build(listings: &[(String, &Block)]) -> BuiltListings {
         let target = BuiltListings::target();
-        let output = Command::new(env!("CARGO")).args(["build", "--quiet", "--offline", "--bins", "--manifest-path"]).arg(package.path().join("Cargo.toml")).env("CARGO_TARGET_DIR", &target).output().expect("cargo runs");
+        let package = target.join("book-host-listings");
+        let sources = package.join("src/bin");
+        std::fs::create_dir_all(&sources).expect("a source directory");
+        // a listing the Book no longer shows leaves no source behind for cargo to build
+        let wanted: Vec<PathBuf> = listings.iter().map(|(name, _)| sources.join(format!("{}.rs", BuiltListings::binary(name)))).collect();
+        for entry in std::fs::read_dir(&sources).expect("the source directory").flatten().filter(|entry| !wanted.contains(&entry.path())) {
+            std::fs::remove_file(entry.path()).expect("a source of a run before");
+        }
+        let manifest = format!("[package]\nname = \"book_host_listings\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\npiperine = {{ path = \"{}\" }}\n\n[workspace]\n\n{}", ListingDirectory::repository().display(), BuiltListings::manifest_sections());
+        BuiltListings::write(&package.join("Cargo.toml"), &manifest);
+        std::fs::copy(ListingDirectory::repository().join("Cargo.lock"), package.join("Cargo.lock")).expect("the lockfile");
+        for (name, block) in listings {
+            BuiltListings::write(&sources.join(format!("{}.rs", BuiltListings::binary(name))), block.text());
+        }
+        let mut cargo = Command::new(env!("CARGO"));
+        cargo.args(["build", "--quiet", "--offline", "--bins", "--manifest-path"]).arg(package.join("Cargo.toml")).env("CARGO_TARGET_DIR", &target);
+        // what cargo gave this test is not the user's environment: a build script that watches `CARGO_MANIFEST_DIR`
+        // (`ring`'s does) would run again, and everything above it build again, in this build and in the next of the tests
+        for (variable, _) in std::env::vars_os().filter(|(variable, _)| variable.to_str().is_some_and(|name| name.starts_with("CARGO_PKG_") || name.starts_with("CARGO_MANIFEST_"))) {
+            cargo.env_remove(variable);
+        }
+        let output = cargo.output().expect("cargo runs");
         assert!(output.status.success(), "the Rust listings of the Book do not build:\n{}", String::from_utf8_lossy(&output.stderr));
-        BuiltListings { _package: package, built: target.join("debug") }
+        BuiltListings { built: target.join("debug") }
     }
 
     /// Runs the binary of `name` in `directory` and returns what it printed.
@@ -173,7 +218,7 @@ fn the_rust_listings_build_and_print_what_the_book_shows() {
     let book = Book::read();
     let listings = Scenarios::listings(&book, "rust");
     assert_eq!(Scenarios::names(&book, "rust"), SCENARIOS, "the scenarios the Book shows in Rust");
-    let programs = BuiltListings::build(&listings);
+    let programs = BuiltListings::shared();
     for (name, block) in &listings {
         let work = tempfile::Builder::new().prefix("piperine-host-run-").tempdir().expect("a work directory");
         let directory = ListingDirectory::build(&book, block, work.path());
@@ -211,7 +256,7 @@ impl LoopProject {
     /// The one table of the sweep `grid`.
     fn grid(&self) -> Table {
         match self.batch("grid", RequestOverrides::default(), 4) {
-            BatchReport::Sweep(table) => table,
+            BatchReport::Sweep(report) => report.table,
             other => panic!("the table of a sweep, found {other:?}"),
         }
     }
@@ -241,7 +286,7 @@ fn smo16_ac1_the_three_loops_are_listed_and_run() {
     for command in ["piperine run grid --jobs 4", "piperine run yield --mc draws=4,seed=7 --jobs 4", "piperine test size_rc"] {
         assert!(book.blocks().iter().any(|block| block.language() == "sh" && block.text() == command), "the command `{command}` is listed");
     }
-    let programs = BuiltListings::build(&rust);
+    let programs = BuiltListings::shared();
     for (name, block) in &rust {
         let work = tempfile::Builder::new().prefix("piperine-host-run-").tempdir().expect("a work directory");
         let directory = ListingDirectory::build(&book, block, work.path());
@@ -416,7 +461,7 @@ fn the_sequence_of_the_chapter_prints_its_output() {
     let listings = Scenarios::listings_among(&book, "rust", &["sequence"]);
     let [(name, listing)] = listings.as_slice() else { panic!("one Rust listing of the sequence") };
     let work = tempfile::Builder::new().prefix("piperine-host-run-").tempdir().expect("a work directory");
-    let printed = BuiltListings::build(&listings).run(name, &ListingDirectory::build(&book, listing, work.path()));
+    let printed = BuiltListings::shared().run(name, &ListingDirectory::build(&book, listing, work.path()));
     assert_eq!(printed.trim_end(), Scenarios::expected(&book, name).trim_end());
 
     type Divider = DividerInPieces;

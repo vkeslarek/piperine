@@ -15,13 +15,13 @@ use super::bundles::{LeafSource, PlacedModule, PortBindings};
 use super::frame_params::FrameParams;
 use super::hoist::PlacementKey;
 use super::multipliers::{Multiplier, MultiplierSource};
-use crate::elaboration::constants::{Bindings, ConstFault};
+use crate::elaboration::constants::{Bindings, ConstFault, HeldVariant};
 use super::generation::Iteration;
 use crate::elaboration::functions::instances::FunctionInstance;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::templates::TemplateValue;
 use crate::msl::Diagnostic;
-use crate::pom::{BehaviorKind, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, StructClass};
+use crate::pom::{BehaviorKind, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution};
 use crate::types::{CheckedType, Substitution};
 
 /// A placement, as instance placement needs it.
@@ -127,8 +127,7 @@ impl StructureLowering<'_, '_, '_> {
     /// module with no result, outside its `analog` blocks. One of a module with a result is an operator, lowered in the body
     /// (`hoist.rs`); one of a module the type checker did not reach was refused already.
     fn children_written_by(&self, module: DeclarationId, keys: &Bindings) -> Vec<BodyExpressionId> {
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
-        data.instances.iter().copied().filter(|call| self.placed_module(*call, keys).is_some() && self.hoisted_callee(*call).is_none() && !self.is_written_in_analog(*call)).collect()
+        self.state.types.instances_of(module).into_iter().filter(|call| self.placed_module(*call, keys).is_some() && self.hoisted_callee(*call).is_none() && !self.is_written_in_analog(*call)).collect()
     }
 
     /// The iterations of the generation around the placement `call`, in the generation unrolled now: one with no loop outside
@@ -256,7 +255,9 @@ impl StructureLowering<'_, '_, '_> {
         let head = self.state.design.same_value(*callee);
         let written = match &self.state.design.expression_node(head).kind {
             // `T { a } (c) { b }` is `T { a, b } (c)` (P5.5)
-            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[])),
+            BodyExpressionKind::Struct { .. } if let Some((m, fields)) = self.state.types.template_expression(head) && m == module => self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[])),
+            // the POM links the block of no placement the type of its head decides
+            _ if self.state.types.is_typed_placement(call) => self.state.design.linked_params(module, params.as_deref().unwrap_or(&[]), self.state.design.expression_node(call).owner).0,
             _ => params.clone().unwrap_or_default(),
         };
         self.state.design.fields_through_alias(self.state.design.alias_named_by(head), &written)
@@ -276,6 +277,13 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         for key in self.state.structure.keys.of(module).to_vec() {
+            // a key by its variant alone needs no more of what it is given, which may hold what the run gives
+            if let Some(value) = given.get(&key).copied()
+                && let Some(held) = self.given_variant(key, value, &self.key_bindings(scope, key))
+            {
+                values.bind_variant(key, held);
+                continue;
+            }
             let written = match given.get(&key).copied() {
                 Some(value) => match self.fold_param_value(value, &self.key_bindings(scope, key)) {
                     Ok(value) => Some(value),
@@ -290,6 +298,16 @@ impl StructureLowering<'_, '_, '_> {
             self.bind_key(&mut values, key, value);
         }
         Some(values)
+    }
+
+    /// The variant of `value`, what a placement gives the key param `key` whose variant alone is structural, where the
+    /// bindings decide it; `None` for any other key, and where only the whole value tells.
+    fn given_variant(&mut self, key: DeclarationId, value: BodyExpressionId, bindings: &Bindings) -> Option<HeldVariant> {
+        let keys = &self.state.structure.keys;
+        if !keys.is_variant(key) || keys.is_initial(key) {
+            return None;
+        }
+        self.state.constants.held_variant(value, bindings)
     }
 
     /// The generic arguments of a module placed as `instance`: those of the body that places it when it is not generic.
@@ -340,7 +358,10 @@ impl StructureLowering<'_, '_, '_> {
     /// Whether the placement `call` is written through an expression that is no name (`(if c { .. } else { .. })(x)`, `(kit.cell)(x)`):
     /// a choice of templates or a part that holds one, whose head folds at elaboration (§8.4.6).
     pub(super) fn has_an_expression_head(&self, call: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Call { callee, class: CallClass::Instance { module: Some(_), via: None }, .. } = &self.state.design.expression_node(call).kind else { return false };
+        let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return false };
+        if !matches!(self.state.types.call_class(call), CallClass::Instance { module: Some(_), via: None }) {
+            return false;
+        }
         !matches!(self.state.design.expression_node(self.state.design.inside_parentheses(*callee)).kind, BodyExpressionKind::Path(_) | BodyExpressionKind::Struct { .. })
     }
 
@@ -386,13 +407,13 @@ impl StructureLowering<'_, '_, '_> {
     fn applied_head(&self, call: BodyExpressionId) -> Option<(BodyExpressionId, DeclarationId)> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
         let head = self.state.design.inside_parentheses(*callee);
-        self.state.design.template_base(head).map(|base| (head, base))
+        self.state.types.template_base(head).map(|base| (head, base))
     }
 
     /// The values the key params of `module` take at the placement `call`: the template's when the placement goes through one,
     /// else the ones its block writes (`child_key_values`). `None` after a diagnostic.
     pub(super) fn placement_key_values(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, span: crate::msl::Span) -> Option<Bindings> {
-        let BodyExpressionKind::Call { class, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
+        let class = self.state.types.call_class(call);
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
         match self.template_through(scope, call, &class) {
             Err(()) => None,
@@ -444,7 +465,8 @@ impl StructureLowering<'_, '_, '_> {
     fn lower_child(&mut self, scope: &mut ElaboratorScope, (call, module): (BodyExpressionId, DeclarationId), name: String, index: u32) -> Option<(Child, ChildPlan)> {
         let node = self.state.design.expression_node(call).clone();
         let file = self.state.design.declaration_data(node.owner).file;
-        let BodyExpressionKind::Call { arguments: args, class, .. } = &node.kind else { return None };
+        let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
+        let class = &self.state.types.call_class(call);
         if !self.is_placement_of(class, module) {
             self.internal_error("a call that places nothing reached the placement of a child");
             return None;

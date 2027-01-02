@@ -131,10 +131,7 @@ mod tests {
     impl Tables {
         /// A trace of `mode` over `(time, cell)` rows.
         fn trace(rows: &[(f64, TableCell)]) -> DiscreteTrace {
-            let table = Table {
-                columns: vec!["time".into(), "mode".into()],
-                rows: rows.iter().map(|(time, cell)| vec![TableCell::Real(*time), cell.clone()]).collect(),
-            };
+            let table = Table::new(vec!["time".into(), "mode".into()], rows.iter().map(|(time, cell)| vec![TableCell::Real(*time), cell.clone()]).collect());
             DiscreteTrace::of(&table, "mode")
         }
 

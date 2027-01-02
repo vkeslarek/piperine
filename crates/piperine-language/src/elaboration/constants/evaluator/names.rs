@@ -2,7 +2,7 @@
 
 use super::generated::GeneratedRead;
 use super::{Bindings, ConstEval, ConstFault};
-use crate::elaboration::constants::HeldConstant;
+use crate::elaboration::constants::{CompositeKind, HeldConstant};
 use piperine_ir::TypeConstant;
 use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
@@ -37,9 +37,6 @@ impl ConstEval<'_, '_> {
             return self.associated_value(expr, read);
         }
         let PomResolution::Declaration(decl) = res else {
-            if let Some(node) = self.named_node(expr, bindings) {
-                return Ok(node);
-            }
             return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
         };
         match &self.design.declaration_data(decl).kind {
@@ -99,6 +96,12 @@ impl ConstEval<'_, '_> {
                 None => Err(ConstFault::without_row(expr, "a composite param in a const expression")),
             },
             Some(value) => Ok(self.passed_callable(decl, value)),
+            // of a param structural by its variant the variant is known, and what it carries is a value of the run
+            None if self.probing() && let Some(held) = bindings.variant(decl) => {
+                let carried = ConstFault::Dynamic { expression: expr, what: "a value the run gives".to_string() };
+                let parts = (0..held.fields).map(|_| self.unknown_from(carried.clone())).collect();
+                Ok(self.make(CompositeKind::Variant(held.position), parts))
+            }
             // a probe reads an unbound param as an unknown, and reports it (`presence.rs`)
             None if self.probing() => Ok(self.unknown_from(ConstFault::UnboundParam { expression: expr, param: decl })),
             None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
@@ -137,7 +140,6 @@ impl ConstEval<'_, '_> {
             (None, None) if self.probing() && matches!(self.design.declaration_data(decl).kind, DeclarationKind::FnParam(_)) => Ok(self.unknown_input(expr, decl)),
             // a probe reads a local of a body as the flow left it (`flow_reads.rs`)
             (None, None) if self.probing() && Self::body_let_source(self.design, decl).is_none() => self.probed_local(expr, decl, bindings),
-            (None, None) if let Some(node) = self.named_node(expr, bindings) => Ok(node),
             (None, None) => self.body_let(expr, decl, bindings),
         }
     }
@@ -151,7 +153,6 @@ impl ConstEval<'_, '_> {
             Some(value) => Ok(value),
             // a value input no caller bound is an unknown of a probe (`presence.rs`)
             None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown_input(expr, decl)),
-            None if let Some(node) = self.named_node(expr, bindings) => Ok(node),
             _ if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
             _ => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
         }
@@ -168,7 +169,9 @@ impl ConstEval<'_, '_> {
     /// [`Self::body_let`] of the element `indexes` name of a `let` written in generation (`generated.rs`); no index reads the whole.
     pub(super) fn body_let_element(&mut self, expr: BodyExpressionId, decl: DeclarationId, indexes: &[i128], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let Some(value) = Self::body_let_source(self.design, decl) else {
-            return Err(ConstFault::Dynamic { expression: expr, what: "a name with no value yet".to_string() });
+            // a `let` of a behaviour block is one of these: it may be assigned, so it is no constant
+            let what = self.design.declaration_data(decl).name.as_ref().map_or_else(|| "a name with no value yet".to_string(), |n| format!("the local `{}`, which is neither a param nor a constant", n.text));
+            return Err(ConstFault::Dynamic { expression: expr, what });
         };
         let name = self.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         if self.open_lets.contains(&decl) {
@@ -180,20 +183,28 @@ impl ConstEval<'_, '_> {
         } else if let Some(known) = self.let_values.get(&read) {
             return Ok(*known);
         }
+        if let Some(known) = self.remembered_let(&read, bindings) {
+            return known;
+        }
         self.open_lets.push(decl);
         self.let_depth += 1;
         let outer = std::mem::take(&mut self.locals);
         // a `let` written in generation: the iteration's value, or the array of them outside its loops (`generated.rs`)
-        let result = self.generated_let(&GeneratedRead { expression: expr, binding: decl, value, indexes }, bindings);
+        // a link of a chain of `let`s is read inside the one after it, as deep as the chain is long
+        let result = crate::stack::Stack::deep(|| self.generated_let(&GeneratedRead { expression: expr, binding: decl, value, indexes }, bindings));
         self.locals = outer;
         self.let_depth -= 1;
         self.open_lets.pop();
-        // a composite may belong to a region that ends inside the read: it is built again
-        if let Ok(found) = &result
-            && self.composite_of(*found).is_none()
-        {
-            self.let_values.insert(read, *found);
+        if let Err(fault) = &result {
+            self.remember_let_panic(read.clone(), bindings, fault);
         }
+        let result = result.map(|found| {
+            // a composite of this evaluation may belong to a region that ends inside the read: a probe builds it again
+            if self.composite_of(found).is_none() {
+                self.let_values.insert(read.clone(), found);
+            }
+            self.remember_let(read, bindings, found)
+        });
         result.map_err(|fault| match fault {
             ConstFault::Dynamic { what, .. } => ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads {what}") },
             other => other,

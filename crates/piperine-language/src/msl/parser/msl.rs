@@ -2,51 +2,14 @@
 //! behavior blocks. Each is a function over the shared [`Handles`], used by
 //! [`item::build`] for the item level.
 //!
-//! `analog`, `digital` and `gnd` are contextual keywords: plain identifiers
+//! `analog` and `digital` are contextual keywords: plain identifiers
 //! that mean something only at the position a production names, so [`word`]
-//! matches them by text. A nature has no body; one written is read only to
-//! name, in its refusal, the `impl` of each old field.
+//! matches them by text.
 
 use super::*;
 
 /// The grammar of the language's own productions (Appendix B.3): natures, signals, modules, behavior blocks. Each production is a method that returns its parser.
 pub struct ModuleGrammar;
-
-/// A field of a refused nature body: the capability trait that replaces it and the argument the trait takes.
-#[derive(Clone)]
-pub(crate) struct RefusedNatureField {
-    /// `Potential`, `Flow` or `Discrete`.
-    capability: &'static str,
-    /// The quantity, or the value type, as written.
-    argument: String,
-}
-
-impl RefusedNatureField {
-    /// The `impl` that replaces the field in the nature `head`: `impl Potential<Voltage> for N {}`,
-    /// `impl<T: Repr> Discrete<T> for Bit<T> {}`.
-    pub(crate) fn replacement(&self, head: &RefusedNatureHead) -> String {
-        format!("impl{} {}<{}> for {} {{}}", head.parameters, self.capability, self.argument, head.self_type)
-    }
-}
-
-/// The name of a nature written with a body, as the `impl`s that replace its fields write it.
-pub(crate) struct RefusedNatureHead {
-    /// The nature's name.
-    pub(crate) name: String,
-    /// Its generic parameters as written (`<T: Repr>`), empty for none.
-    parameters: String,
-    /// The nature as a type: its name with the names of its parameters (`Bit<T>`).
-    self_type: String,
-}
-
-impl RefusedNatureHead {
-    /// The head of the nature `name` with the generic parameters `generics`.
-    fn of(name: &Identifier, generics: &Option<Generics>) -> RefusedNatureHead {
-        let names: Vec<String> = generics.iter().flat_map(|written| written.params.iter().map(|parameter| parameter.name.spelled())).collect();
-        let self_type = if names.is_empty() { name.spelled() } else { format!("{}<{}>", name.spelled(), names.join(", ")) };
-        RefusedNatureHead { name: name.spelled(), parameters: SyntaxPrinter::generics_text(generics), self_type }
-    }
-}
 
 impl ModuleGrammar {
     /// Parse `src` as one item of a module body.
@@ -64,58 +27,13 @@ impl ModuleGrammar {
 
     // ---- natures ----------------------------------------------------------------------------------
 
-    /// `nature Name<G>;`: a nature has no body (Part II §4). A body written in the form of the old fields is refused at
-    /// the parse, the help naming the `impl` that replaces each field (`potential: Voltage { .. }` is
-    /// `impl Potential<Voltage> for N`).
+    /// `nature Name<G>;`: a nature has no body (Part II §4), so a `{` here is the parse error `E0900`.
     pub(crate) fn nature_declaration<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
         TokenInput::keyword(Keyword::Nature)
             .ignore_then(TokenInput::identifier())
             .then(GenericsGrammar::parameters(h).or_not())
-            .then(choice((
-                TokenInput::punctuation(Punctuation::Semi).to(None),
-                ModuleGrammar::refused_nature_body(h).map(Some),
-            )))
-            .validate(|((name, generics), body): ((Identifier, Option<Generics>), Option<(Vec<RefusedNatureField>, Span)>), _, emitter| {
-                if let Some((fields, span)) = body {
-                    let head = RefusedNatureHead::of(&name, &generics);
-                    emitter.emit(Rich::custom(span, ParseDiagnostics::nature_body(&head, &fields)));
-                }
-                ItemKind::Nature(NatureDeclaration { name, generics })
-            })
-            .boxed()
-    }
-
-    /// The body `{ potential: Q { .. }, flow: R, value: T }` a nature no longer takes, read only to name the `impl` of
-    /// each field in the diagnostic, with its span. Any other braced body is refused the same way, naming no `impl`.
-    fn refused_nature_body<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, (Vec<RefusedNatureField>, Span)> {
-        let any_body = TokenInput::punctuation(Punctuation::LeftBrace).rewind().ignore_then(Recovery::skip_group()).map_with(|_, e| (Vec::new(), e.span()));
-        ModuleGrammar::written_nature_fields(h).or(any_body).boxed()
-    }
-
-    /// The fields of the old nature body, each with the capability and the argument of its `impl`.
-    fn written_nature_fields<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, (Vec<RefusedNatureField>, Span)> {
-        let attribute = TokenInput::identifier().then_ignore(TokenInput::punctuation(Punctuation::Colon)).then_ignore(h.expression.clone());
-        let attributes = attribute
-            .separated_by(TokenInput::punctuation(Punctuation::Comma))
-            .allow_trailing()
-            .collect::<Vec<_>>()
-            .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace));
-        let quantity = choice((ModuleGrammar::word("potential").to("Potential"), ModuleGrammar::word("flow").to("Flow")))
-            .then_ignore(TokenInput::punctuation(Punctuation::Colon))
-            .then(TokenInput::identifier())
-            .then_ignore(attributes.or_not())
-            .map(|(capability, quantity)| RefusedNatureField { capability, argument: quantity.spelled() });
-        let value = ModuleGrammar::word("value")
-            .ignore_then(TokenInput::punctuation(Punctuation::Colon))
-            .ignore_then(h.value_type.clone())
-            .map(|ty| RefusedNatureField { capability: "Discrete", argument: SyntaxPrinter::type_text(&ty) });
-        let field = ItemGrammar::meta(h).ignore_then(TokenInput::first_of(vec![quantity.boxed(), value.boxed()])).labelled("nature field");
-        field
-            .separated_by(TokenInput::punctuation(Punctuation::Comma))
-            .allow_trailing()
-            .collect::<Vec<_>>()
-            .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace))
-            .map_with(|fields, e| (fields, e.span()))
+            .then_ignore(TokenInput::punctuation(Punctuation::Semi))
+            .map(|(name, generics)| ItemKind::Nature(NatureDeclaration { name, generics }))
             .boxed()
     }
 
@@ -277,13 +195,25 @@ impl ModuleGrammar {
     /// Returns a module-item parser that recovers from errors unless the supplied parser matches.
     fn recover_item<'a, I: In<'a>>(h: &Handles<'a, I>, unless: Option<P<'a, I, ()>>) -> P<'a, I, ModuleItem> {
         // `name: type = default where cond;`
-        let param = TokenInput::identifier()
-            .then_ignore(TokenInput::punctuation(Punctuation::Colon))
-            .then(h.value_type.clone())
+        let declared_type = TokenInput::punctuation(Punctuation::Colon)
+            .ignore_then(h.value_type.clone())
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).or_not())
             .then(TokenInput::keyword(Keyword::Where).ignore_then(h.expression.clone()).or_not())
             .then_ignore(TokenInput::punctuation(Punctuation::Semi))
-            .map(|(((name, ty), default), where_)| ModuleItemKind::Param { name, value_type: ty, default, where_ })
+            .boxed();
+        let param = TokenInput::identifier()
+            .then(declared_type.clone())
+            .map(|(name, ((ty, default), where_))| ModuleItemKind::Param { name, value_type: ty, default, where_ })
+            .boxed();
+        // E0903: a param named by a keyword. No item goes on from a keyword with `:`, and some keywords (`gnd`, `true`) begin an
+        // expression, whose error would name the `:` instead of the word.
+        let named_by_keyword = select! { Token::Keyword(word) if !ParseDiagnostics::unused_keyword(word) => word }
+            .map_with(|word, e| (word, e.span()))
+            .then_ignore(declared_type)
+            .validate(|(word, span), _, emitter| {
+                emitter.emit(ReservedMarker::report(word, span));
+                ModuleItemKind::Error
+            })
             .boxed();
         // `let pat = expr;`: a body `let` takes no type annotation.
         let annotation = TokenInput::punctuation(Punctuation::Colon).ignore_then(h.value_type.clone()).map_with(|_, e| e.span()).or_not();
@@ -341,7 +271,7 @@ impl ModuleGrammar {
                 ModuleItemKind::Error
             })
             .boxed();
-        let declared = TokenInput::first_of(vec![ModuleGrammar::signal_declaration(h), param, let_item, nested, nested_alias]);
+        let declared = TokenInput::first_of(vec![ModuleGrammar::signal_declaration(h), param, named_by_keyword, let_item, nested, nested_alias]);
         let leaf = ItemGrammar::meta(h)
             .then(TokenInput::visibility().or_not())
             .then(declared)
@@ -396,12 +326,19 @@ impl ModuleGrammar {
                     SyntaxStatementKind::Reaction(_) => "`on`",
                     _ => "an expression statement",
                 };
+                // a call here is nearly always a placement that lacks its name
+                let help = match &s.kind {
+                    SyntaxStatementKind::Expression { expression, .. } if matches!(expression.kind, SyntaxExpressionKind::Call { .. }) => {
+                        "an instance is placed with a name, `let x1 = Device(..);`; a call statement (`bound_step(dt);`) belongs in an `analog` block"
+                    }
+                    _ => "a commit belongs in a reaction (`on event { .. }`) of a `digital` block, a contribution or a call statement (`bound_step(dt);`) in an `analog` block; a module body holds declarations and definitions",
+                };
                 let d = ParseCheck::misplaced(
                     check::ParseCheckContext::Module,
                     what,
                     s.span.0,
                     "",
-                    "a commit belongs in a reaction (`on event { .. }`) of a `digital` block, a contribution or a call statement (`bound_step(dt);`) in an `analog` block; a module body holds declarations and definitions",
+                    help,
                 );
                 emitter.emit(Rich::custom(
                     s.span.0,
@@ -581,21 +518,46 @@ impl ModuleGrammar {
         (!block_like).then_some(expression.span.0)
     }
 
-    /// `analog [<names>] for Path { stmts }` or `digital [<names>] for Path { reactions }`.
-    pub(crate) fn behavior_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
-        let names = TokenInput::identifier()
+    /// The `<names>` a behavior block header repeats; a declaration among them is refused by name.
+    fn header_names<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, Vec<Identifier>> {
+        let name = TokenInput::keyword(Keyword::Const)
+            .or_not()
+            .then(TokenInput::identifier())
+            .then(TokenInput::punctuation(Punctuation::Colon).ignore_then(h.value_type.clone()).or_not())
+            .validate(|((const_, name), bound), e, emitter| {
+                if const_.is_some() || bound.is_some() {
+                    emitter.emit(Rich::custom(
+                        e.span(),
+                        Custom {
+                            code: "E0403",
+                            message: format!("a block header repeats the generic names of its module only (§10 rule 6): write `{}`", name.name),
+                            help: Some("the module declares what each name is and bounds it".into()),
+                        },
+                    ));
+                }
+                name
+            });
+        name
             .separated_by(TokenInput::punctuation(Punctuation::Comma))
             .at_least(1)
             .collect::<Vec<_>>()
-            .delimited_by(TokenInput::punctuation(Punctuation::LessThan), TokenInput::punctuation(Punctuation::GreaterThan));
+            .delimited_by(TokenInput::punctuation(Punctuation::LessThan), TokenInput::punctuation(Punctuation::GreaterThan))
+            .boxed()
+    }
+
+    /// The header of a behavior block opened by `name`: the generic names it repeats, `for` and its module.
+    fn block_head<'a, I: In<'a>>(h: &Handles<'a, I>, name: &'static str) -> P<'a, I, (Option<Vec<Identifier>>, SyntaxPath)> {
         // `analog` and `digital` are keywords only in front of `for` or `<`.
-        let head = |name: &'static str| {
-            ModuleGrammar::word(name)
-                .ignore_then(names.clone().or_not())
-                .then_ignore(TokenInput::keyword(Keyword::For))
-                .then(TypeGrammar::path(h, false))
-        };
-        let analog = head("analog")
+        ModuleGrammar::word(name)
+            .ignore_then(Self::header_names(h).or_not())
+            .then_ignore(TokenInput::keyword(Keyword::For))
+            .then(TypeGrammar::path(h, false))
+            .boxed()
+    }
+
+    /// `analog [<names>] for Path { stmts }`.
+    fn analog_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
+        Self::block_head(h, "analog")
             .then(
                 ExpressionGrammar::statement(h)
                     .repeated()
@@ -619,8 +581,12 @@ impl ModuleGrammar {
                     body: BehaviorBody::Analog(stmts),
                 })
             })
-            .boxed();
-        let digital = head("digital")
+            .boxed()
+    }
+
+    /// `digital [<names>] for Path { reactions }`.
+    fn digital_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
+        Self::block_head(h, "digital")
             .then(
                 ModuleGrammar::digital_item(h)
                     .repeated()
@@ -635,7 +601,13 @@ impl ModuleGrammar {
                     body: BehaviorBody::Digital(items),
                 })
             })
-            .boxed();
-        TokenInput::first_of(vec![analog, digital])
+            .boxed()
+    }
+
+    /// `analog [<names>] for Path { stmts }` or `digital [<names>] for Path { reactions }`.
+    pub(crate) fn behavior_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
+        // a header repeats the names alone (§10 rule 6): the declaration of a const generic is read here, to be refused
+        TokenInput::first_of(vec![Self::analog_block(h), Self::digital_block(h)])
+
     }
 }

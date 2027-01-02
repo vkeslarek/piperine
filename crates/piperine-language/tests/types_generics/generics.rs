@@ -92,7 +92,9 @@ fn generic_parameter_lists_are_read_with_their_bounds_and_defaults() {
         ]
     );
     let parameters = signature.parameters();
-    assert_eq!(parameters[0].bounds, [GenericBound::Library(LanguageItem::PartialEq), GenericBound::Repr]);
+    // re-pinned: a trait of `std` is a trait bound like any other, with no arm per spelling
+    let library = |item| GenericBound::Trait { declaration: design.language_items().declaration(item).expect("a trait of std"), arguments: Vec::new() };
+    assert_eq!(parameters[0].bounds, [library(LanguageItem::PartialEq), library(LanguageItem::Repr)]);
     assert!(matches!(parameters[1].bounds.as_slice(), [GenericBound::Trait { .. }]), "{:?}", parameters[1].bounds);
     assert!(matches!(parameters[2].bounds.as_slice(), [GenericBound::Callable { inputs, output: Some(_) }] if inputs.len() == 2), "{:?}", parameters[2].bounds);
     assert_eq!(parameters[3].bounds, [GenericBound::Nature]);

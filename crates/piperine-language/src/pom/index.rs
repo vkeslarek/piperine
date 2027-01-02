@@ -1,6 +1,6 @@
 //! Stage 9: the reverse tables. Everything here is derived from the resolved
 //! design: where a declaration is named, who writes it, who instantiates it.
-//! The tables are computed once at the end of the build and only read after.
+//! The tables are computed the first time a resolved design is asked for them.
 
 use std::collections::BTreeMap;
 
@@ -38,46 +38,14 @@ pub struct PomIndex {
     references: Vec<Vec<ReferenceId>>,
     writers: Vec<Vec<WriterId>>,
     instantiated_by: Vec<Vec<BodyExpressionId>>,
+    /// The `let` statement whose pattern binds each name.
+    let_statements: BTreeMap<DeclarationId, BodyStatementId>,
 }
 
 impl PomIndex {
-    /// Every id a table holds names a node of `design`; one message per id that does not.
-    pub(crate) fn check(&self, design: &Design, problems: &mut Vec<String>) {
-        let (decls, exprs, stmts) = (design.declaration_count(), design.expression_count(), design.statement_count());
-        let (pats, paths) = (design.pattern_count(), design.path_count());
-        for (d, list) in self.references.iter().enumerate() {
-            for r in list {
-                let (kind, id, len) = match r {
-                    ReferenceId::Path(p) => ("path", p.0, paths),
-                    ReferenceId::Member(e) => ("expression", e.0, exprs),
-                    ReferenceId::Pattern(p) => ("pattern", p.0, pats),
-                };
-                if id as usize >= len {
-                    problems.push(format!("index: declaration {d} is referenced by {kind} {id}, which does not exist"));
-                }
-            }
-        }
-        for (d, list) in self.writers.iter().enumerate() {
-            for w in list {
-                let (kind, id, len) = match w {
-                    WriterId::Definition(x) => ("declaration", x.0, decls),
-                    WriterId::Commit(s) => ("statement", s.0, stmts),
-                };
-                if id as usize >= len {
-                    problems.push(format!("index: declaration {d} is written by {kind} {id}, which does not exist"));
-                }
-            }
-        }
-        for (d, list) in self.instantiated_by.iter().enumerate() {
-            for e in list.iter().filter(|e| e.index() >= exprs) {
-                problems.push(format!("index: declaration {d} is instantiated by expression {}, which does not exist", e.0));
-            }
-        }
-        for (name, len) in [("references", self.references.len()), ("writers", self.writers.len()), ("instantiated_by", self.instantiated_by.len())] {
-            if len > decls {
-                problems.push(format!("index: the {name} table has {len} rows for {decls} declarations"));
-            }
-        }
+    /// The `let` statement whose pattern binds the name `binding`; `None` for any other name.
+    pub(super) fn let_statement(&self, binding: DeclarationId) -> Option<BodyStatementId> {
+        self.let_statements.get(&binding).copied()
     }
 
     /// Returns the indexed references to a declaration, or an empty slice if none are indexed.
@@ -157,6 +125,17 @@ impl<'design> IndexBuilder<'design> {
         }
     }
 
+
+    /// The `let` statement of each name one binds.
+    fn let_statements(&self) -> BTreeMap<DeclarationId, BodyStatementId> {
+        let statements = (0..self.design.statement_count() as u32).map(BodyStatementId);
+        statements
+            .flat_map(|statement| match &self.design.statement_node(statement).kind {
+                BodyStatementKind::Let { pattern, .. } => self.design.pattern_bindings(*pattern).into_iter().map(|binding| (binding, statement)).collect(),
+                _ => Vec::new(),
+            })
+            .collect()
+    }
 
     /// The initializer of each `let` statement that binds one name.
     fn statement_lets(&self) -> BTreeMap<DeclarationId, BodyExpressionId> {
@@ -301,6 +280,7 @@ impl<'design> IndexBuilder<'design> {
         }
 
         PomIndex {
+            let_statements: self.let_statements(),
             references: references.into_iter().map(Self::ordered).collect(),
             writers: writers.into_iter().map(Self::ordered).collect(),
             instantiated_by,

@@ -4,6 +4,6 @@ Value	CallOfFunctionWithNoBodyExtern	the four extern rows	re-owned (foreign-mode
 Value	CallOfGenericExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
+Value	DelayTimeThroughAnArm	the forms GAPS owns	re-owned (GAPS V39)	outside
 Value	CommitAmongManyElements	the forms GAPS owns	re-owned (GAPS L121)	outside
 Value	SiteCallInFunctionValue	the forms GAPS owns	re-owned (GAPS L122)	outside
-Value	HistoryOfRunTimePart	the forms GAPS owns	re-owned (GAPS L127)	outside

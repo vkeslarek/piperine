@@ -6,9 +6,12 @@
 use std::collections::{BTreeMap, HashMap};
 
 use piperine_abi::raw::{ShapeField, ShapeLayout};
-use piperine_abi::shape::builder::ShapeBuilder;
-use piperine_abi::shape::specification::DiscretePinSpecification;
+use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, TypedRead,
+};
 
+use crate::runtime::shape_table::ShapeRecord;
 use crate::runtime::tables::{PinRow, TableFormat, TableSection};
 
 /// The rows of one section: its row width and its cells, row after row.
@@ -95,13 +98,15 @@ impl TableWriter {
         self.layouts(owner, &layouts);
     }
 
-    /// Writes the discrete pins of the shape `builder` holds, owned by `owner`, when it has any: the rows the statement
-    /// `ShapePrinter` prints for that shape declares.
-    pub fn shape_pins(&mut self, owner: u32, builder: &ShapeBuilder) {
+    /// Writes the shape `builder` holds, owned by `owner`: its discrete pins, when it has any, as the pin, layout and
+    /// field sections, and every row as a record of its shape section (`ShapeRows`).
+    pub fn shape(&mut self, owner: u32, builder: &ShapeBuilder) {
         let pins = builder.tables().discrete_pins;
         if !pins.is_empty() {
             self.pins(owner, &pins);
         }
+        let cells = ShapeRows { writer: self, cells: Vec::new() }.of(builder);
+        self.rows(TableSection::new(owner, TableSection::SHAPE), 1, cells);
     }
 
     /// The words of one pin row.
@@ -163,5 +168,155 @@ impl TableWriter {
             bytes.extend(written.cells.iter().flat_map(|word| word.to_le_bytes()));
         }
         bytes
+    }
+}
+
+/// The words of one shape section (`runtime/shape_table.rs` reads them), their texts put in the byte area of `writer`.
+struct ShapeRows<'w> {
+    writer: &'w mut TableWriter,
+    cells: Vec<u32>,
+}
+
+impl ShapeRows<'_> {
+    /// Every row of `builder`: the continuous and event pins in the order the plan made them, the discrete pins as one
+    /// record, then each table in its order. A pin's index is its row in its own table, so declaring the discrete pins
+    /// apart from the others gives every pin the index it had.
+    fn of(mut self, builder: &ShapeBuilder) -> Vec<u32> {
+        for pin in builder.pins() {
+            match pin {
+                AuthoredPin::Continuous(_, pin) => self.continuous_pin(&pin),
+                AuthoredPin::Event(_, pin) => {
+                    self.named(ShapeRecord::EVENT_PIN, pin.name, pin.origin);
+                    self.linkage(pin.linkage);
+                }
+                AuthoredPin::Discrete(..) => {}
+            }
+        }
+        if !builder.tables().discrete_pins.is_empty() {
+            self.cells.push(ShapeRecord::DISCRETE_PINS);
+        }
+        for term in builder.terms() {
+            self.named(ShapeRecord::TERM, term.name, term.origin);
+            let tolerances = [term.state_tolerance, term.maximum_delay, term.compaction_relative_tolerance, term.compaction_absolute_tolerance];
+            self.cells.extend([term.operator.value(), term.positive.value(), term.negative.value()]);
+            self.cells.extend(tolerances.map(|source| source.value()));
+            self.cells.push(term.interpolation.value());
+        }
+        for limit in builder.limits() {
+            self.named(ShapeRecord::LIMIT, limit.name, limit.origin);
+        }
+        for source in builder.small_signal_sources() {
+            self.named(ShapeRecord::SMALL_SIGNAL_SOURCE, source.name, source.origin);
+            self.cells.push(source.kind.value());
+        }
+        for crossing in builder.crossings() {
+            self.named(ShapeRecord::CROSSING, crossing.name, crossing.origin);
+            self.cells.extend([crossing.event_pin.position(), crossing.time_tolerance.value(), crossing.value_tolerance.value()]);
+        }
+        for variable in builder.operating_point_variables() {
+            self.named(ShapeRecord::OPERATING_POINT_VARIABLE, variable.name, variable.origin);
+            self.layout(variable.layout);
+        }
+        for trace in builder.traces() {
+            self.named(ShapeRecord::TRACE, trace.name, trace.origin);
+            self.layout(trace.layout);
+        }
+        for function in builder.functions() {
+            self.function(&function);
+        }
+        for reaction in builder.reactions() {
+            self.reaction(&reaction);
+        }
+        self.cells
+    }
+
+    /// The opcode, name and origin that open a record.
+    fn named(&mut self, record: u32, name: &str, origin: &str) {
+        let (name, origin) = (self.writer.text(name), self.writer.text(origin));
+        self.cells.extend([record, name, origin]);
+    }
+
+    /// A number of 64 bits, low word first.
+    fn long(&mut self, value: u64) {
+        self.cells.extend([value as u32, (value >> 32) as u32]);
+    }
+
+    /// How many of a list follow.
+    fn count(&mut self, count: usize) {
+        self.cells.push(count as u32);
+    }
+
+    /// A linkage: kind, port position, optional.
+    fn linkage(&mut self, linkage: Linkage) {
+        self.cells.extend([linkage.kind().value(), linkage.port_position(), u32::from(linkage.is_optional())]);
+    }
+
+    /// A continuous pin, with the settings the plan gave it.
+    fn continuous_pin(&mut self, pin: &ContinuousPinSpecification<'_>) {
+        self.named(ShapeRecord::CONTINUOUS_PIN, pin.name, pin.origin);
+        let unit = self.writer.text(pin.unit);
+        self.cells.push(unit);
+        self.linkage(pin.linkage);
+        let settings = [pin.hold_potential, pin.potential_tolerance, pin.flow_tolerance];
+        self.cells.push(settings.iter().enumerate().map(|(at, setting)| u32::from(setting.is_some()) << at).sum());
+        for value in settings.into_iter().flatten() {
+            self.long(value.to_bits());
+        }
+    }
+
+    /// A layout: size, alignment, then its fields.
+    fn layout(&mut self, layout: &ShapeLayout<'_>) {
+        self.cells.extend([layout.size, layout.align]);
+        self.count(layout.fields.len());
+        for field in layout.fields.iter() {
+            let name = self.writer.text(field.name.as_str());
+            self.cells.extend([name, field.leaf, field.offset, field.count]);
+        }
+    }
+
+    /// A read: aspect, index, element.
+    fn read(&mut self, read: Read) {
+        self.cells.extend([read.aspect().value(), read.index()]);
+        self.long(read.element_number());
+    }
+
+    /// The reads of a function or reaction, each with its byte length.
+    fn reads(&mut self, reads: &[TypedRead]) {
+        self.count(reads.len());
+        for typed in reads {
+            self.read(typed.read);
+            self.cells.push(typed.byte_length);
+        }
+    }
+
+    /// A function: what it reads, writes and declares.
+    fn function(&mut self, function: &FunctionSpecification<'_>) {
+        self.named(ShapeRecord::FUNCTION, function.name, function.origin);
+        self.cells.push(u32::from(function.owns_limit_correction));
+        self.reads(&function.reads);
+        self.count(function.writes.len());
+        for typed in &function.writes {
+            self.cells.extend([typed.write.aspect().value(), typed.write.index(), typed.byte_length]);
+        }
+        self.count(function.partials.len());
+        for partial in &function.partials {
+            self.cells.extend([partial.write.position(), partial.write_offset, partial.read.position(), partial.read_offset]);
+        }
+    }
+
+    /// A reaction: what triggers it, its reads and its commit sites.
+    fn reaction(&mut self, reaction: &ReactionSpecification<'_>) {
+        self.named(ShapeRecord::REACTION, reaction.name, reaction.origin);
+        self.cells.push(u32::from(reaction.irreversible));
+        self.count(reaction.triggering_events.len());
+        for event in &reaction.triggering_events {
+            self.cells.push(event.position());
+        }
+        self.reads(&reaction.reads);
+        self.count(reaction.commit_sites.len());
+        for site in &reaction.commit_sites {
+            self.cells.extend([site.target.aspect().value(), site.target.index(), site.offset, site.length, u32::from(site.replaces_pending)]);
+            self.cells.push(site.minimum_delay.value());
+        }
     }
 }

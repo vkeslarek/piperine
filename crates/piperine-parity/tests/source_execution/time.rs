@@ -1,6 +1,6 @@
 //! Time and timers from MSL source (checks C110, C115, C162): the stdlib `every(t0, period)` placed in an `on` head, a timer whose next time is the one it fired for, a
 //! reaction that commits `now()` and `is_static()`, and `rise()`/`fall()` over transitions, from `tests/digital/time.msl`. Times are compared in ticks (one femtosecond) or
-//! with the exact tick product, `now()` being `tick * resolution` (ABI §7.1).
+//! as the exact number, `now()` of these designs, which the discrete side holds alone, being the `f64` nearest its tick.
 #![cfg(unix)]
 
 use piperine_parity::source::bytes::CarrierBytes;
@@ -16,8 +16,6 @@ use piperine_parity::mixed_design::BuiltDesign;
 /// One nanosecond and one microsecond in ticks.
 const NS: i64 = 1_000_000;
 const US: i64 = 1_000 * NS;
-/// A solver tick in seconds (the default resolution of one femtosecond).
-const TICK: f64 = 1e-15;
 
 /// The model file `tests/digital/time.msl`, loaded as a project.
 struct TimeModels;
@@ -76,10 +74,10 @@ fn a_reaction_reads_now_and_static_from_source() {
     let seen = BuiltDesign::of(&TimeModels::project(), "StampBench").run(20e-9, 1e-9);
     // part IV §12.1.12 and ABI §7.1: `now()` in a reaction is the time of its instant, a tick
     // of the session's resolution, so the reaction fired by the clock's change at 15 ns commits
-    // the exact tick product `15e6 * 1e-15` (which is not the literal 15e-9)
+    // 15e-9 itself, the `f64` nearest its tick (the product `15e6 * 1e-15` is one bit off)
     let t = NetChanges::transient(&seen, "StampBench.t");
     let fifteen = t.iter().find(|(at, _)| *at == 15 * NS);
-    assert_eq!(fifteen, Some(&(15 * NS, CarrierBytes::real((15 * NS) as f64 * TICK))), "t at 15 ns: {t:?}");
+    assert_eq!(fifteen, Some(&(15 * NS, CarrierBytes::real(15e-9))), "t at 15 ns: {t:?}");
     // `is_static()` is true in the equilibrium solve and false at a transient instant: `s`
     // starts at its initial value, false, and the clock's initial value is a change at (0, 0), so
     // the reaction commits true there; its first change in the transient (2.5 ns) commits false

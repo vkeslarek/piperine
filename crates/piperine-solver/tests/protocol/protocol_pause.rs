@@ -271,7 +271,7 @@ fn settle_commits_wait_for_the_first_point_after_the_stop() {
         [
             Call::Attempt { to: 1.0, landing: false },
             Call::LandSettleCommits(2),
-            Call::Deliver(vec![held], Restart::Integrator),
+            Call::Deliver(vec![held], Restart::IntegratorSettled),
             // the step that arrives at the first time point after the old stop reads the commit
             Call::Attempt { to: 2.0, landing: true },
             Call::LandSettleCommits(4),

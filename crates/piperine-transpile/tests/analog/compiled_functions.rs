@@ -12,7 +12,7 @@ use piperine_abi::shape::view::ShapeView;
 use piperine_abi::verify::VerifyVerdict;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, ValueEnvironment, FunctionId, BuildFunctionSpec, IrBuilder,
-    Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType,
+    Local, ValueMethod, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType,
 };
 use piperine_parity::compiled::PreparedReads;
 use piperine_transpile::Transpiler;
@@ -206,7 +206,7 @@ impl Names {
     }
 
     fn param(name: &str, default: f64, line: u32) -> BodyParam {
-        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(default))), check: None, check_label: None, structural: false, source: Default::default(), origin: Self::at(line) }
+        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(default))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: Self::at(line) }
     }
 
     fn port(name: &str, nature: piperine_ir::NatureId) -> BodyNode {
@@ -279,7 +279,7 @@ impl Names {
         let s3 = e.builder.statement(Statement::Let { local: 3, initial_value: init });
         let (l, milli) = (e.local(3), e.real(1e-3));
         let m = e.binary(BinaryOp::Mul, l, milli);
-        let ex = e.math(MathFn::Exp, m);
+        let ex = e.math(ValueMethod::Exp, m);
         let p = e.param(2);
         let init = e.binary(BinaryOp::Mul, ex, p);
         let s4 = e.builder.statement(Statement::Let { local: 4, initial_value: init });
@@ -330,11 +330,11 @@ impl Names {
         let init = e.binary(BinaryOp::Mul, p, call);
         let let_nvt = e.builder.statement(Statement::Let { local: nvt, initial_value: init });
         let (l, l2, two) = (e.local(nvt), e.local(nvt), e.real(2.0));
-        let root = e.math(MathFn::Sqrt, two);
+        let root = e.math(ValueMethod::Sqrt, two);
         let p = e.param(is);
         let denom = e.binary(BinaryOp::Mul, root, p);
         let ratio = e.binary(BinaryOp::Div, l2, denom);
-        let ln = e.math(MathFn::Ln, ratio);
+        let ln = e.math(ValueMethod::Ln, ratio);
         let init = e.binary(BinaryOp::Mul, l, ln);
         let let_vcrit = e.builder.statement(Statement::Let { local: vcrit, initial_value: init });
         let x = e.probe(Terminal::Node(0), Terminal::Node(1));
@@ -346,7 +346,7 @@ impl Names {
         let let_vd = e.builder.statement(Statement::Let { local: vd, initial_value: init });
         let (p, v, nv) = (e.param(is), e.local(vd), e.local(nvt));
         let ratio = e.binary(BinaryOp::Div, v, nv);
-        let ex = e.math(MathFn::Exp, ratio);
+        let ex = e.math(ValueMethod::Exp, ratio);
         let one = e.real(1.0);
         let minus = e.binary(BinaryOp::Sub, ex, one);
         let init = e.binary(BinaryOp::Mul, p, minus);
@@ -386,7 +386,8 @@ fn msl_names_that_equal_generated_names_compile_and_pass_verify_partials() {
     Names::limiter(&mut b);
     let top = Devices::alone(&mut b, rt, "R", 1, vec![1000.0, 2.0, 0.5, 7.0, 0.25, 3.0]);
     let ir = b.finish(top);
-    let source = Transpiler::new(std::sync::Arc::new(ir.clone())).and_then(|t| t.source()).unwrap_or_else(|e| panic!("{e}"));
+    // the lines below are the dual numbers' printer's, which has the two evaluations the printer's names name
+    let source = Transpiler::new(std::sync::Arc::new(ir.clone())).and_then(|t| t.with_dual_partials().source()).unwrap_or_else(|e| panic!("{e}"));
 
     // the MSL names print as written, a name ending in `_` or reserved takes one more `_`, and the
     // printer's own names end in one `_`: `self`/`self_`, `cx`/`cx_`, the param `temperature`

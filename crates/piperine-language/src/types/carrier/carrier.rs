@@ -82,15 +82,6 @@ impl CarrierTyping<'_, '_> {
     fn carried_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         let node = self.state.design.type_node(ty).clone();
         let file = self.state.design.declaration_data(node.owner).file;
-        if let PomResolution::Declaration(d) = self.state.design.type_resolution(ty)
-            && matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_))
-            && !self.expressions().derives(d, crate::pom::LanguageItem::Repr)
-            && self.state.traits.hand_written_repr(&CheckedType::enumeration(d)).is_none()
-        {
-            let name = self.state.design.declaration_data(d).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-            self.no_repr(file, node.span, &format!("enum `{name}`"));
-            return None;
-        }
         let value = self.expressions().lower_type(ty)?;
         match &value {
             CheckedType::Event => {
@@ -283,6 +274,18 @@ impl CarrierTyping<'_, '_> {
                 Some(array.read_value())
             }
             node => Some(node),
+        }
+    }
+
+    /// Whether `expr` reads a port or a signal of a placed child (`c.p`, `c.bus.valid`, an element of one), which is none of
+    /// the module being checked. A field of a bundle of its own is not one.
+    pub(in crate::types) fn reads_a_placed_child(&mut self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Index { expression: inner, .. } => self.reads_a_placed_child(*inner),
+            BodyExpressionKind::Field { .. } if self.modules().is_field_of_a_bundle_reference(expr) => false,
+            BodyExpressionKind::Field { .. } if self.state.design.bundle_place(expr).is_some_and(|place| self.state.design.leaf_owner(place.declaration).is_some()) => false,
+            BodyExpressionKind::Field { resolution, .. } => matches!(resolution, PomResolution::Declaration(_)) || self.state.design.child_bundle_place(expr).is_some(),
+            _ => false,
         }
     }
 

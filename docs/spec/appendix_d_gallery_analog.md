@@ -268,7 +268,7 @@ digital for DeltaSigma1 {
 | `Ac`, `Noise` | Their operating point is an equilibrium solve with nothing held: they fail the same way. Run at a transient's last instant they solve no point: they are linearized around the transient's final solution and have a response (§16.4 rule 2). The response of the loop needs a periodic analysis (§16.3, G.30). |
 | Gradients | `bit` is not real: it carries no sensitivity and acts through event times only (§23.3.4). |
 
-> **Amendment.** (question 56, decided 2026-12-24 by delegation) D.5: `ac` and `noise` at a transient's last instant follow §16.4 rule 2: they are not singular there. *(PARA REVISÃO)*
+> **Amendment.** (question 56, decided 2026-12-24 by delegation) D.5: `ac` and `noise` at a transient's last instant follow §16.4 rule 2: they are not singular there.
 
 ## D.6 Switched-capacitor integrator
 

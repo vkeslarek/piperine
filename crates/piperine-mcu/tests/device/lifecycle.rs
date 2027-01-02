@@ -123,7 +123,7 @@ fn cost_under_one_tick_faults_naming_param_and_resolution() {
         let mut bench = Bench::with(vec![core]);
         let (code, message, instance) = Seen::fault(bench.start(true));
         assert_eq!((code, instance.as_str()), (McuFault::TIMING, "top.mcu"), "{param}: the fault of the core, at the start");
-        assert!(message.contains(&format!("`{param}`")) && message.contains("5e-10 s") && message.contains("resolution 1e-9 s"), "{param}: {message}");
+        assert!(message.contains(&format!("`{param}`")) && message.contains("500 ps") && message.contains("resolution 1 ns"), "{param}: {message}");
         assert!(bench.lines("top.mcu").is_empty(), "{param}: the firmware never ran");
     }
 }

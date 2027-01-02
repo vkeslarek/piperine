@@ -21,7 +21,7 @@ pub(crate) struct StatementTree;
 
 impl StatementTree {
     /// Whether `wanted` says yes of statement `root` or of one a block in its expressions holds.
-    pub(crate) fn holds(ir: &Ir, root: StatementId, wanted: impl Fn(StatementId) -> bool) -> bool {
+    pub(crate) fn holds(ir: &Ir, root: StatementId, mut wanted: impl FnMut(StatementId) -> bool) -> bool {
         let mut stmts = vec![root];
         let mut seen: HashSet<ExpressionId> = HashSet::new();
         while let Some(s) = stmts.pop() {
@@ -226,6 +226,20 @@ impl ContributionSums {
             lines.push("}".to_string());
         }
         lines
+    }
+
+    /// The choice `equation` makes for the switch branch `branch` among the texts of its equations: of its potential, of
+    /// its flow, and of no flow.
+    pub(crate) fn switched(&self, branch: u32, potential: &str, flow: &str, open: &str) -> String {
+        let received = self.branches.get(branch as usize).map(|(_, received)| *received).unwrap_or_default();
+        let mut text = String::new();
+        for (held, quantity, equation) in [(received.potential, QuantityRole::Potential, potential), (received.flow, QuantityRole::Flow, flow)] {
+            if let Some(on) = self.flag(branch, quantity).filter(|_| held) {
+                text.push_str(&format!("if {on} {{ {equation} }} else "));
+            }
+        }
+        text.push_str(&format!("{{ {open} }}"));
+        text
     }
 
     /// The value of branch `branch`'s equation term: `probe` is `x(plus) - x(minus)` and `flow`

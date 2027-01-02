@@ -174,7 +174,8 @@ impl ParamReference {
         let opening = format!("pub module {module}(");
         let mut rows = Vec::new();
         let mut documentation: Vec<String> = Vec::new();
-        for line in text.lines().skip_while(|line| !line.starts_with(&opening)).skip(1).take_while(|line| *line != "}") {
+        for line in Self::whole_declarations(text.lines().skip_while(|line| !line.starts_with(&opening)).skip(1).take_while(|line| *line != "}")) {
+            let line = line.as_str();
             if let Some(words) = line.strip_prefix("    ///") {
                 documentation.push(words.trim().to_string());
                 continue;
@@ -185,6 +186,24 @@ impl ParamReference {
             documentation.clear();
         }
         rows
+    }
+
+    /// The lines of a module, a declaration the formatter wrapped at its `where` made one line again, up to its `;`.
+    fn whole_declarations<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<String> {
+        let mut whole: Vec<String> = Vec::new();
+        let mut open = false;
+        for line in lines {
+            match whole.last_mut() {
+                Some(declaration) if open => {
+                    declaration.push(' ');
+                    declaration.push_str(line.trim());
+                }
+                _ => whole.push(line.to_string()),
+            }
+            let opens_a_condition = line.starts_with("    ") && !line.trim_start().starts_with("//") && line.contains(" where ");
+            open = (open || opens_a_condition) && !line.ends_with(';');
+        }
+        whole
     }
 
     /// The row of the param declared on `line` with the text `documentation`, or `None` when the line declares none.

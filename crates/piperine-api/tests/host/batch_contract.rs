@@ -22,9 +22,9 @@ impl ContractRun {
     /// The session of `overrides` on the fixture `name`, each of `values` a param and its text.
     fn session(name: &str, overrides: &RequestOverrides, values: &[(&str, &str)]) -> Result<Session, Failure> {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
-        let param_texts = values.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect();
+        let params = values.iter().map(|(path, text)| (path.to_string(), piperine_api::HostValue::Text(text.to_string()))).collect();
         let project = Project::file(&file)?;
-        let spec = project.request(None, &RequestOverrides { param_texts, ..overrides.clone() })?;
+        let spec = project.request(None, &RequestOverrides { params, ..overrides.clone() })?;
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
 
@@ -130,7 +130,7 @@ fn the_fixtures_of_a_family_and_of_a_structure_run_alone() {
     // a param of the top, by its bare name and in full
     for (path, text, sections) in [("sections", "2", 2.0), ("sections", "3", 3.0), ("Ladder.sections", "4", 4.0)] {
         let mut session = ContractRun::session("batch_ladder.msl", &rest, &[(path, text)]).unwrap_or_else(|f| panic!("{text}: {f}"));
-        let structural = session.metadata().params.iter().any(|param| param.path == "Ladder.sections" && param.structural);
+        let structural = session.metadata().params.iter().any(|param| param.path == "Ladder.sections" && param.structure == piperine_api::ParamStructure::Whole);
         assert!(structural, "`sections` chooses the structure");
         let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{text}: {f}"));
         let point = Point::new("batch_ladder", "v(out)", Coordinate::OperatingPoint);

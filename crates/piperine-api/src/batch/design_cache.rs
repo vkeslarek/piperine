@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use super::BatchOptions;
 use super::point::{BatchPoint, StructuralValues};
+use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::request::RunSpec;
@@ -14,17 +16,21 @@ pub(crate) struct DesignCache {
     base: CompiledDesign,
     /// By the structural values that ask it (`StructuralValues::key`): the base, a design built for them, or why none was.
     known: BTreeMap<Vec<(String, String)>, Result<CompiledDesign, Arc<Failure>>>,
+    /// The token of the batch.
+    cancel: Option<CancelToken>,
 }
 
 impl DesignCache {
-    /// The cache that knows `base` alone.
-    pub(crate) fn new(base: &CompiledDesign) -> DesignCache {
-        DesignCache { base: base.clone(), known: BTreeMap::new() }
+    /// The cache of a batch run by `options`, that knows `base` alone.
+    pub(crate) fn new(base: &CompiledDesign, options: &BatchOptions) -> DesignCache {
+        DesignCache { base: base.clone(), known: BTreeMap::new(), cancel: options.cancel.clone() }
     }
 
     /// The design of `point`: the base when the point sets no structural param to another value, else the one built for those
     /// values, built now when it is the first point to have them. A build that failed is not tried again: it is the
     /// `Failure::Structure` of every point with those values, or their `E0802` when a `where` of the design refused them.
+    /// `Failure::Cancelled` when the batch was cancelled by the end of the build, however it ended: an interrupt of the terminal
+    /// reaches the compiler too, which dies of it, and that says nothing of the design.
     pub(crate) fn design(&mut self, spec: &RunSpec, point: &BatchPoint) -> Result<CompiledDesign, Failure> {
         let structural = StructuralValues::of(self.base.ir(), &point.values)?;
         if structural.is_empty() {
@@ -35,6 +41,9 @@ impl DesignCache {
             Some(known) => known.clone(),
             None => {
                 let made = self.make(spec, &structural)?;
+                if [&self.cancel, &spec.options.cancel].into_iter().flatten().any(CancelToken::is_cancelled) {
+                    return Err(Failure::Cancelled);
+                }
                 self.known.insert(key.clone(), made.clone());
                 made
             }
@@ -84,11 +93,11 @@ mod tests {
         fn built(texts: &[(&str, &str)]) -> Ladder {
             let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/batch_ladder.msl");
             let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-            let param_texts = texts.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect();
-            let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], param_texts, ..RequestOverrides::default() };
+            let params = texts.iter().map(|(path, text)| (path.to_string(), HostValue::Text(text.to_string()))).collect();
+            let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], params, ..RequestOverrides::default() };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let base = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-            Ladder { spec, cache: DesignCache::new(&base) }
+            Ladder { spec, cache: DesignCache::new(&base, &BatchOptions::default()) }
         }
 
         /// The volts of `out` at the point that sets `values`, on the design the cache gives it.
@@ -131,6 +140,13 @@ mod tests {
             let volts = ladder.volts(Ladder::sections(HostValue::Integer(3)));
             Ladder::assert_sections(volts, 3.0);
         }
+        assert_eq!(ladder.builds(), 1);
+        // a build the cancel overtakes is no result, and no structure known from then on
+        let cancelled = CancelToken::new();
+        cancelled.cancel();
+        ladder.cache.cancel = Some(cancelled);
+        let point = BatchPoint { index: 0, values: Ladder::sections(HostValue::Integer(4)) };
+        assert!(matches!(ladder.cache.design(&ladder.spec, &point), Err(Failure::Cancelled)));
         assert_eq!(ladder.builds(), 1);
     }
 

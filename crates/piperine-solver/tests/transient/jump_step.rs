@@ -6,6 +6,7 @@
 //! under a restart): an ideal 1 V step read by an RC, and the three ways that step's own estimate
 //! can go (within the tolerance, over it, over it at the floor).
 
+use piperine_device_fixtures::scheduled::ScheduledRun;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
@@ -77,12 +78,9 @@ impl JumpCircuit {
         );
         CircuitBuilding::add_resistor(&mut builder, "r1", resistance, &source, &output);
         CircuitBuilding::add_capacitor(&mut builder, "c1", capacitance, &output, &ground);
-        let mut circuit = builder.build().expect("build");
-        let mut solver = circuit.transient(options, AnalysisContext::default()).expect("tran");
-        if raised {
-            solver.schedule_write(JUMP_AT, "code", ParamValue::Bool(true));
-        }
-        (solver.solve().expect("solve"), output)
+        let circuit = builder.build().expect("build");
+        let writes = if raised { vec![(JUMP_AT, ScheduledRun::write("code", ParamValue::Bool(true)))] } else { Vec::new() };
+        (ScheduledRun::run(circuit, options, writes).0.expect("solve"), output)
     }
 }
 

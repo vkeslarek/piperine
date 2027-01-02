@@ -29,179 +29,266 @@ use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The elementary charge of HiSIM [C] (`C_QE`, `hsmhv2evalenv.h`).
 const C_QE: f64 = 1.6021918e-19;
+
 /// The Boltzmann constant of HiSIM [J/K] (`C_KB`, `hsmhv2evalenv.h`).
 const C_KB: f64 = 1.3806226e-23;
+
 /// The permittivity of silicon [F/m] (`C_ESI`, `hsmhv2evalenv.h`).
 const C_ESI: f64 = 1.034943e-10;
+
 /// The permittivity of silicon dioxide [F/m] (`C_EOX`, `hsmhv2evalenv.h`).
 const C_EOX: f64 = 3.453133e-11;
+
 /// The permittivity of vacuum [F/m] (`C_VAC`, `hsmhv2evalenv.h`).
 const C_VAC: f64 = 8.8541878e-12;
+
 /// `q / kT` at 300 K [1/V] (`C_b300`, `hsmhv2evalenv.h`).
 const C_B300: f64 = 3.868283e+01;
+
 /// The intrinsic carrier density at 300 K [1/m^3] (`C_Nin0`, `hsmhv2evalenv.h`).
 const C_NIN0: f64 = 1.04e+16;
+
 /// The machine epsilon of a double (`C_EPS_M`, `hsmhv2evalenv.h`).
 const C_EPS_M: f64 = 2.2204460492503131e-16;
+
 /// The threshold of an exponent below which a tunnelling or GIDL current is zero (`EXP_THR`, `hsmhv2evalenv.h`).
 const EXP_THR: f64 = 34.0;
+
 /// `sqrt(2)` (`C_SQRT_2`, `hsmhv2evalenv.h`).
 const C_SQRT_2: f64 = 1.414213562373095e+00;
+
 /// One third (`C_1o3`, `hsmhv2evalenv.h`).
 const C_1O3: f64 = 3.333333333333333e-01;
+
 /// Two thirds (`C_2o3`, `hsmhv2evalenv.h`).
 const C_2O3: f64 = 6.666666666666667e-01;
+
 /// `2^(1/3)` (`C_2p_1o3`, `hsmhv2evalenv.h`).
 const C_2P_1O3: f64 = 1.259921049894873e+00;
+
 /// Pi (`C_Pi`, `hsmhv2evalenv.h`).
 const C_PI: f64 = 3.141592653589793;
+
 /// Pi / 2 (`C_Pio2`, `hsmhv2evalenv.h`).
 const C_PIO2: f64 = 1.570796326794897;
+
 /// Square metres to square centimetres (`C_m2cm_p2`, `hsmhv2evalenv.h`).
 const C_M2CM_P2: f64 = 1.0e4;
+
 /// Metres to micrometres (`C_m2um`, `hsmhv2evalenv.h`).
 const C_M2UM: f64 = 1.0e6;
+
 /// Metres to centimetres (`C_m2cm`, `hsmhv2set.c` 69, `hsmhv2temp.c` 95).
 const C_M2CM: f64 = 1.0e2;
+
 /// Cubic centimetres to cubic metres, the factor of a density given per cm^3 (`C_cm2m_p3`, `hsmhv2set.c` 70).
 const C_CM2M_P3: f64 = 1.0e-6;
+
 /// Centimetres to metres (`C_cm2m`, `hsmhv2eval.c` 468).
 const C_CM2M: f64 = 1.0e-2;
+
 /// The least drain current that defines the lateral field `Ec` [A] (`C_IDD_MIN`, `hsmhv2eval.c` 132).
 const C_IDD_MIN: f64 = 1.0e-15;
+
 /// The relative smoothing width of the substrate depletion of the drift region (`C_sub_delta`, `hsmhv2eval.c` 133).
 const C_SUB_DELTA: f64 = 0.1;
+
 /// The smoothing width of the undepleted drift thickness [m] (`C_sub_delta2`, `hsmhv2eval.c` 134).
 const C_SUB_DELTA2: f64 = 1.0e-9;
+
 /// The smoothing constant of the drain-bulk factor of GIDL [V^3] (`C_gidl_delta`, `hsmhv2eval.c` 135).
 const C_GIDL_DELTA: f64 = 0.5;
+
 /// The least relative resistance after its temperature update (`C_rdtemp_min`, `hsmhv2temp_eval.h` 59).
 const C_RDTEMP_MIN: f64 = 5.0e-3;
+
 /// The smoothing width of that floor (`C_rdtemp_dlt`, `hsmhv2temp_eval.h` 60).
 const C_RDTEMP_DLT: f64 = 1.0e-2;
+
 /// The least thermal resistance the load stamps [K/W] (`C_RTH_MIN`, `hsmhv2ld.c` 313).
 const C_RTH_MIN: f64 = 1.0e-4;
+
 /// The relative smoothing width of the self-heating power ceiling (`SHE_MAX_dlt`, `hsmhv2ld.c` 311).
 const SHE_MAX_DLT: f64 = 0.1;
+
 /// The step beyond which a temperature rise is damped logarithmically [K] (`LIM_TOL`, `hsmhv2ld.c` 366).
 const LIM_TOL: f64 = 1.0;
+
 /// The iteration limit of the source-end potential (`lp_s0_max`, `hsmhv2eval.c` 484).
 const LP_S0_MAX: i32 = 20;
+
 /// The iteration limit of the drain-end potential (`lp_sl_max`, `hsmhv2eval.c` 485).
 const LP_SL_MAX: i32 = 40;
+
 /// The iteration limit of the depletion-mode potentials (`lp_se_max`, `hsmhv2eval.c` 486).
 const LP_SE_MAX: i32 = 150;
+
 /// The largest Newton step of a surface potential [V] (`dP_max`, `hsmhv2eval.c` 488).
 const DP_MAX: f64 = 0.1;
+
 /// The convergence tolerance of a surface potential [V] (`ps_conv`, `hsmhv2eval.c` 489).
 const PS_CONV: f64 = 1.0e-12;
+
 /// The second convergence tolerance of a surface potential [V] (`ps_conv2`, `hsmhv2eval.c` 490).
 const PS_CONV2: f64 = 1.0e-10;
+
 /// The convergence tolerance of the residual of a surface-potential equation [V] (`gs_conv`, `hsmhv2eval.c` 493).
 const GS_CONV: f64 = 1.0e-8;
+
 /// The boundary of the depletion zone D1 in `beta (Ps - Vbs)` (`znbd3`, `hsmhv2eval.c` 495).
 const ZNBD3: f64 = 3.0;
+
 /// The boundary of the depletion zone D2 in `beta (Ps - Vbs)` (`znbd5`, `hsmhv2eval.c` 496).
 const ZNBD5: f64 = 5.0;
+
 /// `sqrt(2) / 108`, the coefficient of the zone-D1 guess (`cn_nc3`, `hsmhv2eval.c` 497).
 const CN_NC3: f64 = C_SQRT_2 / 108.0;
+
 /// The first coefficient of the 5-degree polynomial of `sqrt(Chi - 1)` (`cn_nc51`, `hsmhv2eval.c` 499).
 const CN_NC51: f64 = 0.707106781186548;
+
 /// The second coefficient of that polynomial (`cn_nc52`, `hsmhv2eval.c` 500).
 const CN_NC52: f64 = -0.117851130197758;
+
 /// The third coefficient of that polynomial (`cn_nc53`, `hsmhv2eval.c` 501).
 const CN_NC53: f64 = 0.0178800506338833;
+
 /// The fourth coefficient of that polynomial (`cn_nc54`, `hsmhv2eval.c` 502).
 const CN_NC54: f64 = -0.00163730162779191;
+
 /// The fifth coefficient of that polynomial (`cn_nc55`, `hsmhv2eval.c` 503).
 const CN_NC55: f64 = 6.36964918866352e-5;
+
 /// The third-order coefficient of the polynomial of the inversion term (`cn_im53`, `hsmhv2eval.c` 506).
 const CN_IM53: f64 = 2.9693154855770998e-1;
+
 /// The fourth-order coefficient of that polynomial (`cn_im54`, `hsmhv2eval.c` 507).
 const CN_IM54: f64 = -7.0536542840097616e-2;
+
 /// The fifth-order coefficient of that polynomial (`cn_im55`, `hsmhv2eval.c` 508).
 const CN_IM55: f64 = 6.1152888951331797e-3;
+
 /// The smoothing width of the initial source-end potential [V] (`c_ps0ini_2`, `hsmhv2eval.c` 510).
 const C_PS0INI_2: f64 = 8.0e-4;
+
 /// The relative margin of the initial drain-end potential (`c_pslini_1`, `hsmhv2eval.c` 511).
 const C_PSLINI_1: f64 = 0.3;
+
 /// The smoothing width of the initial drain-end potential [V] (`c_pslini_2`, `hsmhv2eval.c` 512).
 const C_PSLINI_2: f64 = 3.0e-2;
+
 /// The least `Vg - Vth` of a conducting channel [V] (`VgVt_small`, `hsmhv2eval.c` 514).
 const VGVT_SMALL: f64 = 1.0e-12;
+
 /// Ten machine epsilons (`epsm10`, `hsmhv2eval.c` 518).
 const EPSM10: f64 = 10.0 * C_EPS_M;
+
 /// A small positive number (`small`, `hsmhv2eval.c` 519).
 const SMALL: f64 = 1.0e-25;
+
 /// A second small positive number (`small2`, `hsmhv2eval.c` 520).
 const SMALL2: f64 = 1.0e-12;
+
 /// `exp(2)` (`c_exp_2`, `hsmhv2eval.c` 521).
 const C_EXP_2: f64 = 7.38905609893065;
+
 /// The argument above which an exponential is formed from the potential itself (`large_arg`, `hsmhv2eval.c` 522).
 const LARGE_ARG: f64 = 80.0;
+
 /// The smoothing constant of the short-channel threshold shift [V^2] (`vth_dlt`, `hsmhv2eval.c` 465).
 const VTH_DLT: f64 = 1.0e-3;
+
 /// The scale of the smoothing of the gate tunnelling factor [V] (`cclmmdf`, `hsmhv2eval.c` 467).
 const CCLMMDF: f64 = 1.0e-1;
+
 /// The smoothing width of the quantum-mechanical oxide correction [V] (`qme_dlt`, `hsmhv2eval.c` 469).
 const QME_DLT: f64 = 1.0e-9 * C_CM2M;
+
 /// The smoothing width of the floor of the drift resistance [ohm m] (`rdsl2_dlt`, `hsmhv2eval.c` 470).
 const RDSL2_DLT: f64 = 10.0e-3 * C_CM2M;
+
 /// The smoothing width of the ceiling of the drift resistance [ohm m] (`rdsu2_dlt`, `hsmhv2eval.c` 471).
 const RDSU2_DLT: f64 = 50.0e-6 * C_CM2M;
+
 /// The smoothing width of the bulk factor of the drift resistance (`rdsz_dlt`, `hsmhv2eval.c` 472).
 const RDSZ_DLT: f64 = 0.1e-3 * C_CM2M;
+
 /// The smoothing width of the GIDL field [V/m] (`eef_dlt`, `hsmhv2eval.c` 474).
 const EEF_DLT: f64 = 1.0e-2 / C_CM2M;
+
 /// The smoothing width of the STI potential (`sti2_dlt`, `hsmhv2eval.c` 475).
 const STI2_DLT: f64 = 2.0e-3;
+
 /// The smoothing width of the poly depletion (`pol_dlt`, `hsmhv2eval.c` 476).
 const POL_DLT: f64 = 5.0e-2;
+
 /// The smoothing width of the STI threshold [V] (`psisti_dlt`, `hsmhv2eval.c` 478).
 const PSISTI_DLT: f64 = 5.0e-3;
+
 /// The ceiling of the poly depletion [V] (`pol_b`, `hsmhv2eval.c` 669).
 const POL_B: f64 = 1.0;
+
 /// The smoothing width of the tunnelling field [V/m] (`igate_dlt`, `hsmhv2eval.c` 679).
 const IGATE_DLT: f64 = 1.0e-2 / C_CM2M;
+
 /// The smoothing constant of the GIDL drain voltage [V] (`gidlvds_dlt`, `hsmhv2eval.c` 680).
 const GIDLVDS_DLT: f64 = 1.0e-5;
+
 /// The curvature of the GIDL drain voltage [1/V] (`gidla`, `hsmhv2eval.c` 681).
 const GIDLA: f64 = 100.0;
+
 /// `sqrt(15)` (`c_sqrt_15`, `hsmhv2eval.c` 802).
 const C_SQRT_15: f64 = 3.872983346207417e0;
+
 /// The relative threshold of the induced gate noise (`Cox_small`, `hsmhv2eval.c` 803).
 const COX_SMALL: f64 = 1.0e-6;
+
 /// `16 / 135` (`c_16o135`, `hsmhv2eval.c` 804).
 const C_16O135: f64 = 1.185185185185185e-1;
+
 /// The smoothing width of the source/drain resistance factor (`delta_rd`, `hsmhv2eval.c` 873).
 const DELTA_RD: f64 = 10e-3 * C_CM2M;
+
 /// The bound, in units of `small2`, below which the source/drain resistance power law is a parabola (`Ra_N`, `hsmhv2eval.c` 874).
 const RA_N: f64 = 20.0;
+
 /// The least resistance of a terminal [ohm] (`Res_min`, `hsmhv2eval.c` 875, `hsmhv2eval_rdrift.c` 265).
 const RES_MIN: f64 = 1.0e-4;
+
 /// The ceiling of the internal bulk-source voltage before its temperature limits [V] (`Vbs_max`, `hsmhv2eval.c` 524).
 const VBS_MAX_START: f64 = 0.8;
+
 /// The bulk-source voltage above which it is clamped [V] (`Vbs_bnd`, `hsmhv2eval.c` 525).
 const VBS_BND_START: f64 = 0.4;
+
 /// The relative floor of the depletion-mode drain potential (`DEPQFN3`, `hsmhv2eval_dep.h` 172).
 const DEPQFN3: f64 = 0.3;
+
 /// The smoothing width of the depletion-mode drain potential (`DEPQFN_dlt`, `hsmhv2eval_dep.h` 173).
 const DEPQFN_DLT: f64 = 2.0;
+
 /// The smoothing width of the depletion-mode current charge [V] (`Ps_delta`, `hsmhv2eval_dep.h` 174).
 const PS_DELTA: f64 = 0.06;
+
 /// The reference potential of the depletion-mode drift charge [V] (`Ps_delta0`, `hsmhv2eval_dep.h` 175).
 const PS_DELTA0: f64 = 0.10;
+
 /// The smoothing width of the depletion-mode bulk potential [V] (`sm_delta`, `hsmhv2eval_dep.h` 418).
 const SM_DELTA: f64 = 0.12;
+
 /// A very small number of the temperature update (`small`, `hsmhv2temp.c` 119, `hsmhv2eval_rdrift.c` 225,
 /// `hsmhv2temp_eval_dio.h`).
 const TINY: f64 = 1.0e-50;
+
 /// The smoothing width of `rd23` [ohm m] (`dlt_rd23`, `hsmhv2temp.c` 120).
 const DLT_RD23: f64 = 1.0e-6 / C_M2CM;
+
 /// The least resistance of a gate contact before its inverse [ohm] (`hsmhv2temp.c` 360).
 const GATE_RESISTANCE_FLOOR: f64 = 1.0e-3;
+
 /// The least body resistance before its inverse [ohm] (`hsmhv2temp.c` 412-418).
 const BODY_RESISTANCE_FLOOR: f64 = 1.0e-3;
+
 /// The least time constant of the NQS charges [s] (`hsmhv2ld.c` 1591-1596).
 const NQS_TAU_FLOOR: f64 = 1.0e-18;
 
@@ -327,9 +414,7 @@ fn smooth_upper_polynomial(x: f64, xmax: f64) -> (f64, f64) {
 /// `hsmhv2eval.c` 423-434; see `std/spice/NOTICE`.
 fn symmetric_addition(x: f64, add0: f64) -> f64 {
     let t = 2.0 * x / add0;
-    let series = 1.0
-        + t * ((1.0 / 2.0)
-            + t * ((1.0 / 6.0) + t * ((1.0 / 24.0) + t * ((1.0 / 120.0) + t * ((1.0 / 720.0) + t * (1.0 / 5040.0))))));
+    let series = 1.0 + t * ((1.0 / 2.0) + t * ((1.0 / 6.0) + t * ((1.0 / 24.0) + t * ((1.0 / 120.0) + t * ((1.0 / 720.0) + t * (1.0 / 5040.0))))));
     add0 / series
 }
 
@@ -562,7 +647,11 @@ fn threshold(input: ThresholdInput) -> Threshold {
     };
     // 1547-1571: the symmetry term
     let vzadd_raw = symmetric_addition(vbscl_slope * input.vds / 2.0, input.vzadd0);
-    let vzadd = if vzadd_raw < PS_CONV { PS_CONV } else { vzadd_raw };
+    let vzadd = if vzadd_raw < PS_CONV {
+        PS_CONV
+    } else {
+        vzadd_raw
+    };
     let vbsz = vbscl + vzadd;
     let vdsz = input.vds + 2.0 * vzadd;
     let vgsz = input.vgs + vzadd;
@@ -582,10 +671,18 @@ fn threshold(input: ThresholdInput) -> Threshold {
         let t2 = smooth_zero(t5, QME_DLT) + SMALL;
         let t3 = 1.0 / t2;
         let t6 = t5 - input.vgs + input.vfb;
-        let t4 = if t6 > 2.0 * vthq.abs() { t6 } else { 2.0 * vthq.abs() };
+        let t4 = if t6 > 2.0 * vthq.abs() {
+            t6
+        } else {
+            2.0 * vthq.abs()
+        };
         let t2 = smooth_upper(t3, 1.0 / t4, QME_DLT);
         let dtox = input.qme1 * t2 + input.qme3;
-        if dtox * 1.0e12 < input.tox0 { 0.0 } else { dtox }
+        if dtox * 1.0e12 < input.tox0 {
+            0.0
+        } else {
+            dtox
+        }
     } else {
         0.0
     };
@@ -602,7 +699,11 @@ fn threshold(input: ThresholdInput) -> Threshold {
     let t2 = (t1 * t1 + 4.0 * 0.95 * pb20b * 1.0e-3).sqrt();
     let t3 = 0.95 * pb20b - 0.5 * (t1 + t2);
     let pbsum_base = pb20b - t3;
-    let pbsum = if input.codep != 0 { pbsum_base + input.depeta * vdsz } else { pbsum_base };
+    let pbsum = if input.codep != 0 {
+        pbsum_base + input.depeta * vdsz
+    } else {
+        pbsum_base
+    };
     let sqrt_pbsum = pbsum.sqrt();
     // 1794-1885: the pocket
     let dvth_lp = if input.lp != 0.0 {
@@ -675,7 +776,16 @@ fn threshold(input: ThresholdInput) -> Threshold {
 /// The surface potential of the accumulation zone, solved analytically: the cubic root `Chi` of the charge balance,
 /// bounded below by `Ps0_min` (`hsmhv2eval.c` 2061-2189). From ngspice-47 `hsmhv2eval.c` 2061-2189; see
 /// `std/spice/NOTICE`.
-fn accumulation_potential(vgp: f64, vbscl: f64, beta: f64, beta_inv: f64, cox: f64, cnst0: f64, fac1: f64, vgs_min: f64) -> f64 {
+fn accumulation_potential(
+    vgp: f64,
+    vbscl: f64,
+    beta: f64,
+    beta_inv: f64,
+    cox: f64,
+    cnst0: f64,
+    fac1: f64,
+    vgs_min: f64,
+) -> f64 {
     let ps0_min = 2.0 * beta_inv * (-vgs_min / fac1).ln();
     let tx = beta * (vgp - vbscl);
     let ty = cox / (beta * cnst0);
@@ -700,10 +810,25 @@ fn accumulation_potential(vgp: f64, vbscl: f64, beta: f64, beta_inv: f64, cox: f
 /// `Ps0_iniA`, its zone-D1 cubic refinement, and above threshold the inversion bound `Ps0_iniB` (`hsmhv2eval.c`
 /// 2263-2382; the guess from the previous iterate, `copprv`, is not restated). From ngspice-47 `hsmhv2eval.c` 2263-2382;
 /// see `std/spice/NOTICE`.
-fn source_potential_guess(vgp: f64, vbscl: f64, vgs: f64, vth: f64, beta: f64, beta_inv: f64, beta2: f64, fac1: f64, cnst1: f64, cnst_coxi: f64) -> (f64, f64) {
+fn source_potential_guess(
+    vgp: f64,
+    vbscl: f64,
+    vgs: f64,
+    vth: f64,
+    beta: f64,
+    beta_inv: f64,
+    beta2: f64,
+    fac1: f64,
+    cnst1: f64,
+    cnst_coxi: f64,
+) -> (f64, f64) {
     let fac1p2 = fac1 * fac1;
     let tx = 1.0 + 4.0 * (beta * (vgp - vbscl) - 1.0) / (fac1p2 * beta2);
-    let tx = if tx >= EPSM10 { tx } else { EPSM10 };
+    let tx = if tx >= EPSM10 {
+        tx
+    } else {
+        EPSM10
+    };
     let ps0_ini_a = vgp + fac1p2 * beta * 0.5 * (1.0 - tx.sqrt());
     let chi = beta * (ps0_ini_a - vbscl);
     let (ps0_ini, psl_lim) = if chi < ZNBD3 {
@@ -727,7 +852,14 @@ fn source_potential_guess(vgp: f64, vbscl: f64, vgs: f64, vth: f64, beta: f64, b
         (smooth_upper(ps0_ini_a, ps0_ini_b, C_PS0INI_2), ps0_ini_a)
     };
     let floor = vbscl + PS_CONV / 2.0;
-    (if ps0_ini < floor { floor } else { ps0_ini }, psl_lim)
+    (
+        if ps0_ini < floor {
+            floor
+        } else {
+            ps0_ini
+        },
+        psl_lim,
+    )
 }
 
 /// Where a Newton iteration of a surface potential stops: the potential and the terms of the Poisson equation the
@@ -770,7 +902,11 @@ fn depletion_polynomial(chi: f64) -> (f64, f64) {
 /// From ngspice-47 `hsmhv2eval.c` 2445-2452; see `std/spice/NOTICE`.
 fn clamped_step(residual: f64, slope: f64, potential: f64) -> f64 {
     let step = -residual / slope;
-    let largest = 0.5 * DP_MAX * (1.0 + if 1.0 >= potential.abs() { 1.0 } else { potential.abs() });
+    let largest = 0.5 * DP_MAX * (1.0 + if 1.0 >= potential.abs() {
+        1.0
+    } else {
+        potential.abs()
+    });
     if step.abs() > largest {
         largest * sign_of(step)
     } else {
@@ -834,7 +970,16 @@ fn source_potential(start: f64, vgp: f64, vbscl: f64, beta: f64, fac1: f64, cnst
 /// evaluations. `converged` is the flag the loop starts with: the C enters it with the flag of the source-end loop when
 /// `Vdseff < 0` (`goto start_of_loopl`, 2854-2858), and with 0 otherwise. From ngspice-47 `hsmhv2eval.c` 2943-3017; see
 /// `std/spice/NOTICE`.
-fn drain_potential(start: f64, converged: bool, vgp: f64, vbscl: f64, vds: f64, beta: f64, fac1: f64, cnst1: f64) -> SurfaceIteration {
+fn drain_potential(
+    start: f64,
+    converged: bool,
+    vgp: f64,
+    vbscl: f64,
+    vds: f64,
+    beta: f64,
+    fac1: f64,
+    cnst1: f64,
+) -> SurfaceIteration {
     let exp_bvbs_vds = (beta * (vbscl - vds)).exp();
     let psl = start;
     let chi = 0.0;
@@ -1146,7 +1291,15 @@ fn saturation_voltage(noqi: bool, vgvt: f64, fac1: f64, beta: f64, xi0p12: f64, 
 
 /// The effective drain voltage `Vds / (1 + (Vds / T10)^ddlt)^(1/ddlt)` of the drain-end potential, `T10` the smoothed
 /// saturation potential (`hsmhv2eval.c` 2782-2843). From ngspice-47 `hsmhv2eval.c` 2782-2843; see `std/spice/NOTICE`.
-fn effective_drain_voltage(vds: f64, vgp: f64, vbsz: f64, beta_inv: f64, qnsub_esi: f64, cox: f64, ddlt: f64) -> f64 {
+fn effective_drain_voltage(
+    vds: f64,
+    vgp: f64,
+    vbsz: f64,
+    beta_inv: f64,
+    qnsub_esi: f64,
+    cox: f64,
+    ddlt: f64,
+) -> f64 {
     let t2 = qnsub_esi / (cox * cox);
     let t0 = vgp - beta_inv - vbsz;
     let t9 = smooth_zero(1.0 + 2.0 / t2 * t0, 1e-3) + SMALL;
@@ -1182,7 +1335,16 @@ fn channel(th: Threshold, c: ChannelInput) -> Channel {
     let vbscl = th.vbscl;
     // 2263-2382: the initial source-end potential
     let (ps0_ini, psl_lim) = source_potential_guess(
-        vgp, vbscl, c.vgs, th.vth, beta, beta_inv, c.beta2, fac1, c.cnst1, th.cnst_coxi,
+        vgp,
+        vbscl,
+        c.vgs,
+        th.vth,
+        beta,
+        beta_inv,
+        c.beta2,
+        fac1,
+        c.cnst1,
+        th.cnst_coxi,
     );
     // 2390-2470: the source-end Newton iteration
     let source = source_potential(ps0_ini, vgp, vbscl, beta, fac1, c.cnst1);
@@ -1193,12 +1355,20 @@ fn channel(th: Threshold, c: ChannelInput) -> Channel {
     let qn0 = cnst0 * source.inversion / (source.root + xi0p12);
     // 2637-2703: zones D1, D2 and D3
     let zone = if source.chi < ZNBD5 {
-        if source.chi < ZNBD3 { 1 } else { 2 }
+        if source.chi < ZNBD3 {
+            1
+        } else {
+            2
+        }
     } else {
         3
     };
     let tx = (source.chi - ZNBD3) / (ZNBD5 - ZNBD3);
-    let fd2 = if zone == 2 { tx * tx * tx * (10.0 + tx * (-15.0 + tx * 6.0)) } else { 0.0 };
+    let fd2 = if zone == 2 {
+        tx * tx * tx * (10.0 + tx * (-15.0 + tx * 6.0))
+    } else {
+        0.0
+    };
     // 2710-2773: VgVt and the zone without inversion charge
     let vgvt = qn0 * cox_inv;
     if vgvt <= VGVT_SMALL {
@@ -1241,10 +1411,24 @@ fn channel(th: Threshold, c: ChannelInput) -> Channel {
     let (psl_start, start_converged) = if vdseff < 0.0 {
         (ps0, source.converged)
     } else {
-        let pds_max = if psl_lim - ps0 >= 0.0 { psl_lim - ps0 } else { 0.0 };
+        let pds_max = if psl_lim - ps0 >= 0.0 {
+            psl_lim - ps0
+        } else {
+            0.0
+        };
         let pds_ini = smooth_upper(vdseff, (1.0 + C_PSLINI_1) * pds_max, C_PSLINI_2);
-        let pds_ini = if pds_ini <= pds_max { pds_ini } else { pds_max };
-        let pds_ini = if pds_ini < 0.0 { 0.0 } else if pds_ini > vdseff { vdseff } else { pds_ini };
+        let pds_ini = if pds_ini <= pds_max {
+            pds_ini
+        } else {
+            pds_max
+        };
+        let pds_ini = if pds_ini < 0.0 {
+            0.0
+        } else if pds_ini > vdseff {
+            vdseff
+        } else {
+            pds_ini
+        };
         (ps0 + pds_ini, false)
     };
     // 2943-3131: the drain-end Newton iteration and Xil
@@ -1252,8 +1436,16 @@ fn channel(th: Threshold, c: ChannelInput) -> Channel {
     let (xil, xilp12, xilp32) = depletion_powers(drain);
     // 3137-3161: Pds
     let pds_raw = drain.potential - ps0;
-    let pds = if pds_raw < 0.0 { 0.0 } else { pds_raw };
-    let psl = if pds_raw < 0.0 { ps0 } else { drain.potential };
+    let pds = if pds_raw < 0.0 {
+        0.0
+    } else {
+        pds_raw
+    };
+    let psl = if pds_raw < 0.0 {
+        ps0
+    } else {
+        drain.potential
+    };
     let vds = c.vds;
     // 3168-3280: the current integrals
     let eta = beta / xi0 * pds;
@@ -1278,14 +1470,25 @@ fn channel(th: Threshold, c: ChannelInput) -> Channel {
         // 3296-3421: the channel-length modulation
         let ceiling = ps0 + vds - EPSM10;
         let (lred_clm, psdl) = if c.clm2 < EPSM10 && c.clm3 < EPSM10 {
-            (0.0, if psl > ceiling { ceiling } else { psl })
+            (
+                0.0,
+                if psl > ceiling {
+                    ceiling
+                } else {
+                    psl
+                },
+            )
         } else {
             let wd = c.wdpl * (psl - vbscl).sqrt();
             let t2 = c.clm3 * qn0 / wd;
             let t5 = c.clm2 * c.q_nsub + t2;
             let t4 = C_ESI / t5;
             let psdl_raw = c.clm1 * (vds + ps0) + (1.0 - c.clm1) * psl;
-            let psdl = if psdl_raw > ceiling { ceiling } else { psdl_raw };
+            let psdl = if psdl_raw > ceiling {
+                ceiling
+            } else {
+                psdl_raw
+            };
             let t6 = psdl - psl;
             let t5 = idd / (beta * qn0);
             let t10 = c.q_nsub / C_ESI;
@@ -1309,13 +1512,21 @@ fn channel(th: Threshold, c: ChannelInput) -> Channel {
         let (ty, _) = ceiling_power(1.0 - t3, 1.0, 4);
         let alpha = 1.0 - ty;
         let qinm = 1.0 + alpha * (1.0 + alpha);
-        let qidn = if 1.0 + alpha >= EPSM10 { 1.0 + alpha } else { EPSM10 };
+        let qidn = if 1.0 + alpha >= EPSM10 {
+            1.0 + alpha
+        } else {
+            EPSM10
+        };
         let qiu = C_2O3 * vgvt * qinm / qidn * cox;
         let qdnm = 0.5 + alpha;
         let qddn = qidn * qinm;
         let quot = 0.4 * qdnm / qddn;
         let qdrat_raw = 0.6 - quot;
-        let qdrat = if qdrat_raw <= 0.5 { qdrat_raw } else { 0.5 };
+        let qdrat = if qdrat_raw <= 0.5 {
+            qdrat_raw
+        } else {
+            0.5
+        };
         // 3575-3628: zone D2 blends with the source-end values
         if zone == 2 {
             let qbu_blend = fd2 * qbu + (1.0 - fd2) * qb0;
@@ -1323,8 +1534,16 @@ fn channel(th: Threshold, c: ChannelInput) -> Channel {
             (
                 fd2 * lred,
                 psdl,
-                if qbu_blend < 0.0 { 0.0 } else { qbu_blend },
-                if qiu_blend < 0.0 { 0.0 } else { qiu_blend },
+                if qbu_blend < 0.0 {
+                    0.0
+                } else {
+                    qbu_blend
+                },
+                if qiu_blend < 0.0 {
+                    0.0
+                } else {
+                    qiu_blend
+                },
                 fd2 * qdrat + (1.0 - fd2) * 0.5,
                 alpha,
             )
@@ -1335,7 +1554,11 @@ fn channel(th: Threshold, c: ChannelInput) -> Channel {
     let noqi = zone == 1;
     // 3631-3641: the channel length
     let lch_raw = c.leff - lred;
-    let lch = if lch_raw < 1.0e-9 { 1.0e-9 } else { lch_raw };
+    let lch = if lch_raw < 1.0e-9 {
+        1.0e-9
+    } else {
+        lch_raw
+    };
     // 3647-3712: the mobility without saturation
     let t4 = 1.0 + (psl - ps0) * c.ninvd;
     let eeff = (c.ndep_o_esi * qbu + c.ninv_o_esi * qiu) / t4;
@@ -1362,7 +1585,11 @@ fn channel(th: Threshold, c: ChannelInput) -> Channel {
     } else {
         0.0
     };
-    let drain_leakage = if c.gdl != 0.0 { cox * beta * c.gdl0 * th.vdsz } else { 0.0 };
+    let drain_leakage = if c.gdl != 0.0 {
+        cox * beta * c.gdl0 * th.vdsz
+    } else {
+        0.0
+    };
     let ids0 = if punch_through + drain_leakage > 0.0 {
         ids0_channel + beta_wl * pds * (punch_through + drain_leakage) * mu
     } else {
@@ -1376,7 +1603,11 @@ fn channel(th: Threshold, c: ChannelInput) -> Channel {
         } else {
             c.rd23
         };
-        let vdse_eff = if c.vdse >= 0.0 { c.vdse } else { 0.0 };
+        let vdse_eff = if c.vdse >= 0.0 {
+            c.vdse
+        } else {
+            0.0
+        };
         let t1 = if vdse_eff < RA_N * SMALL2 {
             let ra_alpha = (RA_N + 1.0).powf(c.rd21 - 1.0) * (RA_N + 1.0 - 0.5 * c.rd21 * RA_N) * SMALL2.powf(c.rd21);
             let ra_beta = 0.5 * c.rd21 * (RA_N + 1.0).powf(c.rd21 - 1.0) / RA_N * SMALL2.powf(c.rd21 - 2.0);
@@ -1604,7 +1835,15 @@ struct DepletionOnset {
 
 /// The constants of the depletion-mode potentials, `hsmhv2eval_dep.h` 178-208, for the shifted gate voltage `vgp`.
 /// From ngspice-47 `hsmhv2eval_dep.h` 178-208; see `std/spice/NOTICE`.
-fn depletion_constants(d: DepletionInput, beta: f64, cox: f64, cnst0: f64, cnst1: f64, vbscl: f64, vgp: f64) -> DepletionConstants {
+fn depletion_constants(
+    d: DepletionInput,
+    beta: f64,
+    cox: f64,
+    cnst0: f64,
+    cnst1: f64,
+    vbscl: f64,
+    vgp: f64,
+) -> DepletionConstants {
     let q_ndepm = C_QE * d.ndepm;
     let q_nsub = C_QE * d.nsub;
     let ndepm_p_nsub = d.ndepm / d.nsub;
@@ -1642,7 +1881,15 @@ fn depletion_constants(d: DepletionInput, beta: f64, cox: f64, cnst0: f64, cnst1
 /// y2]`, each component limited to 0.5 by sign when the one `limiter` names exceeds it (`hsmhv2eval_dep.h` 243-255,
 /// 481-492): `(s1, s2)`. `limit_on_second` chooses which component the C tests. From ngspice-47 `hsmhv2eval_dep.h`
 /// 243-255; see `std/spice/NOTICE`.
-fn depletion_step(y1: f64, y2: f64, y11: f64, y12: f64, y21: f64, y22: f64, limit_on_second: bool) -> (f64, f64) {
+fn depletion_step(
+    y1: f64,
+    y2: f64,
+    y11: f64,
+    y12: f64,
+    y21: f64,
+    y22: f64,
+    limit_on_second: bool,
+) -> (f64, f64) {
     let dety = y11 * y22 - y21 * y12;
     let rev11 = y22 / dety;
     let rev12 = -y12 / dety;
@@ -1650,7 +1897,11 @@ fn depletion_step(y1: f64, y2: f64, y11: f64, y12: f64, y21: f64, y22: f64, limi
     let rev22 = y11 / dety;
     let first = rev11 * y1 + rev12 * y2;
     let second = rev21 * y1 + rev22 * y2;
-    let tested = if limit_on_second { second } else { first };
+    let tested = if limit_on_second {
+        second
+    } else {
+        first
+    };
     if tested.abs() > 0.5 {
         (0.5 * sign_of(first), 0.5 * sign_of(second))
     } else {
@@ -1695,7 +1946,13 @@ fn depletion_onset(k: DepletionConstants, end_voltage: f64) -> DepletionOnset {
         let w_sub = k.tndep * k.ndepm_p_nsub;
         let phi_j = k.c_2esipq_nsub_inv * w_sub * w_sub + k.vbscl - k.vbi_dep;
         let phi_b = phi_j + k.c_2esipq_ndepm_inv * k.tn2;
-        let depmode = if k.vgp > vgp0 { 1 } else if k.vgp > phi_b { 3 } else { 2 };
+        let depmode = if k.vgp > vgp0 {
+            1
+        } else if k.vgp > phi_b {
+            3
+        } else {
+            2
+        };
         DepletionOnset {
             vgp0,
             vgp1: phi_b,
@@ -1722,7 +1979,11 @@ fn depletion_onset(k: DepletionConstants, end_voltage: f64) -> DepletionOnset {
             phi_j,
             phi_j_acc: phi_j,
             w_bsub,
-            depmode: if k.vgp > end_voltage { 1 } else { 2 },
+            depmode: if k.vgp > end_voltage {
+                1
+            } else {
+                2
+            },
         }
     }
 }
@@ -1767,14 +2028,28 @@ fn depletion_width_step(k: DepletionConstants, phi_b: f64, w_s: f64, w_b: f64) -
 /// ceiling below `Psbmax` (`ps_conv3` at the source, `ps_conv23` at the drain) and, below `vthn`, the accumulation guess at
 /// the source and the source-end solution `source` (`phi_s0`, `phi_b0`, `phi_j0`) at the drain. From ngspice-47
 /// `hsmhv2eval_dep.h` 307-412, 1139-1216; see `std/spice/NOTICE`.
-fn depletion_start(k: DepletionConstants, onset: DepletionOnset, vthn: f64, end_voltage: f64, at_drain: bool, source: (f64, f64, f64)) -> (f64, f64) {
+fn depletion_start(
+    k: DepletionConstants,
+    onset: DepletionOnset,
+    vthn: f64,
+    end_voltage: f64,
+    at_drain: bool,
+    source: (f64, f64, f64),
+) -> (f64, f64) {
     let vgp = k.vgp;
     let ps_conv3 = PS_CONV * 1000.0;
     let ps_conv23 = PS_CONV2 * 1000.0;
     if vgp > onset.vgp0 {
         let ini = (k.afact * vgp * vgp).ln() / (k.beta + 2.0 / vgp) + end_voltage;
         let floor = onset.lim + ps_conv23;
-        (if ini < floor { floor } else { ini }, end_voltage)
+        (
+            if ini < floor {
+                floor
+            } else {
+                ini
+            },
+            end_voltage,
+        )
     } else if vgp > onset.vgp1 {
         (onset.phi_s, onset.phi_b)
     } else if vgp > vthn {
@@ -1784,8 +2059,16 @@ fn depletion_start(k: DepletionConstants, onset: DepletionOnset, vthn: f64, end_
         let cfact = k.afact * vgp * vgp - k.beta * phi_b;
         let phi_b_old = phi_b;
         let ini = (-bfact + (bfact * bfact - 4.0 * k.afact * cfact).sqrt()) / 2.0 / k.afact;
-        let ceiling = onset.psbmax - if at_drain { ps_conv23 } else { ps_conv3 };
-        ini = if ini > ceiling { ceiling } else { ini };
+        let ceiling = onset.psbmax - if at_drain {
+            ps_conv23
+        } else {
+            ps_conv3
+        };
+        ini = if ini > ceiling {
+            ceiling
+        } else {
+            ini
+        };
         let w_s = (k.c_2esipq_ndepm * (phi_b - ini)).sqrt();
         let w_b = (k.c_2esipq_ndepm * (phi_b - phi_j)).sqrt();
         if w_s + w_b > k.tndep {
@@ -1794,7 +2077,11 @@ fn depletion_start(k: DepletionConstants, onset: DepletionOnset, vthn: f64, end_
                 phi_b = depletion_width_step(k, phi_b, w_s, w_b);
                 let cfact = k.afact * vgp * vgp - k.beta * phi_b;
                 let t1 = bfact * bfact - 4.0 * k.afact * cfact;
-                ini = if t1 > 0.0 { (-bfact + t1.sqrt()) / 2.0 / k.afact } else { -bfact / 2.0 / k.afact };
+                ini = if t1 > 0.0 {
+                    (-bfact + t1.sqrt()) / 2.0 / k.afact
+                } else {
+                    -bfact / 2.0 / k.afact
+                };
                 if ini > onset.psbmax {
                     ini = onset.psbmax;
                 }
@@ -1847,12 +2134,7 @@ fn depletion_start(k: DepletionConstants, onset: DepletionOnset, vthn: f64, end_
 fn depletion_reference(k: DepletionConstants, phi_s: f64, phi_j: f64) -> (f64, f64, f64) {
     let c_esi2 = C_ESI * C_ESI;
     let t10 = 8.0 * k.q_ndepm_esi * k.tn2;
-    let value = (4.0 * phi_j * phi_j * c_esi2 - 8.0 * phi_j * c_esi2 * phi_s
-        + 4.0 * c_esi2 * phi_s * phi_s
-        + 4.0 * phi_j * k.q_ndepm_esi * k.tn2
-        + 4.0 * phi_s * k.q_ndepm_esi * k.tn2
-        + k.ndepm2 * C_QE * C_QE * k.tndep * k.tn2 * k.tndep)
-        / t10;
+    let value = (4.0 * phi_j * phi_j * c_esi2 - 8.0 * phi_j * c_esi2 * phi_s + 4.0 * c_esi2 * phi_s * phi_s + 4.0 * phi_j * k.q_ndepm_esi * k.tn2 + 4.0 * phi_s * k.q_ndepm_esi * k.tn2 + k.ndepm2 * C_QE * C_QE * k.tndep * k.tn2 * k.tndep) / t10;
     let slope_s = (-8.0 * phi_j * c_esi2 + 4.0 * c_esi2 * phi_s * 2.0 + 4.0 * k.q_ndepm_esi * k.tn2) / t10;
     let slope_j = (4.0 * phi_j * c_esi2 * 2.0 - 8.0 * c_esi2 * phi_s + 4.0 * k.q_ndepm_esi * k.tn2) / t10;
     (value, slope_s, slope_j)
@@ -1893,7 +2175,11 @@ fn depletion_potentials(k: DepletionConstants, start_s: f64, start_b: f64, lim: 
             let t4 = (-beta * (phi_b - k.vbscl)).exp();
             let q_s = k.cnst0 * (t2 - 1.0 - t1 + 1e-15 + k.cnst1 * (t3 - t4)).sqrt();
             let t5 = 0.5 * k.cnst0 * k.cnst0 / q_s;
-            (q_s, t5 * (beta * t2 - beta + k.cnst1 * (-beta * t3)), t5 * (-beta * t2 + beta + k.cnst1 * beta * t4))
+            (
+                q_s,
+                t5 * (beta * t2 - beta + k.cnst1 * (-beta * t3)),
+                t5 * (-beta * t2 + beta + k.cnst1 * beta * t4),
+            )
         };
         let (bound, t9) = smooth_upper_ceiling(phib_ref, lim, SM_DELTA, 4);
         let y1 = phi_b - bound;
@@ -2007,7 +2293,15 @@ fn depletion_end(k: DepletionConstants, phi_s: f64, phi_b_solved: f64, onset: De
 /// The mobility without velocity saturation of a current of the depletion layer for the charge `qiu`, with the
 /// Coulomb coefficients `coulomb0`, `coulomb1` (`hsmhv2eval_dep.h` 1928-1991 and 2044-2106): `Muun` [m^2/(V s)].
 /// From ngspice-47 `hsmhv2eval_dep.h` 1928-1991; see `std/spice/NOTICE`.
-fn depletion_layer_mobility(qiu: f64, ninvd: f64, potential_drop: f64, depmueph0: f64, coulomb0: f64, coulomb1: f64, depmphn0: f64) -> f64 {
+fn depletion_layer_mobility(
+    qiu: f64,
+    ninvd: f64,
+    potential_drop: f64,
+    depmueph0: f64,
+    coulomb0: f64,
+    coulomb1: f64,
+    depmphn0: f64,
+) -> f64 {
     let t4 = 1.0 + potential_drop * ninvd;
     let eeff = qiu / t4;
     let t8 = eeff.powf(depmueph0 - 1.0) * eeff;
@@ -2099,9 +2393,7 @@ fn depletion_channel(th: Threshold, c: ChannelInput, d: DepletionInput, vgp: f64
     } else {
         let onset_l = depletion_onset(k, vds_drain);
         let vthn_l = depletion_inversion_threshold(k, onset_l.psbmax);
-        let (start_sl, start_bl) = depletion_start(
-            k, onset_l, vthn_l, vds_drain, true, (end0.phi_s, end0.phi_b, end0.phi_j),
-        );
+        let (start_sl, start_bl) = depletion_start(k, onset_l, vthn_l, vds_drain, true, (end0.phi_s, end0.phi_b, end0.phi_j));
         let (phi_sl, phi_bl) = depletion_potentials(k, start_sl, start_bl, onset_l.lim);
         depletion_end(k, phi_sl, phi_bl, onset_l)
     };
@@ -2151,9 +2443,25 @@ fn depletion_channel(th: Threshold, c: ChannelInput, d: DepletionInput, vgp: f64
     // 1928-2146: the resistor current and the back current
     let potential_drop = phi_sl_final - end0.phi_s;
     let edri = vdseff0 / lch;
-    let muun_res = depletion_layer_mobility(-qn_res0, c.ninvd, potential_drop, d.depmueph0, d.depmue0, d.depmue1, d.depmphn0);
+    let muun_res = depletion_layer_mobility(
+        -qn_res0,
+        c.ninvd,
+        potential_drop,
+        d.depmueph0,
+        d.depmue0,
+        d.depmue1,
+        d.depmphn0,
+    );
     let ids_res = depletion_layer_current(c.weff_nf, qn_res0, muun_res, edri, d.depvmax, d.depbb);
-    let muun_bac = depletion_layer_mobility(-qn_bac0, c.ninvd, potential_drop, d.depmueph0, d.depmueback0, d.depmueback1, d.depmphn0);
+    let muun_bac = depletion_layer_mobility(
+        -qn_bac0,
+        c.ninvd,
+        potential_drop,
+        d.depmueph0,
+        d.depmueback0,
+        d.depmueback1,
+        d.depmphn0,
+    );
     let ids_bac = depletion_layer_current(c.weff_nf, qn_bac0, muun_bac, edri, d.depvmax, d.depbb);
     // 2159-2286: the drain current with the punch-through and the drain-induced leakage
     let beta_wl = c.weff_nf * beta_inv / lch;
@@ -2168,7 +2476,11 @@ fn depletion_channel(th: Threshold, c: ChannelInput, d: DepletionInput, vgp: f64
     } else {
         0.0
     };
-    let drain_leakage = if c.gdl != 0.0 { cox * beta * c.gdl0 * th.vdsz } else { 0.0 };
+    let drain_leakage = if c.gdl != 0.0 {
+        cox * beta * c.gdl0 * th.vdsz
+    } else {
+        0.0
+    };
     let ids0 = if punch_through + drain_leakage > 0.0 {
         ids0_channel + beta_wl * pds * (punch_through + drain_leakage) * mu
     } else {
@@ -2182,7 +2494,11 @@ fn depletion_channel(th: Threshold, c: ChannelInput, d: DepletionInput, vgp: f64
         } else {
             c.rd23
         };
-        let vdse_eff = if c.vdse >= 0.0 { c.vdse } else { 0.0 };
+        let vdse_eff = if c.vdse >= 0.0 {
+            c.vdse
+        } else {
+            0.0
+        };
         let t1 = if vdse_eff < RA_N * SMALL2 {
             let ra_alpha = (RA_N + 1.0).powf(c.rd21 - 1.0) * (RA_N + 1.0 - 0.5 * c.rd21 * RA_N) * SMALL2.powf(c.rd21);
             let ra_beta = 0.5 * c.rd21 * (RA_N + 1.0).powf(c.rd21 - 1.0) / RA_N * SMALL2.powf(c.rd21 - 2.0);
@@ -2307,7 +2623,11 @@ fn overlap_charge(o: OverlapInput) -> OverlapCharge {
         let tx = beta * (vgpld + vxbgmtcl);
         let ac31 = 7.0 * C_SQRT_2 - 9.0 * ty * (tx - 2.0);
         let ac3 = ac31 * ac31;
-        let ac1 = if ac4 < ac3 * 1.0e-8 { 0.5 * ac4 / ac31 } else { -ac31 + (ac4 + ac3).sqrt() };
+        let ac1 = if ac4 < ac3 * 1.0e-8 {
+            0.5 * ac4 / ac31
+        } else {
+            -ac31 + (ac4 + ac3).sqrt()
+        };
         let acd = ac1.powf(C_1O3);
         let acn = -4.0 * C_SQRT_2 - 12.0 * ty + 2.0 * acd + C_SQRT_2 * acd * acd;
         let chi = acn / acd;
@@ -2326,7 +2646,11 @@ fn overlap_charge(o: OverlapInput) -> OverlapCharge {
         while lp_ld <= 2 {
             let ty = (-chi).exp();
             let tx = 1.0 + 4.0 * (beta * (vgpld + vxbgmtcl) - 1.0 + ty) / (fac1p2 * beta2);
-            let tx = if tx < EPSM10 { EPSM10 } else { tx };
+            let tx = if tx < EPSM10 {
+                EPSM10
+            } else {
+                tx
+            };
             ps0_ini_a = vgpld + fac1p2 * beta / 2.0 * (1.0 - tx.sqrt());
             chi = beta * (ps0_ini_a + vxbgmtcl);
             lp_ld += 1;
@@ -2366,7 +2690,11 @@ fn overlap_charge(o: OverlapInput) -> OverlapCharge {
         // 396-422: the potential and the charges
         let ps0ld = chi / beta - vxbgmtcl;
         let t1 = chi - 1.0 + (-chi).exp();
-        let t1 = if t1 < EPSM10 { EPSM10 } else { t1 };
+        let t1 = if t1 < EPSM10 {
+            EPSM10
+        } else {
+            t1
+        };
         let qbuld = o.cnst0over * t1.sqrt();
         let qsuld = o.cox0 * (vgpld - ps0ld);
         if o.coqovsm == 1 {
@@ -2395,7 +2723,11 @@ fn overlap_charge(o: OverlapInput) -> OverlapCharge {
                     } else {
                         let dps0 = -fs0 / fs0_slope;
                         let dplim = 0.5 * DP_MAX * (1.0 + ps0ld.abs().max(1.0));
-                        let step = if dps0.abs() > dplim { dplim * sign_of(dps0) } else { dps0 };
+                        let step = if dps0.abs() > dplim {
+                            dplim * sign_of(dps0)
+                        } else {
+                            dps0
+                        };
                         ps0ld = ps0ld + step;
                         let floor = -vxbgmtcl + PS_CONV / 2.0;
                         if ps0ld < floor {
@@ -2424,7 +2756,11 @@ fn overlap_charge(o: OverlapInput) -> OverlapCharge {
                     } else {
                         let dps0 = -fs0 / fs0_slope;
                         let dplim = 0.5 * DP_MAX * (1.0 + ps0ld.abs().max(1.0));
-                        let step = if dps0.abs() > dplim { dplim * sign_of(dps0) } else { dps0 };
+                        let step = if dps0.abs() > dplim {
+                            dplim * sign_of(dps0)
+                        } else {
+                            dps0
+                        };
                         ps0ld = ps0ld + step;
                         let floor = -vxbgmtcl + PS_CONV / 2.0;
                         if ps0ld < floor {
@@ -2508,7 +2844,11 @@ fn junction_current(j: JunctionSide, v: f64) -> f64 {
     let t3 = t2;
     let current = if v < j.vbt {
         let tx = v * j.nvtm_inv;
-        let t1 = if tx < -3.0 * EXP_THR { 0.0 } else { tx.exp() };
+        let t1 = if tx < -3.0 * EXP_THR {
+            0.0
+        } else {
+            tx.exp()
+        };
         j.isb * (t1 - 1.0) + t0 * (t2 - 1.0) + j.cisbk * (t3 - 1.0)
     } else {
         let t1 = j.expc;
@@ -2521,9 +2861,7 @@ fn junction_current(j: JunctionSide, v: f64) -> f64 {
 /// The depletion charge of one junction part of zero-bias capacitance `cz`, potential `pb` and grading `mj` at a reverse
 /// bias `v < 0` (`hsmhv2eval_dio.c` 342-347). From ngspice-47 `hsmhv2eval_dio.c` 342-347; see `std/spice/NOTICE`.
 fn depletion_part(cz: f64, pb: f64, mj: f64, v: f64) -> f64 {
-    let arg = 1.0 - v / pb;
-    let sarg = if mj == 0.5 { 1.0 / arg.sqrt() } else { arg.powf(-mj) };
-    pb * cz * (1.0 - arg * sarg) / (1.0 - mj)
+    pb * cz * -((1.0 - mj) * (-v / pb).ln_1p()).exp_m1() / (1.0 - mj)
 }
 
 /// The charge of one bulk junction at its bias `v` (`hsmhv2eval_dio.c` 318-434 for the source, 437-556 for the drain):
@@ -2531,9 +2869,21 @@ fn depletion_part(cz: f64, pb: f64, mj: f64, v: f64) -> f64 {
 /// edge; above zero their linear extension. From ngspice-47 `hsmhv2eval_dio.c` 318-556; see `std/spice/NOTICE`.
 fn junction_charge(j: JunctionSide, v: f64) -> f64 {
     if v < 0.0 {
-        let bottom = if j.czb > 0.0 { depletion_part(j.czb, j.pb, j.mj, v) } else { 0.0 };
-        let side = if j.sidewall && j.czbsw > 0.0 { depletion_part(j.czbsw, j.pbsw, j.mjsw, v) } else { 0.0 };
-        let gate_edge = if j.czbswg > 0.0 { depletion_part(j.czbswg, j.pbswg, j.mjswg, v) } else { 0.0 };
+        let bottom = if j.czb > 0.0 {
+            depletion_part(j.czb, j.pb, j.mj, v)
+        } else {
+            0.0
+        };
+        let side = if j.sidewall && j.czbsw > 0.0 {
+            depletion_part(j.czbsw, j.pbsw, j.mjsw, v)
+        } else {
+            0.0
+        };
+        let gate_edge = if j.czbswg > 0.0 {
+            depletion_part(j.czbswg, j.pbswg, j.mjswg, v)
+        } else {
+            0.0
+        };
         bottom + side + gate_edge
     } else if j.sidewall {
         let t1 = j.czb + j.czbsw + j.czbswg;
@@ -2606,7 +2956,17 @@ struct JunctionInput {
 /// `egtnom` and `betatnom` at the nominal temperature and `tratio = ttemp / ktnom` (`hsmhv2temp_eval_dio.h` 72-220; the
 /// capacitances of `hsmhv2eval_dio.c` 318-332, 437-452, read at the device temperature of the evaluation).
 /// From ngspice-47 `hsmhv2temp_eval_dio.h` 72-220; see `std/spice/NOTICE`.
-fn junction_side(j: JunctionInput, beta: f64, eg: f64, egtnom: f64, betatnom: f64, tratio: f64, ttemp: f64, ktnom: f64, weff_nf: f64) -> JunctionSide {
+fn junction_side(
+    j: JunctionInput,
+    beta: f64,
+    eg: f64,
+    egtnom: f64,
+    betatnom: f64,
+    tratio: f64,
+    ttemp: f64,
+    ktnom: f64,
+    weff_nf: f64,
+) -> JunctionSide {
     let log_tratio = tratio.ln();
     let gap = egtnom * betatnom - eg * beta;
     let js = j.js0 * ((gap + j.xti * log_tratio) / j.nj).exp();
@@ -2621,7 +2981,10 @@ fn junction_side(j: JunctionInput, beta: f64, eg: f64, egtnom: f64, betatnom: f6
     let dt = ttemp - ktnom;
     let czb = j.cj * j.area * (1.0 + j.tcjb * dt);
     let (czbsw, czbswg) = if sidewall {
-        (j.cjsw * (j.perimeter - weff_nf) * (1.0 + j.tcjbsw * dt), j.cjswg * weff_nf * (1.0 + j.tcjbswg * dt))
+        (
+            j.cjsw * (j.perimeter - weff_nf) * (1.0 + j.tcjbsw * dt),
+            j.cjswg * weff_nf * (1.0 + j.tcjbswg * dt),
+        )
     } else {
         (0.0, j.cjswg * j.perimeter * (1.0 + j.tcjbswg * dt))
     };
@@ -2740,11 +3103,23 @@ fn drift_resistance(r: DriftInput) -> f64 {
     } else {
         symmetric_addition_bounded(r.vddp / 2.0, r.vzadd0)
     };
-    let vzadd = if vzadd_raw < PS_CONV { PS_CONV } else { vzadd_raw };
-    let vddpz = if r.vddp < 0.0 { r.vddp - 2.0 * vzadd } else { r.vddp + 2.0 * vzadd };
+    let vzadd = if vzadd_raw < PS_CONV {
+        PS_CONV
+    } else {
+        vzadd_raw
+    };
+    let vddpz = if r.vddp < 0.0 {
+        r.vddp - 2.0 * vzadd
+    } else {
+        r.vddp + 2.0 * vzadd
+    };
     let edri = vddpz / r.ldrift;
     let vdri = mu0 * edri;
-    let t1 = if r.vddp >= 0.0 { vdri / vmax } else { -vdri / vmax };
+    let t1 = if r.vddp >= 0.0 {
+        vdri / vmax
+    } else {
+        -vdri / vmax
+    };
     let factor = if t1 == 0.0 {
         1.0
     } else if r.rdrbbtmp == 0.0 {
@@ -2777,7 +3152,11 @@ fn drift_resistance(r: DriftInput) -> f64 {
     let xov_raw = r.xmax - cx * (r.xmax / wrdrdjunc * wdepl + r.xmax / xldld * wjunc);
     let xov = smooth_zero(xov_raw, (1.0 - r.rdrcx) * r.xmax / 100.0);
     let conductance_raw = C_QE / (r.ldrift + r.rdrdl1) * xov * mu * carr;
-    let conductance = if conductance_raw <= 0.0 { EPSM10 } else { conductance_raw };
+    let conductance = if conductance_raw <= 0.0 {
+        EPSM10
+    } else {
+        conductance_raw
+    };
     let (rd_capped, _) = smooth_upper_ceiling(1.0 / conductance / r.weffld_nf, 1e6, 1e3, 2);
     let rd = if r.substrate {
         let t1 = smooth_zero(r.vbisub - r.rdvdsub * r.vdserevz - r.rdvsub * r.vsubsrev, 10.0) + EPSM10;
@@ -2797,9 +3176,17 @@ fn drift_resistance(r: DriftInput) -> f64 {
 /// terminals they lack held as `hsmhv2set.c` 1147-1176 holds them: `substrate_port` false, `sub` is a wrapper's internal
 /// signal, the substrate network is left out (ngspice's `subNode` is -1) and `sub` is grounded; `thermal_port` false, `t`
 /// is the wrapper's internal signal, the internal temperature node when it exists (`coselfheat > 0`) and grounded when it
-/// does not. With `thermal_port` true and `coselfheat <= 0` nothing is contributed to `t` and no rise is read from it.
+/// does not. With `thermal_port` true and `coselfheat <= 0` no rise is read from `t` and
+/// only `gmin` to the reference is contributed to it.
 /// From ngspice-47 `src/spicelib/devices/hisimhv2/hsmhv2.c, src/spicelib/devices/hisimhv2/hsmhv2ask.c, src/spicelib/devices/hisimhv2/hsmhv2def.h, src/spicelib/devices/hisimhv2/hsmhv2eval.c, src/spicelib/devices/hisimhv2/hsmhv2eval_dep.h, src/spicelib/devices/hisimhv2/hsmhv2eval_dio.c, src/spicelib/devices/hisimhv2/hsmhv2eval_qover.h, src/spicelib/devices/hisimhv2/hsmhv2eval_rdrift.c, src/spicelib/devices/hisimhv2/hsmhv2evalenv.h, src/spicelib/devices/hisimhv2/hsmhv2getic.c, src/spicelib/devices/hisimhv2/hsmhv2ld.c, src/spicelib/devices/hisimhv2/hsmhv2mpar.c, src/spicelib/devices/hisimhv2/hsmhv2noi.c, src/spicelib/devices/hisimhv2/hsmhv2par.c, src/spicelib/devices/hisimhv2/hsmhv2set.c, src/spicelib/devices/hisimhv2/hsmhv2soachk.c, src/spicelib/devices/hisimhv2/hsmhv2temp.c, src/spicelib/devices/hisimhv2/hsmhv2temp_eval.h, src/spicelib/devices/hisimhv2/hsmhv2temp_eval_dio.h, src/spicelib/devices/hisimhv2/hsmhv2temp_eval_rdri.h`; see `std/spice/NOTICE`.
-module HisimHv2Device(d: Electrical, g: Electrical, s: Electrical, b: Electrical, sub: Electrical, t: Thermal) {
+module HisimHv2Device(
+    d: Electrical,
+    g: Electrical,
+    s: Electrical,
+    b: Electrical,
+    sub: Electrical,
+    t: Thermal,
+) {
     /// The type of the transistor, `nmos` or `pmos` of the model card (ngspice: `type`).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
     /// Information level of the printed diagnostics; it prints only and changes no equation.
@@ -4373,43 +4760,129 @@ analog for HisimHv2Device {
     };
     let multiplier = m.or(multiplicity()).unwrap_or(1.0);
     // hsmhv2set.c 294-297, 318-321: the defaults that depend on the polarity
-    let mueph1_model = mueph1.unwrap_or(match polarity {
-        MosfetPolarity::Nmos => 20.0e3,
-        MosfetPolarity::Pmos => 9.0e3,
-    });
-    let bb_value = bb.unwrap_or(match polarity {
-        MosfetPolarity::Nmos => 2.0,
-        MosfetPolarity::Pmos => 1.0,
-    });
+    let mueph1_model = mueph1.unwrap_or(
+        match polarity {
+            MosfetPolarity::Nmos => 20.0e3,
+            MosfetPolarity::Pmos => 9.0e3,
+        },
+    );
+    let bb_value = bb.unwrap_or(
+        match polarity {
+            MosfetPolarity::Nmos => 2.0,
+            MosfetPolarity::Pmos => 1.0,
+        },
+    );
     // hsmhv2set.c 189-202: the selectors other than 0 and 1 replaced
-    let codep_value = if codep == 0 || codep == 1 { codep } else { 0 };
-    let coddlt_value = if coddlt == 0 || coddlt == 1 { coddlt } else { 1 };
-    let corbnet_value = if corbnet == 0 || corbnet == 1 { corbnet } else { 0 };
+    let codep_value = if codep == 0 || codep == 1 {
+        codep
+    } else {
+        0
+    };
+    let coddlt_value = if coddlt == 0 || coddlt == 1 {
+        coddlt
+    } else {
+        1
+    };
+    let corbnet_value = if corbnet == 0 || corbnet == 1 {
+        corbnet
+    } else {
+        0
+    };
     let depletion_mode = codep_value == 1;
     // hsmhv2set.c 568-575: the defaults of the depletion-mode device
-    let vfbc_model = vfbc.unwrap_or(if depletion_mode { -0.2 } else { -1.0 });
-    let nsubc_model = nsubc.unwrap_or(if depletion_mode { 5.0e16 } else { 3.0e17 });
-    let lp_model = lp.unwrap_or(if depletion_mode { 0.0 } else { 15.0e-9 });
-    let nsubp_model = nsubp.unwrap_or(if depletion_mode { 1.0e17 } else { 1.0e18 });
-    let muesr1_model = muesr1.unwrap_or(if depletion_mode { 5.0e15 } else { 6.0e14 });
+    let vfbc_model = vfbc.unwrap_or(
+        if depletion_mode {
+            -0.2
+        } else {
+            -1.0
+        },
+    );
+    let nsubc_model = nsubc.unwrap_or(
+        if depletion_mode {
+            5.0e16
+        } else {
+            3.0e17
+        },
+    );
+    let lp_model = lp.unwrap_or(
+        if depletion_mode {
+            0.0
+        } else {
+            15.0e-9
+        },
+    );
+    let nsubp_model = nsubp.unwrap_or(
+        if depletion_mode {
+            1.0e17
+        } else {
+            1.0e18
+        },
+    );
+    let muesr1_model = muesr1.unwrap_or(
+        if depletion_mode {
+            5.0e15
+        } else {
+            6.0e14
+        },
+    );
     // hsmhv2set.c 241, 496, 637: the defaults computed from other parameters
     let xwdc_value = xwdc.unwrap_or(xwd);
     let xwdld_value = xwdld.unwrap_or(xwd);
     let vgsmin_value = vgsmin.unwrap_or(-100.0 * type_sign);
     // hsmhv2set.c 971-991: the symmetric device (`cosym`)
     let symmetric = cosym != 0;
-    let rs_model = rs.unwrap_or(if symmetric { rd } else { 0.0 });
-    let coovlps_value = coovlps.unwrap_or(if symmetric { coovlp } else { 0 });
-    let novers_model = novers.unwrap_or(if symmetric { nover } else { 1.0e17 });
-    let lover_value = lover.unwrap_or(if symmetric { loverld } else { 30.0e-9 });
+    let rs_model = rs.unwrap_or(
+        if symmetric {
+            rd
+        } else {
+            0.0
+        },
+    );
+    let coovlps_value = coovlps.unwrap_or(
+        if symmetric {
+            coovlp
+        } else {
+            0
+        },
+    );
+    let novers_model = novers.unwrap_or(
+        if symmetric {
+            nover
+        } else {
+            1.0e17
+        },
+    );
+    let lover_value = lover.unwrap_or(
+        if symmetric {
+            loverld
+        } else {
+            30.0e-9
+        },
+    );
     let lovers_value = lovers.unwrap_or(lover_value);
-    let ldrift1s_value = ldrift1s.unwrap_or(if symmetric { ldrift1 } else { 0.0 });
-    let ldrift2s_value = ldrift2s.unwrap_or(if symmetric { ldrift2 } else { 1.0e-6 });
+    let ldrift1s_value = ldrift1s.unwrap_or(
+        if symmetric {
+            ldrift1
+        } else {
+            0.0
+        },
+    );
+    let ldrift2s_value = ldrift2s.unwrap_or(
+        if symmetric {
+            ldrift2
+        } else {
+            1.0e-6
+        },
+    );
     let cgdo_model = cgdo.unwrap_or(0.0);
     let cgdo_given = cgdo.is_some();
     let cgso_model = match cgso {
         Some(given) => given,
-        None => if symmetric { cgdo_model } else { 0.0 },
+        None => if symmetric {
+            cgdo_model
+        } else {
+            0.0
+        },
     };
     let cgso_given = cgso.is_some() || (symmetric && cgdo_given);
     // hsmhv2set.c 594-635, 741-952: the junction parameters of the drain from the common ones, of the source from the drain
@@ -4486,13 +4959,45 @@ analog for HisimHv2Device {
     let pcisbks_value = pcisbks.unwrap_or(pcisbkd_value);
     let pvdiffjs_value = pvdiffjs.unwrap_or(pvdiffjd_value);
     // hsmhv2set.c 996: the drift model takes the place of `corsrd`
-    let corsrd_value = if cordrift != 0 { 0 } else { corsrd };
+    let corsrd_value = if cordrift != 0 {
+        0
+    } else {
+        corsrd
+    };
     // hsmhv2set.c 1563, 1608, 1634, 1642-1644: the parameters reset into their ranges
-    let xldld_value = if xldld < 0.0 { 0.0 } else { xldld };
-    let rdrcx_value = if rdrcx < 0.0 { 0.0 } else if rdrcx > 1.0 { 1.0 } else { rdrcx };
-    let ndepm_value = if ndepm < 5e15 { 5e15 } else if ndepm > 2e17 { 2e17 } else { ndepm };
-    let tndep_value = if tndep < 1e-7 { 1e-7 } else if tndep > 1e-6 { 1e-6 } else { tndep };
-    let depmue0_value = if depmue0 < 1.0 { 1.0 } else if depmue0 > 1e5 { 1e5 } else { depmue0 };
+    let xldld_value = if xldld < 0.0 {
+        0.0
+    } else {
+        xldld
+    };
+    let rdrcx_value = if rdrcx < 0.0 {
+        0.0
+    } else if rdrcx > 1.0 {
+        1.0
+    } else {
+        rdrcx
+    };
+    let ndepm_value = if ndepm < 5e15 {
+        5e15
+    } else if ndepm > 2e17 {
+        2e17
+    } else {
+        ndepm
+    };
+    let tndep_value = if tndep < 1e-7 {
+        1e-7
+    } else if tndep > 1e-6 {
+        1e-6
+    } else {
+        tndep
+    };
+    let depmue0_value = if depmue0 < 1.0 {
+        1.0
+    } else if depmue0 > 1e5 {
+        1e5
+    } else {
+        depmue0
+    };
     // `scp22` is reset into its range [0, 0] (hsmhv2set.c 1563), so `msc` (hsmhv2temp.c 160) is zero
     let msc = 0.0;
     // hsmhv2set.c 1723 and hsmhv2temp.c 127-135: the nominal temperature, the critical voltage, the quantum correction
@@ -4623,7 +5128,11 @@ analog for HisimHv2Device {
     let p_rth0 = binned(rth0, lrth0, wrth0, prth0, lbin, wbin) / C_M2CM;
     let p_vover = binned(vover, lvover, wvover, pvover, lbin, wbin);
     // hsmhv2set.c 1483-1491: `xpdv` bounded by `1 / xldld`; the drift model of the instance needs `nover`
-    let xpdv_value = if xpdv * xldld_value > 1.0 { 1.0 / xldld_value } else { xpdv };
+    let xpdv_value = if xpdv * xldld_value > 1.0 {
+        1.0 / xldld_value
+    } else {
+        xpdv
+    };
     // hsmhv2set.c 1487-1490 and hsmhv2ld.c 1128: the drift model runs for `cordrift` 1 alone (another nonzero value still
     // forces corsrd 0, hsmhv2set.c 996, but runs no drift model)
     let instance_cordrift = cordrift == 1 && p_nover != 0.0;
@@ -4685,12 +5194,23 @@ analog for HisimHv2Device {
     } else {
         p_mueph1
     };
-    let nsubp_instance = if dfm { p_nsubp + nsubcdfm_mks - p_nsubc } else { p_nsubp };
-    let npext_instance = if dfm { p_npext + nsubcdfm_mks - p_nsubc } else { p_npext };
-    let nsubc_dfm = if dfm { nsubcdfm_mks } else { p_nsubc };
+    let nsubp_instance = if dfm {
+        p_nsubp + nsubcdfm_mks - p_nsubc
+    } else {
+        p_nsubp
+    };
+    let npext_instance = if dfm {
+        p_npext + nsubcdfm_mks - p_nsubc
+    } else {
+        p_npext
+    };
+    let nsubc_dfm = if dfm {
+        nsubcdfm_mks
+    } else {
+        p_nsubc
+    };
     // hsmhv2temp.c 209-232: the phonon and surface-roughness mobility, the field coefficients
-    let mueph_size = mueph1_instance * (1.0 + muephw / wg.powf(muepwp)) * (1.0 + muephl / lg.powf(mueplp))
-        * (1.0 + muephs / wl_area.powf(muepsp));
+    let mueph_size = mueph1_instance * (1.0 + muephw / wg.powf(muepwp)) * (1.0 + muephl / lg.powf(mueplp)) * (1.0 + muephs / wl_area.powf(muepsp));
     let mueph_instance = if lod_half > 0.0 {
         let t1 = 1.0 / (1.0 + p_muesti2);
         let t2 = (p_muesti1 / lod_half).powf(p_muesti3);
@@ -4755,19 +5275,39 @@ analog for HisimHv2Device {
     // hsmhv2temp.c 356-365: the gate resistance
     let grg = if corg == 1 {
         let resistance = rshg * (xgw + weff / (3.0 * ngcon)) / (ngcon * (lgate - xgl) * nf);
-        if resistance > GATE_RESISTANCE_FLOOR { multiplier / resistance } else { multiplier * 1.0e3 }
+        if resistance > GATE_RESISTANCE_FLOOR {
+            multiplier / resistance
+        } else {
+            multiplier * 1.0e3
+        }
     } else {
         0.0
     };
     // hsmhv2temp.c 369-398: the sheet resistances and the size factors of the drift resistances
-    let rd0 = if rsh > 0.0 { rsh * nrd } else { 0.0 };
-    let rs0 = if rsh > 0.0 { rsh * nrs } else { 0.0 };
+    let rd0 = if rsh > 0.0 {
+        rsh * nrd
+    } else {
+        0.0
+    };
+    let rs0 = if rsh > 0.0 {
+        rsh * nrs
+    } else {
+        0.0
+    };
     let resistance_present = p_rd > 0.0 || p_rs > 0.0;
-    let rdtemp0 = if resistance_present { 1.0 + rds / wl_area.powf(rdsp) } else { 0.0 };
+    let rdtemp0 = if resistance_present {
+        1.0 + rds / wl_area.powf(rdsp)
+    } else {
+        0.0
+    };
     let rdvdtemp0 = if resistance_present && p_rdvd != 0.0 {
         let t7 = 1.0 + rdvds / wl_area.powf(rdvdsp);
         let t6 = -rdvdl * lg.powf(rdvdlp);
-        let t6 = if t6 > LARGE_ARG { LARGE_ARG } else { t6 };
+        let t6 = if t6 > LARGE_ARG {
+            LARGE_ARG
+        } else {
+            t6
+        };
         t6.exp() * t7
     } else {
         0.0
@@ -4775,7 +5315,11 @@ analog for HisimHv2Device {
     let rd23_instance = if p_rd23 != 0.0 {
         let t2 = 1.0 + rd23s / wl_area.powf(rd23sp);
         let t1 = -rd23l * lg.powf(rd23lp);
-        let t1 = if t1 > LARGE_ARG { LARGE_ARG } else { t1 };
+        let t1 = if t1 > LARGE_ARG {
+            LARGE_ARG
+        } else {
+            t1
+        };
         let t3 = p_rd23 * t2 * t1.exp();
         0.5 * (t3 + (t3 * t3 + 4.0 * DLT_RD23 * DLT_RD23).sqrt())
     } else {
@@ -4783,7 +5327,11 @@ analog for HisimHv2Device {
     };
     // hsmhv2temp.c 400-408: the constants of the drift region of `cordrift` 1
     let xmax_drift = (rdrdjunc * rdrdjunc + xldld_value * xldld_value).sqrt();
-    let kdep = if p_nover != 0.0 { 2.0 * C_ESI / (C_QE * p_nover) } else { 0.0 };
+    let kdep = if p_nover != 0.0 {
+        2.0 * C_ESI / (C_QE * p_nover)
+    } else {
+        0.0
+    };
     let kjunc = if p_nover != 0.0 {
         2.0 * C_ESI / C_QE * nsubc_instance / (p_nover + nsubc_instance) / p_nover
     } else {
@@ -4793,9 +5341,21 @@ analog for HisimHv2Device {
     let rdrvmaxl_factor = 1.0 + rdrvmaxl / lg.powf(rdrvmaxlp);
     let rdrmuel_factor = 1.0 + rdrmuel / lg.powf(rdrmuelp);
     // hsmhv2temp.c 411-420: the conductances of the body network
-    let grbpb = if rbpb < BODY_RESISTANCE_FLOOR { multiplier * 1.0e3 } else { multiplier * (gbmin + 1.0 / rbpb) };
-    let grbps = if rbps < BODY_RESISTANCE_FLOOR { multiplier * 1.0e3 } else { multiplier * (gbmin + 1.0 / rbps) };
-    let grbpd = if rbpd < BODY_RESISTANCE_FLOOR { multiplier * 1.0e3 } else { multiplier * (gbmin + 1.0 / rbpd) };
+    let grbpb = if rbpb < BODY_RESISTANCE_FLOOR {
+        multiplier * 1.0e3
+    } else {
+        multiplier * (gbmin + 1.0 / rbpb)
+    };
+    let grbps = if rbps < BODY_RESISTANCE_FLOOR {
+        multiplier * 1.0e3
+    } else {
+        multiplier * (gbmin + 1.0 / rbps)
+    };
+    let grbpd = if rbpd < BODY_RESISTANCE_FLOOR {
+        multiplier * 1.0e3
+    } else {
+        multiplier * (gbmin + 1.0 / rbpd)
+    };
     // hsmhv2temp.c 423-431: the exponent of the effective drain voltage
     let ddlt = if coddlt_value == 0 {
         let t1 = (ddltslp * lg + ddltict).max(0.0);
@@ -4830,15 +5390,31 @@ analog for HisimHv2Device {
     let vds_raw = type_sign * v(drain, source);
     let vdbd_raw = type_sign * v(dbody, d);
     let vsbs_raw = type_sign * v(sbody, s);
-    let vsubs = if substrate_node { type_sign * v(sub, s) } else { 0.0 };
+    let vsubs = if substrate_node {
+        type_sign * v(sub, s)
+    } else {
+        0.0
+    };
     let vbse = type_sign * v(body, s);
     let vgse = type_sign * v(gate, s);
     let vdse = type_sign * v(d, s);
-    let qi_nqs_value = if flg_nqs { v(qi_nqs) } else { 0.0 };
-    let qb_nqs_value = if flg_nqs { v(qb_nqs) } else { 0.0 };
+    let qi_nqs_value = if flg_nqs {
+        v(qi_nqs)
+    } else {
+        0.0
+    };
+    let qb_nqs_value = if flg_nqs {
+        v(qb_nqs)
+    } else {
+        0.0
+    };
     // hsmhv2ld.c 1001-1009: the logarithmic damping of the temperature rise beyond `LIM_TOL`; the start of the
     // iteration is zero (hsmhv2ld.c 502)
-    let deltemp = if temperature_node { limit(t, temperature_damping, 0.0) } else { 0.0 };
+    let deltemp = if temperature_node {
+        limit(t, temperature_damping, 0.0)
+    } else {
+        0.0
+    };
 
     // ---------------------------------------------------------------------------------------------------------------
     // hsmhv2temp_eval.h, hsmhv2temp_eval_rdri.h, hsmhv2temp_eval_dio.h: the temperature-dependent constants, at the
@@ -4848,7 +5424,11 @@ analog for HisimHv2Device {
     // ---------------------------------------------------------------------------------------------------------------
     let ttemp0 = device_kelvin(None, dtemp);
     let self_heating = temperature_node && p_rth0 != 0.0;
-    let ttemp = if self_heating { ttemp0 + deltemp } else { ttemp0 };
+    let ttemp = if self_heating {
+        ttemp0 + deltemp
+    } else {
+        ttemp0
+    };
     let tdiff0 = ttemp0 - ktnom;
     let tdiff0_2 = ttemp0 * ttemp0 - ktnom * ktnom;
     let tdiff = ttemp - ktnom;
@@ -4869,8 +5449,7 @@ analog for HisimHv2Device {
     let pb2n = 2.0 / beta * (ndepm_mks / nin).ln();
     let vbipn = 1.0 / beta * (ndepm_mks * nsub / nin / nin).ln();
     let depmphn0 = tratio.powf(depmuetmp) / depmueph1;
-    let depvmax_temperature = depvmax_mks
-        / (1.8 + 0.4 * tratio + 0.1 * tratio * tratio - depvtmp * (1.0 - tratio));
+    let depvmax_temperature = depvmax_mks / (1.8 + 0.4 * tratio + 0.1 * tratio * tratio - depvtmp * (1.0 - tratio));
     let ptovr = ptovr0 / beta;
     // hsmhv2temp_eval.h 157-192: the saturation velocity and `ninvd`, by `cotemp`
     let vmax_ratio = ttemp / ktnom;
@@ -4887,7 +5466,11 @@ analog for HisimHv2Device {
     };
     // hsmhv2temp_eval.h 195-201: the thermal resistance and the power ratio
     let rth = (p_rth0 + rthtemp1 * tdiff0 + rthtemp2 * tdiff0_2) * rthtemp0;
-    let powratio = smooth_upper(smooth_lower(p_powrat + prattemp1 * tdiff0 + prattemp2 * tdiff0_2, 0.0, 0.05), 1.0, 0.05);
+    let powratio = smooth_upper(
+        smooth_lower(p_powrat + prattemp1 * tdiff0 + prattemp2 * tdiff0_2, 0.0, 0.05),
+        1.0,
+        0.05,
+    );
     // hsmhv2temp_eval.h 206-259: the Fermi potential, the depletion widths and constants, the overlap constants
     let pb2 = 2.0 / beta * (nsub / nin).ln();
     let wdpl = (2.0 * C_ESI / C_QE / nsub).sqrt();
@@ -4897,10 +5480,26 @@ analog for HisimHv2Device {
     } else {
         (2.0 * C_ESI * C_QE * nsub / beta).sqrt()
     };
-    let cnst1 = if depletion_mode { nin * nin / ndepm_mks / ndepm_mks } else { (nin / nsub) * (nin / nsub) };
-    let overlap_impurity = if depletion_mode { ndepm_mks } else { nsub };
-    let cnst0over = if p_nover != 0.0 { cnst0 * (p_nover / overlap_impurity).sqrt() } else { 0.0 };
-    let cnst0overs = if p_novers != 0.0 { cnst0 * (p_novers / overlap_impurity).sqrt() } else { 0.0 };
+    let cnst1 = if depletion_mode {
+        nin * nin / ndepm_mks / ndepm_mks
+    } else {
+        (nin / nsub) * (nin / nsub)
+    };
+    let overlap_impurity = if depletion_mode {
+        ndepm_mks
+    } else {
+        nsub
+    };
+    let cnst0over = if p_nover != 0.0 {
+        cnst0 * (p_nover / overlap_impurity).sqrt()
+    } else {
+        0.0
+    };
+    let cnst0overs = if p_novers != 0.0 {
+        cnst0 * (p_novers / overlap_impurity).sqrt()
+    } else {
+        0.0
+    };
     // hsmhv2temp_eval.h 264-360: the drift resistances and their temperature dependence
     let rd_temperature = if p_rd > 0.0 {
         let t2 = rdtemp0 * (ldrift1 * p_rdslp1 * C_M2UM + p_rdict1) * (ldrift2 * rdslp2 * C_M2UM + rdict2);
@@ -4986,7 +5585,14 @@ analog for HisimHv2Device {
             pbswg: pbswgd_value,
             mjswg: mjswgd_value,
         },
-        beta, eg, egtnom, betatnom, tratio, ttemp, ktnom, weff_nf,
+        beta,
+        eg,
+        egtnom,
+        betatnom,
+        tratio,
+        ttemp,
+        ktnom,
+        weff_nf,
     );
     let source_junction = junction_side(
         JunctionInput {
@@ -5017,7 +5623,14 @@ analog for HisimHv2Device {
             pbswg: pbswgs_value,
             mjswg: mjswgs_value,
         },
-        beta, eg, egtnom, betatnom, tratio, ttemp, ktnom, weff_nf,
+        beta,
+        eg,
+        egtnom,
+        betatnom,
+        tratio,
+        ttemp,
+        ktnom,
+        weff_nf,
     );
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -5031,12 +5644,28 @@ analog for HisimHv2Device {
     let cox0_inv = 1.0 / cox0;
     let vgs_min = type_sign * vgsmin_value;
     let vbs_max_raw = smooth_upper(pb2 - vzadd0, VBS_MAX_START, 0.1);
-    let vbs_max_20 = if pb20 - vzadd0 < vbs_max_raw { pb20 - vzadd0 } else { vbs_max_raw };
-    let vbs_max_value = if pb2c - vzadd0 < vbs_max_20 { pb2c - vzadd0 } else { vbs_max_20 };
-    let vbs_bnd_value = if VBS_BND_START > vbs_max_value * 0.5 { 0.5 * vbs_max_value } else { VBS_BND_START };
+    let vbs_max_20 = if pb20 - vzadd0 < vbs_max_raw {
+        pb20 - vzadd0
+    } else {
+        vbs_max_raw
+    };
+    let vbs_max_value = if pb2c - vzadd0 < vbs_max_20 {
+        pb2c - vzadd0
+    } else {
+        vbs_max_20
+    };
+    let vbs_bnd_value = if VBS_BND_START > vbs_max_value * 0.5 {
+        0.5 * vbs_max_value
+    } else {
+        VBS_BND_START
+    };
     // the codep 1 device rewrites `here->HSMHV2_qnsub_esi` to `q ndepm esi` (hsmhv2eval_dep.h 865) and every later
     // evaluation reads that value
-    let qnsub_esi = if depletion_mode { C_QE * ndepm_mks * C_ESI } else { qnsub_esi_temp };
+    let qnsub_esi = if depletion_mode {
+        C_QE * ndepm_mks * C_ESI
+    } else {
+        qnsub_esi_temp
+    };
     let threshold_constants = ThresholdInput {
         vbs: 0.0,
         vds: 0.0,
@@ -5102,24 +5731,64 @@ analog for HisimHv2Device {
     let ic_vgs = initial_voltages[1];
     let ic_vbs = initial_voltages[2];
     let ic_zero = ic_vds == 0.0 && ic_vgs == 0.0 && ic_vbs == 0.0;
-    let seed_vds = if off { 0.0 } else if ic_zero { 0.1 } else { type_sign * ic_vds };
-    let seed_vgs = if off { 0.0 } else if ic_zero { 0.1 } else { type_sign * ic_vgs };
-    let seed_vbs = if off { 0.0 } else if ic_zero { 0.0 } else { type_sign * ic_vbs };
+    let seed_vds = if off {
+        0.0
+    } else if ic_zero {
+        0.1
+    } else {
+        type_sign * ic_vds
+    };
+    let seed_vgs = if off {
+        0.0
+    } else if ic_zero {
+        0.1
+    } else {
+        type_sign * ic_vgs
+    };
+    let seed_vbs = if off {
+        0.0
+    } else if ic_zero {
+        0.0
+    } else {
+        type_sign * ic_vbs
+    };
     let raw_normal = vds_raw >= 0.0;
-    let raw_threshold = threshold(with_biases(
-        threshold_constants,
-        if raw_normal { vbs_raw } else { vbs_raw - vds_raw },
-        if raw_normal { vds_raw } else { -vds_raw },
-        if raw_normal { vgs_raw } else { vgs_raw - vds_raw },
-    ));
+    let raw_threshold = threshold(
+        with_biases(
+            threshold_constants,
+            if raw_normal {
+                vbs_raw
+            } else {
+                vbs_raw - vds_raw
+            },
+            if raw_normal {
+                vds_raw
+            } else {
+                -vds_raw
+            },
+            if raw_normal {
+                vgs_raw
+            } else {
+                vgs_raw - vds_raw
+            },
+        ),
+    );
     let limiting_threshold = raw_threshold.vth;
     let vgd_raw = vgs_raw - vds_raw;
     potential(unlimited_gate_source) +> vgs_raw;
     potential(unlimited_gate_drain) +> vgd_raw;
     let limited_gate = if raw_normal {
-        limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_vgs)
+        limit(
+            unlimited_gate_source,
+            |new, old| fetlim(new, old, limiting_threshold),
+            seed_vgs,
+        )
     } else {
-        limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds)
+        limit(
+            unlimited_gate_drain,
+            |new, old| fetlim(new, old, limiting_threshold),
+            seed_vgs - seed_vds,
+        )
     };
     let vgs = 0.0;
     let vds = 0.0;
@@ -5148,7 +5817,11 @@ analog for HisimHv2Device {
             vsbs = limit(unlimited_source_junction, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs);
         }
     } else {
-        let vbd_limited = limit(unlimited_body_drain, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs - seed_vds);
+        let vbd_limited = limit(
+            unlimited_body_drain,
+            |new, old| pnjlim(new, old, VT0, vcrit),
+            seed_vbs - seed_vds,
+        );
         vbs = vbd_limited + vds;
         if body_network {
             vdbd = limit(unlimited_drain_junction, |new, old| pnjlim(new, old, VT0, vcrit), 0.0);
@@ -5165,21 +5838,61 @@ analog for HisimHv2Device {
     let vbpsb = type_sign * v(body, sbody);
     // hsmhv2ld.c 1068-1124: the mode, and the biases of the evaluation in the mode
     let normal_mode = vds >= 0.0;
-    let mode_nml = if normal_mode { 1.0 } else { 0.0 };
-    let mode_rvs = if normal_mode { 0.0 } else { 1.0 };
-    let ivds = if normal_mode { vds } else { -vds };
-    let ivgs = if normal_mode { vgs } else { vgs - vds };
-    let ivbs = if normal_mode { vbs } else { vbs - vds };
-    let ivdse = if normal_mode { vdse } else { -vdse };
-    let ivgse = if normal_mode { vgse } else { vgse - vdse };
-    let ivbse = if normal_mode { vbse } else { vbse - vdse };
+    let mode_nml = if normal_mode {
+        1.0
+    } else {
+        0.0
+    };
+    let mode_rvs = if normal_mode {
+        0.0
+    } else {
+        1.0
+    };
+    let ivds = if normal_mode {
+        vds
+    } else {
+        -vds
+    };
+    let ivgs = if normal_mode {
+        vgs
+    } else {
+        vgs - vds
+    };
+    let ivbs = if normal_mode {
+        vbs
+    } else {
+        vbs - vds
+    };
+    let ivdse = if normal_mode {
+        vdse
+    } else {
+        -vdse
+    };
+    let ivgse = if normal_mode {
+        vgse
+    } else {
+        vgse - vdse
+    };
+    let ivbse = if normal_mode {
+        vbse
+    } else {
+        vbse - vdse
+    };
 
     // ---------------------------------------------------------------------------------------------------------------
     // hsmhv2eval.c 1131-1481: the source/drain resistances of `corsrd` 1 and 3 with their bias dependence (the drift
     // resistance of HV devices) and the substrate effect; `Vdserevz` and `Vsubsrev`, which the drift model reads
     // ---------------------------------------------------------------------------------------------------------------
     let flg_rsrd = if rs_temperature > 0.0 || rd_temperature > 0.0 {
-        if corsrd_value == 1 { 1 } else if corsrd_value == 2 { 2 } else if corsrd_value == 3 { 3 } else { 0 }
+        if corsrd_value == 1 {
+            1
+        } else if corsrd_value == 2 {
+            2
+        } else if corsrd_value == 3 {
+            3
+        } else {
+            0
+        }
     } else {
         0
     };
@@ -5188,10 +5901,22 @@ analog for HisimHv2Device {
     let vsubsrev_drift = 0.0;
     if instance_cordrift && substrate_index_set {
         let vdsegmt = vdse;
-        let vdserev = if vdsegmt >= 0.0 { vdsegmt } else { -vdsegmt };
-        vsubsrev_drift = if vdsegmt >= 0.0 { vsubs } else { vsubs - vdsegmt };
+        let vdserev = if vdsegmt >= 0.0 {
+            vdsegmt
+        } else {
+            -vdsegmt
+        };
+        vsubsrev_drift = if vdsegmt >= 0.0 {
+            vsubs
+        } else {
+            vsubs - vdsegmt
+        };
         let vzadd_raw = symmetric_addition(vdserev / 2.0, vzadd0);
-        let vzadd = if vzadd_raw < PS_CONV { PS_CONV } else { vzadd_raw };
+        let vzadd = if vzadd_raw < PS_CONV {
+            PS_CONV
+        } else {
+            vzadd_raw
+        };
         vdserevz_drift = vdserev + 2.0 * vzadd;
     }
     let rd_eval = 0.0;
@@ -5200,20 +5925,48 @@ analog for HisimHv2Device {
     let drain_conductance = 0.0;
     let source_conductance = 0.0;
     if flg_rsrd == 1 || flg_rsrd == 3 {
-        let vdsegmt = (if normal_mode { 1.0 } else { -1.0 }) * ivdse;
+        let vdsegmt = (if normal_mode {
+            1.0
+        } else {
+            -1.0
+        }) * ivdse;
         let vgsegmt = ivgse - mode_rvs * ivdse;
         let vbsegmt = ivbse - mode_rvs * ivdse;
-        vdse_mode_nml = if vdsegmt >= 0.0 { 1.0 } else { 0.0 };
+        vdse_mode_nml = if vdsegmt >= 0.0 {
+            1.0
+        } else {
+            0.0
+        };
         let vdse_mode_rvs = 1.0 - vdse_mode_nml;
-        let vdserev = if vdsegmt >= 0.0 { vdsegmt } else { -vdsegmt };
-        let vgserev = if vdsegmt >= 0.0 { vgsegmt } else { vgsegmt - vdsegmt };
-        let vbserev = if vdsegmt >= 0.0 { vbsegmt } else { vbsegmt - vdsegmt };
-        let vsubsrev = if vdsegmt >= 0.0 { vsubs } else { vsubs - vdsegmt };
+        let vdserev = if vdsegmt >= 0.0 {
+            vdsegmt
+        } else {
+            -vdsegmt
+        };
+        let vgserev = if vdsegmt >= 0.0 {
+            vgsegmt
+        } else {
+            vgsegmt - vdsegmt
+        };
+        let vbserev = if vdsegmt >= 0.0 {
+            vbsegmt
+        } else {
+            vbsegmt - vdsegmt
+        };
+        let vsubsrev = if vdsegmt >= 0.0 {
+            vsubs
+        } else {
+            vsubs - vdsegmt
+        };
         let rdrift = 0.0;
         let rsdrift = 0.0;
         if rdvd_temperature > 0.0 || rsvd_temperature > 0.0 || p_rdvg11 > 0.0 || p_rdvb > 0.0 || substrate_index_set {
             let vzadd_raw = symmetric_addition(vdserev / 2.0, vzadd0);
-            let vzadd = if vzadd_raw < PS_CONV { PS_CONV } else { vzadd_raw };
+            let vzadd = if vzadd_raw < PS_CONV {
+                PS_CONV
+            } else {
+                vzadd_raw
+            };
             let vdserevz = vdserev + 2.0 * vzadd;
             let vgserevz = vgserev + vzadd;
             let vbserevz = vbserev + vzadd;
@@ -5260,9 +6013,17 @@ analog for HisimHv2Device {
         rd_eval = rd_eval + vdse_mode_nml * rd0 + vdse_mode_rvs * rs0;
         rs_eval = rs_eval + vdse_mode_nml * rs0 + vdse_mode_rvs * rd0;
         let drain_side = vdse_mode_nml * rd_eval + vdse_mode_rvs * rs_eval;
-        drain_conductance = if drain_side > RES_MIN && cothrml != 0 { multiplier / drain_side } else { 0.0 };
+        drain_conductance = if drain_side > RES_MIN && cothrml != 0 {
+            multiplier / drain_side
+        } else {
+            0.0
+        };
         let source_side = vdse_mode_nml * rs_eval + vdse_mode_rvs * rd_eval;
-        source_conductance = if source_side > RES_MIN && cothrml != 0 { multiplier / source_side } else { 0.0 };
+        source_conductance = if source_side > RES_MIN && cothrml != 0 {
+            multiplier / source_side
+        } else {
+            0.0
+        };
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -5337,7 +6098,11 @@ analog for HisimHv2Device {
         pb2,
     };
     // hsmhv2eval_dep.h 204: the depletion-mode device shifts the gate voltage, and the substrate current reads it
-    let vgp_eval = if depletion_mode { th.vgp + EPSM10 * 1.0e7 } else { th.vgp };
+    let vgp_eval = if depletion_mode {
+        th.vgp + EPSM10 * 1.0e7
+    } else {
+        th.vgp
+    };
     let ch = if depletion_mode {
         depletion_channel(
             th,
@@ -5387,7 +6152,11 @@ analog for HisimHv2Device {
     let qd_channel = qi_channel * ch.qdrat;
     let qi_noi = charge_factor * ch.qiu_noi;
     let pzadd_raw = symmetric_addition((ivds - pds) / 2.0, pzadd0);
-    let pzadd = if pzadd_raw < EPSM10 { EPSM10 } else { pzadd_raw };
+    let pzadd = if pzadd_raw < EPSM10 {
+        EPSM10
+    } else {
+        pzadd_raw
+    };
     let ps0z = ps0 + pzadd;
     let ids_eval = ch.ids + weff / leff * gdsleak * ivds;
 
@@ -5464,11 +6233,19 @@ analog for HisimHv2Device {
         let t2 = (tox0 * (-p_glksd2 * ivgs + glksd3_mks)).exp();
         let t3 = ivgs * ivgs / tox0 / tox0;
         let t4 = p_glksd1 / 1.0e6 * weff_nf;
-        igs_edge = if ivgs >= 0.0 { -(t4 * t2 * t3) } else { t4 * t2 * t3 };
+        igs_edge = if ivgs >= 0.0 {
+            -(t4 * t2 * t3)
+        } else {
+            t4 * t2 * t3
+        };
         let vgd_mode = ivgs - ivds;
         let t2 = (tox0 * (-p_glksd2 * vgd_mode + glksd3_mks)).exp();
         let t3 = vgd_mode * vgd_mode / tox0 / tox0;
-        igd_edge = if vgd_mode >= 0.0 { -(t4 * t2 * t3) } else { t4 * t2 * t3 };
+        igd_edge = if vgd_mode >= 0.0 {
+            -(t4 * t2 * t3)
+        } else {
+            t4 * t2 * t3
+        };
         let etun = smooth_zero((-(ivgs - ivbs) + vfb + glkb3) / tox0, IGATE_DLT) + SMALL;
         let exponent = -p_glkb2 / etun;
         igb_eval = if exponent < -EXP_THR {
@@ -5481,9 +6258,17 @@ analog for HisimHv2Device {
         let field = -(p_fvbs * th.vbsz - th.vgsz + th.dvth_sc + th.dvth_lp - p_fn3) / tox0;
         let t1 = p_fn2 * eg32;
         let t3 = -t1 / field;
-        let t5 = if t3 < -EXP_THR { 0.0 } else { t3.exp() };
+        let t5 = if t3 < -EXP_THR {
+            0.0
+        } else {
+            t3.exp()
+        };
         let t4 = C_QE * p_fn1 * weff_nf * lgate / eg12;
-        let ifn = if 2.0 * field + t1 < 0.0 { 0.25 * t4 * t1 * t1 * C_EXP_2 } else { t4 * field * field * t5 };
+        let ifn = if 2.0 * field + t1 < 0.0 {
+            0.25 * t4 * t1 * t1 * C_EXP_2
+        } else {
+            t4 * field * field * t5
+        };
         igb_eval = igb_eval - ifn;
     }
 
@@ -5498,7 +6283,11 @@ analog for HisimHv2Device {
         let e1 = (gidl3 * (vdsp + gidl4) - ivgs + (th.dvth_sc + th.dvth_lp) * gidl5) / tox0;
         let egidl = smooth_zero(e1, EEF_DLT);
         let t0 = -p_gidl2 * egp32 / (egidl + SMALL);
-        let gidl_raw = if t0 < -EXP_THR { 0.0 } else { p_gidl1 / egp12 * C_QE * weff_nf * egidl * egidl * t0.exp() };
+        let gidl_raw = if t0 < -EXP_THR {
+            0.0
+        } else {
+            p_gidl1 / egp12 * C_QE * weff_nf * egidl * egidl * t0.exp()
+        };
         let vdb = ivds - ivbs;
         igidl_eval = if vdb > 0.0 {
             let cube = vdb * vdb * vdb;
@@ -5509,7 +6298,11 @@ analog for HisimHv2Device {
         let e1 = (gidl3 * (-vdsp + gidl4) - (ivgs - vdsp) + (th.dvth_sc + th.dvth_lp) * gidl5) / tox0;
         let egisl = smooth_zero(e1, EEF_DLT);
         let t0 = -p_gidl2 * egp32 / (egisl + SMALL);
-        let gisl_raw = if t0 < -EXP_THR { 0.0 } else { p_gidl1 * (1.0 / egp12) * C_QE * weff_nf * egisl * egisl * t0.exp() };
+        let gisl_raw = if t0 < -EXP_THR {
+            0.0
+        } else {
+            p_gidl1 * (1.0 / egp12) * C_QE * weff_nf * egisl * egisl * t0.exp()
+        };
         let vsb = -ivbs;
         igisl_eval = if vsb > 0.0 {
             let cube = vsb * vsb * vsb;
@@ -5527,7 +6320,11 @@ analog for HisimHv2Device {
     let ec = 0.0;
     if noqi {
         let raw = aclm * (ivds + ps0) + (1.0 - aclm) * psl;
-        psdl = if raw > ps0 + ivds - EPSM10 { ps0 + ivds - EPSM10 } else { raw };
+        psdl = if raw > ps0 + ivds - EPSM10 {
+            ps0 + ivds - EPSM10
+        } else {
+            raw
+        };
     } else if xqy != 0.0 && ch.idd >= C_IDD_MIN {
         ec = ch.idd * (beta_inv / leff) * (1.0 / ch.qn0);
     }
@@ -5537,15 +6334,31 @@ analog for HisimHv2Device {
     // capacitance (`coovlps`/`coovlp` 0), the simplified model (`nover` 0) and the surface-potential model
     // (hsmhv2eval_qover.h) with its part on the outer biases (`cvdsover`), and the additional constant capacitance
     // ---------------------------------------------------------------------------------------------------------------
-    let coovlps_mode = if normal_mode { coovlps_value } else { coovlp };
-    let coovlpd_mode = if normal_mode { coovlp } else { coovlps_value };
+    let coovlps_mode = if normal_mode {
+        coovlps_value
+    } else {
+        coovlp
+    };
+    let coovlpd_mode = if normal_mode {
+        coovlp
+    } else {
+        coovlps_value
+    };
     let lovers_mode = mode_nml * lovers_value + mode_rvs * loverld;
     let loverd_mode = mode_rvs * lovers_value + mode_nml * loverld;
     let novers_mode = mode_nml * p_novers + mode_rvs * p_nover;
     let noverd_mode = mode_rvs * p_novers + mode_nml * p_nover;
     let cvdsover_value = p_cvdsover;
-    let source_overlap_given = if normal_mode { cgso_given } else { cgdo_given };
-    let drain_overlap_given = if normal_mode { cgdo_given } else { cgso_given };
+    let source_overlap_given = if normal_mode {
+        cgso_given
+    } else {
+        cgdo_given
+    };
+    let drain_overlap_given = if normal_mode {
+        cgdo_given
+    } else {
+        cgso_given
+    };
     let source_overlap_cap = mode_nml * p_cgso + mode_rvs * p_cgdo;
     let drain_overlap_cap = mode_rvs * p_cgso + mode_nml * p_cgdo;
     let qgso = 0.0;
@@ -5574,21 +6387,27 @@ analog for HisimHv2Device {
             qgos = ivgs * t5 - t4 * t9;
         } else if lovers_mode > 0.0 && novers_mode >= 0.0 {
             let source_cnst0over = mode_nml * cnst0overs + mode_rvs * cnst0over;
-            let side = overlap_charge(OverlapInput {
-                vgbgmt: ivgs - ivbs,
-                vxbgmt: -ivbs + EPSM10,
-                cnst0over: source_cnst0over,
-                nover: novers_mode,
-                vbs_bnd: vbs_bnd_value,
-                vbs_max: vbs_max_value,
-                cox0,
-                beta,
-                nin,
-                eg,
-                vfbover: p_vfbover,
-                coqovsm,
-            });
-            let qos_ad = if normal_mode { 0.0 } else { -qovadd * (ivds - pds) };
+            let side = overlap_charge(
+                OverlapInput {
+                    vgbgmt: ivgs - ivbs,
+                    vxbgmt: -ivbs + EPSM10,
+                    cnst0over: source_cnst0over,
+                    nover: novers_mode,
+                    vbs_bnd: vbs_bnd_value,
+                    vbs_max: vbs_max_value,
+                    cox0,
+                    beta,
+                    nin,
+                    eg,
+                    vfbover: p_vfbover,
+                    coqovsm,
+                },
+            );
+            let qos_ad = if normal_mode {
+                0.0
+            } else {
+                -qovadd * (ivds - pds)
+            };
             if !normal_mode {
                 stored_ps0ld = side.ps0ld;
                 stored_qbuld = side.qbuld;
@@ -5597,26 +6416,32 @@ analog for HisimHv2Device {
             qovs = t4 * (side.qsuld + qos_ad);
             qbs_ld = t4 * (side.qbuld + qos_ad);
             if cvdsover_value != 0.0 {
-                let outer = overlap_charge(OverlapInput {
-                    vgbgmt: ivgse - ivbse,
-                    vxbgmt: -ivbse + EPSM10,
-                    cnst0over: source_cnst0over,
-                    nover: novers_mode,
-                    vbs_bnd: vbs_bnd_value,
-                vbs_max: vbs_max_value,
-                cox0,
-                beta,
-                nin,
-                eg,
-                vfbover: p_vfbover,
-                coqovsm,
-                });
+                let outer = overlap_charge(
+                    OverlapInput {
+                        vgbgmt: ivgse - ivbse,
+                        vxbgmt: -ivbse + EPSM10,
+                        cnst0over: source_cnst0over,
+                        nover: novers_mode,
+                        vbs_bnd: vbs_bnd_value,
+                        vbs_max: vbs_max_value,
+                        cox0,
+                        beta,
+                        nin,
+                        eg,
+                        vfbover: p_vfbover,
+                        coqovsm,
+                    },
+                );
                 let t4 = weffcv_nf * lovers_mode * cvdsover_value;
                 qovsext = t4 * outer.qsuld;
                 qbs_ld_ext = t4 * outer.qbuld;
             }
         }
-        let cgso_value = if source_overlap_given { -source_overlap_cap * weffcv_nf } else { 0.0 };
+        let cgso_value = if source_overlap_given {
+            -source_overlap_cap * weffcv_nf
+        } else {
+            0.0
+        };
         qgso = -cgso_value * ivgse;
     }
     let qgdo = 0.0;
@@ -5641,21 +6466,27 @@ analog for HisimHv2Device {
             qgod = (ivgs - ivds) * t5 - t4 * t9;
         } else if loverd_mode > 0.0 && noverd_mode >= 0.0 {
             let drain_cnst0over = mode_nml * cnst0over + mode_rvs * cnst0overs;
-            let side = overlap_charge(OverlapInput {
-                vgbgmt: ivgs - ivbs,
-                vxbgmt: ivds - ivbs + EPSM10,
-                cnst0over: drain_cnst0over,
-                nover: noverd_mode,
-                vbs_bnd: vbs_bnd_value,
-                vbs_max: vbs_max_value,
-                cox0,
-                beta,
-                nin,
-                eg,
-                vfbover: p_vfbover,
-                coqovsm,
-            });
-            let qod_ad = if normal_mode { qovadd * (ivds - pds) } else { 0.0 };
+            let side = overlap_charge(
+                OverlapInput {
+                    vgbgmt: ivgs - ivbs,
+                    vxbgmt: ivds - ivbs + EPSM10,
+                    cnst0over: drain_cnst0over,
+                    nover: noverd_mode,
+                    vbs_bnd: vbs_bnd_value,
+                    vbs_max: vbs_max_value,
+                    cox0,
+                    beta,
+                    nin,
+                    eg,
+                    vfbover: p_vfbover,
+                    coqovsm,
+                },
+            );
+            let qod_ad = if normal_mode {
+                qovadd * (ivds - pds)
+            } else {
+                0.0
+            };
             if normal_mode {
                 stored_ps0ld = side.ps0ld;
                 stored_qbuld = side.qbuld;
@@ -5664,26 +6495,32 @@ analog for HisimHv2Device {
             qovd = t4 * (side.qsuld + qod_ad);
             qbd_ld = t4 * (side.qbuld + qod_ad);
             if cvdsover_value != 0.0 {
-                let outer = overlap_charge(OverlapInput {
-                    vgbgmt: ivgse - ivbse,
-                    vxbgmt: ivdse - ivbse + EPSM10,
-                    cnst0over: drain_cnst0over,
-                    nover: noverd_mode,
-                    vbs_bnd: vbs_bnd_value,
-                vbs_max: vbs_max_value,
-                cox0,
-                beta,
-                nin,
-                eg,
-                vfbover: p_vfbover,
-                coqovsm,
-                });
+                let outer = overlap_charge(
+                    OverlapInput {
+                        vgbgmt: ivgse - ivbse,
+                        vxbgmt: ivdse - ivbse + EPSM10,
+                        cnst0over: drain_cnst0over,
+                        nover: noverd_mode,
+                        vbs_bnd: vbs_bnd_value,
+                        vbs_max: vbs_max_value,
+                        cox0,
+                        beta,
+                        nin,
+                        eg,
+                        vfbover: p_vfbover,
+                        coqovsm,
+                    },
+                );
                 let t4 = weffcv_nf * loverd_mode * cvdsover_value;
                 qovdext = t4 * outer.qsuld;
                 qbd_ld_ext = t4 * outer.qbuld;
             }
         }
-        let cgdo_value = if drain_overlap_given { -drain_overlap_cap * weffcv_nf } else { 0.0 };
+        let cgdo_value = if drain_overlap_given {
+            -drain_overlap_cap * weffcv_nf
+        } else {
+            0.0
+        };
         qgdo = -cgdo_value * (ivgse - ivdse);
     }
     // hsmhv2eval.c 5446-5490: the gate-bulk overlap, the lateral-field charge `Qy`, the fringing charges
@@ -5697,7 +6534,11 @@ analog for HisimHv2Device {
         let t2 = C_ESI * weffcv_nf * (wdpl * 1.3);
         -((ps0 + ivds - t1) / xqy) * t2
     };
-    let qy = if xqy1 != 0.0 { qy_field + cqyb0 * ivbs } else { qy_field };
+    let qy = if xqy1 != 0.0 {
+        qy_field + cqyb0 * ivbs
+    } else {
+        qy_field
+    };
     let qfd_eval = cfrng * (ivgse - ivdse);
     let qfs_eval = cfrng * ivgse;
 
@@ -5748,11 +6589,7 @@ analog for HisimHv2Device {
         let mu_ave = (mu + mud_hoso) / 2.0;
         let alpha = ch.alpha;
         let t0 = alpha * alpha;
-        nthrml = weff_nf * cox * vgvt * mu
-            * ((1.0 + 3.0 * alpha + 6.0 * t0) * mud_hoso * mud_hoso
-                + (3.0 + 4.0 * alpha + 3.0 * t0) * mud_hoso * mu
-                + (6.0 + 3.0 * alpha + t0) * mu * mu)
-            / (15.0 * lch * (1.0 + alpha) * mu_ave * mu_ave);
+        nthrml = weff_nf * cox * vgvt * mu * ((1.0 + 3.0 * alpha + 6.0 * t0) * mud_hoso * mud_hoso + (3.0 + 4.0 * alpha + 3.0 * t0) * mud_hoso * mu + (6.0 + 3.0 * alpha + t0) * mu * mu) / (15.0 * lch * (1.0 + alpha) * mu_ave * mu_ave);
     }
     let induced_gate_noise_on = coign != 0 && cothrml != 0 && ch.ign && !noqi && !depletion_mode;
     let kusai00 = ch.kusai00;
@@ -5764,8 +6601,7 @@ analog for HisimHv2Device {
     let crl_f = 0.0;
     if induced_gate_noise_on {
         let t2 = vgvt + sqrtkusai_l;
-        let t5 = 42.0 * kusai00 * kusai_l + 4.0 * (kusai00 * kusai00 + kusai_l * kusai_l)
-            + 20.0 * sqrtkusai_l * vgvt * (kusai00 + kusai_l);
+        let t5 = 42.0 * kusai00 * kusai_l + 4.0 * (kusai00 * kusai00 + kusai_l * kusai_l) + 20.0 * sqrtkusai_l * vgvt * (kusai00 + kusai_l);
         let t10 = t2 * t2 * (t2 * t2);
         kusai_ig = t5 / (t10 * t2);
         gds0_ign = weff_nf / lch * mu * cox;
@@ -5780,22 +6616,62 @@ analog for HisimHv2Device {
     // ---------------------------------------------------------------------------------------------------------------
     let ids_out = multiplier * ids_eval;
     let idsibpc_out = multiplier * idsibpc_eval;
-    let qg_intrinsic = if flg_nqs { 0.0 } else { multiplier * -(qb_channel + qi_channel) };
-    let qd_intrinsic = if flg_nqs { 0.0 } else { multiplier * qd_channel };
-    let qs_intrinsic = if flg_nqs { 0.0 } else { multiplier * (qi_channel - qd_channel) };
+    let qg_intrinsic = if flg_nqs {
+        0.0
+    } else {
+        multiplier * -(qb_channel + qi_channel)
+    };
+    let qd_intrinsic = if flg_nqs {
+        0.0
+    } else {
+        multiplier * qd_channel
+    };
+    let qs_intrinsic = if flg_nqs {
+        0.0
+    } else {
+        multiplier * (qi_channel - qd_channel)
+    };
     let overlap_added = coadov == 1;
     let qg_out = if overlap_added {
         qg_intrinsic + multiplier * (qgod + qgos + qgbo + qy - qovd - qovs)
     } else {
         qg_intrinsic
     };
-    let qd_out = if overlap_added { qd_intrinsic + multiplier * (-qgod - qy + qbd_ld) } else { qd_intrinsic };
-    let qs_out = if overlap_added { qs_intrinsic + multiplier * (-qgos + qbs_ld) } else { qs_intrinsic };
-    let qdp_out = if overlap_added { multiplier * (-qfd_eval - qgdo) } else { 0.0 };
-    let qsp_out = if overlap_added { multiplier * (-qfs_eval - qgso) } else { 0.0 };
-    let qgext_out = if overlap_added { multiplier * (-qovdext - qovsext) } else { 0.0 };
-    let qdext_out = if overlap_added { multiplier * qbd_ld_ext } else { 0.0 };
-    let qsext_out = if overlap_added { multiplier * qbs_ld_ext } else { 0.0 };
+    let qd_out = if overlap_added {
+        qd_intrinsic + multiplier * (-qgod - qy + qbd_ld)
+    } else {
+        qd_intrinsic
+    };
+    let qs_out = if overlap_added {
+        qs_intrinsic + multiplier * (-qgos + qbs_ld)
+    } else {
+        qs_intrinsic
+    };
+    let qdp_out = if overlap_added {
+        multiplier * (-qfd_eval - qgdo)
+    } else {
+        0.0
+    };
+    let qsp_out = if overlap_added {
+        multiplier * (-qfs_eval - qgso)
+    } else {
+        0.0
+    };
+    let qgext_out = if overlap_added {
+        multiplier * (-qovdext - qovsext)
+    } else {
+        0.0
+    };
+    let qdext_out = if overlap_added {
+        multiplier * qbd_ld_ext
+    } else {
+        0.0
+    };
+    let qsext_out = if overlap_added {
+        multiplier * qbs_ld_ext
+    } else {
+        0.0
+    };
     let qbulk_out = multiplier * qb_channel;
     let qi_out = multiplier * qi_channel;
     let isub_out = multiplier * isub_eval;
@@ -5827,7 +6703,11 @@ analog for HisimHv2Device {
         let qg_gate = ddx(qg_out, v(gate, source));
         let qg_drain = ddx(qg_out, v(drain, source));
         let qg_body = ddx(qg_out, v(body, source));
-        let qg_mode_source = if normal_mode { -(qg_gate + qg_drain + qg_body) } else { qg_drain };
+        let qg_mode_source = if normal_mode {
+            -(qg_gate + qg_drain + qg_body)
+        } else {
+            qg_drain
+        };
         let t1 = type_sign * qg_mode_source / multiplier;
         if -t1 > t0 {
             let nign0 = C_16O135 * C_QE * beta_inv * t1 * t1 / gds0_ign;
@@ -5839,7 +6719,11 @@ analog for HisimHv2Device {
                 muun / mud_hoso
             };
             let gate_noise = multiplier * nign0 * kusai_ig * correct_w1;
-            noiigate = if gate_noise < 0.0 { 0.0 } else { gate_noise };
+            noiigate = if gate_noise < 0.0 {
+                0.0
+            } else {
+                gate_noise
+            };
             noicross = crl_f;
         }
     }
@@ -5847,10 +6731,26 @@ analog for HisimHv2Device {
     // ---------------------------------------------------------------------------------------------------------------
     // hsmhv2eval.c 6180-6191: the series resistances of the device orientation, per device, at least `Res_min`
     // ---------------------------------------------------------------------------------------------------------------
-    let rd_device = if vdse_mode_nml > 0.0 { rd_eval / multiplier } else { rs_eval / multiplier };
-    let rs_device = if vdse_mode_nml > 0.0 { rs_eval / multiplier } else { rd_eval / multiplier };
-    let rd_clamped = if rd_device < RES_MIN { RES_MIN } else { rd_device };
-    let rs_clamped = if rs_device < RES_MIN { RES_MIN } else { rs_device };
+    let rd_device = if vdse_mode_nml > 0.0 {
+        rd_eval / multiplier
+    } else {
+        rs_eval / multiplier
+    };
+    let rs_device = if vdse_mode_nml > 0.0 {
+        rs_eval / multiplier
+    } else {
+        rd_eval / multiplier
+    };
+    let rd_clamped = if rd_device < RES_MIN {
+        RES_MIN
+    } else {
+        rd_device
+    };
+    let rs_clamped = if rs_device < RES_MIN {
+        RES_MIN
+    } else {
+        rs_device
+    };
 
     // ---------------------------------------------------------------------------------------------------------------
     // hsmhv2ld.c 1128-1130 and hsmhv2eval_rdrift.c 210-656: the drift resistance of `cordrift` 1 takes the place of the
@@ -5859,50 +6759,68 @@ analog for HisimHv2Device {
     let rd_load = rd_clamped;
     let rs_load = rs_clamped;
     if instance_cordrift {
-        let rd_drift = drift_resistance(DriftInput {
-            vddp,
-            vds,
-            vbs,
-            rdrmue: rdrmue_temperature,
-            rdrmuel: rdrmuel_factor,
-            rdrvmax: rdrvmax_temperature,
-            rdrvmaxw: rdrvmaxw_factor,
-            rdrvmaxl: rdrvmaxl_factor,
-            rdrcx: rdrcx_value,
-            rdrcar,
-            rdrbb: rdrbb_temperature,
-            rdrbbtmp,
-            ldrift: ldrift1 + ldrift2,
-            xldld: xldld_value,
-            nover: p_nover,
-            weffld_nf,
-            vzadd0,
-            rdrdl1,
-            rdrdl2,
-            rdrqover,
-            qbuld: stored_qbuld,
-            ps0ld: stored_ps0ld,
-            kdep,
-            kjunc,
-            vbi,
-            xmax: xmax_drift,
-            rdrdjunc,
-            substrate: substrate_node && p_nover * (nsubsub_mks + p_nover) > 0.0,
-            vbisub,
-            rdvdsub,
-            vdserevz: vdserevz_drift,
-            rdvsub,
-            vsubsrev: vsubsrev_drift,
-            nsubsub: nsubsub_mks,
-            ddrift,
-            rd0,
-        });
-        drain_conductance = if rd_drift > RES_MIN && cothrml != 0 { multiplier / rd_drift } else { 0.0 };
-        source_conductance = if rs_clamped > RES_MIN && cothrml != 0 { multiplier / rs0 } else { 0.0 };
+        let rd_drift = drift_resistance(
+            DriftInput {
+                vddp,
+                vds,
+                vbs,
+                rdrmue: rdrmue_temperature,
+                rdrmuel: rdrmuel_factor,
+                rdrvmax: rdrvmax_temperature,
+                rdrvmaxw: rdrvmaxw_factor,
+                rdrvmaxl: rdrvmaxl_factor,
+                rdrcx: rdrcx_value,
+                rdrcar,
+                rdrbb: rdrbb_temperature,
+                rdrbbtmp,
+                ldrift: ldrift1 + ldrift2,
+                xldld: xldld_value,
+                nover: p_nover,
+                weffld_nf,
+                vzadd0,
+                rdrdl1,
+                rdrdl2,
+                rdrqover,
+                qbuld: stored_qbuld,
+                ps0ld: stored_ps0ld,
+                kdep,
+                kjunc,
+                vbi,
+                xmax: xmax_drift,
+                rdrdjunc,
+                substrate: substrate_node && p_nover * (nsubsub_mks + p_nover) > 0.0,
+                vbisub,
+                rdvdsub,
+                vdserevz: vdserevz_drift,
+                rdvsub,
+                vsubsrev: vsubsrev_drift,
+                nsubsub: nsubsub_mks,
+                ddrift,
+                rd0,
+            },
+        );
+        drain_conductance = if rd_drift > RES_MIN && cothrml != 0 {
+            multiplier / rd_drift
+        } else {
+            0.0
+        };
+        source_conductance = if rs_clamped > RES_MIN && cothrml != 0 {
+            multiplier / rs0
+        } else {
+            0.0
+        };
         let rs_sheet = rs0 / multiplier;
-        rs_load = if rs_sheet < RES_MIN { RES_MIN } else { rs_sheet };
+        rs_load = if rs_sheet < RES_MIN {
+            RES_MIN
+        } else {
+            rs_sheet
+        };
         let rd_per_device = rd_drift / multiplier;
-        rd_load = if rd_per_device < RES_MIN { RES_MIN } else { rd_per_device };
+        rd_load = if rd_per_device < RES_MIN {
+            RES_MIN
+        } else {
+            rd_per_device
+        };
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -5916,36 +6834,116 @@ analog for HisimHv2Device {
     // ---------------------------------------------------------------------------------------------------------------
     // hsmhv2ld.c 1145-1380: the outputs of the evaluation in the device orientation
     // ---------------------------------------------------------------------------------------------------------------
-    let ids_node = if normal_mode { ids_out } else { -ids_out };
-    let qd_node = if normal_mode { qd_out } else { qs_out };
-    let qs_node = if normal_mode { qs_out } else { qd_out };
+    let ids_node = if normal_mode {
+        ids_out
+    } else {
+        -ids_out
+    };
+    let qd_node = if normal_mode {
+        qd_out
+    } else {
+        qs_out
+    };
+    let qs_node = if normal_mode {
+        qs_out
+    } else {
+        qd_out
+    };
     let qg_node = qg_out;
     let qb_node = -(qg_out + qd_out + qs_out);
-    let qfd_node = if normal_mode { qdp_out } else { qsp_out };
-    let qfs_node = if normal_mode { qsp_out } else { qdp_out };
-    let qdext_node = if normal_mode { qdext_out } else { qsext_out };
-    let qsext_node = if normal_mode { qsext_out } else { qdext_out };
+    let qfd_node = if normal_mode {
+        qdp_out
+    } else {
+        qsp_out
+    };
+    let qfs_node = if normal_mode {
+        qsp_out
+    } else {
+        qdp_out
+    };
+    let qdext_node = if normal_mode {
+        qdext_out
+    } else {
+        qsext_out
+    };
+    let qsext_node = if normal_mode {
+        qsext_out
+    } else {
+        qdext_out
+    };
     let qgext_node = qgext_out;
     let qbext_node = -(qgext_out + qdext_out + qsext_out);
-    let isub_node = if normal_mode { isub_out } else { 0.0 };
-    let isubs_node = if normal_mode { 0.0 } else { isub_out };
-    let isubld_node = if normal_mode { isubld_out } else { 0.0 };
-    let isublds_node = if normal_mode { 0.0 } else { isubld_out };
-    let idsibpc_node = if normal_mode { idsibpc_out } else { 0.0 };
-    let idsibpcs_node = if normal_mode { 0.0 } else { idsibpc_out };
-    let igidl_node = if normal_mode { igidl_out } else { igisl_out };
-    let igisl_node = if normal_mode { igisl_out } else { igidl_out };
-    let qdrat_node = if normal_mode { ch.qdrat } else { 1.0 - ch.qdrat };
+    let isub_node = if normal_mode {
+        isub_out
+    } else {
+        0.0
+    };
+    let isubs_node = if normal_mode {
+        0.0
+    } else {
+        isub_out
+    };
+    let isubld_node = if normal_mode {
+        isubld_out
+    } else {
+        0.0
+    };
+    let isublds_node = if normal_mode {
+        0.0
+    } else {
+        isubld_out
+    };
+    let idsibpc_node = if normal_mode {
+        idsibpc_out
+    } else {
+        0.0
+    };
+    let idsibpcs_node = if normal_mode {
+        0.0
+    } else {
+        idsibpc_out
+    };
+    let igidl_node = if normal_mode {
+        igidl_out
+    } else {
+        igisl_out
+    };
+    let igisl_node = if normal_mode {
+        igisl_out
+    } else {
+        igidl_out
+    };
+    let qdrat_node = if normal_mode {
+        ch.qdrat
+    } else {
+        1.0 - ch.qdrat
+    };
 
     // ---------------------------------------------------------------------------------------------------------------
     // hsmhv2ld.c 1521-1557: self-heating: the thermal conductance and capacitance, the dissipated power bounded by
     // `shemax`
     // ---------------------------------------------------------------------------------------------------------------
-    let gth = if temperature_node { if rth > C_RTH_MIN { 1.0 / rth } else { 1.0 / C_RTH_MIN } } else { 0.0 };
+    let gth = if temperature_node {
+        if rth > C_RTH_MIN {
+            1.0 / rth
+        } else {
+            1.0 / C_RTH_MIN
+        }
+    } else {
+        0.0
+    };
     let ith = gth * deltemp;
-    let qth = if temperature_node { cth * deltemp } else { 0.0 };
+    let qth = if temperature_node {
+        cth * deltemp
+    } else {
+        0.0
+    };
     let veffpower = if vds * (vdse - vds) >= 0.0 {
-        if p_powrat == 1.0 { vdse } else { vds + powratio * (vdse - vds) }
+        if p_powrat == 1.0 {
+            vdse
+        } else {
+            vds + powratio * (vdse - vds)
+        }
     } else {
         vds
     };
@@ -5958,24 +6956,76 @@ analog for HisimHv2Device {
     // ---------------------------------------------------------------------------------------------------------------
     // hsmhv2ld.c 1559-1580: the NQS equations: the relaxation currents of the charge nodes and the charges they add
     // ---------------------------------------------------------------------------------------------------------------
-    let tau = if tau_eval < NQS_TAU_FLOOR { NQS_TAU_FLOOR } else { tau_eval };
-    let taub = if taub_eval < NQS_TAU_FLOOR { NQS_TAU_FLOOR } else { taub_eval };
-    let iqi_nqs = if flg_nqs { (qi_nqs_value - qi_out) / tau } else { 0.0 };
-    let iqb_nqs = if flg_nqs { (qb_nqs_value - qbulk_out) / taub } else { 0.0 };
-    let qd_nqs = if flg_nqs { qi_nqs_value * qdrat_node } else { 0.0 };
-    let qg_nqs = if flg_nqs { -qi_nqs_value - qb_nqs_value } else { 0.0 };
-    let qb_nqs_charge = if flg_nqs { qb_nqs_value } else { 0.0 };
+    let tau = if tau_eval < NQS_TAU_FLOOR {
+        NQS_TAU_FLOOR
+    } else {
+        tau_eval
+    };
+    let taub = if taub_eval < NQS_TAU_FLOOR {
+        NQS_TAU_FLOOR
+    } else {
+        taub_eval
+    };
+    let iqi_nqs = if flg_nqs {
+        (qi_nqs_value - qi_out) / tau
+    } else {
+        0.0
+    };
+    let iqb_nqs = if flg_nqs {
+        (qb_nqs_value - qbulk_out) / taub
+    } else {
+        0.0
+    };
+    let qd_nqs = if flg_nqs {
+        qi_nqs_value * qdrat_node
+    } else {
+        0.0
+    };
+    let qg_nqs = if flg_nqs {
+        -qi_nqs_value - qb_nqs_value
+    } else {
+        0.0
+    };
+    let qb_nqs_charge = if flg_nqs {
+        qb_nqs_value
+    } else {
+        0.0
+    };
 
     // ---------------------------------------------------------------------------------------------------------------
     // hsmhv2ld.c 1582-1650: the conductances of the series resistances, the gate resistance and the body network
     // ---------------------------------------------------------------------------------------------------------------
     let resistances_on = corsrd_value == 1 || corsrd_value == 3 || cordrift == 1;
-    let gd = if resistances_on && rd_load > 0.0 { 1.0 / rd_load } else { 0.0 };
-    let gs = if resistances_on && rs_load > 0.0 { 1.0 / rs_load } else { 0.0 };
-    let gg = if corg > 0 { grg } else { 0.0 };
-    let grbpb_value = if corbnet_value == 1 && rbpb > 0.0 { grbpb } else { 0.0 };
-    let grbpd_value = if corbnet_value == 1 && rbpd > 0.0 { grbpd } else { 0.0 };
-    let grbps_value = if corbnet_value == 1 && rbps > 0.0 { grbps } else { 0.0 };
+    let gd = if resistances_on && rd_load > 0.0 {
+        1.0 / rd_load
+    } else {
+        0.0
+    };
+    let gs = if resistances_on && rs_load > 0.0 {
+        1.0 / rs_load
+    } else {
+        0.0
+    };
+    let gg = if corg > 0 {
+        grg
+    } else {
+        0.0
+    };
+    let grbpb_value = if corbnet_value == 1 && rbpb > 0.0 {
+        grbpb
+    } else {
+        0.0
+    };
+    let grbpd_value = if corbnet_value == 1 && rbpd > 0.0 {
+        grbpd
+    } else {
+        0.0
+    };
+    let grbps_value = if corbnet_value == 1 && rbps > 0.0 {
+        grbps
+    } else {
+        0.0
+    };
     // the charges of the states (hsmhv2ld.c 2184-2208)
     let qg_state = qg_node + qg_nqs + qgext_node;
     let qd_state = qd_node + qd_nqs;
@@ -6024,8 +7074,7 @@ analog for HisimHv2Device {
         i(d, s) +> type_sign * (idsibpc_node - idsibpcs_node);
     }
     charge(stored_drain_charge) +> qd_state;
-    i(drain, source) +> type_sign * (ids_node + ddt(stored_drain_charge)) + white_noise(thermal_density, "id")
-        + flicker_noise(noiflick, falph, "1ovf") + white_noise(induced_gate_density, "ign");
+    i(drain, source) +> type_sign * (ids_node + ddt(stored_drain_charge)) + white_noise(thermal_density, "id") + flicker_noise(noiflick, falph, "1ovf") + white_noise(induced_gate_density, "ign");
     if ic[1].is_some() && held {
         v(g, s) +> ic_vgs;
     } else {
@@ -6064,6 +7113,9 @@ analog for HisimHv2Device {
         pwr(t) +> ith - power + ddt(stored_heat);
     } else if !thermal_port {
         temp(t) +> 0.0;
+    } else {
+        // no self-heating: the port is the circuit's; `gmin` alone gives it an equation, 0 where nothing drives it
+        pwr(t) +> gmin() * temp(t);
     }
     // the substrate terminal: read by the drift resistances only, grounded when the list has none
     if !substrate_port {
@@ -6103,17 +7155,29 @@ analog for HisimHv2Device {
     let ids_gate = ddx(ids_out, v(gate, source));
     let ids_drain = ddx(ids_out, v(drain, source));
     let ids_body = ddx(ids_out, v(body, source));
-    let ids_mode_drain = if normal_mode { ids_drain } else { -(ids_gate + ids_drain + ids_body) };
+    let ids_mode_drain = if normal_mode {
+        ids_drain
+    } else {
+        -(ids_gate + ids_drain + ids_body)
+    };
     let gm = type_sign * ids_gate;
     let gds = type_sign * ids_mode_drain;
     let gmbs = type_sign * ids_body;
-    let gmt = if temperature_node { ddx(ids_out, temp(t)) } else { 0.0 };
+    let gmt = if temperature_node {
+        ddx(ids_out, temp(t))
+    } else {
+        0.0
+    };
     let qb = qb_state;
     let qg = qg_state;
     let qd = qd_state;
     // the intrinsic charges of the device drain, gate and bulk
     let qg_intrinsic_device = multiplier * -(qb_channel + qi_channel);
-    let qd_intrinsic_device = if normal_mode { multiplier * qd_channel } else { multiplier * (qi_channel - qd_channel) };
+    let qd_intrinsic_device = if normal_mode {
+        multiplier * qd_channel
+    } else {
+        multiplier * (qi_channel - qd_channel)
+    };
     let qb_intrinsic_device = multiplier * qb_channel;
     let qg_gate = ddx(qg_intrinsic_device, v(gate, source));
     let qg_drain = ddx(qg_intrinsic_device, v(drain, source));
@@ -6136,7 +7200,11 @@ analog for HisimHv2Device {
     // `cgdo`, `cgso` and `cgbo` are reported by these names in ngspice and are also model parameters; the top-level lets
     // below shadow the params from there on and the host reads them at `<instance>.analog.<name>` (§8.2.11); no read of
     // the params follows them
-    let qg_overlap = if overlap_added { multiplier * (qgod + qgos + qgbo + qy - qovd - qovs) } else { 0.0 };
+    let qg_overlap = if overlap_added {
+        multiplier * (qgod + qgos + qgbo + qy - qovd - qovs)
+    } else {
+        0.0
+    };
     let qg_overlap_gate = ddx(qg_overlap, v(gate, source));
     let qg_overlap_drain = ddx(qg_overlap, v(drain, source));
     let qg_overlap_body = ddx(qg_overlap, v(body, source));
@@ -6149,8 +7217,16 @@ analog for HisimHv2Device {
     let cggo_mode = type_sign * qg_overlap_gate;
     let cgbo_mode = type_sign * qg_overlap_body;
     let cgso_mode = -(cgdo_mode + cggo_mode + cgbo_mode);
-    let cgdo = if normal_mode { cgdo_mode } else { cgso_mode };
-    let cgso = if normal_mode { cgso_mode } else { cgdo_mode };
+    let cgdo = if normal_mode {
+        cgdo_mode
+    } else {
+        cgso_mode
+    };
+    let cgso = if normal_mode {
+        cgso_mode
+    } else {
+        cgdo_mode
+    };
     let cgbo = cgbo_mode;
     let ibd = ibd_out;
     let ibs = ibs_out;
@@ -6175,8 +7251,27 @@ digital for HisimHv2Device {
             MosfetPolarity::Pmos => -1.0,
         };
         check_operating_area(
-            OperatingVoltages { vgs: v(g, source), vgd: v(g, drain), vgb: v(g, body), vds: v(d, source), vbs: v(b, source), vbd: v(b, drain) },
-            OperatingLimits { vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max },
+            OperatingVoltages {
+                vgs: v(g, source),
+                vgd: v(g, drain),
+                vgb: v(g, body),
+                vds: v(d, source),
+                vbs: v(b, source),
+                vbd: v(b, drain),
+            },
+            OperatingLimits {
+                vgs_max,
+                vgd_max,
+                vgb_max,
+                vds_max,
+                vbs_max,
+                vbd_max,
+                vgsr_max,
+                vgdr_max,
+                vgbr_max,
+                vbsr_max,
+                vbdr_max,
+            },
             polarity_sign,
         );
     }
@@ -7782,7 +8877,757 @@ pub module HisimHv2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     signal substrate: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = HisimHv2Device { polarity, info, noise, show, corsrd, corg, coiprv, copprv, coadov, coisub, coiigs, cogidl, coovlp, coovlps, coflick, coisti, conqs, corbnet, cothrml, coign, codfm, coqovsm, coselfheat, cosym, cotemp, coldrift, cordrift, coerrrep, codep, coddlt, vbsmin, vmax, vmaxt1, vmaxt2, bgtmp1, bgtmp2, eg0, tox, xld, xldld, xwdld, lover, lovers, rdov11, rdov12, rdov13, rdslp1, rdict1, rdslp2, rdict2, loverld, ldrift1, ldrift2, ldrift1s, ldrift2s, subld1, subld1l, subld1lp, subld2, xpdv, xpvdth, xpvdthg, ddltmax, ddltslp, ddltict, vfbover, nover, novers, xwd, xwdc, xl, xw, saref, sbref, ll, lld, lln, wl, wl1, wl1p, wl2, wl2p, wld, wln, xqy, xqy1, xqy2, rs, rd, rsh, rshg, vfbc, vbi, nsubc, parl2, lp, nsubp, nsubp0, nsubwp, scp1, scp2, scp3, sc1, sc2, sc3, sc4, pgd1, pgd2, pgd4, ndep, ndepl, ndeplp, ninv, ninvd, ninvdw, ninvdwp, ninvdt1, ninvdt2, muecb0, muecb1, mueph0, mueph1, muephw, muepwp, muephl, mueplp, muephs, muepsp, vtmp, wvth0, muesr0, muesr1, muesrl, muesrw, mueswp, mueslp, muetmp, bb, sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l, fn1, fn2, fn3, fvbs, svgsl, svgslp, svgswp, svgsw, svbslp, slgl, slglp, sub1lp, nsti, wsti, wstil, wstilp, wstiw, wstiwp, scsti1, scsti2, vthsti, vdsti, muesti1, muesti2, muesti3, nsubpsti1, nsubpsti2, nsubpsti3, lpext, npext, scp22, scp21, bs1, bs2, cgso, cgdo, cgbo, tpoly, js0, js0sw, nj, njsw, xti, cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, xti2, cisb, cvb, ctemp, cisbk, cvbk, divx, clm1, clm2, clm3, clm5, clm6, vover, voverp, vovers, voversp, wfc, nsubcw, nsubcwp, qme1, qme2, qme3, gidl1, gidl2, gidl3, gidl4, gidl5, glpart1, gleak1, gleak2, gleak3, gleak4, gleak5, gleak6, gleak7, glksd1, glksd2, glksd3, glkb1, glkb2, glkb3, egig, igtemp2, igtemp3, vzadd0, pzadd0, nftrp, nfalp, cit, falph, kappa, vdiffj, dly1, dly2, dly3, dlyov, tnom, ovslp, ovmag, gbmin, rbpb, rbpd, rbps, rbdb, rbsb, ibpc1, ibpc1l, ibpc1lp, ibpc2, mphdfm, ptl, ptp, pt2, ptlp, gdl, gdlp, gdld, pt4, pt4p, rdvg11, rdvg12, rth0, cth0, powrat, rthtemp1, rthtemp2, prattemp1, prattemp2, tcjbd, tcjbs, tcjbdsw, tcjbssw, tcjbdswg, tcjbsswg, qdftvd, rdvd, rdvb, rd20, rd21, rd22, rd22d, rd23, rd24, rd25, rdvdl, rdvdlp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp, rds, rdsp, rdtemp1, rdtemp2, rth0r, rdvdtemp1, rdvdtemp2, rth0w, rth0wp, rth0nf, cvdsover, rdvsub, rdvdsub, ddrift, vbisub, nsubsub, rdrmue, rdrvmax, rdrmuetmp, ndepm, tndep, depmue0, depmue1, depmueback0, depmueback1, depleak, depeta, depvmax, depvdsef1, depvdsef2, depmueph0, depmueph1, depbb, depvtmp, depmuetmp, isbreak, rwell, rdrvtmp, rdrdjunc, rdrcx, rdrcar, rdrdl1, rdrdl2, rdrvmaxw, rdrvmaxwp, rdrvmaxl, rdrvmaxlp, rdrmuel, rdrmuelp, rdrqover, qovadd, js0d, js0swd, njd, njswd, xtid, cjd, cjswd, cjswgd, mjd, mjswd, mjswgd, pbd, pbswd, pbswgd, xti2d, cisbd, cvbd, ctempd, cisbkd, divxd, vdiffjd, js0s, js0sws, njs, njsws, xtis, cjs, cjsws, cjswgs, mjs, mjsws, mjswgs, pbs, pbsws, pbswgs, xti2s, cisbs, cvbs, ctemps, cisbks, divxs, vdiffjs, shemax, vgsmin, gdsleak, rdrbb, rdrbbtmp, lmin, lmax, wmin, wmax, lbinn, wbinn, lvmax, lbgtmp1, lbgtmp2, leg0, lvfbover, lnover, lnovers, lwl2, lvfbc, lnsubc, lnsubp, lscp1, lscp2, lscp3, lsc1, lsc2, lsc3, lpgd1, lndep, lninv, lmuecb0, lmuecb1, lmueph1, lvtmp, lwvth0, lmuesr1, lmuetmp, lsub1, lsub2, lsvds, lsvbs, lsvgs, lfn1, lfn2, lfn3, lfvbs, lnsti, lwsti, lscsti1, lscsti2, lvthsti, lmuesti1, lmuesti2, lmuesti3, lnsubpsti1, lnsubpsti2, lnsubpsti3, lcgso, lcgdo, ljs0, ljs0sw, lnj, lcisbk, lclm1, lclm2, lclm3, lwfc, lgidl1, lgidl2, lgleak1, lgleak2, lgleak3, lgleak6, lglksd1, lglksd2, lglkb1, lglkb2, lnftrp, lnfalp, lvdiffj, libpc1, libpc2, lcgbo, lcvdsover, lfalph, lnpext, lpowrat, lrd, lrd22, lrd23, lrd24, lrdict1, lrdov13, lrdslp1, lrdvb, lrdvd, lrdvg11, lrs, lrth0, lvover, ljs0d, ljs0swd, lnjd, lcisbkd, lvdiffjd, ljs0s, ljs0sws, lnjs, lcisbks, lvdiffjs, wvmax, wbgtmp1, wbgtmp2, weg0, wvfbover, wnover, wnovers, wwl2, wvfbc, wnsubc, wnsubp, wscp1, wscp2, wscp3, wsc1, wsc2, wsc3, wpgd1, wndep, wninv, wmuecb0, wmuecb1, wmueph1, wvtmp, wwvth0, wmuesr1, wmuetmp, wsub1, wsub2, wsvds, wsvbs, wsvgs, wfn1, wfn2, wfn3, wfvbs, wnsti, wwsti, wscsti1, wscsti2, wvthsti, wmuesti1, wmuesti2, wmuesti3, wnsubpsti1, wnsubpsti2, wnsubpsti3, wcgso, wcgdo, wjs0, wjs0sw, wnj, wcisbk, wclm1, wclm2, wclm3, wwfc, wgidl1, wgidl2, wgleak1, wgleak2, wgleak3, wgleak6, wglksd1, wglksd2, wglkb1, wglkb2, wnftrp, wnfalp, wvdiffj, wibpc1, wibpc2, wcgbo, wcvdsover, wfalph, wnpext, wpowrat, wrd, wrd22, wrd23, wrd24, wrdict1, wrdov13, wrdslp1, wrdvb, wrdvd, wrdvg11, wrs, wrth0, wvover, wjs0d, wjs0swd, wnjd, wcisbkd, wvdiffjd, wjs0s, wjs0sws, wnjs, wcisbks, wvdiffjs, pvmax, pbgtmp1, pbgtmp2, peg0, pvfbover, pnover, pnovers, pwl2, pvfbc, pnsubc, pnsubp, pscp1, pscp2, pscp3, psc1, psc2, psc3, ppgd1, pndep, pninv, pmuecb0, pmuecb1, pmueph1, pvtmp, pwvth0, pmuesr1, pmuetmp, psub1, psub2, psvds, psvbs, psvgs, pfn1, pfn2, pfn3, pfvbs, pnsti, pwsti, pscsti1, pscsti2, pvthsti, pmuesti1, pmuesti2, pmuesti3, pnsubpsti1, pnsubpsti2, pnsubpsti3, pcgso, pcgdo, pjs0, pjs0sw, pnj, pcisbk, pclm1, pclm2, pclm3, pwfc, pgidl1, pgidl2, pgleak1, pgleak2, pgleak3, pgleak6, pglksd1, pglksd2, pglkb1, pglkb2, pnftrp, pnfalp, pvdiffj, pibpc1, pibpc2, pcgbo, pcvdsover, pfalph, pnpext, ppowrat, prd, prd22, prd23, prd24, prdict1, prdov13, prdslp1, prdvb, prdvd, prdvg11, prs, prth0, pvover, pjs0d, pjs0swd, pnjd, pcisbkd, pvdiffjd, pjs0s, pjs0sws, pnjs, pcisbks, pvdiffjs, vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max, l, w, ad, as_, pd, ps, nrd, nrs, dtemp, off, ic, ngcon, xgw, xgl, nf, sa, sb, sd, nsubcdfm, m, cosubnode: 0, substrate_port: false, thermal_port: false }(d, g, s, b, substrate, temperature);
+    let device = HisimHv2Device {
+        polarity,
+        info,
+        noise,
+        show,
+        corsrd,
+        corg,
+        coiprv,
+        copprv,
+        coadov,
+        coisub,
+        coiigs,
+        cogidl,
+        coovlp,
+        coovlps,
+        coflick,
+        coisti,
+        conqs,
+        corbnet,
+        cothrml,
+        coign,
+        codfm,
+        coqovsm,
+        coselfheat,
+        cosym,
+        cotemp,
+        coldrift,
+        cordrift,
+        coerrrep,
+        codep,
+        coddlt,
+        vbsmin,
+        vmax,
+        vmaxt1,
+        vmaxt2,
+        bgtmp1,
+        bgtmp2,
+        eg0,
+        tox,
+        xld,
+        xldld,
+        xwdld,
+        lover,
+        lovers,
+        rdov11,
+        rdov12,
+        rdov13,
+        rdslp1,
+        rdict1,
+        rdslp2,
+        rdict2,
+        loverld,
+        ldrift1,
+        ldrift2,
+        ldrift1s,
+        ldrift2s,
+        subld1,
+        subld1l,
+        subld1lp,
+        subld2,
+        xpdv,
+        xpvdth,
+        xpvdthg,
+        ddltmax,
+        ddltslp,
+        ddltict,
+        vfbover,
+        nover,
+        novers,
+        xwd,
+        xwdc,
+        xl,
+        xw,
+        saref,
+        sbref,
+        ll,
+        lld,
+        lln,
+        wl,
+        wl1,
+        wl1p,
+        wl2,
+        wl2p,
+        wld,
+        wln,
+        xqy,
+        xqy1,
+        xqy2,
+        rs,
+        rd,
+        rsh,
+        rshg,
+        vfbc,
+        vbi,
+        nsubc,
+        parl2,
+        lp,
+        nsubp,
+        nsubp0,
+        nsubwp,
+        scp1,
+        scp2,
+        scp3,
+        sc1,
+        sc2,
+        sc3,
+        sc4,
+        pgd1,
+        pgd2,
+        pgd4,
+        ndep,
+        ndepl,
+        ndeplp,
+        ninv,
+        ninvd,
+        ninvdw,
+        ninvdwp,
+        ninvdt1,
+        ninvdt2,
+        muecb0,
+        muecb1,
+        mueph0,
+        mueph1,
+        muephw,
+        muepwp,
+        muephl,
+        mueplp,
+        muephs,
+        muepsp,
+        vtmp,
+        wvth0,
+        muesr0,
+        muesr1,
+        muesrl,
+        muesrw,
+        mueswp,
+        mueslp,
+        muetmp,
+        bb,
+        sub1,
+        sub2,
+        svgs,
+        svbs,
+        svbsl,
+        svds,
+        slg,
+        sub1l,
+        sub2l,
+        fn1,
+        fn2,
+        fn3,
+        fvbs,
+        svgsl,
+        svgslp,
+        svgswp,
+        svgsw,
+        svbslp,
+        slgl,
+        slglp,
+        sub1lp,
+        nsti,
+        wsti,
+        wstil,
+        wstilp,
+        wstiw,
+        wstiwp,
+        scsti1,
+        scsti2,
+        vthsti,
+        vdsti,
+        muesti1,
+        muesti2,
+        muesti3,
+        nsubpsti1,
+        nsubpsti2,
+        nsubpsti3,
+        lpext,
+        npext,
+        scp22,
+        scp21,
+        bs1,
+        bs2,
+        cgso,
+        cgdo,
+        cgbo,
+        tpoly,
+        js0,
+        js0sw,
+        nj,
+        njsw,
+        xti,
+        cj,
+        cjsw,
+        cjswg,
+        mj,
+        mjsw,
+        mjswg,
+        pb,
+        pbsw,
+        pbswg,
+        xti2,
+        cisb,
+        cvb,
+        ctemp,
+        cisbk,
+        cvbk,
+        divx,
+        clm1,
+        clm2,
+        clm3,
+        clm5,
+        clm6,
+        vover,
+        voverp,
+        vovers,
+        voversp,
+        wfc,
+        nsubcw,
+        nsubcwp,
+        qme1,
+        qme2,
+        qme3,
+        gidl1,
+        gidl2,
+        gidl3,
+        gidl4,
+        gidl5,
+        glpart1,
+        gleak1,
+        gleak2,
+        gleak3,
+        gleak4,
+        gleak5,
+        gleak6,
+        gleak7,
+        glksd1,
+        glksd2,
+        glksd3,
+        glkb1,
+        glkb2,
+        glkb3,
+        egig,
+        igtemp2,
+        igtemp3,
+        vzadd0,
+        pzadd0,
+        nftrp,
+        nfalp,
+        cit,
+        falph,
+        kappa,
+        vdiffj,
+        dly1,
+        dly2,
+        dly3,
+        dlyov,
+        tnom,
+        ovslp,
+        ovmag,
+        gbmin,
+        rbpb,
+        rbpd,
+        rbps,
+        rbdb,
+        rbsb,
+        ibpc1,
+        ibpc1l,
+        ibpc1lp,
+        ibpc2,
+        mphdfm,
+        ptl,
+        ptp,
+        pt2,
+        ptlp,
+        gdl,
+        gdlp,
+        gdld,
+        pt4,
+        pt4p,
+        rdvg11,
+        rdvg12,
+        rth0,
+        cth0,
+        powrat,
+        rthtemp1,
+        rthtemp2,
+        prattemp1,
+        prattemp2,
+        tcjbd,
+        tcjbs,
+        tcjbdsw,
+        tcjbssw,
+        tcjbdswg,
+        tcjbsswg,
+        qdftvd,
+        rdvd,
+        rdvb,
+        rd20,
+        rd21,
+        rd22,
+        rd22d,
+        rd23,
+        rd24,
+        rd25,
+        rdvdl,
+        rdvdlp,
+        rdvds,
+        rdvdsp,
+        rd23l,
+        rd23lp,
+        rd23s,
+        rd23sp,
+        rds,
+        rdsp,
+        rdtemp1,
+        rdtemp2,
+        rth0r,
+        rdvdtemp1,
+        rdvdtemp2,
+        rth0w,
+        rth0wp,
+        rth0nf,
+        cvdsover,
+        rdvsub,
+        rdvdsub,
+        ddrift,
+        vbisub,
+        nsubsub,
+        rdrmue,
+        rdrvmax,
+        rdrmuetmp,
+        ndepm,
+        tndep,
+        depmue0,
+        depmue1,
+        depmueback0,
+        depmueback1,
+        depleak,
+        depeta,
+        depvmax,
+        depvdsef1,
+        depvdsef2,
+        depmueph0,
+        depmueph1,
+        depbb,
+        depvtmp,
+        depmuetmp,
+        isbreak,
+        rwell,
+        rdrvtmp,
+        rdrdjunc,
+        rdrcx,
+        rdrcar,
+        rdrdl1,
+        rdrdl2,
+        rdrvmaxw,
+        rdrvmaxwp,
+        rdrvmaxl,
+        rdrvmaxlp,
+        rdrmuel,
+        rdrmuelp,
+        rdrqover,
+        qovadd,
+        js0d,
+        js0swd,
+        njd,
+        njswd,
+        xtid,
+        cjd,
+        cjswd,
+        cjswgd,
+        mjd,
+        mjswd,
+        mjswgd,
+        pbd,
+        pbswd,
+        pbswgd,
+        xti2d,
+        cisbd,
+        cvbd,
+        ctempd,
+        cisbkd,
+        divxd,
+        vdiffjd,
+        js0s,
+        js0sws,
+        njs,
+        njsws,
+        xtis,
+        cjs,
+        cjsws,
+        cjswgs,
+        mjs,
+        mjsws,
+        mjswgs,
+        pbs,
+        pbsws,
+        pbswgs,
+        xti2s,
+        cisbs,
+        cvbs,
+        ctemps,
+        cisbks,
+        divxs,
+        vdiffjs,
+        shemax,
+        vgsmin,
+        gdsleak,
+        rdrbb,
+        rdrbbtmp,
+        lmin,
+        lmax,
+        wmin,
+        wmax,
+        lbinn,
+        wbinn,
+        lvmax,
+        lbgtmp1,
+        lbgtmp2,
+        leg0,
+        lvfbover,
+        lnover,
+        lnovers,
+        lwl2,
+        lvfbc,
+        lnsubc,
+        lnsubp,
+        lscp1,
+        lscp2,
+        lscp3,
+        lsc1,
+        lsc2,
+        lsc3,
+        lpgd1,
+        lndep,
+        lninv,
+        lmuecb0,
+        lmuecb1,
+        lmueph1,
+        lvtmp,
+        lwvth0,
+        lmuesr1,
+        lmuetmp,
+        lsub1,
+        lsub2,
+        lsvds,
+        lsvbs,
+        lsvgs,
+        lfn1,
+        lfn2,
+        lfn3,
+        lfvbs,
+        lnsti,
+        lwsti,
+        lscsti1,
+        lscsti2,
+        lvthsti,
+        lmuesti1,
+        lmuesti2,
+        lmuesti3,
+        lnsubpsti1,
+        lnsubpsti2,
+        lnsubpsti3,
+        lcgso,
+        lcgdo,
+        ljs0,
+        ljs0sw,
+        lnj,
+        lcisbk,
+        lclm1,
+        lclm2,
+        lclm3,
+        lwfc,
+        lgidl1,
+        lgidl2,
+        lgleak1,
+        lgleak2,
+        lgleak3,
+        lgleak6,
+        lglksd1,
+        lglksd2,
+        lglkb1,
+        lglkb2,
+        lnftrp,
+        lnfalp,
+        lvdiffj,
+        libpc1,
+        libpc2,
+        lcgbo,
+        lcvdsover,
+        lfalph,
+        lnpext,
+        lpowrat,
+        lrd,
+        lrd22,
+        lrd23,
+        lrd24,
+        lrdict1,
+        lrdov13,
+        lrdslp1,
+        lrdvb,
+        lrdvd,
+        lrdvg11,
+        lrs,
+        lrth0,
+        lvover,
+        ljs0d,
+        ljs0swd,
+        lnjd,
+        lcisbkd,
+        lvdiffjd,
+        ljs0s,
+        ljs0sws,
+        lnjs,
+        lcisbks,
+        lvdiffjs,
+        wvmax,
+        wbgtmp1,
+        wbgtmp2,
+        weg0,
+        wvfbover,
+        wnover,
+        wnovers,
+        wwl2,
+        wvfbc,
+        wnsubc,
+        wnsubp,
+        wscp1,
+        wscp2,
+        wscp3,
+        wsc1,
+        wsc2,
+        wsc3,
+        wpgd1,
+        wndep,
+        wninv,
+        wmuecb0,
+        wmuecb1,
+        wmueph1,
+        wvtmp,
+        wwvth0,
+        wmuesr1,
+        wmuetmp,
+        wsub1,
+        wsub2,
+        wsvds,
+        wsvbs,
+        wsvgs,
+        wfn1,
+        wfn2,
+        wfn3,
+        wfvbs,
+        wnsti,
+        wwsti,
+        wscsti1,
+        wscsti2,
+        wvthsti,
+        wmuesti1,
+        wmuesti2,
+        wmuesti3,
+        wnsubpsti1,
+        wnsubpsti2,
+        wnsubpsti3,
+        wcgso,
+        wcgdo,
+        wjs0,
+        wjs0sw,
+        wnj,
+        wcisbk,
+        wclm1,
+        wclm2,
+        wclm3,
+        wwfc,
+        wgidl1,
+        wgidl2,
+        wgleak1,
+        wgleak2,
+        wgleak3,
+        wgleak6,
+        wglksd1,
+        wglksd2,
+        wglkb1,
+        wglkb2,
+        wnftrp,
+        wnfalp,
+        wvdiffj,
+        wibpc1,
+        wibpc2,
+        wcgbo,
+        wcvdsover,
+        wfalph,
+        wnpext,
+        wpowrat,
+        wrd,
+        wrd22,
+        wrd23,
+        wrd24,
+        wrdict1,
+        wrdov13,
+        wrdslp1,
+        wrdvb,
+        wrdvd,
+        wrdvg11,
+        wrs,
+        wrth0,
+        wvover,
+        wjs0d,
+        wjs0swd,
+        wnjd,
+        wcisbkd,
+        wvdiffjd,
+        wjs0s,
+        wjs0sws,
+        wnjs,
+        wcisbks,
+        wvdiffjs,
+        pvmax,
+        pbgtmp1,
+        pbgtmp2,
+        peg0,
+        pvfbover,
+        pnover,
+        pnovers,
+        pwl2,
+        pvfbc,
+        pnsubc,
+        pnsubp,
+        pscp1,
+        pscp2,
+        pscp3,
+        psc1,
+        psc2,
+        psc3,
+        ppgd1,
+        pndep,
+        pninv,
+        pmuecb0,
+        pmuecb1,
+        pmueph1,
+        pvtmp,
+        pwvth0,
+        pmuesr1,
+        pmuetmp,
+        psub1,
+        psub2,
+        psvds,
+        psvbs,
+        psvgs,
+        pfn1,
+        pfn2,
+        pfn3,
+        pfvbs,
+        pnsti,
+        pwsti,
+        pscsti1,
+        pscsti2,
+        pvthsti,
+        pmuesti1,
+        pmuesti2,
+        pmuesti3,
+        pnsubpsti1,
+        pnsubpsti2,
+        pnsubpsti3,
+        pcgso,
+        pcgdo,
+        pjs0,
+        pjs0sw,
+        pnj,
+        pcisbk,
+        pclm1,
+        pclm2,
+        pclm3,
+        pwfc,
+        pgidl1,
+        pgidl2,
+        pgleak1,
+        pgleak2,
+        pgleak3,
+        pgleak6,
+        pglksd1,
+        pglksd2,
+        pglkb1,
+        pglkb2,
+        pnftrp,
+        pnfalp,
+        pvdiffj,
+        pibpc1,
+        pibpc2,
+        pcgbo,
+        pcvdsover,
+        pfalph,
+        pnpext,
+        ppowrat,
+        prd,
+        prd22,
+        prd23,
+        prd24,
+        prdict1,
+        prdov13,
+        prdslp1,
+        prdvb,
+        prdvd,
+        prdvg11,
+        prs,
+        prth0,
+        pvover,
+        pjs0d,
+        pjs0swd,
+        pnjd,
+        pcisbkd,
+        pvdiffjd,
+        pjs0s,
+        pjs0sws,
+        pnjs,
+        pcisbks,
+        pvdiffjs,
+        vgs_max,
+        vgd_max,
+        vgb_max,
+        vds_max,
+        vbs_max,
+        vbd_max,
+        vgsr_max,
+        vgdr_max,
+        vgbr_max,
+        vbsr_max,
+        vbdr_max,
+        l,
+        w,
+        ad,
+        as_,
+        pd,
+        ps,
+        nrd,
+        nrs,
+        dtemp,
+        off,
+        ic,
+        ngcon,
+        xgw,
+        xgl,
+        nf,
+        sa,
+        sb,
+        sd,
+        nsubcdfm,
+        m,
+        cosubnode: 0,
+        substrate_port: false,
+        thermal_port: false,
+    }(d, g, s, b, substrate, temperature);
 }
 
 /// `HisimHv2` with five terminals (ngspice's five nodes with `cosubnode` 1): the substrate `sub`. The equations are `HisimHv2Device`'s.
@@ -9288,7 +11133,757 @@ pub module HisimHv2Substrate(d: Electrical, g: Electrical, s: Electrical, b: Ele
     m: Option<f64>;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = HisimHv2Device { polarity, info, noise, show, corsrd, corg, coiprv, copprv, coadov, coisub, coiigs, cogidl, coovlp, coovlps, coflick, coisti, conqs, corbnet, cothrml, coign, codfm, coqovsm, coselfheat, cosym, cotemp, coldrift, cordrift, coerrrep, codep, coddlt, vbsmin, vmax, vmaxt1, vmaxt2, bgtmp1, bgtmp2, eg0, tox, xld, xldld, xwdld, lover, lovers, rdov11, rdov12, rdov13, rdslp1, rdict1, rdslp2, rdict2, loverld, ldrift1, ldrift2, ldrift1s, ldrift2s, subld1, subld1l, subld1lp, subld2, xpdv, xpvdth, xpvdthg, ddltmax, ddltslp, ddltict, vfbover, nover, novers, xwd, xwdc, xl, xw, saref, sbref, ll, lld, lln, wl, wl1, wl1p, wl2, wl2p, wld, wln, xqy, xqy1, xqy2, rs, rd, rsh, rshg, vfbc, vbi, nsubc, parl2, lp, nsubp, nsubp0, nsubwp, scp1, scp2, scp3, sc1, sc2, sc3, sc4, pgd1, pgd2, pgd4, ndep, ndepl, ndeplp, ninv, ninvd, ninvdw, ninvdwp, ninvdt1, ninvdt2, muecb0, muecb1, mueph0, mueph1, muephw, muepwp, muephl, mueplp, muephs, muepsp, vtmp, wvth0, muesr0, muesr1, muesrl, muesrw, mueswp, mueslp, muetmp, bb, sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l, fn1, fn2, fn3, fvbs, svgsl, svgslp, svgswp, svgsw, svbslp, slgl, slglp, sub1lp, nsti, wsti, wstil, wstilp, wstiw, wstiwp, scsti1, scsti2, vthsti, vdsti, muesti1, muesti2, muesti3, nsubpsti1, nsubpsti2, nsubpsti3, lpext, npext, scp22, scp21, bs1, bs2, cgso, cgdo, cgbo, tpoly, js0, js0sw, nj, njsw, xti, cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, xti2, cisb, cvb, ctemp, cisbk, cvbk, divx, clm1, clm2, clm3, clm5, clm6, vover, voverp, vovers, voversp, wfc, nsubcw, nsubcwp, qme1, qme2, qme3, gidl1, gidl2, gidl3, gidl4, gidl5, glpart1, gleak1, gleak2, gleak3, gleak4, gleak5, gleak6, gleak7, glksd1, glksd2, glksd3, glkb1, glkb2, glkb3, egig, igtemp2, igtemp3, vzadd0, pzadd0, nftrp, nfalp, cit, falph, kappa, vdiffj, dly1, dly2, dly3, dlyov, tnom, ovslp, ovmag, gbmin, rbpb, rbpd, rbps, rbdb, rbsb, ibpc1, ibpc1l, ibpc1lp, ibpc2, mphdfm, ptl, ptp, pt2, ptlp, gdl, gdlp, gdld, pt4, pt4p, rdvg11, rdvg12, rth0, cth0, powrat, rthtemp1, rthtemp2, prattemp1, prattemp2, tcjbd, tcjbs, tcjbdsw, tcjbssw, tcjbdswg, tcjbsswg, qdftvd, rdvd, rdvb, rd20, rd21, rd22, rd22d, rd23, rd24, rd25, rdvdl, rdvdlp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp, rds, rdsp, rdtemp1, rdtemp2, rth0r, rdvdtemp1, rdvdtemp2, rth0w, rth0wp, rth0nf, cvdsover, rdvsub, rdvdsub, ddrift, vbisub, nsubsub, rdrmue, rdrvmax, rdrmuetmp, ndepm, tndep, depmue0, depmue1, depmueback0, depmueback1, depleak, depeta, depvmax, depvdsef1, depvdsef2, depmueph0, depmueph1, depbb, depvtmp, depmuetmp, isbreak, rwell, rdrvtmp, rdrdjunc, rdrcx, rdrcar, rdrdl1, rdrdl2, rdrvmaxw, rdrvmaxwp, rdrvmaxl, rdrvmaxlp, rdrmuel, rdrmuelp, rdrqover, qovadd, js0d, js0swd, njd, njswd, xtid, cjd, cjswd, cjswgd, mjd, mjswd, mjswgd, pbd, pbswd, pbswgd, xti2d, cisbd, cvbd, ctempd, cisbkd, divxd, vdiffjd, js0s, js0sws, njs, njsws, xtis, cjs, cjsws, cjswgs, mjs, mjsws, mjswgs, pbs, pbsws, pbswgs, xti2s, cisbs, cvbs, ctemps, cisbks, divxs, vdiffjs, shemax, vgsmin, gdsleak, rdrbb, rdrbbtmp, lmin, lmax, wmin, wmax, lbinn, wbinn, lvmax, lbgtmp1, lbgtmp2, leg0, lvfbover, lnover, lnovers, lwl2, lvfbc, lnsubc, lnsubp, lscp1, lscp2, lscp3, lsc1, lsc2, lsc3, lpgd1, lndep, lninv, lmuecb0, lmuecb1, lmueph1, lvtmp, lwvth0, lmuesr1, lmuetmp, lsub1, lsub2, lsvds, lsvbs, lsvgs, lfn1, lfn2, lfn3, lfvbs, lnsti, lwsti, lscsti1, lscsti2, lvthsti, lmuesti1, lmuesti2, lmuesti3, lnsubpsti1, lnsubpsti2, lnsubpsti3, lcgso, lcgdo, ljs0, ljs0sw, lnj, lcisbk, lclm1, lclm2, lclm3, lwfc, lgidl1, lgidl2, lgleak1, lgleak2, lgleak3, lgleak6, lglksd1, lglksd2, lglkb1, lglkb2, lnftrp, lnfalp, lvdiffj, libpc1, libpc2, lcgbo, lcvdsover, lfalph, lnpext, lpowrat, lrd, lrd22, lrd23, lrd24, lrdict1, lrdov13, lrdslp1, lrdvb, lrdvd, lrdvg11, lrs, lrth0, lvover, ljs0d, ljs0swd, lnjd, lcisbkd, lvdiffjd, ljs0s, ljs0sws, lnjs, lcisbks, lvdiffjs, wvmax, wbgtmp1, wbgtmp2, weg0, wvfbover, wnover, wnovers, wwl2, wvfbc, wnsubc, wnsubp, wscp1, wscp2, wscp3, wsc1, wsc2, wsc3, wpgd1, wndep, wninv, wmuecb0, wmuecb1, wmueph1, wvtmp, wwvth0, wmuesr1, wmuetmp, wsub1, wsub2, wsvds, wsvbs, wsvgs, wfn1, wfn2, wfn3, wfvbs, wnsti, wwsti, wscsti1, wscsti2, wvthsti, wmuesti1, wmuesti2, wmuesti3, wnsubpsti1, wnsubpsti2, wnsubpsti3, wcgso, wcgdo, wjs0, wjs0sw, wnj, wcisbk, wclm1, wclm2, wclm3, wwfc, wgidl1, wgidl2, wgleak1, wgleak2, wgleak3, wgleak6, wglksd1, wglksd2, wglkb1, wglkb2, wnftrp, wnfalp, wvdiffj, wibpc1, wibpc2, wcgbo, wcvdsover, wfalph, wnpext, wpowrat, wrd, wrd22, wrd23, wrd24, wrdict1, wrdov13, wrdslp1, wrdvb, wrdvd, wrdvg11, wrs, wrth0, wvover, wjs0d, wjs0swd, wnjd, wcisbkd, wvdiffjd, wjs0s, wjs0sws, wnjs, wcisbks, wvdiffjs, pvmax, pbgtmp1, pbgtmp2, peg0, pvfbover, pnover, pnovers, pwl2, pvfbc, pnsubc, pnsubp, pscp1, pscp2, pscp3, psc1, psc2, psc3, ppgd1, pndep, pninv, pmuecb0, pmuecb1, pmueph1, pvtmp, pwvth0, pmuesr1, pmuetmp, psub1, psub2, psvds, psvbs, psvgs, pfn1, pfn2, pfn3, pfvbs, pnsti, pwsti, pscsti1, pscsti2, pvthsti, pmuesti1, pmuesti2, pmuesti3, pnsubpsti1, pnsubpsti2, pnsubpsti3, pcgso, pcgdo, pjs0, pjs0sw, pnj, pcisbk, pclm1, pclm2, pclm3, pwfc, pgidl1, pgidl2, pgleak1, pgleak2, pgleak3, pgleak6, pglksd1, pglksd2, pglkb1, pglkb2, pnftrp, pnfalp, pvdiffj, pibpc1, pibpc2, pcgbo, pcvdsover, pfalph, pnpext, ppowrat, prd, prd22, prd23, prd24, prdict1, prdov13, prdslp1, prdvb, prdvd, prdvg11, prs, prth0, pvover, pjs0d, pjs0swd, pnjd, pcisbkd, pvdiffjd, pjs0s, pjs0sws, pnjs, pcisbks, pvdiffjs, vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max, l, w, ad, as_, pd, ps, nrd, nrs, dtemp, off, ic, ngcon, xgw, xgl, nf, sa, sb, sd, nsubcdfm, m, cosubnode: 1, substrate_port: true, thermal_port: false }(d, g, s, b, sub, temperature);
+    let device = HisimHv2Device {
+        polarity,
+        info,
+        noise,
+        show,
+        corsrd,
+        corg,
+        coiprv,
+        copprv,
+        coadov,
+        coisub,
+        coiigs,
+        cogidl,
+        coovlp,
+        coovlps,
+        coflick,
+        coisti,
+        conqs,
+        corbnet,
+        cothrml,
+        coign,
+        codfm,
+        coqovsm,
+        coselfheat,
+        cosym,
+        cotemp,
+        coldrift,
+        cordrift,
+        coerrrep,
+        codep,
+        coddlt,
+        vbsmin,
+        vmax,
+        vmaxt1,
+        vmaxt2,
+        bgtmp1,
+        bgtmp2,
+        eg0,
+        tox,
+        xld,
+        xldld,
+        xwdld,
+        lover,
+        lovers,
+        rdov11,
+        rdov12,
+        rdov13,
+        rdslp1,
+        rdict1,
+        rdslp2,
+        rdict2,
+        loverld,
+        ldrift1,
+        ldrift2,
+        ldrift1s,
+        ldrift2s,
+        subld1,
+        subld1l,
+        subld1lp,
+        subld2,
+        xpdv,
+        xpvdth,
+        xpvdthg,
+        ddltmax,
+        ddltslp,
+        ddltict,
+        vfbover,
+        nover,
+        novers,
+        xwd,
+        xwdc,
+        xl,
+        xw,
+        saref,
+        sbref,
+        ll,
+        lld,
+        lln,
+        wl,
+        wl1,
+        wl1p,
+        wl2,
+        wl2p,
+        wld,
+        wln,
+        xqy,
+        xqy1,
+        xqy2,
+        rs,
+        rd,
+        rsh,
+        rshg,
+        vfbc,
+        vbi,
+        nsubc,
+        parl2,
+        lp,
+        nsubp,
+        nsubp0,
+        nsubwp,
+        scp1,
+        scp2,
+        scp3,
+        sc1,
+        sc2,
+        sc3,
+        sc4,
+        pgd1,
+        pgd2,
+        pgd4,
+        ndep,
+        ndepl,
+        ndeplp,
+        ninv,
+        ninvd,
+        ninvdw,
+        ninvdwp,
+        ninvdt1,
+        ninvdt2,
+        muecb0,
+        muecb1,
+        mueph0,
+        mueph1,
+        muephw,
+        muepwp,
+        muephl,
+        mueplp,
+        muephs,
+        muepsp,
+        vtmp,
+        wvth0,
+        muesr0,
+        muesr1,
+        muesrl,
+        muesrw,
+        mueswp,
+        mueslp,
+        muetmp,
+        bb,
+        sub1,
+        sub2,
+        svgs,
+        svbs,
+        svbsl,
+        svds,
+        slg,
+        sub1l,
+        sub2l,
+        fn1,
+        fn2,
+        fn3,
+        fvbs,
+        svgsl,
+        svgslp,
+        svgswp,
+        svgsw,
+        svbslp,
+        slgl,
+        slglp,
+        sub1lp,
+        nsti,
+        wsti,
+        wstil,
+        wstilp,
+        wstiw,
+        wstiwp,
+        scsti1,
+        scsti2,
+        vthsti,
+        vdsti,
+        muesti1,
+        muesti2,
+        muesti3,
+        nsubpsti1,
+        nsubpsti2,
+        nsubpsti3,
+        lpext,
+        npext,
+        scp22,
+        scp21,
+        bs1,
+        bs2,
+        cgso,
+        cgdo,
+        cgbo,
+        tpoly,
+        js0,
+        js0sw,
+        nj,
+        njsw,
+        xti,
+        cj,
+        cjsw,
+        cjswg,
+        mj,
+        mjsw,
+        mjswg,
+        pb,
+        pbsw,
+        pbswg,
+        xti2,
+        cisb,
+        cvb,
+        ctemp,
+        cisbk,
+        cvbk,
+        divx,
+        clm1,
+        clm2,
+        clm3,
+        clm5,
+        clm6,
+        vover,
+        voverp,
+        vovers,
+        voversp,
+        wfc,
+        nsubcw,
+        nsubcwp,
+        qme1,
+        qme2,
+        qme3,
+        gidl1,
+        gidl2,
+        gidl3,
+        gidl4,
+        gidl5,
+        glpart1,
+        gleak1,
+        gleak2,
+        gleak3,
+        gleak4,
+        gleak5,
+        gleak6,
+        gleak7,
+        glksd1,
+        glksd2,
+        glksd3,
+        glkb1,
+        glkb2,
+        glkb3,
+        egig,
+        igtemp2,
+        igtemp3,
+        vzadd0,
+        pzadd0,
+        nftrp,
+        nfalp,
+        cit,
+        falph,
+        kappa,
+        vdiffj,
+        dly1,
+        dly2,
+        dly3,
+        dlyov,
+        tnom,
+        ovslp,
+        ovmag,
+        gbmin,
+        rbpb,
+        rbpd,
+        rbps,
+        rbdb,
+        rbsb,
+        ibpc1,
+        ibpc1l,
+        ibpc1lp,
+        ibpc2,
+        mphdfm,
+        ptl,
+        ptp,
+        pt2,
+        ptlp,
+        gdl,
+        gdlp,
+        gdld,
+        pt4,
+        pt4p,
+        rdvg11,
+        rdvg12,
+        rth0,
+        cth0,
+        powrat,
+        rthtemp1,
+        rthtemp2,
+        prattemp1,
+        prattemp2,
+        tcjbd,
+        tcjbs,
+        tcjbdsw,
+        tcjbssw,
+        tcjbdswg,
+        tcjbsswg,
+        qdftvd,
+        rdvd,
+        rdvb,
+        rd20,
+        rd21,
+        rd22,
+        rd22d,
+        rd23,
+        rd24,
+        rd25,
+        rdvdl,
+        rdvdlp,
+        rdvds,
+        rdvdsp,
+        rd23l,
+        rd23lp,
+        rd23s,
+        rd23sp,
+        rds,
+        rdsp,
+        rdtemp1,
+        rdtemp2,
+        rth0r,
+        rdvdtemp1,
+        rdvdtemp2,
+        rth0w,
+        rth0wp,
+        rth0nf,
+        cvdsover,
+        rdvsub,
+        rdvdsub,
+        ddrift,
+        vbisub,
+        nsubsub,
+        rdrmue,
+        rdrvmax,
+        rdrmuetmp,
+        ndepm,
+        tndep,
+        depmue0,
+        depmue1,
+        depmueback0,
+        depmueback1,
+        depleak,
+        depeta,
+        depvmax,
+        depvdsef1,
+        depvdsef2,
+        depmueph0,
+        depmueph1,
+        depbb,
+        depvtmp,
+        depmuetmp,
+        isbreak,
+        rwell,
+        rdrvtmp,
+        rdrdjunc,
+        rdrcx,
+        rdrcar,
+        rdrdl1,
+        rdrdl2,
+        rdrvmaxw,
+        rdrvmaxwp,
+        rdrvmaxl,
+        rdrvmaxlp,
+        rdrmuel,
+        rdrmuelp,
+        rdrqover,
+        qovadd,
+        js0d,
+        js0swd,
+        njd,
+        njswd,
+        xtid,
+        cjd,
+        cjswd,
+        cjswgd,
+        mjd,
+        mjswd,
+        mjswgd,
+        pbd,
+        pbswd,
+        pbswgd,
+        xti2d,
+        cisbd,
+        cvbd,
+        ctempd,
+        cisbkd,
+        divxd,
+        vdiffjd,
+        js0s,
+        js0sws,
+        njs,
+        njsws,
+        xtis,
+        cjs,
+        cjsws,
+        cjswgs,
+        mjs,
+        mjsws,
+        mjswgs,
+        pbs,
+        pbsws,
+        pbswgs,
+        xti2s,
+        cisbs,
+        cvbs,
+        ctemps,
+        cisbks,
+        divxs,
+        vdiffjs,
+        shemax,
+        vgsmin,
+        gdsleak,
+        rdrbb,
+        rdrbbtmp,
+        lmin,
+        lmax,
+        wmin,
+        wmax,
+        lbinn,
+        wbinn,
+        lvmax,
+        lbgtmp1,
+        lbgtmp2,
+        leg0,
+        lvfbover,
+        lnover,
+        lnovers,
+        lwl2,
+        lvfbc,
+        lnsubc,
+        lnsubp,
+        lscp1,
+        lscp2,
+        lscp3,
+        lsc1,
+        lsc2,
+        lsc3,
+        lpgd1,
+        lndep,
+        lninv,
+        lmuecb0,
+        lmuecb1,
+        lmueph1,
+        lvtmp,
+        lwvth0,
+        lmuesr1,
+        lmuetmp,
+        lsub1,
+        lsub2,
+        lsvds,
+        lsvbs,
+        lsvgs,
+        lfn1,
+        lfn2,
+        lfn3,
+        lfvbs,
+        lnsti,
+        lwsti,
+        lscsti1,
+        lscsti2,
+        lvthsti,
+        lmuesti1,
+        lmuesti2,
+        lmuesti3,
+        lnsubpsti1,
+        lnsubpsti2,
+        lnsubpsti3,
+        lcgso,
+        lcgdo,
+        ljs0,
+        ljs0sw,
+        lnj,
+        lcisbk,
+        lclm1,
+        lclm2,
+        lclm3,
+        lwfc,
+        lgidl1,
+        lgidl2,
+        lgleak1,
+        lgleak2,
+        lgleak3,
+        lgleak6,
+        lglksd1,
+        lglksd2,
+        lglkb1,
+        lglkb2,
+        lnftrp,
+        lnfalp,
+        lvdiffj,
+        libpc1,
+        libpc2,
+        lcgbo,
+        lcvdsover,
+        lfalph,
+        lnpext,
+        lpowrat,
+        lrd,
+        lrd22,
+        lrd23,
+        lrd24,
+        lrdict1,
+        lrdov13,
+        lrdslp1,
+        lrdvb,
+        lrdvd,
+        lrdvg11,
+        lrs,
+        lrth0,
+        lvover,
+        ljs0d,
+        ljs0swd,
+        lnjd,
+        lcisbkd,
+        lvdiffjd,
+        ljs0s,
+        ljs0sws,
+        lnjs,
+        lcisbks,
+        lvdiffjs,
+        wvmax,
+        wbgtmp1,
+        wbgtmp2,
+        weg0,
+        wvfbover,
+        wnover,
+        wnovers,
+        wwl2,
+        wvfbc,
+        wnsubc,
+        wnsubp,
+        wscp1,
+        wscp2,
+        wscp3,
+        wsc1,
+        wsc2,
+        wsc3,
+        wpgd1,
+        wndep,
+        wninv,
+        wmuecb0,
+        wmuecb1,
+        wmueph1,
+        wvtmp,
+        wwvth0,
+        wmuesr1,
+        wmuetmp,
+        wsub1,
+        wsub2,
+        wsvds,
+        wsvbs,
+        wsvgs,
+        wfn1,
+        wfn2,
+        wfn3,
+        wfvbs,
+        wnsti,
+        wwsti,
+        wscsti1,
+        wscsti2,
+        wvthsti,
+        wmuesti1,
+        wmuesti2,
+        wmuesti3,
+        wnsubpsti1,
+        wnsubpsti2,
+        wnsubpsti3,
+        wcgso,
+        wcgdo,
+        wjs0,
+        wjs0sw,
+        wnj,
+        wcisbk,
+        wclm1,
+        wclm2,
+        wclm3,
+        wwfc,
+        wgidl1,
+        wgidl2,
+        wgleak1,
+        wgleak2,
+        wgleak3,
+        wgleak6,
+        wglksd1,
+        wglksd2,
+        wglkb1,
+        wglkb2,
+        wnftrp,
+        wnfalp,
+        wvdiffj,
+        wibpc1,
+        wibpc2,
+        wcgbo,
+        wcvdsover,
+        wfalph,
+        wnpext,
+        wpowrat,
+        wrd,
+        wrd22,
+        wrd23,
+        wrd24,
+        wrdict1,
+        wrdov13,
+        wrdslp1,
+        wrdvb,
+        wrdvd,
+        wrdvg11,
+        wrs,
+        wrth0,
+        wvover,
+        wjs0d,
+        wjs0swd,
+        wnjd,
+        wcisbkd,
+        wvdiffjd,
+        wjs0s,
+        wjs0sws,
+        wnjs,
+        wcisbks,
+        wvdiffjs,
+        pvmax,
+        pbgtmp1,
+        pbgtmp2,
+        peg0,
+        pvfbover,
+        pnover,
+        pnovers,
+        pwl2,
+        pvfbc,
+        pnsubc,
+        pnsubp,
+        pscp1,
+        pscp2,
+        pscp3,
+        psc1,
+        psc2,
+        psc3,
+        ppgd1,
+        pndep,
+        pninv,
+        pmuecb0,
+        pmuecb1,
+        pmueph1,
+        pvtmp,
+        pwvth0,
+        pmuesr1,
+        pmuetmp,
+        psub1,
+        psub2,
+        psvds,
+        psvbs,
+        psvgs,
+        pfn1,
+        pfn2,
+        pfn3,
+        pfvbs,
+        pnsti,
+        pwsti,
+        pscsti1,
+        pscsti2,
+        pvthsti,
+        pmuesti1,
+        pmuesti2,
+        pmuesti3,
+        pnsubpsti1,
+        pnsubpsti2,
+        pnsubpsti3,
+        pcgso,
+        pcgdo,
+        pjs0,
+        pjs0sw,
+        pnj,
+        pcisbk,
+        pclm1,
+        pclm2,
+        pclm3,
+        pwfc,
+        pgidl1,
+        pgidl2,
+        pgleak1,
+        pgleak2,
+        pgleak3,
+        pgleak6,
+        pglksd1,
+        pglksd2,
+        pglkb1,
+        pglkb2,
+        pnftrp,
+        pnfalp,
+        pvdiffj,
+        pibpc1,
+        pibpc2,
+        pcgbo,
+        pcvdsover,
+        pfalph,
+        pnpext,
+        ppowrat,
+        prd,
+        prd22,
+        prd23,
+        prd24,
+        prdict1,
+        prdov13,
+        prdslp1,
+        prdvb,
+        prdvd,
+        prdvg11,
+        prs,
+        prth0,
+        pvover,
+        pjs0d,
+        pjs0swd,
+        pnjd,
+        pcisbkd,
+        pvdiffjd,
+        pjs0s,
+        pjs0sws,
+        pnjs,
+        pcisbks,
+        pvdiffjs,
+        vgs_max,
+        vgd_max,
+        vgb_max,
+        vds_max,
+        vbs_max,
+        vbd_max,
+        vgsr_max,
+        vgdr_max,
+        vgbr_max,
+        vbsr_max,
+        vbdr_max,
+        l,
+        w,
+        ad,
+        as_,
+        pd,
+        ps,
+        nrd,
+        nrs,
+        dtemp,
+        off,
+        ic,
+        ngcon,
+        xgw,
+        xgl,
+        nf,
+        sa,
+        sb,
+        sd,
+        nsubcdfm,
+        m,
+        cosubnode: 1,
+        substrate_port: true,
+        thermal_port: false,
+    }(d, g, s, b, sub, temperature);
 }
 
 /// `HisimHv2` with five terminals (ngspice's five nodes with `cosubnode` 0): the fifth is the temperature node `t`. The equations are `HisimHv2Device`'s.
@@ -10794,12 +13389,769 @@ pub module HisimHv2SelfHeating(d: Electrical, g: Electrical, s: Electrical, b: E
     m: Option<f64>;
     /// The substrate node the device module holds as ngspice holds the node this list lacks.
     signal substrate: Electrical;
-    let device = HisimHv2Device { polarity, info, noise, show, corsrd, corg, coiprv, copprv, coadov, coisub, coiigs, cogidl, coovlp, coovlps, coflick, coisti, conqs, corbnet, cothrml, coign, codfm, coqovsm, coselfheat, cosym, cotemp, coldrift, cordrift, coerrrep, codep, coddlt, vbsmin, vmax, vmaxt1, vmaxt2, bgtmp1, bgtmp2, eg0, tox, xld, xldld, xwdld, lover, lovers, rdov11, rdov12, rdov13, rdslp1, rdict1, rdslp2, rdict2, loverld, ldrift1, ldrift2, ldrift1s, ldrift2s, subld1, subld1l, subld1lp, subld2, xpdv, xpvdth, xpvdthg, ddltmax, ddltslp, ddltict, vfbover, nover, novers, xwd, xwdc, xl, xw, saref, sbref, ll, lld, lln, wl, wl1, wl1p, wl2, wl2p, wld, wln, xqy, xqy1, xqy2, rs, rd, rsh, rshg, vfbc, vbi, nsubc, parl2, lp, nsubp, nsubp0, nsubwp, scp1, scp2, scp3, sc1, sc2, sc3, sc4, pgd1, pgd2, pgd4, ndep, ndepl, ndeplp, ninv, ninvd, ninvdw, ninvdwp, ninvdt1, ninvdt2, muecb0, muecb1, mueph0, mueph1, muephw, muepwp, muephl, mueplp, muephs, muepsp, vtmp, wvth0, muesr0, muesr1, muesrl, muesrw, mueswp, mueslp, muetmp, bb, sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l, fn1, fn2, fn3, fvbs, svgsl, svgslp, svgswp, svgsw, svbslp, slgl, slglp, sub1lp, nsti, wsti, wstil, wstilp, wstiw, wstiwp, scsti1, scsti2, vthsti, vdsti, muesti1, muesti2, muesti3, nsubpsti1, nsubpsti2, nsubpsti3, lpext, npext, scp22, scp21, bs1, bs2, cgso, cgdo, cgbo, tpoly, js0, js0sw, nj, njsw, xti, cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, xti2, cisb, cvb, ctemp, cisbk, cvbk, divx, clm1, clm2, clm3, clm5, clm6, vover, voverp, vovers, voversp, wfc, nsubcw, nsubcwp, qme1, qme2, qme3, gidl1, gidl2, gidl3, gidl4, gidl5, glpart1, gleak1, gleak2, gleak3, gleak4, gleak5, gleak6, gleak7, glksd1, glksd2, glksd3, glkb1, glkb2, glkb3, egig, igtemp2, igtemp3, vzadd0, pzadd0, nftrp, nfalp, cit, falph, kappa, vdiffj, dly1, dly2, dly3, dlyov, tnom, ovslp, ovmag, gbmin, rbpb, rbpd, rbps, rbdb, rbsb, ibpc1, ibpc1l, ibpc1lp, ibpc2, mphdfm, ptl, ptp, pt2, ptlp, gdl, gdlp, gdld, pt4, pt4p, rdvg11, rdvg12, rth0, cth0, powrat, rthtemp1, rthtemp2, prattemp1, prattemp2, tcjbd, tcjbs, tcjbdsw, tcjbssw, tcjbdswg, tcjbsswg, qdftvd, rdvd, rdvb, rd20, rd21, rd22, rd22d, rd23, rd24, rd25, rdvdl, rdvdlp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp, rds, rdsp, rdtemp1, rdtemp2, rth0r, rdvdtemp1, rdvdtemp2, rth0w, rth0wp, rth0nf, cvdsover, rdvsub, rdvdsub, ddrift, vbisub, nsubsub, rdrmue, rdrvmax, rdrmuetmp, ndepm, tndep, depmue0, depmue1, depmueback0, depmueback1, depleak, depeta, depvmax, depvdsef1, depvdsef2, depmueph0, depmueph1, depbb, depvtmp, depmuetmp, isbreak, rwell, rdrvtmp, rdrdjunc, rdrcx, rdrcar, rdrdl1, rdrdl2, rdrvmaxw, rdrvmaxwp, rdrvmaxl, rdrvmaxlp, rdrmuel, rdrmuelp, rdrqover, qovadd, js0d, js0swd, njd, njswd, xtid, cjd, cjswd, cjswgd, mjd, mjswd, mjswgd, pbd, pbswd, pbswgd, xti2d, cisbd, cvbd, ctempd, cisbkd, divxd, vdiffjd, js0s, js0sws, njs, njsws, xtis, cjs, cjsws, cjswgs, mjs, mjsws, mjswgs, pbs, pbsws, pbswgs, xti2s, cisbs, cvbs, ctemps, cisbks, divxs, vdiffjs, shemax, vgsmin, gdsleak, rdrbb, rdrbbtmp, lmin, lmax, wmin, wmax, lbinn, wbinn, lvmax, lbgtmp1, lbgtmp2, leg0, lvfbover, lnover, lnovers, lwl2, lvfbc, lnsubc, lnsubp, lscp1, lscp2, lscp3, lsc1, lsc2, lsc3, lpgd1, lndep, lninv, lmuecb0, lmuecb1, lmueph1, lvtmp, lwvth0, lmuesr1, lmuetmp, lsub1, lsub2, lsvds, lsvbs, lsvgs, lfn1, lfn2, lfn3, lfvbs, lnsti, lwsti, lscsti1, lscsti2, lvthsti, lmuesti1, lmuesti2, lmuesti3, lnsubpsti1, lnsubpsti2, lnsubpsti3, lcgso, lcgdo, ljs0, ljs0sw, lnj, lcisbk, lclm1, lclm2, lclm3, lwfc, lgidl1, lgidl2, lgleak1, lgleak2, lgleak3, lgleak6, lglksd1, lglksd2, lglkb1, lglkb2, lnftrp, lnfalp, lvdiffj, libpc1, libpc2, lcgbo, lcvdsover, lfalph, lnpext, lpowrat, lrd, lrd22, lrd23, lrd24, lrdict1, lrdov13, lrdslp1, lrdvb, lrdvd, lrdvg11, lrs, lrth0, lvover, ljs0d, ljs0swd, lnjd, lcisbkd, lvdiffjd, ljs0s, ljs0sws, lnjs, lcisbks, lvdiffjs, wvmax, wbgtmp1, wbgtmp2, weg0, wvfbover, wnover, wnovers, wwl2, wvfbc, wnsubc, wnsubp, wscp1, wscp2, wscp3, wsc1, wsc2, wsc3, wpgd1, wndep, wninv, wmuecb0, wmuecb1, wmueph1, wvtmp, wwvth0, wmuesr1, wmuetmp, wsub1, wsub2, wsvds, wsvbs, wsvgs, wfn1, wfn2, wfn3, wfvbs, wnsti, wwsti, wscsti1, wscsti2, wvthsti, wmuesti1, wmuesti2, wmuesti3, wnsubpsti1, wnsubpsti2, wnsubpsti3, wcgso, wcgdo, wjs0, wjs0sw, wnj, wcisbk, wclm1, wclm2, wclm3, wwfc, wgidl1, wgidl2, wgleak1, wgleak2, wgleak3, wgleak6, wglksd1, wglksd2, wglkb1, wglkb2, wnftrp, wnfalp, wvdiffj, wibpc1, wibpc2, wcgbo, wcvdsover, wfalph, wnpext, wpowrat, wrd, wrd22, wrd23, wrd24, wrdict1, wrdov13, wrdslp1, wrdvb, wrdvd, wrdvg11, wrs, wrth0, wvover, wjs0d, wjs0swd, wnjd, wcisbkd, wvdiffjd, wjs0s, wjs0sws, wnjs, wcisbks, wvdiffjs, pvmax, pbgtmp1, pbgtmp2, peg0, pvfbover, pnover, pnovers, pwl2, pvfbc, pnsubc, pnsubp, pscp1, pscp2, pscp3, psc1, psc2, psc3, ppgd1, pndep, pninv, pmuecb0, pmuecb1, pmueph1, pvtmp, pwvth0, pmuesr1, pmuetmp, psub1, psub2, psvds, psvbs, psvgs, pfn1, pfn2, pfn3, pfvbs, pnsti, pwsti, pscsti1, pscsti2, pvthsti, pmuesti1, pmuesti2, pmuesti3, pnsubpsti1, pnsubpsti2, pnsubpsti3, pcgso, pcgdo, pjs0, pjs0sw, pnj, pcisbk, pclm1, pclm2, pclm3, pwfc, pgidl1, pgidl2, pgleak1, pgleak2, pgleak3, pgleak6, pglksd1, pglksd2, pglkb1, pglkb2, pnftrp, pnfalp, pvdiffj, pibpc1, pibpc2, pcgbo, pcvdsover, pfalph, pnpext, ppowrat, prd, prd22, prd23, prd24, prdict1, prdov13, prdslp1, prdvb, prdvd, prdvg11, prs, prth0, pvover, pjs0d, pjs0swd, pnjd, pcisbkd, pvdiffjd, pjs0s, pjs0sws, pnjs, pcisbks, pvdiffjs, vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max, l, w, ad, as_, pd, ps, nrd, nrs, dtemp, off, ic, ngcon, xgw, xgl, nf, sa, sb, sd, nsubcdfm, m, cosubnode: 0, substrate_port: false, thermal_port: true }(d, g, s, b, substrate, t);
+    let device = HisimHv2Device {
+        polarity,
+        info,
+        noise,
+        show,
+        corsrd,
+        corg,
+        coiprv,
+        copprv,
+        coadov,
+        coisub,
+        coiigs,
+        cogidl,
+        coovlp,
+        coovlps,
+        coflick,
+        coisti,
+        conqs,
+        corbnet,
+        cothrml,
+        coign,
+        codfm,
+        coqovsm,
+        coselfheat,
+        cosym,
+        cotemp,
+        coldrift,
+        cordrift,
+        coerrrep,
+        codep,
+        coddlt,
+        vbsmin,
+        vmax,
+        vmaxt1,
+        vmaxt2,
+        bgtmp1,
+        bgtmp2,
+        eg0,
+        tox,
+        xld,
+        xldld,
+        xwdld,
+        lover,
+        lovers,
+        rdov11,
+        rdov12,
+        rdov13,
+        rdslp1,
+        rdict1,
+        rdslp2,
+        rdict2,
+        loverld,
+        ldrift1,
+        ldrift2,
+        ldrift1s,
+        ldrift2s,
+        subld1,
+        subld1l,
+        subld1lp,
+        subld2,
+        xpdv,
+        xpvdth,
+        xpvdthg,
+        ddltmax,
+        ddltslp,
+        ddltict,
+        vfbover,
+        nover,
+        novers,
+        xwd,
+        xwdc,
+        xl,
+        xw,
+        saref,
+        sbref,
+        ll,
+        lld,
+        lln,
+        wl,
+        wl1,
+        wl1p,
+        wl2,
+        wl2p,
+        wld,
+        wln,
+        xqy,
+        xqy1,
+        xqy2,
+        rs,
+        rd,
+        rsh,
+        rshg,
+        vfbc,
+        vbi,
+        nsubc,
+        parl2,
+        lp,
+        nsubp,
+        nsubp0,
+        nsubwp,
+        scp1,
+        scp2,
+        scp3,
+        sc1,
+        sc2,
+        sc3,
+        sc4,
+        pgd1,
+        pgd2,
+        pgd4,
+        ndep,
+        ndepl,
+        ndeplp,
+        ninv,
+        ninvd,
+        ninvdw,
+        ninvdwp,
+        ninvdt1,
+        ninvdt2,
+        muecb0,
+        muecb1,
+        mueph0,
+        mueph1,
+        muephw,
+        muepwp,
+        muephl,
+        mueplp,
+        muephs,
+        muepsp,
+        vtmp,
+        wvth0,
+        muesr0,
+        muesr1,
+        muesrl,
+        muesrw,
+        mueswp,
+        mueslp,
+        muetmp,
+        bb,
+        sub1,
+        sub2,
+        svgs,
+        svbs,
+        svbsl,
+        svds,
+        slg,
+        sub1l,
+        sub2l,
+        fn1,
+        fn2,
+        fn3,
+        fvbs,
+        svgsl,
+        svgslp,
+        svgswp,
+        svgsw,
+        svbslp,
+        slgl,
+        slglp,
+        sub1lp,
+        nsti,
+        wsti,
+        wstil,
+        wstilp,
+        wstiw,
+        wstiwp,
+        scsti1,
+        scsti2,
+        vthsti,
+        vdsti,
+        muesti1,
+        muesti2,
+        muesti3,
+        nsubpsti1,
+        nsubpsti2,
+        nsubpsti3,
+        lpext,
+        npext,
+        scp22,
+        scp21,
+        bs1,
+        bs2,
+        cgso,
+        cgdo,
+        cgbo,
+        tpoly,
+        js0,
+        js0sw,
+        nj,
+        njsw,
+        xti,
+        cj,
+        cjsw,
+        cjswg,
+        mj,
+        mjsw,
+        mjswg,
+        pb,
+        pbsw,
+        pbswg,
+        xti2,
+        cisb,
+        cvb,
+        ctemp,
+        cisbk,
+        cvbk,
+        divx,
+        clm1,
+        clm2,
+        clm3,
+        clm5,
+        clm6,
+        vover,
+        voverp,
+        vovers,
+        voversp,
+        wfc,
+        nsubcw,
+        nsubcwp,
+        qme1,
+        qme2,
+        qme3,
+        gidl1,
+        gidl2,
+        gidl3,
+        gidl4,
+        gidl5,
+        glpart1,
+        gleak1,
+        gleak2,
+        gleak3,
+        gleak4,
+        gleak5,
+        gleak6,
+        gleak7,
+        glksd1,
+        glksd2,
+        glksd3,
+        glkb1,
+        glkb2,
+        glkb3,
+        egig,
+        igtemp2,
+        igtemp3,
+        vzadd0,
+        pzadd0,
+        nftrp,
+        nfalp,
+        cit,
+        falph,
+        kappa,
+        vdiffj,
+        dly1,
+        dly2,
+        dly3,
+        dlyov,
+        tnom,
+        ovslp,
+        ovmag,
+        gbmin,
+        rbpb,
+        rbpd,
+        rbps,
+        rbdb,
+        rbsb,
+        ibpc1,
+        ibpc1l,
+        ibpc1lp,
+        ibpc2,
+        mphdfm,
+        ptl,
+        ptp,
+        pt2,
+        ptlp,
+        gdl,
+        gdlp,
+        gdld,
+        pt4,
+        pt4p,
+        rdvg11,
+        rdvg12,
+        rth0,
+        cth0,
+        powrat,
+        rthtemp1,
+        rthtemp2,
+        prattemp1,
+        prattemp2,
+        tcjbd,
+        tcjbs,
+        tcjbdsw,
+        tcjbssw,
+        tcjbdswg,
+        tcjbsswg,
+        qdftvd,
+        rdvd,
+        rdvb,
+        rd20,
+        rd21,
+        rd22,
+        rd22d,
+        rd23,
+        rd24,
+        rd25,
+        rdvdl,
+        rdvdlp,
+        rdvds,
+        rdvdsp,
+        rd23l,
+        rd23lp,
+        rd23s,
+        rd23sp,
+        rds,
+        rdsp,
+        rdtemp1,
+        rdtemp2,
+        rth0r,
+        rdvdtemp1,
+        rdvdtemp2,
+        rth0w,
+        rth0wp,
+        rth0nf,
+        cvdsover,
+        rdvsub,
+        rdvdsub,
+        ddrift,
+        vbisub,
+        nsubsub,
+        rdrmue,
+        rdrvmax,
+        rdrmuetmp,
+        ndepm,
+        tndep,
+        depmue0,
+        depmue1,
+        depmueback0,
+        depmueback1,
+        depleak,
+        depeta,
+        depvmax,
+        depvdsef1,
+        depvdsef2,
+        depmueph0,
+        depmueph1,
+        depbb,
+        depvtmp,
+        depmuetmp,
+        isbreak,
+        rwell,
+        rdrvtmp,
+        rdrdjunc,
+        rdrcx,
+        rdrcar,
+        rdrdl1,
+        rdrdl2,
+        rdrvmaxw,
+        rdrvmaxwp,
+        rdrvmaxl,
+        rdrvmaxlp,
+        rdrmuel,
+        rdrmuelp,
+        rdrqover,
+        qovadd,
+        js0d,
+        js0swd,
+        njd,
+        njswd,
+        xtid,
+        cjd,
+        cjswd,
+        cjswgd,
+        mjd,
+        mjswd,
+        mjswgd,
+        pbd,
+        pbswd,
+        pbswgd,
+        xti2d,
+        cisbd,
+        cvbd,
+        ctempd,
+        cisbkd,
+        divxd,
+        vdiffjd,
+        js0s,
+        js0sws,
+        njs,
+        njsws,
+        xtis,
+        cjs,
+        cjsws,
+        cjswgs,
+        mjs,
+        mjsws,
+        mjswgs,
+        pbs,
+        pbsws,
+        pbswgs,
+        xti2s,
+        cisbs,
+        cvbs,
+        ctemps,
+        cisbks,
+        divxs,
+        vdiffjs,
+        shemax,
+        vgsmin,
+        gdsleak,
+        rdrbb,
+        rdrbbtmp,
+        lmin,
+        lmax,
+        wmin,
+        wmax,
+        lbinn,
+        wbinn,
+        lvmax,
+        lbgtmp1,
+        lbgtmp2,
+        leg0,
+        lvfbover,
+        lnover,
+        lnovers,
+        lwl2,
+        lvfbc,
+        lnsubc,
+        lnsubp,
+        lscp1,
+        lscp2,
+        lscp3,
+        lsc1,
+        lsc2,
+        lsc3,
+        lpgd1,
+        lndep,
+        lninv,
+        lmuecb0,
+        lmuecb1,
+        lmueph1,
+        lvtmp,
+        lwvth0,
+        lmuesr1,
+        lmuetmp,
+        lsub1,
+        lsub2,
+        lsvds,
+        lsvbs,
+        lsvgs,
+        lfn1,
+        lfn2,
+        lfn3,
+        lfvbs,
+        lnsti,
+        lwsti,
+        lscsti1,
+        lscsti2,
+        lvthsti,
+        lmuesti1,
+        lmuesti2,
+        lmuesti3,
+        lnsubpsti1,
+        lnsubpsti2,
+        lnsubpsti3,
+        lcgso,
+        lcgdo,
+        ljs0,
+        ljs0sw,
+        lnj,
+        lcisbk,
+        lclm1,
+        lclm2,
+        lclm3,
+        lwfc,
+        lgidl1,
+        lgidl2,
+        lgleak1,
+        lgleak2,
+        lgleak3,
+        lgleak6,
+        lglksd1,
+        lglksd2,
+        lglkb1,
+        lglkb2,
+        lnftrp,
+        lnfalp,
+        lvdiffj,
+        libpc1,
+        libpc2,
+        lcgbo,
+        lcvdsover,
+        lfalph,
+        lnpext,
+        lpowrat,
+        lrd,
+        lrd22,
+        lrd23,
+        lrd24,
+        lrdict1,
+        lrdov13,
+        lrdslp1,
+        lrdvb,
+        lrdvd,
+        lrdvg11,
+        lrs,
+        lrth0,
+        lvover,
+        ljs0d,
+        ljs0swd,
+        lnjd,
+        lcisbkd,
+        lvdiffjd,
+        ljs0s,
+        ljs0sws,
+        lnjs,
+        lcisbks,
+        lvdiffjs,
+        wvmax,
+        wbgtmp1,
+        wbgtmp2,
+        weg0,
+        wvfbover,
+        wnover,
+        wnovers,
+        wwl2,
+        wvfbc,
+        wnsubc,
+        wnsubp,
+        wscp1,
+        wscp2,
+        wscp3,
+        wsc1,
+        wsc2,
+        wsc3,
+        wpgd1,
+        wndep,
+        wninv,
+        wmuecb0,
+        wmuecb1,
+        wmueph1,
+        wvtmp,
+        wwvth0,
+        wmuesr1,
+        wmuetmp,
+        wsub1,
+        wsub2,
+        wsvds,
+        wsvbs,
+        wsvgs,
+        wfn1,
+        wfn2,
+        wfn3,
+        wfvbs,
+        wnsti,
+        wwsti,
+        wscsti1,
+        wscsti2,
+        wvthsti,
+        wmuesti1,
+        wmuesti2,
+        wmuesti3,
+        wnsubpsti1,
+        wnsubpsti2,
+        wnsubpsti3,
+        wcgso,
+        wcgdo,
+        wjs0,
+        wjs0sw,
+        wnj,
+        wcisbk,
+        wclm1,
+        wclm2,
+        wclm3,
+        wwfc,
+        wgidl1,
+        wgidl2,
+        wgleak1,
+        wgleak2,
+        wgleak3,
+        wgleak6,
+        wglksd1,
+        wglksd2,
+        wglkb1,
+        wglkb2,
+        wnftrp,
+        wnfalp,
+        wvdiffj,
+        wibpc1,
+        wibpc2,
+        wcgbo,
+        wcvdsover,
+        wfalph,
+        wnpext,
+        wpowrat,
+        wrd,
+        wrd22,
+        wrd23,
+        wrd24,
+        wrdict1,
+        wrdov13,
+        wrdslp1,
+        wrdvb,
+        wrdvd,
+        wrdvg11,
+        wrs,
+        wrth0,
+        wvover,
+        wjs0d,
+        wjs0swd,
+        wnjd,
+        wcisbkd,
+        wvdiffjd,
+        wjs0s,
+        wjs0sws,
+        wnjs,
+        wcisbks,
+        wvdiffjs,
+        pvmax,
+        pbgtmp1,
+        pbgtmp2,
+        peg0,
+        pvfbover,
+        pnover,
+        pnovers,
+        pwl2,
+        pvfbc,
+        pnsubc,
+        pnsubp,
+        pscp1,
+        pscp2,
+        pscp3,
+        psc1,
+        psc2,
+        psc3,
+        ppgd1,
+        pndep,
+        pninv,
+        pmuecb0,
+        pmuecb1,
+        pmueph1,
+        pvtmp,
+        pwvth0,
+        pmuesr1,
+        pmuetmp,
+        psub1,
+        psub2,
+        psvds,
+        psvbs,
+        psvgs,
+        pfn1,
+        pfn2,
+        pfn3,
+        pfvbs,
+        pnsti,
+        pwsti,
+        pscsti1,
+        pscsti2,
+        pvthsti,
+        pmuesti1,
+        pmuesti2,
+        pmuesti3,
+        pnsubpsti1,
+        pnsubpsti2,
+        pnsubpsti3,
+        pcgso,
+        pcgdo,
+        pjs0,
+        pjs0sw,
+        pnj,
+        pcisbk,
+        pclm1,
+        pclm2,
+        pclm3,
+        pwfc,
+        pgidl1,
+        pgidl2,
+        pgleak1,
+        pgleak2,
+        pgleak3,
+        pgleak6,
+        pglksd1,
+        pglksd2,
+        pglkb1,
+        pglkb2,
+        pnftrp,
+        pnfalp,
+        pvdiffj,
+        pibpc1,
+        pibpc2,
+        pcgbo,
+        pcvdsover,
+        pfalph,
+        pnpext,
+        ppowrat,
+        prd,
+        prd22,
+        prd23,
+        prd24,
+        prdict1,
+        prdov13,
+        prdslp1,
+        prdvb,
+        prdvd,
+        prdvg11,
+        prs,
+        prth0,
+        pvover,
+        pjs0d,
+        pjs0swd,
+        pnjd,
+        pcisbkd,
+        pvdiffjd,
+        pjs0s,
+        pjs0sws,
+        pnjs,
+        pcisbks,
+        pvdiffjs,
+        vgs_max,
+        vgd_max,
+        vgb_max,
+        vds_max,
+        vbs_max,
+        vbd_max,
+        vgsr_max,
+        vgdr_max,
+        vgbr_max,
+        vbsr_max,
+        vbdr_max,
+        l,
+        w,
+        ad,
+        as_,
+        pd,
+        ps,
+        nrd,
+        nrs,
+        dtemp,
+        off,
+        ic,
+        ngcon,
+        xgw,
+        xgl,
+        nf,
+        sa,
+        sb,
+        sd,
+        nsubcdfm,
+        m,
+        cosubnode: 0,
+        substrate_port: false,
+        thermal_port: true,
+    }(d, g, s, b, substrate, t);
 }
 
 /// `HisimHv2` with six terminals (ngspice's six nodes, which need `cosubnode` 1): the substrate `sub` and the temperature node `t`. The equations are `HisimHv2Device`'s.
 /// From ngspice-47 `src/spicelib/devices/hisimhv2/hsmhv2.c, src/spicelib/devices/hisimhv2/hsmhv2ask.c, src/spicelib/devices/hisimhv2/hsmhv2def.h, src/spicelib/devices/hisimhv2/hsmhv2eval.c, src/spicelib/devices/hisimhv2/hsmhv2eval_dep.h, src/spicelib/devices/hisimhv2/hsmhv2eval_dio.c, src/spicelib/devices/hisimhv2/hsmhv2eval_qover.h, src/spicelib/devices/hisimhv2/hsmhv2eval_rdrift.c, src/spicelib/devices/hisimhv2/hsmhv2evalenv.h, src/spicelib/devices/hisimhv2/hsmhv2getic.c, src/spicelib/devices/hisimhv2/hsmhv2ld.c, src/spicelib/devices/hisimhv2/hsmhv2mpar.c, src/spicelib/devices/hisimhv2/hsmhv2noi.c, src/spicelib/devices/hisimhv2/hsmhv2par.c, src/spicelib/devices/hisimhv2/hsmhv2set.c, src/spicelib/devices/hisimhv2/hsmhv2soachk.c, src/spicelib/devices/hisimhv2/hsmhv2temp.c, src/spicelib/devices/hisimhv2/hsmhv2temp_eval.h, src/spicelib/devices/hisimhv2/hsmhv2temp_eval_dio.h, src/spicelib/devices/hisimhv2/hsmhv2temp_eval_rdri.h`; see `std/spice/NOTICE`.
-pub module HisimHv2SubstrateSelfHeating(d: Electrical, g: Electrical, s: Electrical, b: Electrical, sub: Electrical, t: Thermal) {
+pub module HisimHv2SubstrateSelfHeating(
+    d: Electrical,
+    g: Electrical,
+    s: Electrical,
+    b: Electrical,
+    sub: Electrical,
+    t: Thermal,
+) {
     /// The type of the transistor, `nmos` or `pmos` of the model card (ngspice: `type`).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
     /// Information level of the printed diagnostics; it prints only and changes no equation.
@@ -12298,5 +15650,755 @@ pub module HisimHv2SubstrateSelfHeating(d: Electrical, g: Electrical, s: Electri
     nsubcdfm: Option<f64>;
     /// Multiplication factor [-]; left out, the placement's multiplicity, else 1.
     m: Option<f64>;
-    let device = HisimHv2Device { polarity, info, noise, show, corsrd, corg, coiprv, copprv, coadov, coisub, coiigs, cogidl, coovlp, coovlps, coflick, coisti, conqs, corbnet, cothrml, coign, codfm, coqovsm, coselfheat, cosym, cotemp, coldrift, cordrift, coerrrep, codep, coddlt, vbsmin, vmax, vmaxt1, vmaxt2, bgtmp1, bgtmp2, eg0, tox, xld, xldld, xwdld, lover, lovers, rdov11, rdov12, rdov13, rdslp1, rdict1, rdslp2, rdict2, loverld, ldrift1, ldrift2, ldrift1s, ldrift2s, subld1, subld1l, subld1lp, subld2, xpdv, xpvdth, xpvdthg, ddltmax, ddltslp, ddltict, vfbover, nover, novers, xwd, xwdc, xl, xw, saref, sbref, ll, lld, lln, wl, wl1, wl1p, wl2, wl2p, wld, wln, xqy, xqy1, xqy2, rs, rd, rsh, rshg, vfbc, vbi, nsubc, parl2, lp, nsubp, nsubp0, nsubwp, scp1, scp2, scp3, sc1, sc2, sc3, sc4, pgd1, pgd2, pgd4, ndep, ndepl, ndeplp, ninv, ninvd, ninvdw, ninvdwp, ninvdt1, ninvdt2, muecb0, muecb1, mueph0, mueph1, muephw, muepwp, muephl, mueplp, muephs, muepsp, vtmp, wvth0, muesr0, muesr1, muesrl, muesrw, mueswp, mueslp, muetmp, bb, sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l, fn1, fn2, fn3, fvbs, svgsl, svgslp, svgswp, svgsw, svbslp, slgl, slglp, sub1lp, nsti, wsti, wstil, wstilp, wstiw, wstiwp, scsti1, scsti2, vthsti, vdsti, muesti1, muesti2, muesti3, nsubpsti1, nsubpsti2, nsubpsti3, lpext, npext, scp22, scp21, bs1, bs2, cgso, cgdo, cgbo, tpoly, js0, js0sw, nj, njsw, xti, cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, xti2, cisb, cvb, ctemp, cisbk, cvbk, divx, clm1, clm2, clm3, clm5, clm6, vover, voverp, vovers, voversp, wfc, nsubcw, nsubcwp, qme1, qme2, qme3, gidl1, gidl2, gidl3, gidl4, gidl5, glpart1, gleak1, gleak2, gleak3, gleak4, gleak5, gleak6, gleak7, glksd1, glksd2, glksd3, glkb1, glkb2, glkb3, egig, igtemp2, igtemp3, vzadd0, pzadd0, nftrp, nfalp, cit, falph, kappa, vdiffj, dly1, dly2, dly3, dlyov, tnom, ovslp, ovmag, gbmin, rbpb, rbpd, rbps, rbdb, rbsb, ibpc1, ibpc1l, ibpc1lp, ibpc2, mphdfm, ptl, ptp, pt2, ptlp, gdl, gdlp, gdld, pt4, pt4p, rdvg11, rdvg12, rth0, cth0, powrat, rthtemp1, rthtemp2, prattemp1, prattemp2, tcjbd, tcjbs, tcjbdsw, tcjbssw, tcjbdswg, tcjbsswg, qdftvd, rdvd, rdvb, rd20, rd21, rd22, rd22d, rd23, rd24, rd25, rdvdl, rdvdlp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp, rds, rdsp, rdtemp1, rdtemp2, rth0r, rdvdtemp1, rdvdtemp2, rth0w, rth0wp, rth0nf, cvdsover, rdvsub, rdvdsub, ddrift, vbisub, nsubsub, rdrmue, rdrvmax, rdrmuetmp, ndepm, tndep, depmue0, depmue1, depmueback0, depmueback1, depleak, depeta, depvmax, depvdsef1, depvdsef2, depmueph0, depmueph1, depbb, depvtmp, depmuetmp, isbreak, rwell, rdrvtmp, rdrdjunc, rdrcx, rdrcar, rdrdl1, rdrdl2, rdrvmaxw, rdrvmaxwp, rdrvmaxl, rdrvmaxlp, rdrmuel, rdrmuelp, rdrqover, qovadd, js0d, js0swd, njd, njswd, xtid, cjd, cjswd, cjswgd, mjd, mjswd, mjswgd, pbd, pbswd, pbswgd, xti2d, cisbd, cvbd, ctempd, cisbkd, divxd, vdiffjd, js0s, js0sws, njs, njsws, xtis, cjs, cjsws, cjswgs, mjs, mjsws, mjswgs, pbs, pbsws, pbswgs, xti2s, cisbs, cvbs, ctemps, cisbks, divxs, vdiffjs, shemax, vgsmin, gdsleak, rdrbb, rdrbbtmp, lmin, lmax, wmin, wmax, lbinn, wbinn, lvmax, lbgtmp1, lbgtmp2, leg0, lvfbover, lnover, lnovers, lwl2, lvfbc, lnsubc, lnsubp, lscp1, lscp2, lscp3, lsc1, lsc2, lsc3, lpgd1, lndep, lninv, lmuecb0, lmuecb1, lmueph1, lvtmp, lwvth0, lmuesr1, lmuetmp, lsub1, lsub2, lsvds, lsvbs, lsvgs, lfn1, lfn2, lfn3, lfvbs, lnsti, lwsti, lscsti1, lscsti2, lvthsti, lmuesti1, lmuesti2, lmuesti3, lnsubpsti1, lnsubpsti2, lnsubpsti3, lcgso, lcgdo, ljs0, ljs0sw, lnj, lcisbk, lclm1, lclm2, lclm3, lwfc, lgidl1, lgidl2, lgleak1, lgleak2, lgleak3, lgleak6, lglksd1, lglksd2, lglkb1, lglkb2, lnftrp, lnfalp, lvdiffj, libpc1, libpc2, lcgbo, lcvdsover, lfalph, lnpext, lpowrat, lrd, lrd22, lrd23, lrd24, lrdict1, lrdov13, lrdslp1, lrdvb, lrdvd, lrdvg11, lrs, lrth0, lvover, ljs0d, ljs0swd, lnjd, lcisbkd, lvdiffjd, ljs0s, ljs0sws, lnjs, lcisbks, lvdiffjs, wvmax, wbgtmp1, wbgtmp2, weg0, wvfbover, wnover, wnovers, wwl2, wvfbc, wnsubc, wnsubp, wscp1, wscp2, wscp3, wsc1, wsc2, wsc3, wpgd1, wndep, wninv, wmuecb0, wmuecb1, wmueph1, wvtmp, wwvth0, wmuesr1, wmuetmp, wsub1, wsub2, wsvds, wsvbs, wsvgs, wfn1, wfn2, wfn3, wfvbs, wnsti, wwsti, wscsti1, wscsti2, wvthsti, wmuesti1, wmuesti2, wmuesti3, wnsubpsti1, wnsubpsti2, wnsubpsti3, wcgso, wcgdo, wjs0, wjs0sw, wnj, wcisbk, wclm1, wclm2, wclm3, wwfc, wgidl1, wgidl2, wgleak1, wgleak2, wgleak3, wgleak6, wglksd1, wglksd2, wglkb1, wglkb2, wnftrp, wnfalp, wvdiffj, wibpc1, wibpc2, wcgbo, wcvdsover, wfalph, wnpext, wpowrat, wrd, wrd22, wrd23, wrd24, wrdict1, wrdov13, wrdslp1, wrdvb, wrdvd, wrdvg11, wrs, wrth0, wvover, wjs0d, wjs0swd, wnjd, wcisbkd, wvdiffjd, wjs0s, wjs0sws, wnjs, wcisbks, wvdiffjs, pvmax, pbgtmp1, pbgtmp2, peg0, pvfbover, pnover, pnovers, pwl2, pvfbc, pnsubc, pnsubp, pscp1, pscp2, pscp3, psc1, psc2, psc3, ppgd1, pndep, pninv, pmuecb0, pmuecb1, pmueph1, pvtmp, pwvth0, pmuesr1, pmuetmp, psub1, psub2, psvds, psvbs, psvgs, pfn1, pfn2, pfn3, pfvbs, pnsti, pwsti, pscsti1, pscsti2, pvthsti, pmuesti1, pmuesti2, pmuesti3, pnsubpsti1, pnsubpsti2, pnsubpsti3, pcgso, pcgdo, pjs0, pjs0sw, pnj, pcisbk, pclm1, pclm2, pclm3, pwfc, pgidl1, pgidl2, pgleak1, pgleak2, pgleak3, pgleak6, pglksd1, pglksd2, pglkb1, pglkb2, pnftrp, pnfalp, pvdiffj, pibpc1, pibpc2, pcgbo, pcvdsover, pfalph, pnpext, ppowrat, prd, prd22, prd23, prd24, prdict1, prdov13, prdslp1, prdvb, prdvd, prdvg11, prs, prth0, pvover, pjs0d, pjs0swd, pnjd, pcisbkd, pvdiffjd, pjs0s, pjs0sws, pnjs, pcisbks, pvdiffjs, vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max, l, w, ad, as_, pd, ps, nrd, nrs, dtemp, off, ic, ngcon, xgw, xgl, nf, sa, sb, sd, nsubcdfm, m, cosubnode: 1, substrate_port: true, thermal_port: true }(d, g, s, b, sub, t);
+    let device = HisimHv2Device {
+        polarity,
+        info,
+        noise,
+        show,
+        corsrd,
+        corg,
+        coiprv,
+        copprv,
+        coadov,
+        coisub,
+        coiigs,
+        cogidl,
+        coovlp,
+        coovlps,
+        coflick,
+        coisti,
+        conqs,
+        corbnet,
+        cothrml,
+        coign,
+        codfm,
+        coqovsm,
+        coselfheat,
+        cosym,
+        cotemp,
+        coldrift,
+        cordrift,
+        coerrrep,
+        codep,
+        coddlt,
+        vbsmin,
+        vmax,
+        vmaxt1,
+        vmaxt2,
+        bgtmp1,
+        bgtmp2,
+        eg0,
+        tox,
+        xld,
+        xldld,
+        xwdld,
+        lover,
+        lovers,
+        rdov11,
+        rdov12,
+        rdov13,
+        rdslp1,
+        rdict1,
+        rdslp2,
+        rdict2,
+        loverld,
+        ldrift1,
+        ldrift2,
+        ldrift1s,
+        ldrift2s,
+        subld1,
+        subld1l,
+        subld1lp,
+        subld2,
+        xpdv,
+        xpvdth,
+        xpvdthg,
+        ddltmax,
+        ddltslp,
+        ddltict,
+        vfbover,
+        nover,
+        novers,
+        xwd,
+        xwdc,
+        xl,
+        xw,
+        saref,
+        sbref,
+        ll,
+        lld,
+        lln,
+        wl,
+        wl1,
+        wl1p,
+        wl2,
+        wl2p,
+        wld,
+        wln,
+        xqy,
+        xqy1,
+        xqy2,
+        rs,
+        rd,
+        rsh,
+        rshg,
+        vfbc,
+        vbi,
+        nsubc,
+        parl2,
+        lp,
+        nsubp,
+        nsubp0,
+        nsubwp,
+        scp1,
+        scp2,
+        scp3,
+        sc1,
+        sc2,
+        sc3,
+        sc4,
+        pgd1,
+        pgd2,
+        pgd4,
+        ndep,
+        ndepl,
+        ndeplp,
+        ninv,
+        ninvd,
+        ninvdw,
+        ninvdwp,
+        ninvdt1,
+        ninvdt2,
+        muecb0,
+        muecb1,
+        mueph0,
+        mueph1,
+        muephw,
+        muepwp,
+        muephl,
+        mueplp,
+        muephs,
+        muepsp,
+        vtmp,
+        wvth0,
+        muesr0,
+        muesr1,
+        muesrl,
+        muesrw,
+        mueswp,
+        mueslp,
+        muetmp,
+        bb,
+        sub1,
+        sub2,
+        svgs,
+        svbs,
+        svbsl,
+        svds,
+        slg,
+        sub1l,
+        sub2l,
+        fn1,
+        fn2,
+        fn3,
+        fvbs,
+        svgsl,
+        svgslp,
+        svgswp,
+        svgsw,
+        svbslp,
+        slgl,
+        slglp,
+        sub1lp,
+        nsti,
+        wsti,
+        wstil,
+        wstilp,
+        wstiw,
+        wstiwp,
+        scsti1,
+        scsti2,
+        vthsti,
+        vdsti,
+        muesti1,
+        muesti2,
+        muesti3,
+        nsubpsti1,
+        nsubpsti2,
+        nsubpsti3,
+        lpext,
+        npext,
+        scp22,
+        scp21,
+        bs1,
+        bs2,
+        cgso,
+        cgdo,
+        cgbo,
+        tpoly,
+        js0,
+        js0sw,
+        nj,
+        njsw,
+        xti,
+        cj,
+        cjsw,
+        cjswg,
+        mj,
+        mjsw,
+        mjswg,
+        pb,
+        pbsw,
+        pbswg,
+        xti2,
+        cisb,
+        cvb,
+        ctemp,
+        cisbk,
+        cvbk,
+        divx,
+        clm1,
+        clm2,
+        clm3,
+        clm5,
+        clm6,
+        vover,
+        voverp,
+        vovers,
+        voversp,
+        wfc,
+        nsubcw,
+        nsubcwp,
+        qme1,
+        qme2,
+        qme3,
+        gidl1,
+        gidl2,
+        gidl3,
+        gidl4,
+        gidl5,
+        glpart1,
+        gleak1,
+        gleak2,
+        gleak3,
+        gleak4,
+        gleak5,
+        gleak6,
+        gleak7,
+        glksd1,
+        glksd2,
+        glksd3,
+        glkb1,
+        glkb2,
+        glkb3,
+        egig,
+        igtemp2,
+        igtemp3,
+        vzadd0,
+        pzadd0,
+        nftrp,
+        nfalp,
+        cit,
+        falph,
+        kappa,
+        vdiffj,
+        dly1,
+        dly2,
+        dly3,
+        dlyov,
+        tnom,
+        ovslp,
+        ovmag,
+        gbmin,
+        rbpb,
+        rbpd,
+        rbps,
+        rbdb,
+        rbsb,
+        ibpc1,
+        ibpc1l,
+        ibpc1lp,
+        ibpc2,
+        mphdfm,
+        ptl,
+        ptp,
+        pt2,
+        ptlp,
+        gdl,
+        gdlp,
+        gdld,
+        pt4,
+        pt4p,
+        rdvg11,
+        rdvg12,
+        rth0,
+        cth0,
+        powrat,
+        rthtemp1,
+        rthtemp2,
+        prattemp1,
+        prattemp2,
+        tcjbd,
+        tcjbs,
+        tcjbdsw,
+        tcjbssw,
+        tcjbdswg,
+        tcjbsswg,
+        qdftvd,
+        rdvd,
+        rdvb,
+        rd20,
+        rd21,
+        rd22,
+        rd22d,
+        rd23,
+        rd24,
+        rd25,
+        rdvdl,
+        rdvdlp,
+        rdvds,
+        rdvdsp,
+        rd23l,
+        rd23lp,
+        rd23s,
+        rd23sp,
+        rds,
+        rdsp,
+        rdtemp1,
+        rdtemp2,
+        rth0r,
+        rdvdtemp1,
+        rdvdtemp2,
+        rth0w,
+        rth0wp,
+        rth0nf,
+        cvdsover,
+        rdvsub,
+        rdvdsub,
+        ddrift,
+        vbisub,
+        nsubsub,
+        rdrmue,
+        rdrvmax,
+        rdrmuetmp,
+        ndepm,
+        tndep,
+        depmue0,
+        depmue1,
+        depmueback0,
+        depmueback1,
+        depleak,
+        depeta,
+        depvmax,
+        depvdsef1,
+        depvdsef2,
+        depmueph0,
+        depmueph1,
+        depbb,
+        depvtmp,
+        depmuetmp,
+        isbreak,
+        rwell,
+        rdrvtmp,
+        rdrdjunc,
+        rdrcx,
+        rdrcar,
+        rdrdl1,
+        rdrdl2,
+        rdrvmaxw,
+        rdrvmaxwp,
+        rdrvmaxl,
+        rdrvmaxlp,
+        rdrmuel,
+        rdrmuelp,
+        rdrqover,
+        qovadd,
+        js0d,
+        js0swd,
+        njd,
+        njswd,
+        xtid,
+        cjd,
+        cjswd,
+        cjswgd,
+        mjd,
+        mjswd,
+        mjswgd,
+        pbd,
+        pbswd,
+        pbswgd,
+        xti2d,
+        cisbd,
+        cvbd,
+        ctempd,
+        cisbkd,
+        divxd,
+        vdiffjd,
+        js0s,
+        js0sws,
+        njs,
+        njsws,
+        xtis,
+        cjs,
+        cjsws,
+        cjswgs,
+        mjs,
+        mjsws,
+        mjswgs,
+        pbs,
+        pbsws,
+        pbswgs,
+        xti2s,
+        cisbs,
+        cvbs,
+        ctemps,
+        cisbks,
+        divxs,
+        vdiffjs,
+        shemax,
+        vgsmin,
+        gdsleak,
+        rdrbb,
+        rdrbbtmp,
+        lmin,
+        lmax,
+        wmin,
+        wmax,
+        lbinn,
+        wbinn,
+        lvmax,
+        lbgtmp1,
+        lbgtmp2,
+        leg0,
+        lvfbover,
+        lnover,
+        lnovers,
+        lwl2,
+        lvfbc,
+        lnsubc,
+        lnsubp,
+        lscp1,
+        lscp2,
+        lscp3,
+        lsc1,
+        lsc2,
+        lsc3,
+        lpgd1,
+        lndep,
+        lninv,
+        lmuecb0,
+        lmuecb1,
+        lmueph1,
+        lvtmp,
+        lwvth0,
+        lmuesr1,
+        lmuetmp,
+        lsub1,
+        lsub2,
+        lsvds,
+        lsvbs,
+        lsvgs,
+        lfn1,
+        lfn2,
+        lfn3,
+        lfvbs,
+        lnsti,
+        lwsti,
+        lscsti1,
+        lscsti2,
+        lvthsti,
+        lmuesti1,
+        lmuesti2,
+        lmuesti3,
+        lnsubpsti1,
+        lnsubpsti2,
+        lnsubpsti3,
+        lcgso,
+        lcgdo,
+        ljs0,
+        ljs0sw,
+        lnj,
+        lcisbk,
+        lclm1,
+        lclm2,
+        lclm3,
+        lwfc,
+        lgidl1,
+        lgidl2,
+        lgleak1,
+        lgleak2,
+        lgleak3,
+        lgleak6,
+        lglksd1,
+        lglksd2,
+        lglkb1,
+        lglkb2,
+        lnftrp,
+        lnfalp,
+        lvdiffj,
+        libpc1,
+        libpc2,
+        lcgbo,
+        lcvdsover,
+        lfalph,
+        lnpext,
+        lpowrat,
+        lrd,
+        lrd22,
+        lrd23,
+        lrd24,
+        lrdict1,
+        lrdov13,
+        lrdslp1,
+        lrdvb,
+        lrdvd,
+        lrdvg11,
+        lrs,
+        lrth0,
+        lvover,
+        ljs0d,
+        ljs0swd,
+        lnjd,
+        lcisbkd,
+        lvdiffjd,
+        ljs0s,
+        ljs0sws,
+        lnjs,
+        lcisbks,
+        lvdiffjs,
+        wvmax,
+        wbgtmp1,
+        wbgtmp2,
+        weg0,
+        wvfbover,
+        wnover,
+        wnovers,
+        wwl2,
+        wvfbc,
+        wnsubc,
+        wnsubp,
+        wscp1,
+        wscp2,
+        wscp3,
+        wsc1,
+        wsc2,
+        wsc3,
+        wpgd1,
+        wndep,
+        wninv,
+        wmuecb0,
+        wmuecb1,
+        wmueph1,
+        wvtmp,
+        wwvth0,
+        wmuesr1,
+        wmuetmp,
+        wsub1,
+        wsub2,
+        wsvds,
+        wsvbs,
+        wsvgs,
+        wfn1,
+        wfn2,
+        wfn3,
+        wfvbs,
+        wnsti,
+        wwsti,
+        wscsti1,
+        wscsti2,
+        wvthsti,
+        wmuesti1,
+        wmuesti2,
+        wmuesti3,
+        wnsubpsti1,
+        wnsubpsti2,
+        wnsubpsti3,
+        wcgso,
+        wcgdo,
+        wjs0,
+        wjs0sw,
+        wnj,
+        wcisbk,
+        wclm1,
+        wclm2,
+        wclm3,
+        wwfc,
+        wgidl1,
+        wgidl2,
+        wgleak1,
+        wgleak2,
+        wgleak3,
+        wgleak6,
+        wglksd1,
+        wglksd2,
+        wglkb1,
+        wglkb2,
+        wnftrp,
+        wnfalp,
+        wvdiffj,
+        wibpc1,
+        wibpc2,
+        wcgbo,
+        wcvdsover,
+        wfalph,
+        wnpext,
+        wpowrat,
+        wrd,
+        wrd22,
+        wrd23,
+        wrd24,
+        wrdict1,
+        wrdov13,
+        wrdslp1,
+        wrdvb,
+        wrdvd,
+        wrdvg11,
+        wrs,
+        wrth0,
+        wvover,
+        wjs0d,
+        wjs0swd,
+        wnjd,
+        wcisbkd,
+        wvdiffjd,
+        wjs0s,
+        wjs0sws,
+        wnjs,
+        wcisbks,
+        wvdiffjs,
+        pvmax,
+        pbgtmp1,
+        pbgtmp2,
+        peg0,
+        pvfbover,
+        pnover,
+        pnovers,
+        pwl2,
+        pvfbc,
+        pnsubc,
+        pnsubp,
+        pscp1,
+        pscp2,
+        pscp3,
+        psc1,
+        psc2,
+        psc3,
+        ppgd1,
+        pndep,
+        pninv,
+        pmuecb0,
+        pmuecb1,
+        pmueph1,
+        pvtmp,
+        pwvth0,
+        pmuesr1,
+        pmuetmp,
+        psub1,
+        psub2,
+        psvds,
+        psvbs,
+        psvgs,
+        pfn1,
+        pfn2,
+        pfn3,
+        pfvbs,
+        pnsti,
+        pwsti,
+        pscsti1,
+        pscsti2,
+        pvthsti,
+        pmuesti1,
+        pmuesti2,
+        pmuesti3,
+        pnsubpsti1,
+        pnsubpsti2,
+        pnsubpsti3,
+        pcgso,
+        pcgdo,
+        pjs0,
+        pjs0sw,
+        pnj,
+        pcisbk,
+        pclm1,
+        pclm2,
+        pclm3,
+        pwfc,
+        pgidl1,
+        pgidl2,
+        pgleak1,
+        pgleak2,
+        pgleak3,
+        pgleak6,
+        pglksd1,
+        pglksd2,
+        pglkb1,
+        pglkb2,
+        pnftrp,
+        pnfalp,
+        pvdiffj,
+        pibpc1,
+        pibpc2,
+        pcgbo,
+        pcvdsover,
+        pfalph,
+        pnpext,
+        ppowrat,
+        prd,
+        prd22,
+        prd23,
+        prd24,
+        prdict1,
+        prdov13,
+        prdslp1,
+        prdvb,
+        prdvd,
+        prdvg11,
+        prs,
+        prth0,
+        pvover,
+        pjs0d,
+        pjs0swd,
+        pnjd,
+        pcisbkd,
+        pvdiffjd,
+        pjs0s,
+        pjs0sws,
+        pnjs,
+        pcisbks,
+        pvdiffjs,
+        vgs_max,
+        vgd_max,
+        vgb_max,
+        vds_max,
+        vbs_max,
+        vbd_max,
+        vgsr_max,
+        vgdr_max,
+        vgbr_max,
+        vbsr_max,
+        vbdr_max,
+        l,
+        w,
+        ad,
+        as_,
+        pd,
+        ps,
+        nrd,
+        nrs,
+        dtemp,
+        off,
+        ic,
+        ngcon,
+        xgw,
+        xgl,
+        nf,
+        sa,
+        sb,
+        sd,
+        nsubcdfm,
+        m,
+        cosubnode: 1,
+        substrate_port: true,
+        thermal_port: true,
+    }(d, g, s, b, sub, t);
 }

@@ -83,8 +83,8 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 | --- | --- | --- | --- |
 | `abs` | `fn abs(self) -> Self` |  | `signum(x) · dx` |
 | `sqrt` | `fn sqrt(self) -> Self` | NaN below zero | `dx / (2 · sqrt(x))` |
-| `powf` | `fn powf(self, e: Self) -> Self` |  | `e · x.powf(e - 1.0) · dx + ln(x) · x.powf(e) · de`; the first term is 0 where `e` is 0, and the second is present only when `de` is not identically 0 *(PARA REVISÃO)* |
-| `powi` | `fn powi(self, e: i32) -> Self` |  | `e · x.powi(e - 1) · dx`, 0 where `e` is 0 *(PARA REVISÃO)* |
+| `powf` | `fn powf(self, e: Self) -> Self` |  | `e · x.powf(e - 1.0) · dx + ln(x) · x.powf(e) · de`; the first term is 0 where `e` is 0, and the second is present only when `de` is not identically 0 |
+| `powi` | `fn powi(self, e: i32) -> Self` |  | `e · x.powi(e - 1) · dx`, 0 where `e` is 0 |
 | `exp` | `fn exp(self) -> Self` |  | `exp(x) · dx` |
 | `ln` | `fn ln(self) -> Self` |  | `dx / x` |
 | `log10` | `fn log10(self) -> Self` |  | `dx / (x · ln(10.0))` |
@@ -168,7 +168,7 @@ The eight methods below `hypot` and above `is_nan` (`copysign` to `ln_1p`) are t
 
 ## H.3 `bool`
 
-The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl bool`.
+The methods are declared in the standard library (§22.12), in `impl bool`, written in MSL.
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -265,7 +265,7 @@ The ten adaptors and consumers below, on an array's `iter()` and on a range. The
 2. `map`, `filter`, `zip`, `enumerate` and `rev` are adaptors: each yields a new iterator. `fold`, `sum`, `count`, `any` and `all` are consumers: each reads the sequence and yields a value.
 3. `rev` is the function of `Reversible<T>`, implemented for the iterator of an array, for an integer range, and for a `map`, `enumerate`, `zip` or `rev` of those; a `rev` on any other iterator has no impl and is `E0161`, naming the missing impl. `sum` requires `Add` and `Zero` of the element type, which `std` implements for the integer and float types.
 
-> **Amendment.** (question 23, decided 2026-12-24 by delegation) H.7 rule 3: a `rev` with no impl is `E0161`, as every method no impl gives. *(PARA REVISÃO)*
+> **Amendment.** (question 23, decided 2026-12-24 by delegation) H.7 rule 3: a `rev` with no impl is `E0161`, as every method no impl gives.
 
 **Dynamic semantics**
 
@@ -302,7 +302,7 @@ The traits a model may name in a bound, a derive or an `impl`. Each is declared 
 3. `PartialOrd` gives `<`, `<=`, `>` and `>=`. Derived, a struct orders by its fields in declaration order, the first difference deciding; an enum orders by the discriminant of the variant (§1.3.7), then by the fields. It requires `PartialEq`. `Ord` adds nothing a model calls: it states that any two values are ordered, and requires `Eq` and `PartialOrd`.
 4. `Default` gives `T::default()`, the value a carrier, a drive or a param starts at when it has no initial value (§3.3.4). Derived on a struct, each field has its own default, and the derive requires every field to implement `Default` (`E0187` naming the field and its type). The built-in types that implement `Default` are `()`, `Option<T>` (`None`, for every `T`, by an `impl` in `std/option.msl`), and a tuple or an array `[T; N]` when every part does; the library type `Logic<N>` implements it (X on every level, §22.1). **`bool`, `UInt<N>`, `Int<N>`, `Float<N>` and `str` do not implement `Default`**: `u8::default()` is `E0187` naming the type. This differs from Rust on purpose (§3.3.4). An enum does not derive `Default`; it may implement it by hand.
 5. `Debug` and `Hash` add nothing a model calls. A type may state them, and a bound may require them.
-6. A derive on a struct or an enum requires every field to implement the trait (§2 rule 3 for `Repr`). A derive on a generic type holds for the arguments that implement it, `Repr` included: `Option<P>` has a `Repr` only when `P` has one (§2 rule 3). *(PARA REVISÃO, pending user review)* A derive is an implementation of the trait for the type for §3.7.6; a derive and a written `impl` of the same trait for the same type overlap (`E0187`, at the written `impl`).
+6. A derive on a struct or an enum requires every field to implement the trait (§2 rule 3 for `Repr`). A derive on a generic type holds for the arguments that implement it, `Repr` included: `Option<P>` has a `Repr` only when `P` has one (§2 rule 3). A derive is an implementation of the trait for the type for §3.7.6; a derive and a written `impl` of the same trait for the same type overlap (`E0187`, at the written `impl`). The derive of a generic type is an implementation for each of its instances, so `#[derive(PartialEq)] struct G<T>` beside `impl PartialEq for G<f32>` is `E0187`; beside `impl PartialEq<u8> for G<f32>` it is not, and the type of the right operand chooses.
 7. The built-in types implement these traits by impls written in `std`, and the structural types by P1.12:
     - `bool`, `UInt<N>` and `Int<N>`: all of them but `Default` (`bool` has no `PartialOrd`);
     - `()`: all of them, with a `Repr` of width 0. `()` is not a `TableRow`: it has no column (§22.6.4 rule 7);
@@ -312,7 +312,7 @@ The traits a model may name in a bound, a derive or an `impl`. Each is declared 
     - an `Option<T>`, like any enum with `#[derive(..)]`: each trait that `T` implements, and `Default` for every `T`;
     - a function pointer: `Debug`.
 
-> **Amendment.** (question 23, decided 2026-12-24 by delegation) H.8 rules 4 and 6: a derive that does not hold is `E0187`, naming the field or the missing trait: `#[derive(Default)]` on an enum (question 48) and `#[derive(Eq)]` over a float field included; `sum` on an element type without `Add` is `E0187` too. *(PARA REVISÃO)*
+> **Amendment.** (question 23, decided 2026-12-24 by delegation) H.8 rules 4 and 6: a derive that does not hold is `E0187`, naming the field or the missing trait: `#[derive(Default)]` on an enum (question 48) and `#[derive(Eq)]` over a float field included; `sum` on an element type without `Add` is `E0187` too.
 
 8. `From<T>` is `trait From<T> { fn from(x: T) -> Self; }`. `B::from(a)` is the function of the one `impl From<A> for B`. When `B` has no `impl From` at all, `from` is not a name of `B` and does not resolve (`E0161`, the code of every name that does not resolve); when `B` has an `impl From<C> for B` for another type and `a` is not a `C`, the call is `E0180`, naming the missing impl. The generic resolution does this and no rule of its own names `from`. A conversion that can fail returns a `T?` instead (`to_bits`, §22.1). The library implements `Logic<N>: From<UInt<N>>` and `Logic<1>: From<bool>` (§22.1).
 
@@ -367,7 +367,7 @@ The number types get their operators from impls in `std` with intrinsic bodies (
 4. A compound assignment `a &= b` is `a = a & b`.
 5. An operator is typed as the path form `Add::add(a, b)` (§1.5.1 to §1.5.5 state it).
 
-`||` and `&&` are the functions of `LogicalOr` and `LogicalAnd`: `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is `LogicalAnd::logical_and(a, || b)`. The `bool` impls are MSL (`if self { true } else { rhs() }`), so short-circuit is the body of the impl and no rule of evaluation. `impl LogicalOr for Event` and `impl LogicalAnd<bool> for Event` have intrinsic bodies (§13 rule 1); `!` has no `Not` impl on `Event` and `bool && Event` has no impl, so outside a guard and a reaction body both are `E0180`. `settle() || ev` is `Event || Event`. A model may implement both traits for its own types.
+`||` and `&&` are the functions of `LogicalOr` and `LogicalAnd`: `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is `LogicalAnd::logical_and(a, || b)`. The `bool` impls are MSL (`if self { true } else { rhs() }`); the compiler judges and lowers `||` and `&&` of a `bool` and of an `Event` itself, with the meaning of those bodies. `impl LogicalOr for Event` and `impl LogicalAnd<bool> for Event` have intrinsic bodies (§13 rule 1); `!` has no `Not` impl on `Event` and `bool && Event` has no impl, so outside a guard and a reaction body both are `E0180`. `settle() || ev` is `Event || Event`. A model may implement both traits for its own types.
 
 **The traits of syntax.** These are `std` traits that a form of the language calls; none is an operator, and none has a special case in the compiler.
 
@@ -380,7 +380,7 @@ The number types get their operators from impls in `std` with intrinsic bodies (
 | `x as T` | `As<T>` | `trait As<T> { fn cast(self) -> T; }` (§22.8.1) |
 
 1. `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, `R` being the result type of the enclosing function or closure. `Option` implements `Try` in MSL: `impl<T, U> Try<T, U?> for T?`. A result type with no impl is `E0180`; `?` outside a function and a closure is `E0185`. A model may implement `Try` for its own types.
-2. `Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for T?` is the one `std` impl of `Lift`, so `idt(x, 0.5)` passes `Some(0.5)` and `idt(x, Some(0.5))` is legal. `Lift` is consulted only at an argument, a connection or a param-block value, after unification fails, in one step, never for a receiver, an operand, a `let`, a result or a field, never at a bare type parameter; two impls that accept one argument are `E0181`, none with the types differing `E0180`.
+2. `Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for T?` is the one `std` impl of `Lift`, so `idt(x, 0.5)` passes `Some(0.5)` and `idt(x, Some(0.5))` is legal. `Lift` is consulted only at an argument, a connection, a param-block value or a param's default, after unification fails, in one step, never for a receiver, an operand, a `let`, a result or a field, never at a bare type parameter; two impls that accept one argument are `E0181`, none with the types differing `E0180`.
 3. `x as T` is `As::cast(x)` of the one `impl As<T>` for the type of `x`. The impls are written in `std`, one per row of §1.4.5; an enum without fields implements `As<uN>` and `As<iN>` by its declaration; with none the cast is `E0182`. The last row of §1.4.5 (a type to the same type) is a definition, `x`, with the warning `W0101`. A model writes no impl of `As`. `x as T?` is `(x as T)?` (B.3.7).
 
 > **Resolution.** `Logic<N>` (§22.1) needs `&` that gives a `Logic` and an `==` that gives a `Logic`. Neither can be a library `impl` unless the operator names a trait and the trait names its result type. That is the whole reason for the `Out` parameter; the common case, an operator that returns what it took, writes one argument or none.

@@ -12,7 +12,7 @@ use crate::pom::{BindingOrigin, BodyExpressionId, BodyExpressionKind, BodyWalk, 
 use super::bindings::BindingValues;
 use super::inference::{StageTable, TemplateItems};
 use super::instance_item_read::InstanceItemRead;
-use crate::elaboration::GivenInput;
+use crate::elaboration::{FunctionReads, GivenInput, ReadStep};
 use super::structural_sites::OptionalInputs;
 use crate::elaboration::ConstFault;
 use crate::evaluation::InputTags;
@@ -20,12 +20,41 @@ use crate::evaluation::InputTags;
 /// What expressions read, through every `let` that holds a value.
 #[derive(Default)]
 struct PositionReads {
-    /// The params, of whatever module.
+    /// The params whose value is read, of whatever module.
     params: BTreeSet<DeclarationId>,
+    /// The params of which some read takes which variant of an enum they hold, and nothing the variant carries.
+    variants: BTreeSet<DeclarationId>,
     /// The reads of an item of an instance.
     instance_items: Vec<BodyExpressionId>,
     /// The items those reads name, where the check knows them.
     items: BTreeSet<DeclarationId>,
+}
+
+/// The params the † rows of T1 make structural, apart by the part of each that is read (§8.1.2).
+#[derive(Debug, Default)]
+pub(in crate::types) struct StructuralReads {
+    /// The params whose value is read.
+    pub(in crate::types) whole: BTreeSet<DeclarationId>,
+    /// The params of which a variant is read; one that is in `whole` too is structural whole.
+    pub(in crate::types) variants: BTreeSet<DeclarationId>,
+}
+
+impl StructuralReads {
+    /// Adds the reads of `other`.
+    pub(in crate::types) fn extend(&mut self, other: StructuralReads) {
+        self.whole.extend(other.whole);
+        self.variants.extend(other.variants);
+    }
+
+    /// Every param read, whatever the part.
+    pub(in crate::types) fn all(&self) -> BTreeSet<DeclarationId> {
+        self.whole.union(&self.variants).copied().collect()
+    }
+
+    /// The params of which no read takes more than the variant.
+    pub(in crate::types) fn variant_alone(&self) -> BTreeSet<DeclarationId> {
+        self.variants.difference(&self.whole).copied().collect()
+    }
 }
 
 /// What the positions that need a constant read of the instances a module places (§8.2.8): elaboration gives each its value before
@@ -38,7 +67,14 @@ pub(in crate::types) struct InstanceReads {
     pub(in crate::types) reads: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
 }
 
-/// The params the † rows of T1 make structural.
+impl PositionReads {
+    /// The params read, apart by the part.
+    fn structural(self) -> StructuralReads {
+        StructuralReads { whole: self.params, variants: self.variants }
+    }
+}
+
+/// The reader of the † rows of T1.
 pub(in crate::types) struct StructuralParams<'a, 'd> {
     /// The design the expressions are read in.
     design: &'d Design,
@@ -48,6 +84,8 @@ pub(in crate::types) struct StructuralParams<'a, 'd> {
     bindings: &'a BindingValues,
     /// The items the reads through templates name.
     templates: TemplateItems<'a, 'd>,
+    /// What each call of the design places.
+    types: &'a crate::types::Types<'d>,
 }
 
 /// Whether a walk reads the block of a template literal (`M { g: gain }`). The block is row 8, which carries no †, so a param it binds a
@@ -68,22 +106,22 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
 
     /// A reader over `table` and `bindings`, the design checked as `types`.
     pub(in crate::types) fn new(design: &'d Design, types: &'a crate::types::Types<'d>, table: &'a StageTable, bindings: &'a BindingValues) -> Self {
-        StructuralParams { design, table, bindings, templates: TemplateItems::new(design, types, bindings) }
+        StructuralParams { design, table, bindings, templates: TemplateItems::new(design, types, bindings), types }
     }
 
     /// The params read by `roots`, each an expression standing at a † row. One of `heads`, the templates at the head of a placement,
     /// reads what chooses the template and not what its block binds.
-    pub(in crate::types) fn of_positions(&self, roots: &[BodyExpressionId], heads: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
+    pub(in crate::types) fn of_positions(&self, roots: &[BodyExpressionId], heads: &[BodyExpressionId]) -> StructuralReads {
         let heads: BTreeSet<BodyExpressionId> = heads.iter().copied().collect();
         let (choosing, folded): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.iter().copied().partition(|root| heads.contains(root));
-        let mut params = self.walk(choosing, TemplateBlocks::Skipped).params;
-        params.extend(self.of_folded(folded));
-        params
+        let mut reads = self.walk(choosing, TemplateBlocks::Skipped).structural();
+        reads.extend(self.of_folded(folded));
+        reads
     }
 
     /// The params read by `roots`, each an expression elaboration folds whole, the block of a template in it included.
-    pub(in crate::types) fn of_folded(&self, roots: Vec<BodyExpressionId>) -> BTreeSet<DeclarationId> {
-        self.walk(roots, TemplateBlocks::Read).params
+    pub(in crate::types) fn of_folded(&self, roots: Vec<BodyExpressionId>) -> StructuralReads {
+        self.walk(roots, TemplateBlocks::Read).structural()
     }
 
     /// The params elaboration folds to place through the template heads `heads`: those they read, with those the block of a template
@@ -93,7 +131,7 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             let head = self.design.inside_parentheses(*head);
             matches!(self.design.expression_node(head).kind, BodyExpressionKind::Struct { class: StructClass::Template(_), .. }) && self.design.template_base(head).is_none()
         };
-        self.walk(heads.iter().copied().filter(|head| !placed_as_written(head)).collect(), TemplateBlocks::Read).params
+        self.walk(heads.iter().copied().filter(|head| !placed_as_written(head)).collect(), TemplateBlocks::Read).structural().all()
     }
 
     /// What `roots` read of the instances their modules place.
@@ -103,7 +141,7 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
         for item in &direct.items {
             self.take(*item, &mut params, &mut values);
         }
-        params.extend(self.walk(values, TemplateBlocks::Skipped).params);
+        params.extend(self.walk(values, TemplateBlocks::Skipped).structural().all());
         let mut reads: BTreeMap<DeclarationId, Vec<BodyExpressionId>> = BTreeMap::new();
         for read in direct.instance_items {
             if let Some(module) = self.module_around(self.design.expression_node(read).owner) {
@@ -117,12 +155,13 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
     fn walk(&self, mut pending: Vec<BodyExpressionId>, blocks: TemplateBlocks) -> PositionReads {
         let mut found = PositionReads::default();
         let mut visited = BTreeSet::new();
+        let functions = FunctionReads::new(self.design, self.types);
         while let Some(at) = pending.pop() {
             if !visited.insert(at) {
                 continue;
             }
             // `g.n` reads the param `n` of the instance `g`, and nothing else its placement gives
-            if let Some(read) = InstanceItemRead::of(self.design, at) {
+            if let Some(read) = InstanceItemRead::of(self.design, self.types, at) {
                 found.instance_items.push(at);
                 pending.extend(read.indexes);
                 if let Some(item) = read.item {
@@ -141,14 +180,41 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             }
             let kind = &self.design.expression_node(at).kind;
             // `t { h: other }` applies the template `t` holds
-            if let Some(declaration) = self.design.path_declaration(at).or_else(|| self.design.template_base(at)) {
+            if let Some(declaration) = self.design.path_declaration(at).or_else(|| self.types.template_base(at)) {
                 self.take(declaration, &mut found.params, &mut pending);
             }
-            if blocks == TemplateBlocks::Read || !matches!(kind, BodyExpressionKind::Struct { class: StructClass::Template(_), .. }) {
-                pending.extend(BodyWalk::new(self.design).expression_children(kind));
+            if blocks == TemplateBlocks::Read || self.types.template_expression(at).is_none() {
+                let alone = self.variant_operands(&functions, at);
+                found.variants.extend(alone.iter().map(|(_, param)| *param));
+                let children = BodyWalk::new(self.design).expression_children(kind);
+                pending.extend(children.into_iter().filter(|child| alone.iter().all(|(operand, _)| operand != child)));
             }
         }
         found
+    }
+
+    /// The operands of `at` that name a param of which `at` reads which variant it holds and no more (§8.1.2), each with
+    /// its param: the value a `match` or an `if let` tests with patterns that bind nothing of it, and an argument of a
+    /// function whose body reads no more of it.
+    fn variant_operands(&self, functions: &FunctionReads<'_, '_>, at: BodyExpressionId) -> Vec<(BodyExpressionId, DeclarationId)> {
+        let operands = match &self.design.expression_node(at).kind {
+            BodyExpressionKind::Match { scrutinee, arms } if functions.matches_the_variant_alone(arms) => vec![*scrutinee],
+            BodyExpressionKind::Let { pattern, expression } if self.design.reads_the_variant_alone(*pattern) => vec![*expression],
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if let Some(function) = functions.pure_callee(at) => {
+                let alone = std::collections::BTreeSet::from([vec![ReadStep::Variant]]);
+                self.design.called_operands(at).into_iter().enumerate().filter(|(position, _)| *functions.parts_read(function, *position) == alone).map(|(_, operand)| operand).collect()
+            }
+            _ => Vec::new(),
+        };
+        operands.into_iter().filter_map(|operand| Some((operand, self.param_of_a_payload_enum(operand)?))).collect()
+    }
+
+    /// The param `operand` names, when it names one of an enum with fields.
+    fn param_of_a_payload_enum(&self, operand: BodyExpressionId) -> Option<DeclarationId> {
+        let param = self.design.path_declaration(self.design.same_value(operand))?;
+        let DeclarationKind::Param(data) = &self.design.declaration_data(param).kind else { return None };
+        let carries = matches!(self.types.written(data.value_type), Some(crate::types::CheckedType::Enum(nominal)) if self.design.enum_carries_a_payload(nominal.declaration));
+        carries.then_some(param)
     }
 
     /// The module `declaration` is written in, its blocks beside it included.
@@ -199,7 +265,7 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             let deciding = crate::evaluation::Presence::over(&mut engine).deciding(*input, &tags);
             found.extend(deciding.params);
             if deciding.refused {
-                found.extend(self.of_folded(vec![*input]));
+                found.extend(self.of_folded(vec![*input]).all());
             }
         }
         found

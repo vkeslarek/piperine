@@ -312,6 +312,19 @@ impl DigitalLowering<'_, '_, '_> {
         self.emit(Expression::Binary { operator: BinaryOp::Eq, left: index, right: at }, ValueType::Bool, origin.clone())
     }
 
+    /// The commits `then` where `condition` holds, `otherwise` where it does not: the one `if` a commit has for each position the run
+    /// may give.
+    pub(super) fn commits_where(&mut self, condition: LoweredExpr, then: Vec<LoweredStmt>, otherwise: Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredStmt {
+        let (then, otherwise) = (self.block_of(then, origin), self.block_of(otherwise, origin));
+        let branch = self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin.clone());
+        self.statement(Statement::Expression(branch))
+    }
+
+    /// The block that runs `statements` and has no value.
+    pub(super) fn block_of(&mut self, statements: Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredExpr {
+        self.emit(Expression::Block { statements, value: None }, ValueType::Unit, origin.clone())
+    }
+
     /// The commit of `value` after `after` to the elements `target` names of an array of `count` resolved carriers, appended to
     /// `out`: one commit per element, of the carrier the element is.
     pub(super) fn commit_separate(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (target, count): (&PlaceTarget, u64), (value, after): (LoweredExpr, Option<LoweredExpr>), origin: &IrOrigin) {
@@ -355,10 +368,7 @@ impl DigitalLowering<'_, '_, '_> {
         for position in before.iter().rev() {
             let condition = self.is_position(first, *position, origin);
             let commit = self.commit_carrier(scope, written.2.carrier + (position + at) as u32, written, origin);
-            let then = self.emit(Expression::Block { statements: vec![commit], value: None }, ValueType::Unit, origin.clone());
-            let otherwise = self.emit(Expression::Block { statements: vec![chosen], value: None }, ValueType::Unit, origin.clone());
-            let branch = self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin.clone());
-            chosen = self.statement(Statement::Expression(branch));
+            chosen = self.commits_where(condition, vec![commit], vec![chosen], origin);
         }
         chosen
     }

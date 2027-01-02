@@ -13,50 +13,47 @@
 //! ```
 
 // ── Building blocks ────────────────────────────────────────────────────────
+pub use piperine_analog_solver::error::{RunCode, Seconds};
 pub use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
-pub use crate::circuit::bind::{ParamValue, BindPort};
+pub use crate::circuit::bind::{BindPort, NetKey, ParamValue};
 pub use crate::circuit::builder::CircuitBuilder;
-pub use crate::circuit::instance::{CircuitInstance, ParamWrite, WriteRefusal};
-pub use crate::circuit::introspect::{ProbeSelection, IntrospectValue, ValueKind};
+pub use crate::circuit::instance::{CircuitInstance, ParamBlockCopies, ParamWrite, WriteRefusal};
 pub use crate::circuit::net::{CircuitNet, CircuitNetKind};
 
 // ── Run configuration ──────────────────────────────────────────────────────
 pub use crate::analyses::ac::AcSweepAnalysisOptions;
-pub use crate::analyses::noise::{FlowOutput, NoiseAnalysisOptions, NoiseKind};
+pub use crate::analyses::noise::{NoiseAnalysisOptions, NoisePoint};
 pub use crate::analyses::tf::TransferFunctionAnalysisOptions;
 pub use crate::analyses::transfer_input::TransferInput;
 pub use crate::analyses::pss::{PssAnalysisOptions, PssResult, PssStats};
 pub use crate::analyses::dc::DcSolver;
 pub use crate::analyses::gradient::{ForwardSensitivity, TangentCounts, GradientParam, GradientRequest, ImmediateSite, ObservedReal, ParamTangent, RoundedPlace, RoundedRead};
 pub use crate::analyses::pz::{PoleZeroOptions, PoleZeroSolver};
-pub use crate::analyses::dc_sensitivity::{SensitivityAnalysisOptions, SensitivityResult, VariableOutput};
-pub use crate::analyses::sp::{SpOptions, SpPort, SpSolver};
+pub use crate::analyses::dc_sensitivity::{CurrentOutput, SensitivityAnalysisOptions, SensitivityResult, VariableOutput};
+pub use crate::analyses::sp::{ScatteringMatrix, SpOptions, SpPort, SpSolver};
 pub use crate::analyses::transient::{ExactStop, Keep, Reentry, StopTick, TransientAnalysisOptions};
 pub use crate::analyses::transient::{ActAt, HostHands, HostWait, LiveAction, LiveInstant, LiveOptions, LiveReason, LiveStop, LiveTransient, Until};
 pub use crate::analyses::last_instant::{InstantAnalysis, InstantResult};
 pub use crate::analyses::AnalysisContext;
 pub use crate::circuit::ground::GroundName;
-pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
+pub use piperine_analog_solver::tolerances::{Policy, RowScale, Tolerances};
 pub use crate::analyses::Solver;
 pub use crate::protocol::{CancelFlags, CrossingSide, GradientView, HostPlace, MissingGradient, NetId, RecordGradient, SetOutcome, SideObservation, Sink, StepObserver, StepView};
 pub use piperine_analog_solver::crossing::CrossDirection;
-pub use piperine_analog_solver::device::VariableValue;
+pub use piperine_analog_solver::device::{HostReads, VariableValue, Workers};
 pub use piperine_digital_solver::landing::TimePointRule;
 
 // ── Convergence policy (opt-in customization) ──────────────────────────────
 pub use piperine_analog_solver::configuration::{GminSchedule, Schedules, SourceSchedule, StepperGains, TraceFlags};
-pub use piperine_analog_solver::convergence::{
-    ConvergencePlan, DampContext, HomotopyDriver, HomotopyStrategy, NewtonStrategy, NoDamping, NodeDamping, PiController, StepLimits,
-    StepperStrategy,
-};
+pub use piperine_analog_solver::convergence::{HomotopyDriver, PiController, StepLimits};
 
 // ── Results ────────────────────────────────────────────────────────────────
 pub use crate::circuit::result::{
-    AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, FlowTerm, NoiseAnalysisResult, NoiseContribution,
+    AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, FlowPart, FlowOrigin, FlowTerm, NoiseAnalysisResult, NoiseContribution,
     PoleZeroResult, SpResult, TransferFunctionAnalysisResult, TransferType, TransientAnalysisResult, TransientStep, DigitalNets,
 };
 
 // ── Errors ─────────────────────────────────────────────────────────────────
-pub use piperine_analog_solver::error::AnalogError;
+pub use piperine_analog_solver::error::{AnalogError, RunError};
 pub use crate::circuit::result::Result;
-pub use crate::circuit::result::SolverStats;
+pub use crate::circuit::result::{FastCounts, SolverStats};

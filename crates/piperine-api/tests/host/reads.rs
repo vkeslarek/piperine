@@ -78,6 +78,8 @@ fn a_read_gives_the_value_at_the_instant() {
     let (TableCell::Real(out), TableCell::Real(current)) = (ReadBench::read(&session, "out"), ReadBench::read(&session, "i(r1)")) else { panic!("two reals") };
     ToleranceContract::DC_CURRENT.assert(&Point::new("rc", "i(r1)", Coordinate::Time(1e-6)), (source - out) / 1e3, current);
     assert_eq!(ReadBench::refusal(&session, "r1.g"), "E0801", "a `let` the run does not print is computed by no one");
+    let refused = session.read("r1.g").expect_err("refused").to_string();
+    assert!(refused.contains("before the session opens") && refused.contains("--print r1.g") && refused.contains("RunSpec::print"), "the refusal says how to ask: {refused}");
     assert_eq!(ReadBench::refusal(&session, "nothing"), "E0801");
 }
 
@@ -137,13 +139,13 @@ fn a_set_where_the_run_is_suspended_shows_after_the_instant_it_makes() {
 
 #[test]
 fn a_read_of_a_let_that_panicked_is_e0105_and_nothing_else_of_the_run_fails() {
-    // §21 rule 6: the index is 5 from 0.5 us to 1.5 us. 1.25 us is the product of its tick to the last bit, the time a wait is told at
+    // §21 rule 6: the index is 5 from 0.5 us to 1.5 us. 1.25 us is the number nearest its tick, the time a wait is told at
     let source = "module Cell() { signal n: Bit<u8> = 1; let bad = [1.0, 2.0][n]; let good = n as f64 + 1.0; }\n\
 digital for Cell { on at(0.5u) { n <- 5; } on at(1.5u) { n <- 0; } }\nmodule Top() { let cell = Cell(); }\n";
     let mut session = ReadBench::open_printing(source, &["cell.bad", "cell.good"]);
     session.run_until(&[], Some(1.25e-6), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     match session.read("cell.bad") {
-        Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("Top.cell.bad") && message.contains("t = 1.25e-6 s") && message.contains("out of range"), "{message}"),
+        Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("Top.cell.bad") && message.contains("t = 1.25 us") && message.contains("out of range"), "{message}"),
         other => panic!("expected E0105, found {other:?}"),
     }
     assert_eq!(session.read("cell.good").unwrap_or_else(|f| panic!("{f}")), TableCell::Real(6.0));

@@ -27,6 +27,13 @@ operating point once converged, so a nodeset cannot carry an averaged solution i
 2. **The solution of an earlier point**, for sweeps and optimization. A neighbour's orbit, its discrete state
    included, is already a good guess and needs no averaged model. Likely the first to build.
 
+## A shooting that solves for the past
+
+`pss` solves for the unknowns and not for the history of a `delay` or of a `convolve`, nor for the queue of commits
+(`GAPS.md` H27, §16.3 rule 4). It judges the history of the orbit it found, by one rate over two periods, so a line runs
+only after a long `tstab`, and a history with several rates can be accepted before it has settled. The cure is to make
+the history over the reach of its term, and the queue, part of what the shooting solves for.
+
 ## Points to settle when it is planned
 
 - How the averaged form is tied to the switching one, and how the digital modules are quieted while it is solved
@@ -38,3 +45,25 @@ operating point once converged, so a nodeset cannot carry an averaged solution i
   switching one, chosen by a structural param. This feature can take that stage as the source of its averaged
   solution, so `surrogate-models` comes first or is planned with it.
 - Measure: periods and time the PSS takes on the example buck, with and without the guess.
+
+## An orbit where a period's change is lost in rounding (2026-12-29)
+
+`E0514` refuses an orbit to which shooting carried a state so far that a period's change is lost in rounding, and an orbit
+is taken only once the Newton step left there is within what an orbit may move (§16.3 rule 5). What stays is `GAPS.md` H28:
+a start state that moves by less than the tolerance is taken for the orbit, and true orbits that shooting does not reach are
+refused. Shooting's Jacobian is finite differences of 1e-10 around a state near zero and is noise for a state with a slow
+leak or none, which is what carries Newton that far; a better Jacobian along a slowly moving state is the repair to study.
+
+## A circuit with a state that only grows (user, 2026-12-29)
+
+Today a run whose state gains the same amount every period, and so never repeats (a phase that is not wrapped, a capacitor fed by a constant
+current), stops with `E0514`, naming the state and the amount. The user agrees that this is not a periodic steady state, and that the
+refusal stays in v0.5.0. The wish for later: a smarter analysis that solves such a case analytically once the rest of the circuit is
+periodic. An idea only, to be thought through together:
+
+- the rest of the circuit may well repeat while that state grows by a fixed amount a period: solve for the repeating part, and give the
+  growing one as "this much a period", when nothing else depends on its absolute value;
+- when something does depend on it (the capacitor that ends up saturating what feeds it), there is no such answer, and the refusal
+  stays;
+- near the answer, solve for the period directly from the circuit's linear behaviour over one period, rather than by more
+  simulated periods.

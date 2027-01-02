@@ -17,7 +17,7 @@
 //! | several disjuncts, one with continuous conjuncts | one, on every disjunct's event, its body under `(fired(e₁) && c₁) \|\| (fired(e₂) && c₂) …` |
 //!
 //! A `ttol` or `etol` of `cross` is `None`, a constant or a param, lowered onto the event;
-//! one of a later stage is `E0444` (§13 rule 21).
+//! one of a later stage is `E0188` (§13 rule 21).
 //!
 //! Continuity is read off the lowered IR (an expression is continuous when it reads a probe, a
 //! branch flow, `time()`, `static()`, `gmin()` or `source_scale()`, directly or through an operand
@@ -107,10 +107,14 @@ impl DigitalLowering<'_, '_, '_> {
             let guard = self.split_guard(&disjunct);
             (disjunct, guard)
         }).collect();
+        // a reaction with nothing to do is declared only where its trigger is seen by itself (§17.2 rule 2): a `cross`, whose
+        // located crossings are time points, a guard that probes, or a trigger that can fault
+        let droppable = guarded.iter().all(|(disjunct, _)| !self.is_seen_by_itself(disjunct));
         // every guard has taken its derivatives (`AnalogLowering::lower_guard_tests`): what is recorded from here on is of the body
         self.state.analog.undifferentiated.clear();
         let split = guarded.len() > 1 && guarded.iter().any(|(_, guard)| !guard.continuous.is_empty());
         if !split {
+            let events = self.state.digital.structure.events.len();
             let mut on = Vec::new();
             let mut wrap = Vec::new();
             for (disjunct, guard) in guarded {
@@ -118,6 +122,10 @@ impl DigitalLowering<'_, '_, '_> {
                 on.push(self.add_event(disjunct.source, &guard.discrete, disjunct.origin));
             }
             if let Some(stmts) = self.reaction_body(&mut head, &r.body.statements, &wrap) {
+                if droppable && self.does_nothing(&stmts) {
+                    self.state.digital.structure.events.truncate(events);
+                    return;
+                }
                 self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: head.values.locals, origin });
             }
             return;
@@ -141,6 +149,31 @@ impl DigitalLowering<'_, '_, '_> {
         body.values.locals = std::mem::take(&mut head.values.locals);
         if let Some(stmts) = self.reaction_body_under(&mut body, &r.body.statements, |_| guard) {
             self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: body.values.locals, origin });
+        }
+    }
+
+    /// Whether the trigger `disjunct` is observed whatever the reaction does.
+    fn is_seen_by_itself(&mut self, disjunct: &Disjunct) -> bool {
+        let fired = match disjunct.source {
+            EventSource::Cross { .. } => true,
+            EventSource::At(instant) => self.can_fault(instant),
+            EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => false,
+        };
+        fired || disjunct.conjuncts.iter().any(|conjunct| self.continuous(conjunct.value) || self.can_fault(conjunct.value))
+    }
+
+    /// Whether running `statements` does nothing: none is left but values of no effect, as the arm a decided condition
+    /// leaves behind (§11 rule 3).
+    fn does_nothing(&self, statements: &[piperine_ir::StatementId]) -> bool {
+        statements.iter().all(|statement| matches!(self.state.builder.statement_kind(*statement), Some(Statement::Expression(value)) if self.is_nothing(*value)))
+    }
+
+    /// Whether evaluating `value` does nothing: the unit value, or a block of statements that do nothing.
+    fn is_nothing(&self, value: LoweredExpr) -> bool {
+        match self.state.builder.expression_kind(value) {
+            Some(Expression::Unit) => true,
+            Some(Expression::Block { statements, value }) => crate::stack::Stack::deep(|| self.does_nothing(statements) && value.is_none_or(|value| self.is_nothing(value))),
+            _ => false,
         }
     }
 

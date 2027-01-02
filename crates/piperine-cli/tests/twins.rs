@@ -133,7 +133,8 @@ fn tran_rc_prints_the_bytes_it_printed_before_the_long_run() {
 #[test]
 fn every_twin_prints_the_bytes_it_printed_before_the_long_run() {
     // LR-14 AC 1: each of the seven twins' standard output after the header line is the file captured from the binary of `a5f23ea4` (the commit before the long
-    // run), through the same flags
+    // run), through the same flags; `diode_iv` and `diode_rev` were captured again after the second solve on the compensated
+    // remainder (517b9b63a), which brings them to the closed form of the diode with its gmin
     for twin in Twin::all().iter().filter(|twin| BEFORE_THE_LONG_RUN.contains(&twin.name.as_str())) {
         let golden = std::fs::read_to_string(Corpus::of_repository().twin(&twin.name).expected_stdout()).expect("the golden file");
         let after_header = TwinRuns::of(&twin.name).stdout.split_once('\n').map(|(_, rest)| rest).unwrap_or_default();
@@ -146,7 +147,9 @@ fn every_twin_prints_the_bytes_it_printed_before_the_move() {
     // RE-04 AC 1 (feature `root-e2e`, T2): each of the sixteen twins' standard output after the
     // header line is the file captured from the binary at the
     // commit before `tests/e2e/twins/` moved, through the same flags (`tran_floor` fails `E0508`
-    // by design, so its golden is empty)
+    // by design, so its golden is empty); `diode_rs` and `noise_diode` were captured again after the strict check of a resting
+    // solve (Part V §17.1), which brings them to the closed form: 1.0822158 V, as ngspice-47 at reltol 1e-9, and an input
+    // noise at 100 kHz of sqrt(2 q I + kf I^af / f) = 1.797073e-11
     for twin in Twin::all() {
         let golden = std::fs::read_to_string(Corpus::of_repository().twin(&twin.name).expected_stdout()).expect("the golden file");
         let after_header = TwinRuns::of(&twin.name).stdout.split_once('\n').map(|(_, rest)| rest).unwrap_or_default();

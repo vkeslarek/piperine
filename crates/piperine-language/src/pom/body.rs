@@ -3,6 +3,8 @@
 //! Children are ids into the design's arenas; `owner` is the nearest
 //! enclosing declaration.
 
+mod assignments;
+
 use serde::{Deserialize, Serialize};
 
 pub use crate::msl::ast::{BehaviorKind, BinaryOperator, Direction, Literal, LiteralKind, SyntaxUnaryOperator};

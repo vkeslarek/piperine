@@ -14,7 +14,7 @@
 //! - `binding` binds placed devices into a digital plan, `circuits` places the `circuit` devices on a circuit
 //!   builder, `scripted` holds the scripted stand-ins of the two sub-solvers.
 //! - `solver_devices`: the devices of the solver's own integration targets, one module per target.
-//! - `shapes`: `View`, an ABI shape read as plain values.
+//! - `shapes`: `View`, an ABI shape read as plain values; `scheduled`: a transient a host writes to at times given before it.
 //! - `partials`: the `PartialsCheck` that holds every device's declared partials to a finite difference;
 //!   `tests/partials.rs` lists every device once.
 //!
@@ -34,6 +34,7 @@ pub mod examples;
 pub mod fused;
 pub mod mixed_design;
 pub mod partials;
+pub mod scheduled;
 pub mod scripted;
 pub mod shapes;
 pub mod solver_devices;

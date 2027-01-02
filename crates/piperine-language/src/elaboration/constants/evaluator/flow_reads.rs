@@ -1,5 +1,5 @@
 //! What a local of a body holds where the flow reaches a read of it (Part III §8.1.2, `presence.rs`): the presence probe reads
-//! `lm` of `let lm = Some(1u); if k { lm = None; } .. delay(x, td, lm)` by running what the body does before the read, from its
+//! `held` of `let held = Some(0.6); if k { held = None; } .. limit(x, f, held)` by running what the body does before the read, from its
 //! first statement down the blocks, arms and loops the read stands in. What such a statement cannot give at elaboration (a
 //! contribution, a `let` of a probe) runs no further: every local it writes stands for its fault, which a later read of one
 //! names. A branch the probe does not know leaves each local joined over its arms (`open_branches.rs`), so a param decides only when a
@@ -51,16 +51,29 @@ impl ConstEval<'_, '_> {
 
     /// The pattern and the value of the `let` that binds the local `decl`; `None` for a name no `let` with a value binds.
     fn initial_value_of(&self, decl: DeclarationId) -> Option<(PatternId, BodyExpressionId)> {
-        (0..self.design.statement_count()).map(|index| BodyStatementId(index as u32)).find_map(|statement| match &self.design.statement_node(statement).kind {
-            BodyStatementKind::Let { pattern, initial_value: Some(value), .. } if self.design.pattern_bindings(*pattern).contains(&decl) => Some((*pattern, *value)),
+        match self.design.statement_node(self.design.let_statement(decl)?).kind {
+            BodyStatementKind::Let { pattern, initial_value: Some(value), .. } => Some((pattern, value)),
             _ => None,
-        })
+        }
     }
 
     /// What the `let` of `pattern` and `value` gives the local `decl`: the value, or the part the pattern binds to it.
     fn bound_by_let(&mut self, decl: DeclarationId, pattern: PatternId, value: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.hold_what_it_writes(value, bindings);
         let folded = self.carried(value, bindings)?;
         self.taken_part(decl, pattern, folded, value, bindings)
+    }
+
+    /// Holds what the flow left in each local around `value` that `value` writes, for a loop in it reads what its own iterations before
+    /// left, and those start from what stood ahead of it.
+    pub(super) fn hold_what_it_writes(&mut self, value: BodyExpressionId, bindings: &Bindings) {
+        for local in self.written_in(value) {
+            if bindings.get(local).is_some() || self.locals.contains_key(&local) {
+                continue;
+            }
+            let held = self.probed_local(value, local, bindings).unwrap_or_else(|fault| self.unknown_from(fault));
+            self.locals.insert(local, held);
+        }
     }
 
     /// The part of `folded`, the value of `value`, that `pattern` binds to `decl`.
@@ -323,11 +336,12 @@ impl ConstEval<'_, '_> {
     }
 
     /// Whether a probe goes on past the statement `statement`, which ended with `fault`: every local it binds or writes then stands for
-    /// the fault. Only the flow of a body goes on, past a statement that gives no value and leaves no block.
+    /// the fault. Only the flow of a body and an evaluation that names nodes go on, past a statement that gives no value and leaves no block.
     pub(super) fn passes_over(&mut self, statement: BodyStatementId, fault: &ConstFault) -> bool {
-        let Some(flow) = self.probe.as_ref().map(|probe| probe.flow) else { return false };
+        let Some(probe) = self.probe.as_ref() else { return false };
+        let goes_on = probe.names_nodes || probe.flow.is_some();
         // a statement of the body itself is read by no one but through the locals it leaves, whatever its fault is
-        let of_the_body = flow == Some(self.depth);
+        let of_the_body = probe.names_nodes || probe.flow == Some(self.depth);
         if matches!(fault, ConstFault::Leaves { .. }) || !(of_the_body || self.opens_branch(fault)) {
             return false;
         }
@@ -336,7 +350,7 @@ impl ConstEval<'_, '_> {
             written.extend(self.design.pattern_bindings(*pattern));
         }
         self.forget(written, fault);
-        flow.is_some() && !self.gives_a_value(statement) && !self.may_leave(statement)
+        goes_on && !self.gives_a_value(statement) && !self.may_leave(statement)
     }
 
     /// Whether `statement` is an expression that gives its block a value.

@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
 use piperine_api::{
-    Batch, BatchOptions, BatchReport, BatchSink, CancelToken, CheckVerdict, Combine, CompiledDesign, Distribution, DrawOutcome, DrawScope, Failure,
+    Batch, BatchOptions, BatchReport, BatchSink, CancelToken, CheckVerdict, Combine, CompiledDesign, Distribution, DrawOutcome, DrawScope, Failure, FastPoints,
     HostValue, Method, MonteCarlo, MonteCarloReport, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Project, RunSpec, Settings,
     Spread, Sweep, SweepAxis, SweptReport, Table, Vary,
 };
@@ -243,7 +243,7 @@ impl<'py> PyBatch<'py> {
         }
         match self.batch()? {
             Some(batch @ Batch::Sweep(_)) => match self.run(&batch)? {
-                BatchReport::Sweep(table) => Ok(NativeTable { table }),
+                BatchReport::Sweep(report) => Ok(NativeTable { table: report.table }),
                 _ => Err(PyBatch::other_report(py)),
             },
             Some(_) => Err(PyBatch::refused(py, format!("run `{}` asks more than a sweep: `sweep` gives the one table of a sweep", self.spec.name))),
@@ -383,6 +383,7 @@ impl<'py> PyBatch<'py> {
         let options = BatchOptions { jobs: spec.jobs, cancel: Some(self.token.clone()) };
         let options = &options;
         let mut wait = SignalWait::new(self.token.clone());
+        let mut fast = FastPoints::default();
         let ran = thread::scope(|scope| -> Result<BatchReport, Failure> {
             let (messages, mut received) = mpsc::channel();
             let (answer, answers) = mpsc::channel();
@@ -403,6 +404,9 @@ impl<'py> PyBatch<'py> {
             let ran = loop {
                 match wait.receive(py, &mut received) {
                     Some(BatchMessage::Point { index, values, result }) => {
+                        if let Ok(point) = &result {
+                            fast.take(index, &point.outcome);
+                        }
                         self.deliver(py, &mut wait, index, &values, result);
                         // the thread is gone only when it panicked, which the join below reports
                         let _ = answer.send(());
@@ -417,7 +421,11 @@ impl<'py> PyBatch<'py> {
             }
         });
         wait.finish()?;
-        ran.map_err(|failure| FailureMap::raised(py, &failure))
+        let report = ran.map_err(|failure| FailureMap::raised(py, &failure))?;
+        if let Some(warning) = fast.warning() {
+            py.import("warnings")?.call_method1("warn", (warning, py.None(), 2))?;
+        }
+        Ok(report)
     }
 
     /// Hands a point to the callback: its index, its values and what the run of a point gave, else the exception of its
@@ -708,6 +716,8 @@ impl NativeOptimizeReport {
             OptimizeStop::Converged => "converged",
             OptimizeStop::Flat => "flat",
             OptimizeStop::MaxIterations => "max_iterations",
+            // a cancelled Python batch raises: no report of one reaches Python
+            OptimizeStop::Interrupted => "interrupted",
         }
     }
 }

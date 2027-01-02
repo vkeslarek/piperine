@@ -252,7 +252,7 @@ fn the_delta_sigma_modulator_averages_its_input_and_starts_held_at_zero() {
     let singular = Refusal::of(model.run(Faulty::operating_point_of("Top")), "mixed~ac0aefe3");
     assert_eq!(singular.len(), 1, "{singular:?}");
     assert_eq!(singular[0].0, "E0503");
-    assert!(singular[0].1.contains("node of Top.m.x"), "a Dc solve is singular and names x: {}", singular[0].1);
+    assert!(singular[0].1.contains("node Top.m.x"), "a Dc solve is singular and names x: {}", singular[0].1);
 }
 
 #[test]
@@ -318,11 +318,11 @@ fn a_bit_control_in_a_division_is_read_as_its_value() {
 }
 
 #[test]
-fn e0442_at_takes_a_discrete_time() {
-    // mixed~54d4401d: "E0442 on at(v(vin)) { ... }": at takes a time computed from digital values
-    let faulty = Faulty::elaborating("mixed~54d4401d", "module Top() { signal vin: Electrical; }\ndigital for Top { on at(v(vin)) { } }\n", "Top");
-    // re-pinned with T218: the judge of row 14 of T1 says it, naming the position and the read
-    assert!(faulty.first("E0442").message.starts_with("the argument of `at` admits at most `discrete`") && faulty.first("E0442").message.contains("it reads `potential` through `v`"), "{}", faulty.first("E0442").message);
+fn e0188_at_takes_a_discrete_time() {
+    // mixed~39ba3d1d: "E0188 on at(v(vin)) { ... }": at takes a time computed from digital values
+    let faulty = Faulty::elaborating("mixed~39ba3d1d", "module Top() { signal vin: Electrical; }\ndigital for Top { on at(v(vin)) { } }\n", "Top");
+    // re-pinned: `t` of `at` is a staged parameter like any other (row 5 of T1), so the judge names the parameter
+    assert!(faulty.first("E0188").message.starts_with("the argument of the parameter `t` admits at most `discrete`") && faulty.first("E0188").message.contains("it reads `potential` through `v`"), "{}", faulty.first("E0188").message);
 }
 
 #[test]

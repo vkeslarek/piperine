@@ -4,7 +4,7 @@
 //! definition of a child's carrier is `E0222` (`definition.rs`). A field of anything else keeps
 //! the `field access` refusal.
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::ModuleTyping;
 use crate::types::carrier::element_target::{DriveTarget, Element};
@@ -69,7 +69,7 @@ impl ModuleTyping<'_, '_> {
             // `bank.c0.sn` where `c0` is placed through a callable param (`cell: C`, `C: Fn(..)`): the module is the
             // template's, known at elaboration, which resolves the item (`E0343` for a missing or private one, §8.4.8); a node
             // until a context wants a value of it (`template_items.rs`)
-            _ if self.placed_through_callable(*receiver) => {
+            _ if self.placed_through_a_value(*receiver) => {
                 // through an instance whose `let` is being typed (`let p = Bank::<_>(p.c0.sn) { .. };`) the read is a node, a
                 // connection; a context that wants a value of it reads the open `let` itself (`template_items.rs`, `E0332`)
                 if let Some(binding) = self.open_head(*receiver) {
@@ -98,14 +98,15 @@ impl ModuleTyping<'_, '_> {
     /// (its `analog` `let`s are not known while the reader is typed), else `receiver`.
     pub(super) fn instance_read_through_template(&mut self, receiver: BodyExpressionId) -> BodyExpressionId {
         match self.state.design.analog_component_of(receiver) {
-            Some(instance) if self.placed_through_callable(instance) => instance,
+            Some(instance) if self.placed_through_a_value(instance) => instance,
             _ => receiver,
         }
     }
 
-    /// Whether `receiver` (a name, possibly reached through a child: `c0`, `bank.c0`) is bound by a `let` to a call of a callable
-    /// param of a module: an instance of a module only the folded template names (§8.4.8).
-    pub(super) fn placed_through_callable(&mut self, receiver: BodyExpressionId) -> bool {
+    /// Whether `receiver` (a name, possibly reached through a child: `c0`, `bank.c0`) is bound by a `let` to a placement through a
+    /// value whose module the POM does not name, a call of a callable param of a module or of a head only its type tells the module
+    /// of: the items of that instance are linked to nothing, and only the folded template names them (§8.4.8).
+    pub(super) fn placed_through_a_value(&mut self, receiver: BodyExpressionId) -> bool {
         let mut at = receiver;
         loop {
             match &self.state.design.expression_node(at).kind {
@@ -124,7 +125,14 @@ impl ModuleTyping<'_, '_> {
         let Some(parent) = self.state.design.declaration_data(binding).parent else { return false };
         let DeclarationKind::Let(data) = &self.state.design.declaration_data(parent).kind else { return false };
         let value = self.state.design.inside_parentheses(data.value);
-        let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(value).kind else { return false };
+        let BodyExpressionKind::Call { callee, class, .. } = &self.state.design.expression_node(value).kind else { return false };
+        // whether the type of the head decides the placement is known once the `let` is typed, whatever the order it is read in
+        if matches!(class, CallClass::Function) {
+            self.type_module_let_read(binding);
+            if self.state.result.is_typed_placement(value) {
+                return true;
+            }
+        }
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*callee).kind else { return false };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
             Some(PomResolution::Declaration(param)) => matches!(self.state.design.declaration_data(param).kind, DeclarationKind::Param(_)) && self.generics().module_param_callable(param).is_some(),

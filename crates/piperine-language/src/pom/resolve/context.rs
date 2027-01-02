@@ -4,13 +4,14 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::body::{BodyPatternKind, PathNode, PathSegment, BodyTypeKind};
-use super::super::declaration::{DeclarationKind, DeclaredFieldsForm, GenerationData, GenericParamData};
+use super::super::declaration::{DeclarationKind, DeclaredFieldsForm, GenerationData, GenericParamData, NamespaceOrigin};
 use super::super::Design;
 use super::super::ids::{DeclarationId, PathId};
 use super::super::language_items::LanguageItem;
 use super::super::resolution::{DeferReason, PomResolution};
 use super::imports::{ImportEntry, Prefer, Visit, WalkError, Walked};
 use super::Output;
+use super::suggestion::Suggestion;
 use super::prelude_family::PreludeFamilyAnswer;
 use crate::msl::Diagnostic;
 use crate::msl::words::PathWord;
@@ -33,6 +34,9 @@ pub(super) struct ResolveContext<'a> {
     /// Set by a lookup that found a name through two glob imports of
     /// different declarations: the walk reports it as `E0162`, not `E0161`.
     pub(super) ambiguous: Cell<bool>,
+    /// How many unresolved names have had what they may have meant looked for: [`Suggestion::LIMIT`] bounds it, so a source
+    /// with a name unknown in every line costs no more than its size.
+    suggested: Cell<usize>,
 }
 
 impl<'a> ResolveContext<'a> {
@@ -47,6 +51,7 @@ impl<'a> ResolveContext<'a> {
             links: BTreeMap::new(),
             impls: BTreeMap::new(),
             ambiguous: Cell::new(false),
+            suggested: Cell::new(0),
         };
         context.release_path_patterns();
         context
@@ -167,12 +172,12 @@ impl ResolveContext<'_> {
     }
 
     /// The crate that holds the namespace `ns`.
-    fn crate_of(&self, ns: DeclarationId) -> usize {
+    pub(super) fn crate_of(&self, ns: DeclarationId) -> usize {
         self.design.file_data(self.design.declaration_data(ns).file).crate_id.index()
     }
 
     /// The root namespace of the crate that holds `ns`: what `crate` names there.
-    fn crate_root(&self, ns: DeclarationId) -> DeclarationId {
+    pub(super) fn crate_root(&self, ns: DeclarationId) -> DeclarationId {
         self.design.crate_data(self.design.file_data(self.design.declaration_data(ns).file).crate_id).root
     }
 
@@ -326,7 +331,7 @@ impl ResolveContext<'_> {
         if self.use_clash(ns, segments, visiting) {
             return None;
         }
-        let walked = self.walk(segments, ns, Prefer::of_import(glob), visiting, &mut |this, name, prefer, visiting| this.scope_lookup(ns, name, prefer, visiting));
+        let walked = self.walk_in(segments, ns, Prefer::of_import(glob), visiting);
         match walked.resolution.last() {
             Some(PomResolution::Declaration(d)) => Some(*d),
             _ => None,
@@ -334,8 +339,7 @@ impl ResolveContext<'_> {
     }
 
     /// A single name seen from inside namespace `ns`: its items and imports, then the `pub` items of `std::prelude`,
-    /// then the prelude names of the number families (`u8`, `usize`; exception 7). The contextual keyword `gnd` is read
-    /// before every scope, by `Names::lookup` (`reserved.rs`).
+    /// then the prelude names of the number families (`u8`, `usize`; exception 7).
     pub(super) fn scope_lookup(&self, ns: DeclarationId, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
         if let Some((found, _)) = self.namespace_item(ns, name, prefer, Some(ns), visiting) {
             return Some(PomResolution::Declaration(found));
@@ -360,6 +364,11 @@ impl ResolveContext<'_> {
         self.design.language_items().item(declaration).and_then(LanguageItem::primitive_type).is_some()
     }
 
+    /// [`ResolveContext::walk`] with the head looked up in the scope of the namespace `ns`, the one the path is written in.
+    pub(super) fn walk_in(&self, segments: &[PathSegment], ns: DeclarationId, last: Prefer, visiting: &mut Vec<Visit>) -> Walked {
+        self.walk(segments, ns, last, visiting, &mut |this, name, prefer, visiting| this.scope_lookup(ns, name, prefer, visiting))
+    }
+
     /// Resolve `segments` one by one. The first segment is `crate`, `self`,
     /// `super` or whatever `first` makes of its name; each later one is looked
     /// up in what the previous one named.
@@ -376,6 +385,8 @@ impl ResolveContext<'_> {
         let Some(head) = segments.first() else { return walked };
         let head_name = head.name.text.as_str();
         let start = match head_name {
+            // `gnd` written bare is the keyword, the reference node; `r#gnd` is a name like any other.
+            PomResolution::GROUND_KEYWORD if !head.name.raw && segments.len() == 1 => Some(PomResolution::Ground),
             PathWord::CRATE => Some(PomResolution::Declaration(self.crate_root(ns))),
             PathWord::SELF_VALUE if segments.len() > 1 => Some(PomResolution::Declaration(ns)),
             PathWord::SUPER => self.parent_namespace(ns).map(PomResolution::Declaration),
@@ -437,25 +448,18 @@ impl ResolveContext<'_> {
             DeclarationKind::Enum(_) => self
                 .variant(owner, name)
                 .or_else(|| self.associated(owner, name))
-                .or_else(|| self.derivable_member(name))
                 .map(|v| (PomResolution::Declaration(v), true))
-                .or_else(|| self.default_member(name)),
+                .or_else(|| self.derivable_member(name)),
             // `Self::NAME` in a trait: its own items, then each supertrait in the order written.
             DeclarationKind::Trait(t) => match self.associated(owner, name) {
                 Some(item) => Some((PomResolution::Declaration(item), true)),
                 None => self.through_bounds(&t.supertraits, name, self.parent_namespace(owner).unwrap_or(from), visiting),
             },
-            DeclarationKind::Struct(_) => self.associated(owner, name).or_else(|| self.derivable_member(name)).map(|v| (PomResolution::Declaration(v), true)).or_else(|| self.default_member(name)),
+            DeclarationKind::Struct(_) => self.associated(owner, name).map(|v| (PomResolution::Declaration(v), true)).or_else(|| self.derivable_member(name)),
             DeclarationKind::Nature(_) | DeclarationKind::Module(_) => self.associated(owner, name).map(|v| (PomResolution::Declaration(v), true)),
             DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) => self.through_bounds(bounds, name, from, visiting),
             _ => None,
         }
-    }
-
-    /// `Point::default()` reads `Default::default` through the type (App. H.8): left for the checker,
-    /// which refuses a type that does not implement `Default`.
-    fn default_member(&self, name: &str) -> Option<(PomResolution, bool)> {
-        self.design.is_library_name(name, LanguageItem::DefaultFunction).then_some((PomResolution::Deferred(DeferReason::BuiltinTraitMember), true))
     }
 
     /// `name` after a generic: an item of a trait it is bounded by (the items of `Repr` among them), or - through a
@@ -465,7 +469,7 @@ impl ResolveContext<'_> {
         let mut deferred = false;
         for bound in bounds {
             let node = self.design.path_node(*bound);
-            let walked = self.walk(&node.segments, from, Prefer::Types, visiting, &mut |this, n, prefer, visiting| this.scope_lookup(from, n, prefer, visiting));
+            let walked = self.walk_in(&node.segments, from, Prefer::Types, visiting);
             match walked.resolution.last() {
                 Some(PomResolution::Declaration(t)) if matches!(self.design.declaration_data(*t).kind, DeclarationKind::Trait(_)) => match self.design.language_items().item(*t) {
                     // a library trait gives the items `std` declares in it as any trait does; a name it does not declare (`Nature`, `Fn`)
@@ -501,7 +505,7 @@ impl ResolveContext<'_> {
         let Some(namespace) = self.parent_namespace(trait_declaration) else { return None };
         let required: Vec<DeclarationId> = data.supertraits.iter().filter_map(|path| {
             let node = self.design.path_node(*path);
-            let walked = self.walk(&node.segments, namespace, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(namespace, name, prefer, visiting));
+            let walked = self.walk_in(&node.segments, namespace, Prefer::Types, &mut Vec::new());
             match walked.resolution.last() {
                 Some(PomResolution::Declaration(required)) if matches!(self.design.declaration_data(*required).kind, DeclarationKind::Trait(_)) => Some(*required),
                 _ => None,
@@ -511,11 +515,15 @@ impl ResolveContext<'_> {
     }
 
     /// The item `name` of a library trait a derive gives a struct or an enum with no `impl` to name it by, read through the type's
-    /// name: `Mode::WIDTH` and `encode` of `Repr` (§2), `Point::eq` and `Point::lt` of the comparison traits (H.8). The check
-    /// refuses a type that does not have the trait. `None` for any other name.
-    fn derivable_member(&self, name: &str) -> Option<DeclarationId> {
-        let traits = [LanguageItem::Repr, LanguageItem::PartialEq, LanguageItem::PartialOrd];
-        traits.into_iter().filter_map(|item| self.design.language_items().declaration(item)).find_map(|declared| self.associated(declared, name))
+    /// name: `Mode::WIDTH` and `encode` of `Repr` (§2), `Point::eq` and `lt` of `Point` of the comparison traits (H.8). The check
+    /// refuses a type that does not have the trait. A function with no value to read its type from (`Point::default()`) is left
+    /// for the checker, which has the type the path names. `None` for any other name.
+    fn derivable_member(&self, name: &str) -> Option<(PomResolution, bool)> {
+        if self.design.is_library_name(name, LanguageItem::DefaultFunction) {
+            return Some((PomResolution::Deferred(DeferReason::BuiltinTraitMember), true));
+        }
+        let mut declared = LanguageItem::DERIVABLE_TRAITS.into_iter().filter_map(|item| self.design.language_items().declaration(item));
+        declared.find_map(|declared| self.associated(declared, name)).map(|item| (PomResolution::Declaration(item), true))
     }
 
     /// The associated constant or function `name` of `owner`: an item of the trait itself, or of one of its `impl` blocks, the
@@ -541,7 +549,7 @@ impl ResolveContext<'_> {
         let DeclarationKind::Impl(data) = &self.design.declaration_data(holder).kind else { return None };
         let namespace = self.parent_namespace(holder)?;
         let node = self.design.path_node(data.trait_?);
-        let walked = self.walk(&node.segments, namespace, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(namespace, name, prefer, visiting));
+        let walked = self.walk_in(&node.segments, namespace, Prefer::Types, &mut Vec::new());
         match walked.resolution.last() {
             Some(PomResolution::Declaration(found)) if matches!(self.design.declaration_data(*found).kind, DeclarationKind::Trait(_)) => Some(*found),
             _ => None,
@@ -558,7 +566,7 @@ impl ResolveContext<'_> {
             let BodyTypeKind::Path(path) = &design.type_node(imp.self_value_type).kind else { continue };
             let Some(ns) = self.parent_namespace(id) else { continue };
             let node = design.path_node(*path);
-            let walked = self.walk(&node.segments, ns, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(ns, name, prefer, visiting));
+            let walked = self.walk_in(&node.segments, ns, Prefer::Types, &mut Vec::new());
             if let (None, Some(PomResolution::Declaration(target))) = (walked.error, walked.resolution.last()) {
                 impls.entry(self.module_behind(*target)).or_default().push(id);
             }
@@ -579,7 +587,7 @@ impl ResolveContext<'_> {
             met.push(at);
             let Some(namespace) = self.parent_namespace(at) else { break };
             let node = self.design.path_node(data.target);
-            let walked = self.walk(&node.segments, namespace, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(namespace, name, prefer, visiting));
+            let walked = self.walk_in(&node.segments, namespace, Prefer::Types, &mut Vec::new());
             match (walked.error, walked.resolution.last()) {
                 (None, Some(PomResolution::Declaration(target))) => at = *target,
                 _ => break,
@@ -602,7 +610,7 @@ impl ResolveContext<'_> {
                     out.diagnostics.push((file, self.clash_diagnostic(*ns, local, node)));
                     continue;
                 }
-                let walked = self.walk(&node.segments, *ns, Prefer::of_import(own.glob), &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(*ns, name, prefer, visiting));
+                let walked = self.walk_in(&node.segments, *ns, Prefer::of_import(own.glob), &mut Vec::new());
                 for (i, res) in walked.resolution.iter().enumerate() {
                     out.segments.push((entry.path, i, *res));
                 }
@@ -610,12 +618,98 @@ impl ResolveContext<'_> {
                     named_targets.push((entry, walked.resolution.last().copied().unwrap_or(PomResolution::Unresolved)));
                 }
                 let file = self.design.declaration_data(entry.use_declaration).file;
-                if let Some(error) = walked.error {
-                    out.diagnostics.push((file, error.diagnostic(self.design, &node.segments, node.span)));
+                if let Some(error) = walked.error
+                    && !self.enters_unread_namespace(&walked.resolution)
+                {
+                    let in_scope = || self.names_seen_in(*ns, *ns);
+                    out.diagnostics.push((file, self.unresolved(error, &walked.resolution, node, &in_scope)));
                 }
             }
             self.import_collisions(*ns, &named_targets, out);
         }
+    }
+
+    /// The diagnostic of a path that stopped at `error`, resolved as far as `resolution` says: an unresolved name has what it
+    /// may have meant, `in_scope` being the names that could have been written where a first segment is.
+    pub(super) fn unresolved(&self, error: WalkError, resolution: &[PomResolution], node: &PathNode, in_scope: &dyn Fn() -> BTreeSet<String>) -> Diagnostic {
+        let diagnostic = error.diagnostic(self.design, &node.segments, node.span);
+        let WalkError::Missing { at } = error else { return diagnostic };
+        if diagnostic.help.is_some() {
+            return diagnostic;
+        }
+        let before = self.suggested.replace(self.suggested.get() + 1);
+        if before == Suggestion::LIMIT {
+            return diagnostic.with_help(format!("only the first {} unresolved names of a design are given a suggestion: this one and the ones after it have none", Suggestion::LIMIT));
+        }
+        if before > Suggestion::LIMIT {
+            return diagnostic;
+        }
+        let candidates = match at.checked_sub(1).map(|owner| resolution[owner]) {
+            None => in_scope().into_iter().chain(self.implicit_names()).collect(),
+            Some(PomResolution::Declaration(owner)) => self.names_seen_in(owner, node.owner),
+            Some(_) => BTreeSet::new(),
+        };
+        match Suggestion::new(self, node.owner).help(&node.segments[at].name.text, &candidates) {
+            Some(help) => diagnostic.with_help(help),
+            None => diagnostic,
+        }
+    }
+
+    /// The names every place has with no `use`: those of `std::prelude` and `gnd`.
+    pub(super) fn implicit_names(&self) -> BTreeSet<String> {
+        let mut names = self.prelude.map(|prelude| self.names_seen_in(prelude, prelude)).unwrap_or_default();
+        names.insert(PomResolution::GROUND_KEYWORD.to_string());
+        names
+    }
+
+    /// The names of `owner`, a namespace or an enum, that a path written in `reader` may name: the private ones only from
+    /// inside it.
+    pub(super) fn names_seen_in(&self, owner: DeclarationId, reader: DeclarationId) -> BTreeSet<String> {
+        let mut names = BTreeSet::new();
+        self.gather_names(owner, reader, &mut BTreeSet::new(), &mut names);
+        names
+    }
+
+    /// Adds the names of `owner` that `reader` may name to `names`, through its globs, each namespace once.
+    fn gather_names(&self, owner: DeclarationId, reader: DeclarationId, seen: &mut BTreeSet<DeclarationId>, names: &mut BTreeSet<String>) {
+        if !seen.insert(owner) {
+            return;
+        }
+        let data = self.design.declaration_data(owner);
+        if matches!(data.kind, DeclarationKind::Enum(_)) {
+            let variants = data.children.iter().map(|child| self.design.declaration_data(*child)).filter(|child| matches!(child.kind, DeclarationKind::Variant(_)));
+            names.extend(variants.filter_map(|variant| variant.name.as_ref()).map(|name| name.text.clone()));
+            return;
+        }
+        let inside = self.within(Some(reader), owner);
+        if let Some(table) = self.scopes.namespaces.get(&owner) {
+            let declared = table.types.iter().chain(&table.values).filter(|(_, declaration)| inside || self.design.declaration_data(*declaration).public);
+            names.extend(declared.map(|(name, _)| name.clone()));
+        }
+        let Some(imports) = self.imports.by_namespace.get(&owner) else { return };
+        names.extend(imports.named.iter().filter(|entry| inside || entry.public).map(|entry| entry.name.clone()));
+        for glob in imports.globs.iter().filter(|entry| inside || entry.public) {
+            if let Some(target) = self.import_target(glob, true, owner, &mut Vec::new()) {
+                self.gather_names(target, reader, seen, names);
+            }
+        }
+    }
+
+    /// The names of the modules the namespace `ns` declares.
+    pub(super) fn modules_of(&self, ns: DeclarationId) -> BTreeSet<String> {
+        let declared = self.scopes.namespaces.get(&ns).into_iter().flat_map(|table| &table.values);
+        declared.filter(|(_, declaration)| matches!(self.design.declaration_data(*declaration).kind, DeclarationKind::Module(_))).map(|(name, _)| name.clone()).collect()
+    }
+
+    /// Whether a path resolved as `resolution` goes into a namespace whose file was not read (§3.6.2): the re-export
+    /// of an item no file names, which nothing can look up.
+    fn enters_unread_namespace(&self, resolution: &[PomResolution]) -> bool {
+        resolution.iter().any(|step| {
+            let PomResolution::Declaration(namespace) = step else { return false };
+            let data = self.design.declaration_data(*namespace);
+            matches!(&data.kind, DeclarationKind::Namespace(n) if matches!(n.origin, NamespaceOrigin::External { file: None }))
+                && self.design.is_declared_in_std(*namespace)
+        })
     }
 
     /// `E0162` at the later of an explicit `use` and an item, or of two

@@ -76,7 +76,7 @@ and written with `Write::term_kernel_value(term)`, `Write::term_steady_gain(term
 read and `write::<T>` the `WritePosition` of the write; `partial(write, read)` declares one entry of
 `partials` (ABI §7.4), and `partial_at` the same between bytes inside a layout. A commit site is a
 `CommitSiteSpecification` (`new(target, offset, length)`, `discrete_pin(pin, offset, length)`,
-`event_pin(pin)`, then `replaces_pending()` and `minimum_delay(seconds)`; ABI §7.5), and
+`event_pin(pin)`, then `replaces_pending()` and `minimum_delay(pin)`, the discrete pin that holds the least delay; ABI §7.5), and
 `ReactionSpecification::commit_site` returns its `CommitSiteIndex`.
 
 The type of a typed read or write is `PlainOldData`: a value of fixed size and no pointer, copied
@@ -92,8 +92,9 @@ caller gave (ABI §8.2); `evaluate(function, frame)` runs the function at an ind
 the same contract over a `&'static` value instead of a type, so that one Rust type serves many
 device types: its `create`, `evaluate` and `react` take the factory or the instance it made.
 `Thunk::implemented::<D>(name)` and `Thunk::made(name, &factory)` turn either into the
-`RawDeviceType` whose four entries are the `extern "C"` thunks, and `RawLibrary::of` collects the
-device types into the library that exports `piperine_abi_1` (ABI §2).
+`RawDeviceType` whose four entries are the `extern "C"` thunks, and `RawLibrary::revised` collects the
+device types into the library that exports `piperine_abi_1` (ABI §2), naming the revision a loader requires
+(ABI §11.5).
 
 A device reports an error as a `Fault`: `Fault::new(code, message)` is a `FAULT`, and
 `Fault::reshape(message)` (also `needs_another_shape`) is the status `RESHAPE` (ABI §9.3).
@@ -223,7 +224,7 @@ write all (ABI §8.4).
 **`#[commit_site(<aspect>(<index>), …)]`** is on a `CommitSiteHandle` parameter. The reaction
 commits by calling `commit` (after `element(n)` for an array target) or `fire` on it. A site on a
 `discrete_pin_value` names `length = n`, the bytes it commits; `offset` is 0 by default.
-`minimum_delay` and `replaces_pending` are the promises of the site (ABI §7.5).
+`minimum_delay = <pin>` (the `DiscretePinIndex` of a pin holding the least delay in seconds) and `replaces_pending` are the promises of the site (ABI §7.5).
 
 ### E.4.4 The ten errors
 

@@ -18,7 +18,7 @@
 use crate::elaboration::constants::ConstFault;
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as LoweredExpr, FunctionId, Local, ValueMethod as IrMethod, IrOrigin, StatementId, UnaryOp, ValueType, Derives, ModelTypeKind, TypeData, TypeFieldsForm, TypeVariantData};
+use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as LoweredExpr, FunctionId, Local, ValueMethod as IrMethod, IrOrigin, StatementId, UnaryOp, ValueType};
 
 use super::patterns::PatternSubject;
 use crate::elaboration::analog::selectors::ArmSelector;
@@ -272,17 +272,10 @@ impl ValueLowering<'_, '_, '_> {
     /// The function a deferred `let` of a function type holds before its assignment. No program calls it, a call before
     /// assignment being `E0183`; one that did would stop the run by name, never a silent value.
     fn unassigned_function(&mut self, params: &[ValueType], result: &ValueType, origin: &IrOrigin) -> Option<FunctionId> {
-        // the body is the `unwrap` of a variant that is not the one it asks: a fault of the run, of the result's type
-        let spelling = format!("UnassignedResult{}", self.state.values.type_arena.entry_count());
-        let variant = |name: &str, discriminant, form, fields| TypeVariantData { name: name.to_string(), discriminant, form, fields };
-        let kind = ModelTypeKind::Enum {
-            tag_levels: 1,
-            variants: vec![variant("Held", 0, TypeFieldsForm::Tuple, vec![("0".to_string(), result.clone())]), variant("Unassigned", 1, TypeFieldsForm::Unit, Vec::new())],
-        };
-        let outcome = self.add_type_entry(TypeData { name: spelling.clone(), path: spelling, origin: origin.clone(), kind, derives: Derives::default(), instance: None, repr: Default::default() });
-        let absent = self.emit(Expression::VariantOf { value_type: outcome, variant: 1, fields: Vec::new() }, ValueType::Enum(outcome), origin.clone());
-        let message = "a function pointer was called before any assignment".to_string();
-        let body = self.emit(Expression::Unwrap { expression: absent, variant: 0, field: 0, message }, result.clone(), origin.clone());
+        // the body is a panic of the result's type: a fault of the run, by name
+        let text = self.state.builder.text("a function pointer was called before any assignment");
+        let message = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
+        let body = self.emit_panic(message, None, result, origin.clone());
         let id = self.state.functions.variants.reserve_synthetic(result.clone());
         let locals: Vec<Local> = params.iter().enumerate().map(|(at, ty)| Local { name: format!("unused{at}"), value_type: ty.clone(), mutable: false }).collect();
         let name = format!("unassigned$fn{}", id.index());
@@ -356,22 +349,11 @@ impl ValueLowering<'_, '_, '_> {
         self.state.values.type_arena.variant_field_types(*id, some).first().cloned()
     }
 
-    /// A call of an intrinsic row whose result is the `T?` `ty` (H.1, H.3, H.5): `checked_*`, `then`, `then_some`, `first`,
+    /// A call of an intrinsic row whose result is the `T?` `ty` (H.1, H.5): `checked_*`, `first`,
     /// `last`, `get`. `None` after a diagnostic.
     pub(super) fn lower_option_row(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         match (method, args) {
             (CalleeMethod::CheckedAdd | CalleeMethod::CheckedSub | CalleeMethod::CheckedMul, [other]) => self.lower_checked_option(scope, method, recv, *other, ty, origin),
-            // `c.then_some(v)`: `v` is evaluated as Rust evaluates an argument, before the test
-            (CalleeMethod::ThenSome, [value]) => {
-                let (present, value) = (self.lower_expression(scope, recv)?, self.lower_expression(scope, *value)?);
-                self.option_when(&ty, present, value, origin)
-            }
-            // `c.then(f)`: `f` runs only when `c` holds
-            (CalleeMethod::Then, [function]) => {
-                let present = self.lower_expression(scope, recv)?;
-                let value = self.lower_row_function_without_parameters(scope, *function, origin.clone())?;
-                self.option_when(&ty, present, value, origin)
-            }
             (CalleeMethod::ArrayFirst | CalleeMethod::ArrayLast | CalleeMethod::ArrayGet, _) => self.lower_array_option(scope, method, recv, args, ty, origin),
             _ => {
                 let span = self.state.design.expression_node(expr).span;
@@ -419,20 +401,6 @@ impl ValueLowering<'_, '_, '_> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Call { callee, .. } => matches!(&self.state.design.expression_node(*callee).kind, BodyExpressionKind::Path(path) if self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.resolution, LanguageItem::OptionSome))),
             _ => false,
-        }
-    }
-
-    /// What the argument `function` of `then` or `unwrap_or_else` gives: the body of a closure literal, or the call of a
-    /// function value, with no argument.
-    fn lower_row_function_without_parameters(&mut self, scope: &mut ElaboratorScope, function: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        // `then` takes an `FnOnce() -> T` (H.4): a closure literal has no parameter, and its body is the value
-        let body = match self.state.design.expression_node(function).kind {
-            BodyExpressionKind::Closure { body, .. } => Some(body),
-            _ => None,
-        };
-        match body {
-            Some(body) => self.lower_in_block(scope, |values, scope| values.lower_expression(scope, body)),
-            None => self.call_function_value(scope, function, &[], origin),
         }
     }
 

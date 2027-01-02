@@ -2,12 +2,14 @@
 name = "piperine-language-fixtures"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The source texts, designs and readers the test suites of the Verilog-AMS front end share (dev-only)"
 publish = false
 
 [dependencies]
 piperine-language = { path = "../piperine-language" }
 piperine-ir = { path = "../piperine-ir" }
+stacker = "0.1.25"
 
 [lints]
 workspace = true

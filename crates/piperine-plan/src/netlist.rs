@@ -2,16 +2,18 @@
 //! the module of each body, and with `FusionChoice::Units` the module of each fused unit.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NetWindows, NodeRef, ValueType};
-use piperine_solver::device_authoring::{AnalogError, FusedMemberPlace, SolverDomain};
+use piperine_solver::device_authoring::{AnalogError, ChangeMeasure, FusedMemberPlace, SolverDomain};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
 use crate::BodyPlan;
 use crate::bind_index::BindIndex;
 use crate::array::ArrayPin;
 use crate::fusion::{FusedUnitPlan, FusionMode, FusionModeRequest, FusionPlan};
+use crate::net_change::NetChange;
 use crate::pin::PinLayout;
 use crate::placement::FusedPlacement;
 
@@ -154,6 +156,7 @@ impl<'a> PlanNetlist<'a> {
         }
         self.declare_array_nets(&mut builder);
         self.keep_element_values(&windows, &mut builder);
+        self.declare_change_measures(&mut builder);
         for (name, value) in &self.session_parameters {
             builder.session_param(name, ParamValue::Real(*value));
         }
@@ -321,6 +324,21 @@ impl<'a> PlanNetlist<'a> {
                 let bytes = ArrayPin::initial_value(self.ir, carrier, value).or_else(|| PinLayout::bytes_in(self.ir, &carrier.value_type, value));
                 let run = windows.window(instance, c).map(|window| (window.first, window.length.unwrap_or(1)));
                 builder.kept_elements(net.path(), run, &bytes.unwrap_or_default());
+            }
+        }
+    }
+
+    /// Declares how the change of each net is measured whose layout does not tell its type (part V §15 S3), one measure for the nets of
+    /// one type.
+    fn declare_change_measures(&self, builder: &mut CircuitBuilder) {
+        let mut types: Vec<(&ValueType, Option<Arc<ChangeMeasure>>)> = Vec::new();
+        for net in self.ir.nets() {
+            let known = types.iter().position(|(ty, _)| *ty == net.value_type()).unwrap_or_else(|| {
+                types.push((net.value_type(), NetChange::measure(self.ir, net.value_type()).map(Arc::new)));
+                types.len() - 1
+            });
+            if let Some(measure) = &types[known].1 {
+                builder.change_measure(net.path(), measure.clone());
             }
         }
     }

@@ -37,14 +37,14 @@ fn a_loop_of_two_voltage_sources_from_source_is_e0503() {
     assert!(text.contains("SourceLoop.v2"), "names v2: {text}");
 }
 
-/// A node reached only through capacitors fails `E0503` naming the node by its pins.
+/// A node reached only through capacitors fails `E0503` naming the node by its declared name and pins.
 #[test]
 fn a_floating_node_from_source_is_e0503() {
     let text = OperatingPointRefusal::operating_point_error("floating");
     assert!(text.contains("E0503"), "{text}");
     assert!(
-        text.contains("node of Floating.c1.p, Floating.c2.p"),
-        "the node is named by the pins bound to it: {text}"
+        text.contains("Floating.c1.p, Floating.c2.p (node Floating.a)"),
+        "the node is named by its declared name and the pins bound to it: {text}"
     );
 }
 
@@ -92,7 +92,7 @@ fn a_division_by_zero_under_known_control_fails_the_run_with_e0105() {
     assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{text}");
     assert!(text.contains("integer division by zero"), "the operation: {text}");
     assert!(text.contains("Divide.x1"), "the instance: {text}");
-    assert!(text.contains("t = 0e0 s"), "the time: {text}");
+    assert!(text.contains("t = 0 s"), "the time: {text}");
 }
 
 /// An `unwrap` of `None` under known control is `E0105` too.
@@ -103,7 +103,7 @@ fn an_unwrap_of_none_under_known_control_fails_the_run_with_e0105() {
     assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{text}");
     assert!(text.contains("Option::unwrap()"), "the operation: {text}");
     assert!(text.contains("Unwrap.x1"), "the instance: {text}");
-    assert!(text.contains("t = 0e0 s"), "the time: {text}");
+    assert!(text.contains("t = 0 s"), "the time: {text}");
 }
 
 /// The outer choice of an event function is made before the one inside it (§1.8.3): its division by zero fails the run `E0105`

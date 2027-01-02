@@ -9,7 +9,7 @@ use piperine_abi::raw::{
     RawDeviceType, GROUND, RawRead, RawShape, RawWrite, SESSION_DEFAULT, aspect, linkage_flag, linkage_kind, small_signal_source_kind, term_operator,
 };
 use piperine_abi::validate::Validator;
-use piperine_ir::{BodyId, ValueEnvironment, Expression, Ir, NoiseSource, ValueType};
+use piperine_ir::{BodyId, ValueEnvironment, Expression, Ir, NoiseSource, ValueType, HistoryOperator, HistoryRole};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, Modules, PlanNetlist, PlanSource, PlanTarget, PlanTerm, TraceLog};
 
 use piperine_ir_fixtures::operators;
@@ -55,11 +55,11 @@ impl Find {
 struct Bodies;
 
 impl Bodies {
-    /// `i(a, gnd) +> 0.5 * delay(a, td, 2e-9)`.
+    /// `i(a, gnd) +> 0.5 * delay_within(a, td, 2e-9)`.
     fn delayed() -> Ir {
         Operators::ir(|b| {
             let site = Operators::delay_site(b, Some(2e-9));
-            OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+            OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![site], ..OperatorWrites::default() }
         })
     }
 
@@ -83,46 +83,38 @@ impl Bodies {
 }
 
 #[test]
-fn a_delay_site_has_its_pin_terms_and_maximum() {
+fn a_delay_site_has_one_term_of_no_pin_and_its_maximum() {
     let ir = Bodies::delayed();
     let plan = Find::plan(&ir);
     let shape = plan.shape();
-    // pins: the param `td`, the node `a`, the output `delay0.value` after the derivative pins,
-    // and the `max` pin `delay0.max` after the derivative `abstol` pins
-    assert_eq!(Find::pin_names(shape), (vec!["a", "delay0.value"], vec!["td", "delay0.max"]));
-    let (output, max) = (ShapeEntry::continuous_pin(shape, "delay0.value"), ShapeEntry::discrete_pin(shape, "delay0.max"));
-    let (pin, bound) = (shape.continuous_pins.get(output as usize).expect("output"), shape.discrete_pins.get(max as usize).expect("max"));
-    assert_eq!(pin.linkage.linkage_kind, linkage_kind::PRIVATE, "the output is a private continuous pin");
+    // pins: the param `td` and the node `a`, and the `max` pin `delay0.max` after the derivative `abstol` pins; the delayed
+    // value is the output of its term, which holds no pin (ABI §6.1.3)
+    assert_eq!(Find::pin_names(shape), (vec!["a"], vec!["td", "delay0.max"]));
+    let max = ShapeEntry::discrete_pin(shape, "delay0.max");
+    let bound = shape.discrete_pins.get(max as usize).expect("max");
     assert_eq!(bound.linkage.linkage_kind, linkage_kind::PRIVATE, "the bound is a private discrete pin");
-    // terms: the branch's flow, then DIRECT {u, gnd} and DELAY {u, gnd} naming the `max` pin
-    assert_eq!(Find::term_names(shape), ["b0.flow", "delay0.value", "delay0.history"]);
+    // terms: the branch's flow, then DELAY {gnd, gnd} naming the `max` pin, under the host's name of the delayed value
+    assert_eq!(Find::term_names(shape), ["b0.flow", "delay0.value"]);
     let terms: Vec<_> = shape.terms.iter().map(|t| (t.operator, t.positive, t.negative, t.maximum_delay)).collect();
     let a = ShapeEntry::continuous_pin(shape, "a");
-    assert_eq!(
-        terms,
-        [
-            (term_operator::DIRECT, a, GROUND, SESSION_DEFAULT),
-            (term_operator::DIRECT, output, GROUND, SESSION_DEFAULT),
-            (term_operator::DELAY, output, GROUND, max)
-        ]
-    );
-    // `terms` reads the node the input reads, the output pin (a tangent slot) and the param `td`;
-    // it writes the three terms and then the `TIME` of the history term
+    assert_eq!(terms, [(term_operator::DIRECT, a, GROUND, SESSION_DEFAULT), (term_operator::DELAY, GROUND, GROUND, max)]);
+    // `terms` reads the node the input reads, the output of the term (a tangent slot) and the param `td`;
+    // it writes the two terms and then the `TIME` of the delay
     let function = Find::terms_plan(&plan);
-    assert_eq!(function.reads, [PlanSource::Node(0), PlanSource::Delay(0), PlanSource::Param(0)]);
+    assert_eq!(function.reads, [PlanSource::Node(0), PlanSource::History(HistoryOperator::Delay.site(0)), PlanSource::Param(0)]);
     assert_eq!(function.slots, 2);
-    assert_eq!(function.writes, [PlanTarget::Term(PlanTerm::Flow(0)), PlanTarget::Term(PlanTerm::DelayOutput(0)), PlanTarget::Term(PlanTerm::DelayHistory(0)), PlanTarget::DelayTime(0)]);
-    // partials as (write, slot): the flow reads the output, the output term is the output, the
-    // history term `-x` reads the node `x` reads
-    assert_eq!(function.partials, [(0, 1), (1, 1), (2, 0)]);
+    assert_eq!(function.writes, [PlanTarget::Term(PlanTerm::Flow(0)), PlanTarget::Term(PlanTerm::History(HistoryOperator::Delay.site(0))), PlanTarget::HistoryArgument(HistoryOperator::Delay.site(0), HistoryRole::Time)]);
+    // partials as (write, slot): the flow reads the output, and the delay's value `x` reads the node `x` reads
+    assert_eq!(function.partials, [(0, 1), (1, 0)]);
     let f = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms");
+    assert_eq!(f.reads.iter().nth(1).copied(), Some(RawRead { aspect: aspect::TERM_OUTPUT, index: 1, element: 0 }), "the delayed value, read of its term");
     let writes: Vec<RawWrite> = f.writes.iter().copied().collect();
-    assert_eq!(writes[3], RawWrite { aspect: aspect::TERM_DELAY, index: 2 });
+    assert_eq!(writes[2], RawWrite { aspect: aspect::TERM_DELAY, index: 1 });
     // `delay0.max`: a literal bound reads nothing and writes the pin
     assert_eq!(Find::function_names(shape), ["terms", "delay0.max"]);
-    let bound_function = plan.functions().iter().find(|f| f.mode == PlanMode::DelayMaximum(0)).expect("the max function");
+    let bound_function = plan.functions().iter().find(|f| f.mode.history().is_some_and(|(site, function)| site == HistoryOperator::Delay.site(0) && function.name == "max")).expect("the max function");
     assert!(bound_function.reads.is_empty());
-    assert_eq!(bound_function.writes, [PlanTarget::DelayMaximum(0)]);
+    assert_eq!(bound_function.writes, [PlanTarget::HistoryArgument(HistoryOperator::Delay.site(0), HistoryRole::Maximum)]);
     let g = shape.functions.iter().find(|f| f.name.as_str() == "delay0.max").expect("max");
     assert_eq!(g.writes.iter().copied().collect::<Vec<_>>(), [RawWrite { aspect: aspect::DISCRETE_PIN_VALUE, index: max }]);
     assert_eq!(Validator::check(shape), Ok(()));
@@ -133,10 +125,10 @@ fn a_delay_without_a_maximum_bounds_the_history_by_delay() {
     // D4: the `max` function of a site with no `max` reads `td`'s cone and writes the pin.
     let ir = Operators::ir(|b| {
         let site = Operators::delay_site(b, None);
-        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![site], ..OperatorWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let bound_function = plan.functions().iter().find(|f| f.mode == PlanMode::DelayMaximum(0)).expect("the max function");
+    let bound_function = plan.functions().iter().find(|f| f.mode.history().is_some_and(|(site, function)| site == HistoryOperator::Delay.site(0) && function.name == "max")).expect("the max function");
     assert_eq!(bound_function.reads, [PlanSource::Param(0)]);
     assert_eq!(Validator::check(plan.shape()), Ok(()));
 }

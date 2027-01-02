@@ -11,7 +11,7 @@ use std::process::Command;
 
 use single_body::Alone;
 use digital::DigitalExpressionBuilder;
-use piperine_ir::{BinaryOp, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, ValueMethod, IrOrigin, UnaryOp, ValueType, WideData};
+use piperine_ir::{BinaryOp, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, ValueMethod, IrOrigin, UnaryOp, ValueType, WideData};
 use piperine_transpile::print::ExpressionPrinter;
 use piperine_transpile::runtime::integer::{Integer, UnsignedInteger};
 use piperine_transpile::runtime::numbers::half::Float16;
@@ -34,17 +34,17 @@ impl EmbeddedPaths {
 #[test]
 fn every_design_gets_the_whole_runtime() {
     // the round 4 ruling (R4-2): one rule, the whole runtime for every design, so no printed form names a part the design was not
-    // given; the root first, then the files of `runtime`, `runtime/numbers.rs`, every library file, `runtime/widths.rs`,
+    // given; the root first, then the files of `runtime` (the rows of a shape among them), `runtime/numbers.rs`, every library file, `runtime/widths.rs`,
     // `runtime/float_width.rs` (a float of another width with its tangent) and `runtime/fused.rs`, and a root that re-exports the types the printer spells (`IndexPosition`, the saturated read of a wide
     // index, since T716)
     let files = Runtime::files();
     let paths = EmbeddedPaths::paths(files.clone());
     assert_eq!(
-        paths[..9],
-        ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs", "runtime/prepared.rs"],
+        paths[..10],
+        ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs", "runtime/prepared.rs", "runtime/shape_table.rs"],
         "the root, then the files of `runtime`"
     );
-    assert_eq!(paths.len(), 9 + 1 + NUMBER_FILES.len() + 3, "{paths:?}");
+    assert_eq!(paths.len(), 10 + 1 + NUMBER_FILES.len() + 3, "{paths:?}");
     assert!(paths.contains(&"runtime/numbers.rs") && paths.contains(&"runtime/widths.rs") && paths.contains(&"runtime/float_width.rs") && paths.contains(&"runtime/fused.rs"), "{paths:?}");
     for (path, text) in NUMBER_FILES {
         assert!(files.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");
@@ -502,7 +502,7 @@ impl Library {
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone()], ty_a.clone(), |x, p| x.method(method, p[0], vec![], ty_a));
             self.expect(&format!("{prefix}_{name}({ct})"), &ty, want.bits().to_string());
         }
-        for (name, f, want) in [("sqrt", MathFn::Sqrt, a.sqrt()), ("exp", MathFn::Exp, a.exp()), ("abs", MathFn::Abs, c.abs())] {
+        for (name, f, want) in [("sqrt", ValueMethod::Sqrt, a.sqrt()), ("exp", ValueMethod::Exp, a.exp()), ("abs", ValueMethod::Abs, c.abs())] {
             let ty_a = ty.clone();
             let arg = if name == "abs" { &ct } else { &at };
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone()], ty_a.clone(), |x, p| x.math(f, p[0], ty_a));

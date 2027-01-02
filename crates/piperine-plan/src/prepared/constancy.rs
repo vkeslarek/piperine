@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Body, Expression, ExpressionId, FunctionId, Ir, Statement, StatementId, ValueEnvironment};
+use piperine_ir::{Body, Expression, ExpressionId, Ir, Statement, StatementId, ValueEnvironment};
 
 use crate::plan::{BodyPlan, PlanSource};
 
@@ -146,12 +146,12 @@ impl<'ir> Constancy<'ir> {
     }
 
     /// The expressions a function of the body evaluates outside the statements of its block. A site with locals of its own is left
-    /// as it is: its expressions name another table.
+    /// as it is: its expressions name another table. A tolerance of a history site is computed on the parameter cone alone, by a
+    /// function that reads no prepared value.
     fn inputs_of(body: Body<'_>) -> Vec<ExpressionId> {
-        let mut inputs: Vec<ExpressionId> = body.derivatives().iter().map(|site| site.state).collect();
-        inputs.extend(body.delays().iter().filter(|site| site.locals.is_empty()).flat_map(|site| [site.input, site.time].into_iter().chain(site.maximum)));
-        inputs.extend(body.convolutions().iter().filter(|site| site.locals.is_empty()).flat_map(|site| [site.input, site.second_integral, site.steady, site.response]));
-        inputs.extend(body.last_accepted().iter().map(|site| site.input));
+        let histories = body.history_sites().iter().filter(|(_, site)| site.locals.is_empty()).flat_map(|(_, site)| site.arguments());
+        let read = histories.filter(|(role, _)| !role.is_tolerance());
+        let mut inputs: Vec<ExpressionId> = read.map(|(_, argument)| argument).collect();
         inputs.extend(body.noise_sources().iter().map(|source| source.density));
         inputs.extend([body.limits(), body.stimuli()].into_iter().flatten().filter_map(|site| site.enabled));
         inputs.extend(BodyPlan::carried_observables(body).into_iter().map(|k| body.observables()[k as usize].expression));
@@ -279,17 +279,17 @@ impl<'ir> Constancy<'ir> {
             }
             Expression::Environment(environment) => Self::read_environment(&mut reach, *environment),
             Expression::Call { function, .. } | Expression::FunctionRef(function) => {
-                for environment in FunctionEnvironment::reads(self.ir, *function) {
+                for environment in self.ir.environment_reads(*function) {
                     Self::read_environment(&mut reach, environment);
                 }
             }
             Expression::Break(_) | Expression::Continue => reach.exits = true,
             Expression::Return(_) => reach.returns = true,
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => {}
-            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Math { .. } | Expression::Method { .. } => {}
+            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } => {}
             Expression::If { .. } | Expression::Block { .. } | Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Closure { .. } | Expression::CallValue { .. } => {}
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) => {}
-            Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } => {}
+            Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Table { .. } => {}
             _ => reach.varies = true,
         }
         reach
@@ -336,13 +336,19 @@ impl<'ir> Constancy<'ir> {
     /// read of it takes is by where it stands.
     fn bind(&mut self) {
         for list in &self.lists {
-            for (index, statement) in list.iter().enumerate() {
-                let Some(local) = self.statements[statement].binds else { continue };
-                if self.lets.get(&local).is_some_and(|lets| lets.len() > 1) {
-                    continue;
+            // the statements that write each local after the one the walk stands at, the last first
+            let mut later: BTreeMap<u32, Vec<StatementId>> = BTreeMap::new();
+            for statement in list.iter().rev() {
+                let reach = &self.statements[statement];
+                if let Some(local) = reach.binds
+                    && self.lets.get(&local).is_none_or(|lets| lets.len() == 1)
+                {
+                    let writers = later.get(&local).map_or_else(Vec::new, |found| found.iter().rev().copied().collect());
+                    self.bindings.insert(local, Binding { statement: *statement, writers });
                 }
-                let writers = list[index + 1..].iter().copied().filter(|later| self.statements[later].written.contains(&local)).collect();
-                self.bindings.insert(local, Binding { statement: *statement, writers });
+                for local in &reach.written {
+                    later.entry(*local).or_default().push(*statement);
+                }
             }
         }
     }
@@ -424,38 +430,5 @@ impl<'ir> Constancy<'ir> {
                 return;
             }
         }
-    }
-}
-
-/// What a function reads of the environment.
-struct FunctionEnvironment;
-
-impl FunctionEnvironment {
-    /// The environment reads of `function`, its own and those of every function it calls or names.
-    fn reads(ir: &Ir, function: FunctionId) -> BTreeSet<ValueEnvironment> {
-        let (mut reads, mut seen, mut read) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-        let mut functions = vec![function];
-        while let Some(function) = functions.pop() {
-            if !seen.insert(function) {
-                continue;
-            }
-            let mut open = vec![ir.function(function).body()];
-            while let Some(e) = open.pop() {
-                if !read.insert(e) {
-                    continue;
-                }
-                let kind = ir.expression(e);
-                match kind {
-                    Expression::Environment(environment) => {
-                        reads.insert(*environment);
-                    }
-                    Expression::Call { function, .. } | Expression::FunctionRef(function) => functions.push(*function),
-                    _ => {}
-                }
-                open.extend(kind.operands());
-                open.extend(kind.statements().iter().flat_map(|statement| ir.statement(*statement).operands()));
-            }
-        }
-        reads
     }
 }

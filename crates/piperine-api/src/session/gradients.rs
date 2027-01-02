@@ -52,9 +52,10 @@ impl Session {
         Ok(GradientRequest { params, observed: Vec::new(), rounded: casts.rounded().to_vec(), described: casts.described().to_vec(), immediate: casts.immediate().to_vec() })
     }
 
-    /// The run about to start gives gradients, and its table has the columns `signal_columns` for them.
-    pub(super) fn begin_gradients(&mut self, signal_columns: Vec<String>) {
-        self.outcome.gradients = Some(Gradients { entries: Vec::new(), signal_columns });
+    /// The run about to start gives gradients, and its table has the columns `signal_columns` for them, each by the param of
+    /// `signal_params` at its place.
+    pub(super) fn begin_gradients(&mut self, signal_columns: Vec<String>, signal_params: Vec<String>) {
+        self.outcome.gradients = Some(Gradients { entries: Vec::new(), signal_columns, signal_params });
     }
 
     /// What collects the derivatives of the records of a run; `None` for one with no gradient.

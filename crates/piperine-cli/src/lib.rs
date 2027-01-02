@@ -6,7 +6,8 @@
 //!
 //! - [`cli`]: the command tree, its parse into one [`cli::Invocation`] and its execution.
 //! - [`commands`]: one struct per command.
-//! - [`exit`]: the three exit codes.
+//! - [`exit`]: the exit codes.
+//! - `interrupt`: what an interrupt of the terminal does to the run of the command.
 //! - [`render`]: the text a user reads: tables, numbers, record lines and failures.
 //!
 //! Data path: `Cli` → `Invocation` → a command of `commands` → `CliExit`.
@@ -16,6 +17,7 @@
 pub mod cli;
 pub mod commands;
 pub mod exit;
+mod interrupt;
 pub mod render;
 
 pub use cli::{Cli, Invocation};

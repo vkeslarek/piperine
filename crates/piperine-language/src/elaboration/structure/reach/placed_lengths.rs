@@ -135,13 +135,8 @@ impl StructureLowering<'_, '_, '_> {
     /// The instances `receiver` names, those of the module being read under `prefix`: the placement a `let` binds, or an item of an
     /// instance that is one (`p.c0`), at any depth. An index that does not fold here names each of them.
     pub(super) fn named_instances(&mut self, receiver: BodyExpressionId, prefix: &str) -> Vec<PlacedInstanceReading> {
-        let mut at = self.state.design.inside_parentheses(receiver);
-        let mut indexes = Vec::new();
-        while let BodyExpressionKind::Index { expression, index } = self.state.design.expression_node(at).kind.clone() {
-            indexes.push(self.known_ordinal(index));
-            at = self.state.design.inside_parentheses(expression);
-        }
-        indexes.reverse();
+        let (at, written) = self.indexed_receiver(receiver);
+        let indexes: Vec<Option<u64>> = written.into_iter().map(|index| self.known_ordinal(index)).collect();
         match self.state.design.expression_node(at).kind.clone() {
             BodyExpressionKind::Field { expression, name, resolution } => {
                 let parents = self.named_instances(expression, prefix);

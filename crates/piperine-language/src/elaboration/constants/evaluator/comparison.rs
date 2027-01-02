@@ -105,8 +105,7 @@ impl ConstEval<'_, '_> {
     /// Whether `a` and `b`, values of `own` when it is known, are equal part by part, each part as its own type compares it (H.8
     /// rule 2): the same variant and equal parts, a scalar as its type compares it.
     fn equal_parts(&mut self, expr: BodyExpressionId, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
-        self.read_known(expr, a)?;
-        self.read_known(expr, b)?;
+        self.read_compared(expr, [a, b])?;
         let (first, second) = match (self.composite_of(a).cloned(), self.composite_of(b).cloned()) {
             (Some(first), Some(second)) => (first, second),
             (None, None) => return Ok(self.known_scalar_order(expr, own, a, b)? == Some(Ordering::Equal)),
@@ -124,12 +123,22 @@ impl ConstEval<'_, '_> {
         Ok(true)
     }
 
+    /// Whether `values`, compared at `expr`, are values: neither an unknown nor hardware, whose value the run alone reads.
+    fn read_compared(&self, expr: BodyExpressionId, values: [TypeConstant; 2]) -> Result<(), ConstFault> {
+        values.into_iter().try_for_each(|value| {
+            self.read_known(expr, value)?;
+            match self.composite_of(value).map(|composite| composite.kind) {
+                Some(CompositeKind::Node(_)) => Err(ConstFault::Dynamic { expression: expr, what: "the value of a signal".to_string() }),
+                _ => Ok(()),
+            }
+        })
+    }
+
     /// The order of `a` and `b`, values of `own` when it is known, under the derived `PartialOrd` (H.8 rule 3, §1.5.23): field by
     /// field, each part as its own type orders it, the first difference deciding; a variant by its position then its fields, `None`
     /// below every `Some`. `None` is unordered (a NaN). The one order of the evaluator.
     pub(super) fn ordering_of(&self, expr: BodyExpressionId, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Result<Option<Ordering>, ConstFault> {
-        self.read_known(expr, a)?;
-        self.read_known(expr, b)?;
+        self.read_compared(expr, [a, b])?;
         let (first, second) = match (self.composite_of(a), self.composite_of(b)) {
             (Some(first), Some(second)) => (first, second),
             (None, None) => return self.known_scalar_order(expr, own, a, b),

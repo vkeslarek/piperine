@@ -1,0 +1,12 @@
+* two cross-coupled transistors, the second given off, which chooses the operating point where it does not conduct
+V1 vcc 0 DC 5.0
+RC1 vcc c1 1000.0
+RC2 vcc c2 1000.0
+RB1 c2 b1 10000.0
+RB2 c1 b2 10000.0
+Q1 c1 b1 0 0 qm
+Q2 c2 b2 0 0 qm off
+.model qm NPN (is=1e-14 bf=100.0)
+.options abstol=1e-10
+.op
+.end

@@ -1,0 +1,12 @@
+//! Twin of `floating_body_turn.cir`: an n-channel floating-body device with the default card and alpha0 1e-8 at vgs 1.8 V, the drain swept past the turn of the body potential, where a plain Newton iteration goes round between two points.
+mod devices;
+use devices::*;
+use std::spice::soi::Bsim3SoiPd;
+
+module FloatingBodyTurn() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 1.8 }(g, gnd);
+    let m1 = Bsim3SoiPd { w: 1e-05, l: 2.5e-07, alpha0: 1e-08 }(d, g, gnd, gnd);
+}

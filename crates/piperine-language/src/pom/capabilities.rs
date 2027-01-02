@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use super::Design;
 use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind, ProbeRole};
-use super::declaration::{DeclarationKind, FnParamData, GenerationData, GenericParamData};
+use super::declaration::{DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData};
 use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId, PatternId};
 use super::language_items::LanguageItem;
 use super::resolution::PomResolution;
@@ -210,6 +210,27 @@ impl Design {
         }
     }
 
+    /// Whether `pattern` reads no more of an enum value than which variant it holds (§8.1.2): `_`, a variant with nothing of
+    /// its fields bound or tested, or an or-pattern of these.
+    pub(crate) fn reads_the_variant_alone(&self, pattern: PatternId) -> bool {
+        let is_variant = |resolution: PomResolution| matches!(resolution, PomResolution::Declaration(declaration) if matches!(self.declaration_data(declaration).kind, DeclarationKind::Variant(_)));
+        let ignored = |part: PatternId| matches!(self.pattern_node(part).kind, BodyPatternKind::Wild | BodyPatternKind::Rest);
+        match &self.pattern_node(pattern).kind {
+            BodyPatternKind::Wild => true,
+            BodyPatternKind::Path(path) => is_variant(self.path_resolution(*path)),
+            BodyPatternKind::Identifier { sub: None, resolution, .. } => is_variant(*resolution),
+            BodyPatternKind::TupleStruct { path, patterns } => is_variant(self.path_resolution(*path)) && patterns.iter().all(|part| ignored(*part)),
+            BodyPatternKind::Struct { path, fields, .. } => is_variant(self.path_resolution(*path)) && fields.iter().all(|field| field.binding.is_none() && field.pattern.is_some_and(ignored)),
+            BodyPatternKind::Or(alternatives) => alternatives.iter().all(|alternative| self.reads_the_variant_alone(*alternative)),
+            _ => false,
+        }
+    }
+
+    /// Whether some variant of the enum `declaration` has fields, so that which variant a value holds is less than the value.
+    pub(crate) fn enum_carries_a_payload(&self, declaration: DeclarationId) -> bool {
+        self.declaration_data(declaration).children.iter().any(|child| matches!(&self.declaration_data(*child).kind, DeclarationKind::Variant(variant) if variant.form != DeclaredFieldsForm::Unit))
+    }
+
     /// Whether `expr` is a path that names the declaration `wanted`.
     fn names_declaration(&self, expr: BodyExpressionId, wanted: DeclarationId) -> bool {
         matches!(&self.expression_node(expr).kind, BodyExpressionKind::Path(path) if self.path_resolution(*path) == PomResolution::Declaration(wanted))
@@ -240,28 +261,17 @@ impl Design {
         matches!(&self.expression_node(value).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.path_resolution(*path), LanguageItem::OptionNone))
     }
 
-    /// Whether `expr` is written `Some(..)`, the present value of the optional enum.
-    pub fn applies_some(&self, expr: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Call { callee, .. } = &self.expression_node(self.same_value(expr)).kind else { return false };
-        matches!(&self.expression_node(*callee).kind, BodyExpressionKind::Path(path) if self.names_some_constructor(self.path_resolution(*path)))
-    }
-
     /// Whether `resolution` names the constructor of the present value of the optional enum (`Some`).
     pub fn names_some_constructor(&self, resolution: PomResolution) -> bool {
         self.language_items().names(resolution, LanguageItem::OptionSome)
     }
 
-    /// Whether the pattern `pattern` matches a value that is given (`present`) or left out, of the optional enum: `Some(..)` the
-    /// first only, `None` the second only, `_` and a binder both. `None` for a pattern this does not read the value of.
-    pub fn pattern_admits(&self, pattern: PatternId, present: bool) -> Option<bool> {
-        match &self.pattern_node(pattern).kind {
-            BodyPatternKind::Wild => Some(true),
-            BodyPatternKind::Identifier { sub: None, resolution: PomResolution::Unresolved, .. } => Some(true),
-            BodyPatternKind::Identifier { sub: None, resolution, .. } => self.language_items().names(*resolution, LanguageItem::OptionNone).then_some(!present),
-            BodyPatternKind::Path(path) => self.language_items().names(self.path_resolution(*path), LanguageItem::OptionNone).then_some(!present),
-            BodyPatternKind::TupleStruct { path, .. } => self.names_some_constructor(self.path_resolution(*path)).then_some(present),
-            _ => None,
-        }
+    /// What `expr` gives `Some`, when it is the present value of an optional written in place (`Some(a)`).
+    pub fn given_to_some(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
+        let BodyExpressionKind::Call { callee, arguments, .. } = &self.expression_node(self.same_value(expr)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
+        let [argument] = arguments.as_slice() else { return None };
+        self.names_some_constructor(self.path_resolution(*path)).then_some(argument.value)
     }
 
     /// The value input of the enclosing module that `expr` forwards: a port of a value type that `expr` is, once what only

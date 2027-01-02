@@ -31,7 +31,7 @@ fn sm02_ac2_result_one_instance_read_two_expressions_placer() {
     let ir = SourceElaboration::ir(&source, "Top");
     assert_eq!(ir.check(), Vec::new(), "{ir}");
     let text = ir.to_string();
-    assert_eq!(text.matches("let y = rate(D0)").count(), 1, "one binding for the result, read twice: {text}");
+    assert_eq!(text.matches("let y = derivative0.value").count(), 1, "one binding for the result, read twice: {text}");
 
     let limited = Sources::design("let y = limit(a, |n, o| n, b: gnd); v(o, gnd) +> y * y; i(a, gnd) +> y;");
     let ir = SourceElaboration::ir(&limited, "Top");

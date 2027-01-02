@@ -11,9 +11,8 @@ use super::DigitalLowering;
 use super::frame_carriers::FrameCarriers;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, DigitalReaction, Stream, Terminal, ValueType};
+use piperine_ir::{BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, DigitalReaction, Stream, Terminal, ValueType};
 
-use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::analog::core_sites::CoreSite;
 use crate::elaboration::analog::histories::{CarrierHistories, HistoryBranch};
@@ -25,7 +24,7 @@ use crate::types::CheckedType;
 pub(in crate::elaboration) struct Structure {
     /// The nodes of the body in the order the IR numbers them: its own ports, then its own signals,
     /// then the signals of the hoisted frames (`hoist.rs`), each with the plan placement reads.
-    pub(in crate::elaboration) nodes: Vec<(BodyNode, NodePlan)>,
+    pub(in crate::elaboration) nodes: Vec<BodyNode>,
     /// The explicit nodes of the body, which it has no node for (`explicit_nodes.rs`).
     pub(in crate::elaboration) explicit_nodes: crate::elaboration::analog::explicit_nodes::ExplicitNodes,
     /// The windows of arrays of carriers each child binds: (child index, one entry per carrier port).
@@ -68,22 +67,16 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) events: Vec<Event>,
     pub(in crate::elaboration) reactions: Vec<DigitalReaction>,
     pub(super) streams: Vec<Stream>,
-    /// The derivative sites of the body, in the order their `Expr::Derivative` reads number them.
-    pub(in crate::elaboration) derivatives: Vec<Derivative>,
+    /// The history sites of the body, by the identity their `Expression::History` reads name.
+    pub(in crate::elaboration) history_sites: piperine_ir::HistorySites,
     /// The derivative and last-accepted site of each branch, which every read of the branch's past in the body shares (`histories.rs`).
     pub(in crate::elaboration) histories: CarrierHistories,
     /// The `ddx` calls of the body, in source order (`partial.rs`).
     pub(in crate::elaboration) partial_derivatives: Vec<piperine_ir::PartialDerivative>,
     /// The `ddt`s of the body that are whole addends of a contribution, in source order (`contribute.rs`).
     pub(in crate::elaboration) whole_derivatives: Vec<piperine_ir::WholeDerivative>,
-    /// The delay sites of the body, in the order their `Expr::Delay` reads number them.
-    pub(in crate::elaboration) delays: Vec<piperine_ir::DelaySite>,
-    /// The convolution sites of the body, in the order their `Expr::Convolution` reads number them.
-    pub(in crate::elaboration) convolutions: Vec<piperine_ir::ConvolutionSite>,
     /// The branches of the body, while its reactions and guards are lowered: one that reads a flow reads the unknown of its branch.
     pub(in crate::elaboration) solved_branches: Option<crate::elaboration::analog::branches::BranchTable>,
-    /// The last-accepted sites of the body, in the order their `Expr::LastAccepted` reads number them.
-    pub(in crate::elaboration) last_accepted: Vec<piperine_ir::LastAcceptedSite>,
     /// The noise sources of the body, in the order their `Expr::Noise` reads number them.
     pub(in crate::elaboration) noise_sources: Vec<piperine_ir::NoiseSource>,
     /// The session parameters the body reads, one per name, in the order they were first read.
@@ -261,7 +254,7 @@ impl CarrierFrame {
                 CoreSite::Noise => self.noise_sources.retain(|call, _| !inside.contains(call)),
                 CoreSite::Delay => self.delays.retain(|(call, _), _| !inside.contains(call)),
                 CoreSite::Convolution => self.convolutions.retain(|(call, _), _| !inside.contains(call)),
-                CoreSite::Derivative | CoreSite::LastAccepted | CoreSite::Limit => {}
+                CoreSite::Derivative | CoreSite::LastAccepted | CoreSite::Limit | CoreSite::Stimulus | CoreSite::BoundStep => {}
             }
         }
     }
@@ -607,27 +600,11 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// The sites of the body `body`: derivatives, delays, convolutions, traces, session parameters, noise sources, partial derivatives and whole `ddt`s.
+    /// The sites of the body `body`: history sites, traces, session parameters, noise sources, partial derivatives and whole `ddt`s.
     fn finish_sites(&mut self, body: BodyId, structure: &mut Structure) {
-        for mut derivative in std::mem::take(&mut structure.derivatives) {
-            self.own_each([&mut derivative.state].into_iter().chain(&mut derivative.abstol));
-            let built = self.state.builder.derivative(body, derivative);
-            self.built(built);
-        }
-        for mut delay in std::mem::take(&mut structure.delays) {
-            self.own_each([&mut delay.input, &mut delay.time].into_iter().chain(&mut delay.maximum));
-            let built = self.state.builder.delay(body, delay);
-            self.built(built);
-        }
-        for mut convolution in std::mem::take(&mut structure.convolutions) {
-            let inputs = [&mut convolution.input, &mut convolution.second_integral, &mut convolution.steady, &mut convolution.response];
-            self.own_each(inputs.into_iter().chain(&mut convolution.relative_tolerance).chain(&mut convolution.absolute_tolerance));
-            let built = self.state.builder.convolution(body, convolution);
-            self.built(built);
-        }
-        for mut site in std::mem::take(&mut structure.last_accepted) {
-            self.own_each([&mut site.input]);
-            let built = self.state.builder.last_accepted(body, site);
+        for mut site in std::mem::take(&mut structure.history_sites).into_sites() {
+            self.own_each(site.arguments_mut());
+            let built = self.state.builder.history(body, site);
             self.built(built);
         }
         for trace in std::mem::take(&mut structure.traces) {

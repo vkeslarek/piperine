@@ -3,7 +3,8 @@
 //! `Top` whose `analog` block holds the expressions under test.
 
 
-use piperine_language::pom::{Design, BodyExpressionId, BodyExpressionKind, LanguageItem, Reflect};
+use piperine_language::pom::{Design, BodyExpressionId, BodyExpressionKind, Reflect};
+use piperine_ir::ValueMethod;
 use piperine_language::types::{Callee, CalleeMethod, CheckedType, Types};
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::checked::CheckedSource;
@@ -206,7 +207,7 @@ fn a_deferred_method_is_resolved() {
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("clean");
     let call = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).expect("a method call");
-    assert_eq!(types.method(call), Some(CalleeMethod::Exp));
+    assert_eq!(types.method(call), Some(CalleeMethod::Numeric(ValueMethod::Exp)));
     assert_eq!(types.value_type(call), Some(&CheckedType::F64));
 
     // A method outside Appendix H.2 is `E0161` by name (CAT-01 AC 6).
@@ -297,8 +298,8 @@ fn a_named_optional_argument_types() {
     let src = CheckedSource::source(OPTIONALS, "let r = f(1.0, 2.0);");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("a plain value for an Option");
-    assert!(types.implicit_some(CheckedSource::expression_of(&design, &src, "2.0")), "a plain value for an `Option<T>` is read as `Some`");
-    assert!(!types.implicit_some(CheckedSource::expression_of(&design, &src, "1.0")), "the required argument is no `Some`");
+    assert!(types.lifted(CheckedSource::expression_of(&design, &src, "2.0")).is_some(), "a plain value for an `Option<T>` is read as `Some`");
+    assert!(!types.lifted(CheckedSource::expression_of(&design, &src, "1.0")).is_some(), "the required argument is no `Some`");
 }
 
 #[test]
@@ -352,8 +353,8 @@ fn an_option_before_a_required_parameter_is_positional_only() {
 fn every_value_method_row_types_with_its_signature() {
     // CAT-01 AC 1 (Appendix H.2): 32 rows; `powi` takes an `i32`; `is_nan`, `is_finite` and
     // `is_infinite` give `bool`; every other row gives `f64`.
-    use CalleeMethod::*;
-    let rows: [(&str, CalleeMethod, CheckedType); 32] = [
+    use ValueMethod::*;
+    let rows: [(&str, ValueMethod, CheckedType); 32] = [
         ("x.abs()", Abs, CheckedType::F64),
         ("x.sqrt()", Sqrt, CheckedType::F64),
         ("x.powf(y)", Powf, CheckedType::F64),
@@ -394,7 +395,7 @@ fn every_value_method_row_types_with_its_signature() {
     for (i, (call, method, ty)) in rows.iter().enumerate() {
         assert_eq!(types.local(CheckedSource::binding(&design, &format!("r{i}"))), Some(ty), "{call}");
         let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
-        assert_eq!(types.method(at), Some(*method), "{call}");
+        assert_eq!(types.method(at), Some(CalleeMethod::Numeric(*method)), "{call}");
     }
     // `powi` takes an `i32`: no candidate takes an `f64` exponent, `E0161` at the argument (§3.2.18; it was `E0180` until the
     // decision of 2026-12-24)
@@ -617,13 +618,13 @@ fn name09_ac2_type_appendix_h_method_declared_signature_no() {
     // `Fn`. The written result, with the call's types for the names of the signature, is what the checker gives, and no row has
     // another rule: a literal `init` is an inference variable, settled by the uses of `A` (§1.4.9), as for every generic call.
     let samples = [
-        ContractSample { path: LanguageItem::IteratorFold.path(), call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", expected: ": u8", binds: [("A", "u8"), ("T", "u8")] },
-        ContractSample { path: LanguageItem::IteratorFold.path(), call: "[1u8, 2].iter().fold(0.5, |acc, x| acc + (x as f64))", expected: "", binds: [("A", "f64"), ("T", "u8")] },
-        ContractSample { path: LanguageItem::IteratorSum.path(), call: "[1u8, 2].iter().sum()", expected: "", binds: [("T", "u8"), ("U", "u8")] },
-        ContractSample { path: LanguageItem::IteratorSum.path(), call: "[1.5, 2.5].iter().sum()", expected: "", binds: [("T", "f64"), ("U", "f64")] },
-        ContractSample { path: LanguageItem::IteratorZip.path(), call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", expected: "", binds: [("T", "u8"), ("U", "f64")] },
-        ContractSample { path: LanguageItem::IteratorZip.path(), call: "[1u8, 2].iter().zip([1.5, 2.5])", expected: "", binds: [("T", "u8"), ("U", "f64")] },
-        ContractSample { path: LanguageItem::IteratorZip.path(), call: "[1u8, 2].iter().zip(0u16..4)", expected: "", binds: [("T", "u8"), ("U", "u16")] },
+        ContractSample { path: "sequences::Iterator::fold", call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", expected: ": u8", binds: [("A", "u8"), ("T", "u8")] },
+        ContractSample { path: "sequences::Iterator::fold", call: "[1u8, 2].iter().fold(0.5, |acc, x| acc + (x as f64))", expected: "", binds: [("A", "f64"), ("T", "u8")] },
+        ContractSample { path: "sequences::Iterator::sum", call: "[1u8, 2].iter().sum()", expected: "", binds: [("T", "u8"), ("U", "u8")] },
+        ContractSample { path: "sequences::Iterator::sum", call: "[1.5, 2.5].iter().sum()", expected: "", binds: [("T", "f64"), ("U", "f64")] },
+        ContractSample { path: "sequences::Iterator::zip", call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", expected: "", binds: [("T", "u8"), ("U", "f64")] },
+        ContractSample { path: "sequences::Iterator::zip", call: "[1u8, 2].iter().zip([1.5, 2.5])", expected: "", binds: [("T", "u8"), ("U", "f64")] },
+        ContractSample { path: "sequences::Iterator::zip", call: "[1u8, 2].iter().zip(0u16..4)", expected: "", binds: [("T", "u8"), ("U", "u16")] },
         ContractSample { path: "option::Option::and_then", call: "Some(1u8).and_then(|x| Some(x + 1))", expected: "", binds: [("T", "u8"), ("U", "u8")] },
     ];
     for sample in &samples {

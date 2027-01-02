@@ -10,16 +10,10 @@
 //! checks of `bjtsoachk.c`.
 
 use std::spice::constants::{BOLTZMANN, CHARGE};
+
 use std::spice::multiplicity::parallel_count;
 
-use std::spice::junction::{
-    band_gap_energy,
-    capacitance_at_temperature,
-    critical_voltage,
-    depletion_charge,
-    potential_at_temperature,
-    thermal_voltage,
-};
+use std::spice::junction::{band_gap_energy, capacitance_at_temperature, critical_voltage, depletion_charge, potential_at_temperature, thermal_voltage};
 
 use std::spice::temperature::device_kelvin;
 
@@ -189,9 +183,7 @@ fn forward_diffusion_current(
 /// `v czero (1 + m v / (2 pot))` (ngspice's substrate junction has no `fc` linearization). From ngspice-47 `bjtload.c`.
 fn substrate_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
     if voltage < 0.0 {
-        let arg = 1.0 - voltage / potential;
-        let sarg = (-grading * arg.ln()).exp();
-        potential * capacitance * (1.0 - arg * sarg) / (1.0 - grading)
+        potential * capacitance * -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() / (1.0 - grading)
     } else {
         voltage * capacitance * (1.0 + grading * voltage / (2.0 * potential))
     }
@@ -962,19 +954,37 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     // or stops
     let depletion_read = tlevc == 0 || tlevc == 1 || !is_static();
     let base_emitter_depletion = if depletion_read {
-        depletion_charge(vbe, base_emitter_capacitance, base_emitter_potential, grading_base_emitter, coefficient)
+        depletion_charge(
+            vbe,
+            base_emitter_capacitance,
+            base_emitter_potential,
+            grading_base_emitter,
+            coefficient,
+        )
     } else {
         0.0
     };
     let base_collector_depletion = if depletion_read {
-        depletion_charge(vbc, base_collector_internal, base_collector_potential, grading_base_collector, coefficient)
+        depletion_charge(
+            vbc,
+            base_collector_internal,
+            base_collector_potential,
+            grading_base_collector,
+            coefficient,
+        )
     } else {
         0.0
     };
     let base_emitter_charge = transit_forward * forward_diffusion + base_emitter_depletion;
     let base_collector_charge = transit_reverse * cbc + base_collector_depletion + epitaxial_internal_charge;
     let base_external_charge = if depletion_read {
-        depletion_charge(vbx, base_collector_external, base_collector_potential, grading_base_collector, coefficient)
+        depletion_charge(
+            vbx,
+            base_collector_external,
+            base_collector_potential,
+            grading_base_collector,
+            coefficient,
+        )
     } else {
         0.0
     };
@@ -996,11 +1006,7 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     let emitter_resistance_noise = white_noise(4.0 * BOLTZMANN * kelvin * emitter_conductance, "re");
     let collector_shot_noise = white_noise(2.0 * CHARGE * cc.abs(), "ic");
     let base_shot_noise = white_noise(2.0 * CHARGE * cb.abs(), "ib");
-    let base_flicker_noise = flicker_noise(
-        kf * (af * cb.abs().max(MINIMUM_LOGARITHM_ARGUMENT).ln()).exp(),
-        1.0,
-        "1overf",
-    );
+    let base_flicker_noise = flicker_noise(kf * (af * cb.abs().max(MINIMUM_LOGARITHM_ARGUMENT).ln()).exp(), 1.0, "1overf");
 
     // the currents `bjtask.c` and `bjtsoachk.c` read from the state vector: in a transient step the collector and the base
     // currents hold the charge currents
@@ -1008,8 +1014,7 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     let base_state = cb + base_emitter_charge_current + base_collector_charge_current;
     let substrate_state = cdsub + substrate_charge_current;
     let substrate_contact_voltage = -substrate_reference;
-    let dissipated_power = multiplier * ((collector_state * v(c, e)).abs() + (base_state * v(b, e)).abs()
-        + (cdsub * substrate_contact_voltage).abs() + substrate_charge_current * substrate_contact_voltage.abs());
+    let dissipated_power = multiplier * ((collector_state * v(c, e)).abs() + (base_state * v(b, e)).abs() + (cdsub * substrate_contact_voltage).abs() + substrate_charge_current * substrate_contact_voltage.abs());
     let held = analysis(Analysis::Transient) && is_static();
 }
 
@@ -1028,9 +1033,12 @@ analog for Bjt {
     potential(step_history) +> step;
     potential(excess_previous_history) +> excess_previous;
     potential(excess_state) +> if excess_phase_factor != 0.0 {
-        match (last_accepted(excess_state), last_accepted(excess_previous_history), step_before) {
-            (Some(last), Some(before), Some(previous_step)) =>
-                excess_phase_state(cbe, qb, last, before, step, previous_step, excess_phase_factor),
+        match (
+            last_accepted(excess_state),
+            last_accepted(excess_previous_history),
+            step_before,
+        ) {
+            (Some(last), Some(before), Some(previous_step)) => excess_phase_state(cbe, qb, last, before, step, previous_step, excess_phase_factor),
             _ => cbe / qb,
         }
     } else {
@@ -1172,19 +1180,51 @@ digital for Bjt {
         let collector_magnitude = collector_state.abs();
         let base_magnitude = base_state.abs();
         if vbe_magnitude > vbe_max {
-            emit("log", severity: Severity::Warning, msg: "|Vbe| has exceeded Vbe_max", value: vbe_magnitude, maximum: vbe_max);
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vbe| has exceeded Vbe_max",
+                value: vbe_magnitude,
+                maximum: vbe_max,
+            );
         }
         if vbc_magnitude > vbc_max {
-            emit("log", severity: Severity::Warning, msg: "|Vbc| has exceeded Vbc_max", value: vbc_magnitude, maximum: vbc_max);
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vbc| has exceeded Vbc_max",
+                value: vbc_magnitude,
+                maximum: vbc_max,
+            );
         }
         if vce_magnitude > vce_max {
-            emit("log", severity: Severity::Warning, msg: "|Vce| has exceeded Vce_max", value: vce_magnitude, maximum: vce_max);
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vce| has exceeded Vce_max",
+                value: vce_magnitude,
+                maximum: vce_max,
+            );
         }
         if collector_magnitude > ic_max.abs() {
-            emit("log", severity: Severity::Warning, msg: "Ic has exceeded Ic_max", value: collector_magnitude, maximum: ic_max, vce: vce_magnitude);
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "Ic has exceeded Ic_max",
+                value: collector_magnitude,
+                maximum: ic_max,
+                vce: vce_magnitude,
+            );
         }
         if base_magnitude > ib_max.abs() {
-            emit("log", severity: Severity::Warning, msg: "Ib has exceeded Ib_max", value: base_magnitude, maximum: ib_max, vbe: vbe_magnitude);
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "Ib has exceeded Ib_max",
+                value: base_magnitude,
+                maximum: ib_max,
+                vbe: vbe_magnitude,
+            );
         }
         let power_maximum = match (rth0, pd_max) {
             (Some(thermal_resistance), Some(maximum)) => if kelvin < nominal {
@@ -1195,7 +1235,16 @@ digital for Bjt {
             _ => pd_max.unwrap_or(1e99),
         };
         if dissipated_power > power_maximum {
-            emit("log", severity: Severity::Warning, msg: "Pd has exceeded Pd_max", value: dissipated_power, maximum: power_maximum, vce: vce_magnitude, ib: base_magnitude, ic: collector_magnitude);
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "Pd has exceeded Pd_max",
+                value: dissipated_power,
+                maximum: power_maximum,
+                vce: vce_magnitude,
+                ib: base_magnitude,
+                ic: collector_magnitude,
+            );
         }
     }
 }

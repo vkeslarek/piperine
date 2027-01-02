@@ -2,13 +2,12 @@
 //! into the bytes its net holds (ABI §4.2). One reader for the three, so the three refuse the same values.
 
 use piperine_ir::{Ir, ValueType};
-use piperine_language::types::LogicPattern;
 use piperine_plan::CompositeLayout;
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
-use crate::leaf_input::{LeafEncoding, LeafInput};
+use crate::leaf_encoding::LeafEncoding;
 use crate::number_cell::NumberCell;
 use crate::param_text::ParamText;
 
@@ -26,17 +25,9 @@ pub(crate) struct CarrierWrite<'a> {
 
 impl CarrierWrite<'_> {
     /// The bytes of `value`: `E0802` for one that is not of the carrier's type, naming the carrier and the value, `E0702` for a
-    /// pattern with a character outside `0 1 x z` or of another length.
+    /// text a `Logic<N>` reads with a character outside `0 1 x z` or of another length.
     pub(crate) fn bytes(&self, value: &HostValue) -> Result<Vec<u8>, Failure> {
-        let logic = CellShape::of(self.ir, self.value_type).and_then(|shape| shape.logic_planes());
         match (self.value_type, value) {
-            (_, HostValue::Pattern(pattern)) => {
-                let Some((levels, plane)) = logic else {
-                    return Err(self.refused(value, ": a four-state pattern is a value of `Logic<N>`"));
-                };
-                let read = LogicPattern::parse_with_width(pattern, levels).map_err(|fault| Failure::logic_pattern(fault, pattern, levels, &format!("the {} `{}`", self.role, self.name)))?;
-                Ok(read.bytes(plane))
-            }
             (ValueType::F64, HostValue::Real(real)) => Ok(real.to_le_bytes().to_vec()),
             (ValueType::Bool, HostValue::Bool(flag)) => Ok(vec![u8::from(*flag)]),
             (ValueType::F16 | ValueType::F32 | ValueType::F128, HostValue::Real(_)) => self.text(value),
@@ -65,7 +56,7 @@ impl CarrierWrite<'_> {
 
     /// The bytes of the composite carrier with `leaves` written and every other leaf zero; `None` for a type with no layout, the
     /// reason for a value a leaf does not hold.
-    fn leaves(&self, leaves: &[(String, LeafInput)]) -> Result<Option<Vec<u8>>, String> {
+    fn leaves(&self, leaves: &[(String, HostValue)]) -> Result<Option<Vec<u8>>, String> {
         let (Some(layout), Some(shape)) = (CompositeLayout::of(self.ir, self.value_type), CellShape::of(self.ir, self.value_type)) else { return Ok(None) };
         let mut bytes = vec![0; layout.width() as usize];
         for (name, input) in leaves {

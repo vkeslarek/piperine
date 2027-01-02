@@ -92,9 +92,9 @@ fn a_power_mosfet_card_gives_its_datasheet_curves() {
     Stated::table(&ran, 6, &[(0, "Curves.m1.id", 0.0), (0, "Curves.m2.id", 0.0), (0, "Curves.m3.id", 0.0), (0, "Curves.m4.id", 0.0), (3, "Curves.m1.id", 11.23022), (3, "Curves.m2.id", 23.50309), (3, "Curves.m3.id", 57.33524), (3, "Curves.m4.id", 133.7523), (5, "Curves.m1.id", 11.60856), (5, "Curves.m2.id", 24.26165), (5, "Curves.m3.id", 59.06582), (5, "Curves.m4.id", 213.1646)]);
     let ran = vdmos.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(0.0), to: Some(10.0), step: Some(0.1), print: ["m1.id", "m2.id", "m3.id", "m4.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 101, &[(0, "Curves.m1.id", 0.0), (0, "Curves.m2.id", 0.0), (0, "Curves.m3.id", 0.0), (0, "Curves.m4.id", 0.0), (50, "Curves.m1.id", 11.13518), (50, "Curves.m2.id", 23.31223), (50, "Curves.m3.id", 56.89878), (50, "Curves.m4.id", 112.3665), (100, "Curves.m1.id", 11.60856), (100, "Curves.m2.id", 24.26165), (100, "Curves.m3.id", 59.06582), (100, "Curves.m4.id", 213.1646)]);
-    let ran = vdmos.run(RequestOverrides { analysis: Some("op".to_string()), temp: Some(25.0), print: ["m4.id"].map(str::to_string).to_vec(), param_texts: vec![("vd.dc".to_string(), "0.5".to_string())], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = vdmos.run(RequestOverrides { analysis: Some("op".to_string()), temp: Some(25.0), print: ["m4.id"].map(str::to_string).to_vec(), params: vec![("vd.dc".to_string(), piperine::HostValue::Text("0.5".to_string()))], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::point(&ran, &[("Curves.m4.id", 11.67278)]);
-    let ran = vdmos.run(RequestOverrides { analysis: Some("op".to_string()), temp: Some(125.0), print: ["m4.id"].map(str::to_string).to_vec(), param_texts: vec![("vd.dc".to_string(), "0.5".to_string())], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = vdmos.run(RequestOverrides { analysis: Some("op".to_string()), temp: Some(125.0), print: ["m4.id"].map(str::to_string).to_vec(), params: vec![("vd.dc".to_string(), piperine::HostValue::Text("0.5".to_string()))], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::point(&ran, &[("Curves.m4.id", 7.12417)]);
 }
 
@@ -109,9 +109,9 @@ fn a_gate_waits_on_its_plateau_while_the_drain_swings() {
     let chapter = Chapter::read();
     let switching = chapter.lone("switching.msl", &["spice-mos#17"]);
     let ran = switching.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(6e-07), print_step: Some(1e-08), print: ["g", "d", "m1.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 61, &[(0, "Switching.g", 0.0), (0, "Switching.d", 48.63328), (0, "Switching.m1.id", 8.24421e-32), (30, "Switching.g", 9.988961), (30, "Switching.d", 0.4326271), (30, "Switching.m1.id", 10.00062), (60, "Switching.g", 0.02536826), (60, "Switching.d", 48.53774), (60, "Switching.m1.id", 1.464695e-31)]);
+    Stated::table(&ran, 61, &[(0, "Switching.g", 0.0), (0, "Switching.d", 48.53774), (0, "Switching.m1.id", 8.23891e-32), (30, "Switching.g", 9.988961), (30, "Switching.d", 0.4326271), (30, "Switching.m1.id", 10.00062), (60, "Switching.g", 0.02536826), (60, "Switching.d", 48.53774), (60, "Switching.m1.id", 1.464695e-31)]);
     let ran = switching.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(6e-07), print_step: Some(1e-09), print: ["g", "d", "m1.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 601, &[(0, "Switching.g", 0.0), (0, "Switching.d", 48.63328), (0, "Switching.m1.id", 8.24421e-32), (300, "Switching.g", 9.988961), (300, "Switching.d", 0.4326271), (300, "Switching.m1.id", 10.00062), (600, "Switching.g", 0.02536826), (600, "Switching.d", 48.53774), (600, "Switching.m1.id", 1.464695e-31)]);
+    Stated::table(&ran, 601, &[(0, "Switching.g", 0.0), (0, "Switching.d", 48.53774), (0, "Switching.m1.id", 8.23891e-32), (300, "Switching.g", 9.988961), (300, "Switching.d", 0.4326271), (300, "Switching.m1.id", 10.00062), (600, "Switching.g", 0.02536826), (600, "Switching.d", 48.53774), (600, "Switching.m1.id", 1.464695e-31)]);
 }
 
 #[test]

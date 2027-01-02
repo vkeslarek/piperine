@@ -18,7 +18,7 @@ impl Orders {
     /// `exp(v(a))`, equal to each of its derivatives.
     fn exponential(s: &mut Writer<'_>) -> ExpressionId {
         let read = s.variable();
-        s.add(Expression::Math { function: piperine_ir::MathFn::Exp, arguments: vec![read] }, ValueType::F64)
+        s.add(Expression::Method { method: piperine_ir::ValueMethod::Exp, receiver: read, arguments: vec![] }, ValueType::F64)
     }
 
     /// `let g0 = exp(v(a)); let g1 = ddx(g0); ..`, `count` names that each hold the `ddx` of the one before, on a line of its own.

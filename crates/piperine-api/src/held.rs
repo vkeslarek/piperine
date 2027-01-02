@@ -31,10 +31,11 @@ impl<T: Clone + PartialEq> HeldChanges<T> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    /// The value in force at `time`, `initial` before the first change: a change at `at` applies after the step to `at`.
+    /// The value in force at `time`, `initial` before the first change: a change at `at` is the value of the instant `at`, as
+    /// the value of a param on a net is.
     fn at(&self, initial: &T, time: f64) -> T {
         let changes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let before = changes.partition_point(|(at, _)| *at < time);
+        let before = changes.partition_point(|(at, _)| *at <= time);
         before.checked_sub(1).map_or_else(|| initial.clone(), |last| changes[last].1.clone())
     }
 
@@ -134,8 +135,7 @@ impl Held {
         }
     }
 
-    /// The value in force at `time`: a change at `at` applies after the step to `at`, so the
-    /// row at `at` still holds the value before it.
+    /// The value in force at `time`: the row at the time of a change holds the new value.
     pub fn value_at(&self, time: f64) -> f64 {
         self.changes.at(&self.initial, time)
     }
@@ -180,11 +180,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_change_applies_after_the_step_to_its_time() {
-        // HII-13 AC 2: the row at the time of the change holds the old value, the next holds the new
+    fn the_row_at_the_time_of_a_change_holds_the_new_value() {
+        // a `set` is a commit of its instant, as for a param on a net
         let held = Held::new("Top.q".into(), ValueType::F64, 1.0, vec![(2e-6, 3.0), (4e-6, 5.0)]);
         let seen: Vec<f64> = [0.0, 2e-6, 3e-6, 4e-6, 5e-6].iter().map(|t| held.value_at(*t)).collect();
-        assert_eq!(seen, [1.0, 1.0, 3.0, 3.0, 5.0]);
+        assert_eq!(seen, [1.0, 3.0, 3.0, 5.0, 5.0]);
     }
 
     #[test]
@@ -194,7 +194,7 @@ mod tests {
         let column = held.clone();
         held.revise(&Held::new("Top.q".into(), ValueType::F64, 7.0, vec![(5e-6, 5.0)]), 3e-6);
         let seen: Vec<f64> = [1e-6, 3e-6, 4e-6, 6e-6].iter().map(|t| column.value_at(*t)).collect();
-        assert_eq!(seen, [1.0, 3.0, 7.0, 5.0]);
+        assert_eq!(seen, [1.0, 7.0, 7.0, 5.0]);
         // read again with nothing said, nothing changes
         held.revise(&Held::new("Top.q".into(), ValueType::F64, 7.0, vec![(5e-6, 5.0)]), 4e-6);
         assert_eq!([3.5e-6, 4.5e-6, 6e-6].map(|t| column.value_at(t)), [7.0, 7.0, 5.0]);

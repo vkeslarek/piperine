@@ -14,7 +14,7 @@ use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE, REFERENCE_
 
 use std::spice::junction::{band_gap_energy, built_in_potential_shift, capacitance_at_temperature, critical_voltage, potential_at_temperature, thermal_voltage};
 
-use std::spice::mosfet::meyer::{bulk_junction_charge, meyer_gate_bulk_capacitance, meyer_gate_drain_capacitance, meyer_gate_source_capacitance, overlap_capacitance, resistance_conductance, sheet_conductance};
+use std::spice::mosfet::meyer::{bulk_junction_charge, limit_signed_drain_source_voltage, meyer_gate_bulk_capacitance, meyer_gate_drain_capacitance, meyer_gate_source_capacitance, overlap_capacitance, resistance_conductance, sheet_conductance};
 
 use std::spice::mosfet::mos1::MosfetPolarity;
 
@@ -158,7 +158,14 @@ pub fn mos3_depletion_factor_from_doping(doping: f64) -> f64 {
 /// The flat-band voltage of the process: the difference of the work functions of the gate of type `tpg` and of the
 /// substrate at the surface potential `phi` and the band gap `gap`, less the charge of the surface states `nss` [1/cm^2]
 /// over the oxide capacitance per area. From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
-pub fn mos3_flat_band_voltage(polarity_sign: f64, tpg: i32, phi: f64, gap: f64, nss: f64, oxide_capacitance_per_area: f64) -> f64 {
+pub fn mos3_flat_band_voltage(
+    polarity_sign: f64,
+    tpg: i32,
+    phi: f64,
+    gap: f64,
+    nss: f64,
+    oxide_capacitance_per_area: f64,
+) -> f64 {
     let fermis = polarity_sign * 0.5 * phi;
     let gate_work_function = if tpg != 0 {
         let fermig = polarity_sign * tpg as f64 * 0.5 * gap;
@@ -186,17 +193,6 @@ pub fn mos3_bulk_diode_current(voltage: f64, saturation: f64, thermal: f64) -> f
         -saturation * (1.0 + cube)
     } else {
         saturation * ((voltage / thermal).min(MAXIMUM_EXPONENT).exp() - 1.0)
-    }
-}
-
-/// The per-iteration limiting of the drain-source voltage of `mos3load.c`: `DEVlimvds` when the previous value is at or
-/// above zero, and the same limiting of the reversed voltage below it.
-/// From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`, `src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
-pub fn mos3_limit_drain_source_step(new: f64, old: f64) -> f64 {
-    if old >= 0.0 {
-        limvds(new, old)
-    } else {
-        -limvds(-new, -old)
     }
 }
 
@@ -268,7 +264,14 @@ pub fn mos3_saturation_voltage(vgsx: f64, vth: f64, onfbdy: f64, us: f64, parame
 /// `cdrain` of the velocity factor `fdrain`. Where `kappa alpha` is zero the shortening is zero with no tangent, as
 /// ngspice's root of zero and its guard `argb != 0` leave it (`dldvd` zero). ngspice's option `badmos3` is off, as by
 /// default. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
-pub fn mos3_channel_shortening(vds: f64, vdsat: f64, cdrain: f64, fdrain: f64, onvdsc: f64, parameters: Mos3ChannelParameters) -> Option<f64> {
+pub fn mos3_channel_shortening(
+    vds: f64,
+    vdsat: f64,
+    cdrain: f64,
+    fdrain: f64,
+    onvdsc: f64,
+    parameters: Mos3ChannelParameters,
+) -> Option<f64> {
     let field_factor = parameters.kappa * parameters.alpha;
     if vds <= vdsat {
         if parameters.maximum_drift_velocity > 0.0 || parameters.alpha == 0.0 {
@@ -317,7 +320,16 @@ pub fn mos3_punch_through(delxl: f64, length: f64) -> f64 {
 /// expression gives no current and its tangent against `vds` is `beta fgate (vgsx - vth)`, times the weak inversion
 /// factor below `von`: the special case `line900` of `moseq3` (its `gds`, with `gm` and `gmbs` zero).
 /// From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
-pub fn mos3_conduction(vgs: f64, vds: f64, vth: f64, von: f64, xn: f64, fbody: f64, thermal: f64, parameters: Mos3ChannelParameters) -> Mos3Channel {
+pub fn mos3_conduction(
+    vgs: f64,
+    vds: f64,
+    vth: f64,
+    von: f64,
+    xn: f64,
+    fbody: f64,
+    thermal: f64,
+    parameters: Mos3ChannelParameters,
+) -> Mos3Channel {
     let onfbdy = 1.0 / (1.0 + fbody);
     let vgsx = vgs.max(von);
     let onfg = 1.0 + parameters.theta * (vgsx - vth);
@@ -350,7 +362,7 @@ pub fn mos3_conduction(vgs: f64, vds: f64, vth: f64, von: f64, xn: f64, fbody: f
             let dlonxl = delxl * (1.0 / parameters.length);
             let xlfact = 1.0 / (1.0 - dlonxl);
             saturated * xlfact
-        }
+        },
         None => saturated,
     };
     let current = if vgs < von {
@@ -418,7 +430,15 @@ pub fn mos3_channel_noise_conductance(vgs: f64, vds: f64, von: f64, vdsat: f64, 
 /// unit gain, so the coefficient is 1 (with the exponent 0 of `mos3_flicker_exponent`). `length` and `width` are the drawn sizes less twice `ld` and `wd`, `drain_current` is
 /// the drain current `id` and `gm` the transconductance, both with the multiplier in them.
 /// From ngspice-47 `src/spicelib/devices/mos3/mos3noi.c`; see `std/spice/NOTICE`.
-pub fn mos3_flicker_coefficient(nlev: i32, kf: f64, af: f64, drain_current: f64, gm: f64, multiplier: f64, size: (f64, f64, f64)) -> f64 {
+pub fn mos3_flicker_coefficient(
+    nlev: i32,
+    kf: f64,
+    af: f64,
+    drain_current: f64,
+    gm: f64,
+    multiplier: f64,
+    size: (f64, f64, f64),
+) -> f64 {
     let (length, width, oxide_capacitance_per_area) = size;
     let current_power = (drain_current / multiplier).abs().max(MINIMUM_LOGARITHM_ARGUMENT).powf(af);
     if nlev == 0 {
@@ -803,11 +823,27 @@ pub module Mos3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     // direction of its previous value, the gate voltage against the source or the drain by DEVfetlim and the bulk voltage
     // against the source or the drain by DEVpnjlim, each side chosen by the sign of the drain-source voltage
     let limiting_threshold = polarity_sign * threshold_voltage;
-    let drain_source_limited = limit(unlimited_drain_source, |new, old| mos3_limit_drain_source_step(new, old), seed_vds);
-    let gate_source_limited = limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_vgs);
-    let gate_drain_limited = limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds);
-    let bulk_source_limited = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, thermal, sourcevcrit), seed_vbs);
-    let bulk_drain_limited = limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, thermal, drainvcrit), seed_vbs - seed_vds);
+    let drain_source_limited = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_vds);
+    let gate_source_limited = limit(
+        unlimited_gate_source,
+        |new, old| fetlim(new, old, limiting_threshold),
+        seed_vgs,
+    );
+    let gate_drain_limited = limit(
+        unlimited_gate_drain,
+        |new, old| fetlim(new, old, limiting_threshold),
+        seed_vgs - seed_vds,
+    );
+    let bulk_source_limited = limit(
+        unlimited_bulk_source,
+        |new, old| pnjlim(new, old, thermal, sourcevcrit),
+        seed_vbs,
+    );
+    let bulk_drain_limited = limit(
+        unlimited_bulk_drain,
+        |new, old| pnjlim(new, old, thermal, drainvcrit),
+        seed_vbs - seed_vds,
+    );
     /// The drain-source voltage, with the sign of the polarity taken out [V].
     let vds = drain_source_limited;
     let forward = vds >= 0.0;
@@ -891,19 +927,31 @@ analog for Mos3 {
     // voltage step times the two halves and the overlap; at the operating point it is the capacitance times the voltage
     potential(gate_source_history) +> vgs;
     potential(gate_source_half_history) +> gate_source_half;
-    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history), last_accepted(gate_source_half_history)) {
+    charge(gate_source_charge) +> match (
+        last_accepted(gate_source_charge),
+        last_accepted(gate_source_history),
+        last_accepted(gate_source_half_history),
+    ) {
         (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgs - previous_voltage) * (gate_source_half + previous_half + gate_source_overlap) + previous,
         _ => vgs * (2.0 * gate_source_half + gate_source_overlap),
     };
     potential(gate_drain_history) +> vgd;
     potential(gate_drain_half_history) +> gate_drain_half;
-    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history), last_accepted(gate_drain_half_history)) {
+    charge(gate_drain_charge) +> match (
+        last_accepted(gate_drain_charge),
+        last_accepted(gate_drain_history),
+        last_accepted(gate_drain_half_history),
+    ) {
         (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgd - previous_voltage) * (gate_drain_half + previous_half + gate_drain_overlap) + previous,
         _ => vgd * (2.0 * gate_drain_half + gate_drain_overlap),
     };
     potential(gate_bulk_history) +> vgb;
     potential(gate_bulk_half_history) +> gate_bulk_half;
-    charge(gate_bulk_charge) +> match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk_history), last_accepted(gate_bulk_half_history)) {
+    charge(gate_bulk_charge) +> match (
+        last_accepted(gate_bulk_charge),
+        last_accepted(gate_bulk_history),
+        last_accepted(gate_bulk_half_history),
+    ) {
         (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgb - previous_voltage) * (gate_bulk_half + previous_half + gate_bulk_overlap) + previous,
         _ => vgb * (2.0 * gate_bulk_half + gate_bulk_overlap),
     };
@@ -997,7 +1045,15 @@ analog for Mos3 {
             gdsnoi,
         )
     };
-    let flicker = mos3_flicker_coefficient(nlev, kf, af, id, gm, multiplier, (length - 2.0 * ld, width - 2.0 * wd, oxide_capacitance_per_area));
+    let flicker = mos3_flicker_coefficient(
+        nlev,
+        kf,
+        af,
+        id,
+        gm,
+        multiplier,
+        (length - 2.0 * ld, width - 2.0 * wd, oxide_capacitance_per_area),
+    );
 
     // the branches: each initial voltage holds its branch in the operating point of a transient (section 16 H7); the gate
     // charges move in a transient, and outside one the Meyer capacitances at the operating point are linear capacitors, so
