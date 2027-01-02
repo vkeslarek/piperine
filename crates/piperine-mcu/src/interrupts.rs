@@ -209,6 +209,7 @@ impl EdgeInterrupts {
 
 impl Peripheral for EdgeInterrupts {
     /// Raises the enabled edges among the crossings not seen yet.
+    /// Latency 0: an edge raises its interrupt at the edge itself.
     fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
         let mut pads = PadMask::NONE;
         for armed in &mut self.armed {

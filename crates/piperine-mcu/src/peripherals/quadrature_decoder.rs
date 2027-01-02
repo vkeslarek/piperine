@@ -57,6 +57,7 @@ impl QuadratureDecoder {
 
 impl Peripheral for QuadratureDecoder {
     /// Counts the crossings by the order of the edges.
+    /// Latency 0: the position is read from its edge.
     fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
         let now = bus.now();
         for pad in &mut self.pads {

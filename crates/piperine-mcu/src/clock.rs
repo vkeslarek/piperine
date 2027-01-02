@@ -607,7 +607,7 @@ mod tests {
                     bus.raise(source);
                 }
             }
-            Attention { at: self.instants.iter().copied().find(|at| *at > now), pads: self.pads, conversions: false }
+            Attention { at: self.instants.iter().copied().find(|at| *at > now), pads: self.pads, ..Attention::IDLE }
         }
     }
 

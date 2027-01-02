@@ -96,6 +96,7 @@ impl InputCapture {
 
 impl Peripheral for InputCapture {
     /// Latches the count at the instant of each crossing.
+    /// Latency 0: a capture is read from its edge, and a filtered pad asks for the instant it has held.
     fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
         let crossings = self.pad.observe(bus);
         if let Some(level) = self.pad.level() {

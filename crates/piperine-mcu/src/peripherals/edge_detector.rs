@@ -95,6 +95,7 @@ impl EdgeDetector {
 
 impl Peripheral for EdgeDetector {
     /// Counts the crossings since the last run by the pad's `edge` count, so one that came and went is seen.
+    /// Latency 0: a driver sees the count at the edge itself.
     fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
         if !self.armed {
             return Attention::IDLE;

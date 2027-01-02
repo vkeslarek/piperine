@@ -381,6 +381,7 @@ impl PwmTimer {
 
 impl Peripheral for PwmTimer {
     /// Commits the edges up to the window, tells the listeners of the events, and serves the break.
+    /// The break pad has latency 0: the outputs stop at its edge.
     fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
         let now = bus.now();
         self.settle(now);

@@ -583,7 +583,8 @@ impl I2cController {
             I2cPhase::Rising { limit } => (Some(Tick(limit.0.saturating_add(1))), PadMask::of(self.scl)),
             I2cPhase::Setup { until } | I2cPhase::High { until } => (Some(until), PadMask::of(self.scl)),
         };
-        Attention { at, pads, conversions: false }
+        // Latency 0: a line another device moves changes what the next instant drives.
+        Attention { at, pads, ..Attention::IDLE }
     }
 }
 

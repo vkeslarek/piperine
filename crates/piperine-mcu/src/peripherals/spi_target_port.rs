@@ -163,6 +163,7 @@ impl SpiTargetPort {
 
 impl Peripheral for SpiTargetPort {
     /// Follows the clock while selected, and gives or takes the bits.
+    /// Latency 0: its data line changes at the edges of the clock.
     fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
         let held = self.lines.unwrap_or(SelectAndClock { selected: false, active: false });
         let selected = match bus.level(self.select) {

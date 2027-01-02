@@ -292,7 +292,8 @@ impl FrameReceiver {
     fn attention(&self, shape: FrameShape) -> Attention {
         match &self.frame {
             Some(frame) => Attention::at(frame.centre(shape)),
-            None => Attention::pads(PadMask::of(self.pad)),
+            // A start edge needs nothing of the port until the centre of its start bit, half a bit later.
+            None => Attention::pads(PadMask::of(self.pad)).with_latency(shape.instant(Tick::ZERO, 1)),
         }
     }
 }

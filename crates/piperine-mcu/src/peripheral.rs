@@ -9,14 +9,16 @@
 //! - At one instant the peripherals run in the order they were attached, and again until a whole round changes no
 //!   attention. So `advance` must bear being run with nothing to do, and must ask for no instant at or before `now`.
 //! - What it knows of the time ahead it commits ahead, up to `PeripheralBus::window`; it wakes for nothing it knows.
-//! - While a pad is in the attention of any peripheral, the window is `now`: the firmware does not run ahead.
+//! - While a pad is in the attention of any peripheral, the window is `now`: nothing is written ahead. The firmware
+//!   itself runs ahead of the circuit by no more than the least `latency` of those that watch a pad, which is 0 unless
+//!   a peripheral says otherwise. A crossing it has passed runs the peripherals with the instant of the crossing.
 
 use piperine_embedded::configuration::Pull;
 use piperine_embedded::description::PinId;
 use piperine_embedded::interrupt::InterruptSource;
 use piperine_embedded::power_pwm::PwmEvent;
 
-use crate::link::{ADC_CHANNELS, Commit, SiteBytes, PAD_COUNT, RecordStream, Resume, Site};
+    use crate::link::{ADC_CHANNELS, Commit, SiteBytes, PAD_COUNT, RecordStream, Resume, Site};
 use crate::reset::ResetCause;
 use crate::tick::Tick;
 
@@ -59,6 +61,11 @@ impl PadMask {
     /// The pads of this set that are not in `other`.
     pub fn without(self, other: PadMask) -> PadMask {
         PadMask(self.0 & !other.0)
+    }
+
+    /// The pads that are in this set and in `other`.
+    pub fn intersection(self, other: PadMask) -> PadMask {
+        PadMask(self.0 & other.0)
     }
 
     /// Whether `pad` is in the set.
@@ -131,11 +138,16 @@ pub struct Attention {
     pub pads: PadMask,
     /// Whether it waits for the end of a conversion.
     pub conversions: bool,
+    /// The least time from a crossing of `pads` to the first instant at which the peripheral needs an input or changes
+    /// what a driver can read: the firmware may run that far ahead of the circuit while the pads are watched. 0, the
+    /// default, keeps the firmware in step with the circuit; it means nothing without pads. A value longer than the
+    /// truth gives wrong results.
+    pub latency: Tick,
 }
 
 impl Attention {
     /// Nothing to do until a driver changes the peripheral.
-    pub const IDLE: Attention = Attention { at: None, pads: PadMask::NONE, conversions: false };
+    pub const IDLE: Attention = Attention { at: None, pads: PadMask::NONE, conversions: false, latency: Tick::ZERO };
 
     /// The attention of an instant alone.
     pub fn at(instant: Tick) -> Attention {
@@ -147,13 +159,24 @@ impl Attention {
         Attention { pads, ..Attention::IDLE }
     }
 
-    /// The first instant of this attention and `other`, and the pads and conversions of both.
+    /// This attention, its pads with the latency `latency`.
+    pub fn with_latency(self, latency: Tick) -> Attention {
+        Attention { latency, ..self }
+    }
+
+    /// The first instant of this attention and `other`, the pads and conversions of both, and the least latency of those
+    /// that watch a pad.
     pub fn union(self, other: Attention) -> Attention {
         let at = match (self.at, other.at) {
             (Some(left), Some(right)) => Some(left.min(right)),
             (one, None) | (None, one) => one,
         };
-        Attention { at, pads: self.pads.union(other.pads), conversions: self.conversions || other.conversions }
+        let latency = match (self.pads.is_empty(), other.pads.is_empty()) {
+            (false, false) => self.latency.min(other.latency),
+            (true, _) => other.latency,
+            (false, true) => self.latency,
+        };
+        Attention { at, pads: self.pads.union(other.pads), conversions: self.conversions || other.conversions, latency }
     }
 }
 
@@ -284,5 +307,70 @@ impl<'a> PeripheralBus<'a> {
     fn commit(&mut self, site: Site, element: usize, bytes: SiteBytes, at: Tick) {
         assert!(at >= self.now && at <= self.window, "an output on {site:?}[{element}] at tick {} is outside {} to {}", at.0, self.now.0, self.window.0);
         self.outputs.commits.push(Commit { site, element: element as u16, bytes, at });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use piperine_embedded::bus::{CanConfig, SpiConfig, UartConfig};
+    use piperine_embedded::capture::CaptureConfig;
+    use piperine_embedded::description::ChipDescription;
+    use piperine_embedded::Level;
+
+    use super::{Attention, BusOutputs, PadIndex, PadMask, Peripheral, PeripheralBus};
+    use crate::link::{ADC_CHANNELS, Cause, PAD_COUNT, Resume};
+    use crate::peripherals::can_controller::CanController;
+    use crate::peripherals::i2c_target_port::I2cTargetPort;
+    use crate::peripherals::input_capture::InputCapture;
+    use crate::peripherals::pwm_timer::{BreakPad, PwmTimer};
+    use crate::peripherals::quadrature_decoder::QuadratureDecoder;
+    use crate::peripherals::spi_controller::SpiPads;
+    use crate::peripherals::spi_target_port::SpiTargetPort;
+    use crate::peripherals::uart_port::UartPort;
+    use crate::tick::{Tick, TickLength};
+
+    /// A peripheral that has just been made, over pads that are high.
+    struct Idle;
+
+    impl Idle {
+        /// The latency of the pads `peripheral` watches when it first runs.
+        fn latency(mut peripheral: impl Peripheral) -> Tick {
+            let inputs = Resume {
+                now: Tick::ZERO,
+                cause: Cause::default(),
+                levels: [1; PAD_COUNT],
+                edges: [0; PAD_COUNT],
+                done: [0; ADC_CHANNELS],
+                codes: [0; ADC_CHANNELS],
+                horizon: Tick(1_000),
+            };
+            let mut outputs = BusOutputs::default();
+            let attention: Attention = peripheral.advance(&mut PeripheralBus::new(Tick::ZERO, Tick::ZERO, &inputs, &mut outputs));
+            assert_ne!(attention.pads, PadMask::NONE, "the peripheral watches a pad");
+            attention.latency
+        }
+    }
+
+    #[test]
+    fn only_an_idle_serial_port_and_an_idle_can_controller_let_the_firmware_run_ahead() {
+        let chip = ChipDescription::GENERIC;
+        let tick = TickLength::new(1e-9).expect("1 ns is a resolution");
+        let (sda, scl) = (PadIndex(1), PadIndex(2));
+        // Half a bit of 115 200 baud, and the sample point of a bit of 500 kbit/s.
+        let port = UartPort::new(chip.uart_port(0), sda, scl, &UartConfig::default(), tick);
+        assert_eq!(Idle::latency(port), Tick(4_340));
+        let can = CanController::new(chip.can_port(0), sda, scl, &CanConfig::default(), tick);
+        assert_eq!(Idle::latency(can), Tick(1_600));
+        let pads = SpiPads { sck: scl, mosi: None, miso: None };
+        let mut guarded = PwmTimer::new(chip.timer(0), chip.clocks.timer, tick);
+        guarded.watch_break(BreakPad { pad: sda, active: Level::High, filter: Tick::ZERO });
+        let lockstep = [
+            Idle::latency(I2cTargetPort::new(chip.i2c_bus(0), sda, scl, 0x20)),
+            Idle::latency(SpiTargetPort::new(chip.spi_bus(0), pads, sda, &SpiConfig::default())),
+            Idle::latency(InputCapture::new(chip.timer(0), sda, &CaptureConfig::default(), chip.clocks.timer, tick)),
+            Idle::latency(QuadratureDecoder::new(chip.timer(0), sda, scl, Tick::ZERO)),
+            Idle::latency(guarded),
+        ];
+        assert_eq!(lockstep, [Tick::ZERO; 5]);
     }
 }

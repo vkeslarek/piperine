@@ -469,7 +469,10 @@ impl Peripheral for CanController {
         match &self.bus {
             CanBusState::Free { from } => {
                 let start = (self.pending.is_some() && *from > bus.now()).then_some(*from);
-                Attention { at: start.into_iter().chain(next).min(), pads: PadMask::of(self.rx), conversions: false }
+                // A start of frame on the bus needs nothing of this controller until the sample of its bit. A frame that waits
+                // is sent with it, at the edge itself.
+                let latency = if self.pending.is_none() { self.sample } else { Tick::ZERO };
+                Attention { at: start.into_iter().chain(next).min(), ..Attention::pads(PadMask::of(self.rx)).with_latency(latency) }
             }
             CanBusState::Frame(passage) => {
                 let sample = self.bit_start(passage.origin, passage.bit).after(self.sample);

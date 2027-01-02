@@ -252,6 +252,7 @@ impl I2cTargetPort {
 
 impl Peripheral for I2cTargetPort {
     /// Follows the lines, acknowledges its address and gives or takes the bits.
+    /// Latency 0: what it drives next follows the very edge.
     fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
         let level = |pad: PadIndex, last: bool| match bus.level(pad) {
             PadLevel::High => true,
