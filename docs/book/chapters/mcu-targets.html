@@ -342,7 +342,9 @@ Board.low.mcu.chip.core stack             912       1024         112  host bytes
 <pre data-lang="sh">piperine run chip --stop 2e-3 --print-step 0.5e-3
 piperine run wren --stop 2e-3 --print-step 0.5e-3</pre>
 
-<p>On the computer that wrote this chapter the Wren's board took six tenths of the time of the generic board, for the same stage and the same firmware. The difference is the package. Every pad is a piece of circuit: a driver, an input with its thresholds, a leak, a watch on its current (<a class="ch" href="#mcu-first">chapter 29</a>). The solver carries each of them through every step, whether the board wires it or not. <code>GenericPackage</code> has 64 pads, it is on this board twice, and the stage uses two pads of each. So place a chip with the pads it has. A package written for a real part does that by itself, and for a sketch, <code>Mcu</code> with a handful of pads is quicker than the generic package.</p>
+<p>On the computer that wrote this chapter the Wren's board took six tenths of the time of the generic board, with the same stage and the same firmware. The difference is the package. Every pad is a piece of circuit: a driver, an input with its thresholds, a leak, a watch on its current (<a class="ch" href="#mcu-first">chapter 29</a>). The solver carries each of them through every step, whether the board wires it or not.</p>
+
+<p><code>GenericPackage</code> has 64 pads, it is on this board twice, and the stage uses two pads of each. So place a chip with the pads it has. A package written for a real part does that by itself, and for a sketch, <code>Mcu</code> with a handful of pads is quicker than the generic package.</p>
 
 <p>For a first look there is also the fast mode of <a class="ch" href="#simulation">chapter 10</a>:</p>
 

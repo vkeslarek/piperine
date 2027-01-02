@@ -18,7 +18,8 @@ The board wires the gate to `pad[9]` and the divider to `pad[5]`.
 ## What ran, and where its files are
 Tree: branch `book-excellence/mcu`, the merge 06d8df7e2 of the new Book (5158187d8) with `origin/v060/mcu-toolkit`
 (fab468b3b); `piperine` and `piperine-mcu` of that tree, debug build. Files: `tests/book/fixtures/mcu/ws` (see the
-notes of chapter 29 for how to build it and for the link `<board>/firmware/target`). Every output block is the
+notes of chapter 29 for how to lay it out and build it: the Rust files are kept as `*.rs.txt`, and a board needs the
+link `<board>/firmware/target`). Every output block is the
 standard output of its command, byte for byte, unless the table says otherwise.
 
 | Block (26 `pre`) | File that ran | Command |

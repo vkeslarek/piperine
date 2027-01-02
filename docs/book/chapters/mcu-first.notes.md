@@ -11,8 +11,11 @@ Tree: branch `book-excellence/mcu`, the merge 06d8df7e2 of the new Book (5158187
 `cargo build -p piperine-mcu --features runner --bin piperine-mcu`). The files that ran are in the repository, under
 `tests/book/fixtures/mcu/`: `ws/` is one Cargo workspace with a crate for each firmware and target of the part (one
 per stage where a chapter changes a file step by step) and the boards; `host/` holds the host programs. Where the
-notes below name `/var/tmp/book-part4-work/ws` or the kit, read `tests/book/fixtures/mcu/ws` and this tree. To run
-them: `cargo build --workspace --exclude bare-target` in `ws/` (`bare-target` must not build); a board that links
+notes below name `/var/tmp/book-part4-work/ws` or the kit, read `tests/book/fixtures/mcu/ws` and this tree. Each Rust
+file is kept as `<name>.rs.txt`, because the repository's guards read every `.rs` under `tests/` as code of the root
+package; the tables below name the files without `.txt`. To run them: copy `ws/` out of the repository, drop `.txt`
+from every `*.rs.txt`, point the `path` of `piperine-embedded` and `piperine-mcu` in the manifests at `crates/`, and
+`cargo build --workspace --exclude bare-target` (`bare-target` must not build); a board that links
 `../firmware/target/debug/lib*.so` needs `<board>/firmware/target` to be the workspace's target directory (a link,
 not kept in the repository); the lone `.msl` files of `ws/` link `target/debug/lib*.so` beside themselves. Every
 output block below is the standard output of its command, byte for byte.
