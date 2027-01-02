@@ -11,7 +11,8 @@
 | Spec | `index.md`, `part_vii_stdlib.md` | the toolkit's text, without its review marks: main keeps none in `docs/spec/` (`para-revisao.md`) |
 | Records | `uncited_tests.tsv`, `test_only_items.tsv`, `Cargo.lock` | both |
 
-No MD or L number clashed (the branch added L126 alone). `CLAUDE.md` did not change on the branch.
+No MD number clashed. One L number did: the branch added L126, which `main` had given to another gap since; the
+toolkit's is now L128 (L127 is taken on `book-excellence/join`). `CLAUDE.md` did not change on the branch.
 
 ## What 0.5.1 made wrong, or a decision since
 
@@ -30,7 +31,8 @@ No MD or L number clashed (the branch added L126 alone). `CLAUDE.md` did not cha
 
 ## Tasks, from the code
 
-Every check of `tasks.md` names a test, and all of them are in the tree (one check is a command).
+Every check of `tasks.md` names a test in the tree (one check is a command). Five (C87, C88, C89, C92, C107) had been the
+ESP32's and named nothing after it left: each now states its general half and names the test that holds it.
 
 | Phase | Done | Open |
 | --- | --- | --- |
@@ -79,7 +81,7 @@ Listings: `mcu-targets#2` (`boards.rs` names the ESP32; now `ChipDescription::GE
 GPIO4), `#9` and `mcu-time#11` (limits lines: the generic chip claims no limit), `#10` (`cargo +esp`, `espflash`), and the
 `piperine-mcu size ... --chip ESP32-WROOM-32E` line (now `size <elf> --limits <file>`, a file of `name`, `flash_bytes`,
 `ram_bytes` that the chip's author writes). Also chapter 41's paragraph on `ProvidesBreakInput` ("The support crate of the
-ESP32 does not give it [...]"). Their rows are `shown` under L126; the run of the example is still held, on the generic chip.
+ESP32 does not give it [...]"). Their rows are `shown` under L128; the run of the example is still held, on the generic chip.
 
 Sentences:
 - "By the end of this chapter you know how to lay out a project whose one firmware is built for the simulator and for a real chip, you have read a complete example, a bench supply on an ESP32, [...]"
@@ -95,6 +97,31 @@ Sentences:
 - "It reads the sections of the program as built for the chip and holds them against the limits of the module: 4 MB of flash and 520 kB of RAM."
 - "The exact number comes from piperine-mcu size on the real build." (holds with `--limits`)
 - "The ESP32 half.", "The support crate's chip side, [...]", "The numbers of the module.", "Some params of the ESP32 package are from its datasheet and some are provisional, [...]"
+
+### The memory table (chapters 39, 40, 42, 43, 44 of `docs/book/content.html`)
+
+**True now:** there is no estimate. A record of the stream `limits` is written only for a memory the chip's description
+limits, and holds `host` (bytes of this computer's build), `limit`, `resource` and `state` (`host bytes (debug|release)`,
+`not measured`, `no symbols`). The generic chip limits no memory, so a run on it writes no such record, and the output
+blocks of the generic chip no longer show one. The table of `piperine-mcu limits` has the columns instance, memory, host,
+limit, margin, state.
+
+Sentences:
+- ch. 39: "The four lines before the table are records of the stream `limits`, which every run with a firmware writes at its start: what the firmware takes of the chip's memory, as an estimate. Chapter 43 reads them. Skip them until then." (no such lines)
+- ch. 40: "(The extra `limits` line at 1.5 µs is the stack: it grew when the firmware first printed. Chapter 43.)"
+- ch. 42: "The four `limits` lines are written again, [...]" (after the watchdog reset)
+- ch. 43: "You have seen its lines at the head of every run of this part. These four are from the bench supply of chapter 44, on the description of a real module:" and the block under it (`supply_8_1_9`, with `estimated=0`)
+- ch. 43: "Each line is one memory: [...], the estimate for the chip (0 here: there is none yet, as the state says), and the chip's limit (0 where the description gives none). [...]"
+- ch. 43: the block `data-expected="not-run"` (the column `estimate`, "Estimates from the host's build")
+- ch. 43: "Read the first line of that table twice. These are **estimates**, and rough ones:", "To turn host bytes into chip bytes takes a factor per processor family, [...]", "Some limits are not estimates. [...]"
+- ch. 44: "**Memory.** The table of limits is an estimate from your computer's build, not calibrated for any chip. [...]"
+
+### The run of the bench supply (chapter 44)
+
+The test no longer runs 30 ms (447 s in release, see `step-cost.md`). It runs 3.5 ms with `--fast-step 1e-6` and holds
+that the output reaches 98 % of 6.4 V before 3 ms and stays within 2 % from 3.2 ms. The claims about the telemetry line, the
+transaction times of the sensor and the break input are no longer held by a run (their rows are `prose`); the chapter's
+command, `--stop 30e-3`, is unchanged and takes minutes.
 
 ## The new Book's 124 blocks against the joined code
 

@@ -21,7 +21,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run device**: `cargo test -p piperine-mcu --test device`
 **Run session**: `cargo test -p piperine-api --test session -- mcu_ cosim:: generic_mcu::`
 **Run std**: `cargo test -p piperine-language --test std`
-**Run esp32**: `cargo test -p piperine-embedded-esp32 --test description`
 **Run embassy**: `cargo test -p piperine-mcu-embassy --test embassy`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run book**: `cargo test -p piperine --test book`
@@ -1554,7 +1553,7 @@ T74 -> T75
 - [ ] the tests below are written, each failing when its claim is broken
 - [ ] the two binaries are a few lines each and call the same function
 
-**Tests**: `Run session`: `mcu_chip::the_bench_supply_regulates_and_reports`, `mcu_chip::the_bench_supply_builds_for_a_second_chip`
+**Tests**: `Run session`: `mcu_targets::the_chapter_bench_supply_run_prints_its_table`, `mcu_chip::the_bench_supply_builds_for_a_second_chip`
 **Gate**: lane
 
 **Commit**: `feat(examples): a bench supply for the simulator and the ESP32`
@@ -1621,7 +1620,7 @@ T74 -> T75
 - [ ] every estimate is marked as one, and says whether the library was built with optimisation
 - [ ] a library with no symbols says so and gives no number
 
-**Tests**: `Run session`: `mcu_chip::the_table_of_limits_marks_each_estimate`, `mcu_chip::a_constant_of_one_mebibyte_is_in_the_flash_estimate`, `mcu_chip::over_the_limit_warns_or_fails_as_asked`, `mcu_chip::a_count_or_a_rate_the_chip_lacks_is_refused`; `Run mculib`: `limits::tests::an_architecture_without_a_factor_is_not_calibrated`
+**Tests**: `Run session`: `mcu_chip::the_table_of_limits_holds_the_hosts_bytes_to_each_limit`, `mcu_chip::a_constant_of_one_mebibyte_is_in_the_flash_bytes`, `mcu_chip::over_the_limit_warns_or_fails_as_asked`, `mcu_chip::a_count_or_a_rate_the_chip_lacks_is_refused`; `Run mculib`: `limits::tests::an_architecture_without_a_factor_is_not_calibrated`
 **Gate**: lane
 
 **Commit**: `feat(mcu): a rough idea of whether the firmware fits`
@@ -2158,17 +2157,17 @@ Proof: run session | test mcu_modulators::a_buck_sampled_at_the_centre_holds_its
 **C85** - Under two counts, or a dead time over half a period, is a `ConfigError` naming the value. (PPW-06; T31)
 Proof: run device | test modulators::a_power_pwm_that_cannot_be_made_names_the_value ... ok
 
-**C86** - One unchanged library runs behind the simulator's binary and is what the ESP32's calls. (DUO-01; T59)
-Proof: run session | test mcu_chip::the_bench_supply_regulates_and_reports ... ok
+**C86** - One unchanged library runs behind the simulator's binary and type-checks against another chip. The ESP32 half left the repository (user, 2026-12-25). (DUO-01; T59)
+Proof: run book | test mcu_targets::the_chapter_bench_supply_run_prints_its_table ... ok
 
-**C87** - `Esp32` implements `Chip`, GPIO, I2C, UART, the one-shot ADC and the power PWM, on types of its own where `esp-hal` has no impl (read from the source, not built). (DUO-02; T58)
-Proof: run esp32 | test the_chip_half_implements_the_capabilities_it_claims ... ok
+**C87** - A chip other than the simulated one implements every capability trait on types of its own. The ESP32 half left the repository (user, 2026-12-25). (DUO-02; T58)
+Proof: run embedded | test a_second_chip_implements_every_capability ... ok
 
-**C88** - The description half builds on any host with no chip HAL in its graph, and the simulator runs a firmware with it. (DUO-03; T58)
-Proof: run esp32 | test the_description_half_has_no_chip_hal_in_its_graph ... ok
+**C88** - The crate that holds a chip's description depends on the `embedded-hal` family alone: no chip HAL is in its graph. The ESP32 half left the repository (user, 2026-12-25). (DUO-03; T58)
+Proof: run boundaries | test crate_boundaries::piperine_embedded_depends_on_the_embedded_hal_family_only ... ok
 
-**C89** - The Book gives the simulator's and the chip's command lines with the versions they were tried with. (DUO-04; T71)
-Proof: run book | test mcu_targets::the_two_command_lines_are_in_the_chapter ... ok
+**C89** - The Book gives the simulator's command lines of the example. The ESP32 half left the repository (user, 2026-12-25). (DUO-04; T71)
+Proof: run book | test mcu_targets::the_command_lines_of_the_example_are_in_the_chapter ... ok
 
 **C90** - The same library type-checks against a second chip type that is not `Simulated`. (DUO-05; T59)
 Proof: run session | test mcu_chip::the_bench_supply_builds_for_a_second_chip ... ok
@@ -2176,8 +2175,8 @@ Proof: run session | test mcu_chip::the_bench_supply_builds_for_a_second_chip ..
 **C91** - A chip is one constant: pins with bank and functions, counts, clocks, limits, costs. (PIN-01; T56)
 Proof: run embedded | test the_generic_description_is_a_constant ... ok
 
-**C92** - The generic description and the ESP32's exist, the second naming its datasheet and revision. (PIN-02; T57)
-Proof: run esp32 | test the_module_names_its_datasheet_and_its_pins ... ok
+**C92** - The generic description is a constant a firmware reads. The ESP32 half left the repository (user, 2026-12-25). (PIN-02; T57)
+Proof: run embedded | test the_generic_description_is_a_constant ... ok
 
 **C93** - A wiring constant whose pin lacks the function stops the build at its line. (PIN-03; T56)
 Proof: run embedded | test refused_build::a_pin_without_the_function_stops_the_build_at_its_line ... ok
@@ -2191,17 +2190,17 @@ Proof: run std | test mcu::the_fields_of_a_package_are_the_pins_of_its_descripti
 **C96** - Each count or width that differs from the description refuses the run before its first step, by name. (PIN-06; T16)
 Proof: run session | test mcu_kernel::a_chip_that_differs_from_the_description_is_refused_by_name ... ok
 
-**C97** - After a run the host prints flash and RAM, estimate, limit and margin, each marked an estimate. (LIM-01; T62)
-Proof: run session | test mcu_chip::the_table_of_limits_marks_each_estimate ... ok
+**C97** - After a run the host prints, for each memory the chip limits, the host's bytes, the limit and the margin. No estimate is made: no factor was ever fitted (2027-01-02). (LIM-01; T62)
+Proof: run session | test mcu_chip::the_table_of_limits_holds_the_hosts_bytes_to_each_limit ... ok
 
 **C98** - Flash counts the firmware's own code and constants and RAM its statics, stack mark and heap peak. (LIM-02; T62)
-Proof: run session | test mcu_chip::a_constant_of_one_mebibyte_is_in_the_flash_estimate ... ok
+Proof: run session | test mcu_chip::a_constant_of_one_mebibyte_is_in_the_flash_bytes ... ok
 
 **C99** - Over the limit is a warning, and with `enforce_limits` a failure. (LIM-03; T62)
 Proof: run session | test mcu_chip::over_the_limit_warns_or_fails_as_asked ... ok
 
-**C100** - An architecture with no factor prints `not calibrated` and the raw numbers. (LIM-04; T62)
-Proof: run mculib | test limits::tests::an_architecture_without_a_factor_is_not_calibrated ... ok
+**C100** - A record is written for a memory the chip limits and for no other, and says that its bytes are the host's. (LIM-04; T62)
+Proof: run mculib | test limits::tests::a_record_is_the_hosts_bytes_against_a_limit_the_chip_gives ... ok
 
 **C101** - The section sizes of the real target's ELF are compared with the chip's limits. (LIM-05; T63)
 Proof: run mculib | test command::size::tests::the_sections_of_an_elf_are_held_to_the_limits ... ok
@@ -2221,8 +2220,8 @@ Proof: run embedded | test every_jumper_of_the_jig_is_documented ... ok
 **C106** - A chip's electrical side is one MSL module over `Mcu`: two of them give one blink two high levels and two rise times. (CHIP-01; T24)
 Proof: run session | test mcu_pins::one_blink_on_two_chips_has_the_levels_and_edges_of_each ... ok
 
-**C107** - Both packages exist in MSL with the numbers of the datasheet named in the doc comment. (CHIP-02; T57)
-Proof: run session | test mcu_chip::both_packages_run_the_same_blink ... ok
+**C107** - Two sets of pads of the generic package run one blink. The ESP32 half left the repository (user, 2026-12-25). (CHIP-02; T57)
+Proof: run session | test mcu_chip::two_sets_of_pads_run_the_same_blink ... ok
 
 **C108** - A firmware that uses more pads than the description has fails naming the pad. (CHIP-03; T24)
 Proof: run session | test mcu_pins::a_pad_past_the_description_fails_by_name ... ok
