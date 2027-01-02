@@ -7,7 +7,7 @@ then the targets that hold most of the named tests were run one by one. One row 
 "Proven" means: the named test exists and was read, asserts the value or the code of the criterion, and calls what only this feature gives, so it
 fails without it. Where a row says the test was not run again here, the verdict rests on reading it.
 
-**Result**: 75 of 75 checks proven (5 of them by a test read and not run again here), 0 unproven, 0 partly, 0 missing, 0 overtaken.
+**Result**: 75 of 75 checks proven (4 of them by a test read and not run again here), 0 unproven, 0 partly, 0 missing, 0 overtaken.
 
 ## What was tried by hand
 
@@ -44,7 +44,7 @@ No silent fault was found.
 | C11 | A node force and its release are time points and jumps. (HIII-02, AC 11) | proven | `force::a_node_force_is_a_time_point_and_a_jump` |
 | C12 | The source of a node that is not forced carries no current. (HIII-02, AC 12) | proven | `node_force::a_released_node_carries_no_current` |
 | C13 | A force that closes a loop of potentials is `E0503` naming the node. (HIII-02, AC 13) | proven | `force::a_force_across_a_source_is_e0503` |
-| C14 | A design with no forceable node prints the bytes it printed. (HIII-02, AC 14) | proven | `every_twin_prints_the_bytes_it_printed_before_the_long_run`; named test read, not run again here |
+| C14 | A design with no forceable node prints the bytes it printed. (HIII-02, AC 14) | proven | `every_twin_prints_the_bytes_it_printed_before_the_long_run`; the released binary prints the recorded bytes of all 26 twins, compared by hand |
 | C15 | A force of a node not named is `P0013` naming `forceable`. (HIII-04, AC 15) | proven | `force::a_node_not_named_is_p0013` |
 | C16 | `gnd` is `P0010` and an unknown node `E0801` in `forceable`. (HIII-04, AC 16) | proven | `force::ground_and_unknown_nodes_are_not_forceable` |
 | C17 | `run_until` stops at the first instant a wait fires and gives index, time and microstep. (HIII-05, AC 17) | proven | `sequencing::a_run_stops_at_the_first_wait` |
@@ -101,7 +101,7 @@ No silent fault was found.
 | C68 | Python has the same calls and stops at the same bits. (HIII-18, AC 68) | proven | `test_a_crossing_stops_where_the_rust_host_stops` |
 | C69 | Ctrl-C raises `KeyboardInterrupt` and the run can go on. (HIII-18, AC 69) | proven | `test_an_interrupt_leaves_a_run_that_goes_on` |
 | C70 | A sink that calls its session gets `HostError`. (HIII-18, AC 70) | proven | `test_a_sink_that_calls_the_session_is_refused` |
-| C71 | S1 is within every limit of SPEC §10. (HIII-14, AC 71) | proven | `startup::the_start_up_is_within_the_limits_of_s1`; named test read, not run again here |
+| C71 | S1 is within every limit of SPEC §10. (HIII-14, AC 71) | proven | `startup::the_start_up_is_within_the_limits_of_s1`; test read, not run again here: it takes 20 to 30 minutes |
 | C72 | The sequence runs on a small design by default. (HIII-14, AC 72) | proven | `mode_sequence::a_small_start_up_is_sequenced_by_the_host`; named test read, not run again here |
 | C73 | The specification holds the three answers and the codes, and no `await` sketch. (HIII-15, AC 73) | proven | the command of the check, exits 0 |
 | C74 | `GAPS.md` lists nothing this feature delivered. (HIII-15, AC 74) | proven | the command of the check, exits 0 |
