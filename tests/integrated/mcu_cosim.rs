@@ -91,10 +91,12 @@ impl ReaderRun {
         }
     }
 
-    /// Each record's tick and text, after checking it is a `serial` record of `Top.mcu.core` with the one field `text`.
+    /// The tick and text of each record but the memory limits of the run (stream `limits`), after checking it is a `serial`
+    /// record of `Top.mcu.core` with the one field `text`.
     fn lines(&self) -> Vec<(i64, String)> {
         self.records
             .iter()
+            .filter(|record| record.stream != "limits")
             .map(|record| {
                 assert_eq!((record.instance.as_str(), record.stream.as_str()), ("Top.mcu.core", "serial"), "{record:?}");
                 match record.fields.as_slice() {

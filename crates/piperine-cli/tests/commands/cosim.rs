@@ -26,14 +26,15 @@ impl CosimRun {
         CosimRun::record_lines_of(&source, stop)
     }
 
-    /// The record lines of `piperine run` of a transient to `stop` of the design `source`, after checking the run exits 0.
+    /// The record lines of `piperine run` of a transient to `stop` of the design `source`, but those of the memory limits
+    /// (stream `limits`), after checking the run exits 0.
     fn record_lines_of(source: &str, stop: &str) -> Vec<String> {
         let directory = tempfile::tempdir().expect("a directory for the design");
         std::fs::write(directory.path().join("top.msl"), source).expect("the design is written");
         let args = ["run", "top.msl", "--top", "Top", "--analysis", "transient", "--stop", stop];
         let out = PiperineProcess::piperine_cached(directory.path(), CompileCache::shared().path(), &args);
         let stdout = PiperineProcess::stdout_of(&out);
-        stdout.lines().filter(|line| line.starts_with('@')).map(str::to_string).collect()
+        stdout.lines().filter(|line| line.starts_with('@') && !line.contains(".core limits ")).map(str::to_string).collect()
     }
 }
 
