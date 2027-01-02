@@ -12,7 +12,7 @@ class _Fourier:
     @staticmethod
     def of(
         table: "_Table", signal: str, fundamental: float, harmonics: int
-    ) -> tuple[str, list[tuple[int, float, float, float, float, float]], float, float, float]: ...
+    ) -> tuple[str, list[tuple[int, float, float, float, float, float]], float, float, float, str | None]: ...
 
 class _Checked:
     """What a passing check covered."""
