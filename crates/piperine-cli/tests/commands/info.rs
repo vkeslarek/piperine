@@ -119,6 +119,9 @@ fn info_prints_an_empty_opvars_table() {
 /// `own` binds `g`, `both` binds nothing.
 const LIVE_DEFAULTS: &str = "module R(a: Electrical) {\n    r: f64 = 2.0 where r > 0.0;\n    g: f64 = 1.0 / r where g < 10.0;\n    g2: f64 = 2.0 * g;\n}\nanalog for R { i(a, gnd) +> v(a, gnd) * g2; }\n\nmodule Top() {\n    k: f64 = 4.0;\n    signal x: Electrical;\n    let fed = R(x) { r: k };\n    let own = R(x) { g: 0.25 };\n    let both = R(x);\n}\nanalog for Top { i(x, gnd) +> -1.0; }\n";
 
+/// A struct whose parts follow `r`; `g` weighs `p.b` by ten.
+const PARTS_OF_A_DEFAULT: &str = "struct P { a: f64, b: f64 }\nmodule R(a: Electrical) {\n    r: f64 = 2.0;\n    p: P = P { a: r, b: 2.0 * r };\n    g: f64 = p.a + 10.0 * p.b;\n}\nanalog for R { i(a, gnd) +> v(a, gnd) * g; }\nmodule Top() { signal x: Electrical; let u = R(x); }\nanalog for Top { i(x, gnd) +> -1.0; }\n";
+
 #[test]
 fn info_of_a_live_default_prints_no_structural_param() {
     // LPD-01 AC 2: no default of the design is fixed at elaboration, so no param it reads is structural
@@ -146,4 +149,11 @@ fn run_of_a_live_default_recomputes_it_from_the_param_flag() {
     let row = |signal: &str| PiperineProcess::cells(stdout.lines().find(|line| line.starts_with(signal)).unwrap_or_else(|| panic!("no {signal} row in\n{stdout}")));
     assert_eq!(row("Top.x"), ["Top.x", "6.666667e-1"], "{stdout}");
     assert_eq!(row("Top.both.g2"), ["Top.both.g2", "5.000000e-1"], "{stdout}");
+    // LPD-04: a part given with the param its default reads is that part alone, in either order: `p.b` follows `r = 5.5`
+    std::fs::write(dir.path().join("parts.msl"), PARTS_OF_A_DEFAULT).expect("bench");
+    for (first, second) in [("u.r=5.5", "u.p.a=7.0"), ("u.p.a=7.0", "u.r=5.5")] {
+        let args = ["run", "parts.msl", "--top", "Top", "--analysis", "op", "--print", "u.g", "--param", first, "--param", second];
+        let stdout = PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(dir.path(), cache.path(), &args));
+        assert!(stdout.contains("1.170000e2"), "{first} then {second}: {stdout}");
+    }
 }

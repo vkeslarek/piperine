@@ -420,3 +420,123 @@ fn a_composite_default_is_recomputed_whole() {
     assert_ne!(LiveReading::param(&set, "Top.u.taps"), LiveReading::param(&elaborated, "Top.u.taps"));
     LiveReading::volts(LiveReading::signal(&LiveSession::run(&mut set), "Top.x"), 4.0 / 3.0, "v(x)");
 }
+
+/// A module whose composite defaults follow `r`: a struct with a struct in it, an array, and an `Option` that holds a value
+/// above 1. `g` weighs each part by a power of ten, so that it names which part is stale.
+struct Composed;
+
+impl Composed {
+    /// The design with `r`, `p` and `t` written as given; `w` takes its own `r`, `u` the top's `k`.
+    fn source(r: &str, p: &str, t: &str) -> String {
+        format!(
+            "struct Q {{ c: f64, d: f64 }}\nstruct P {{ a: f64, q: Q }}\nmodule R(a: Electrical) {{\n    r: f64 = {r};\n    p: P = {p};\n    t: [f64; 2] = {t};\n    \
+             o: f64? = if r > 1.0 {{ Some(r) }} else {{ None }};\n    \
+             g: f64 = p.a + 10.0 * p.q.c + 100.0 * p.q.d + 1000.0 * t[0] + 10000.0 * t[1] + 100000.0 * o.unwrap_or(0.0);\n}}\n\
+             analog for R {{ i(a, gnd) +> v(a, gnd) * g; }}\n\
+             module Top() {{\n    k: f64 = 2.0;\n    signal x: Electrical;\n    let w = R(x);\n    let u = R(x) {{ r: k }};\n}}\nanalog for Top {{ i(x, gnd) +> -1.0; }}\n"
+        )
+    }
+
+    fn written() -> String {
+        Composed::source("2.0", "P { a: r, q: Q { c: 2.0 * r, d: 3.0 * r } }", "[r, 2.0 * r]")
+    }
+
+    /// `g` of the parts `[a, c, d, t0, t1, o]`.
+    fn g(parts: [f64; 6]) -> f64 {
+        parts.iter().zip([1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0]).map(|(part, weight)| part * weight).sum()
+    }
+
+    /// `g` with no part given.
+    fn following(r: f64) -> f64 {
+        Composed::g([r, 2.0 * r, 3.0 * r, r, 2.0 * r, if r > 1.0 { r } else { 0.0 }])
+    }
+
+    fn open(params: &[(&str, f64)]) -> Session {
+        let params = params.iter().map(|(path, value)| (path.to_string(), HostValue::Real(*value))).collect();
+        LiveSession::open(&Composed::written(), RequestOverrides { params, ..LiveSession::op(&["x"]) })
+    }
+
+    fn holds(session: &Session, path: &str, expected: f64, what: &str) {
+        assert_eq!(LiveReading::param(session, path), TableCell::Real(expected), "{what}");
+    }
+}
+
+#[test]
+fn a_part_given_is_that_part_alone_in_one_write_and_across_writes() {
+    // `r = 5.5` with one part given, every other part following it
+    let r = 5.5;
+    let cases: [(&str, f64, [f64; 6]); 3] = [
+        ("p.a", 7.0, [7.0, 11.0, 16.5, 5.5, 11.0, 5.5]),
+        ("p.q.c", 7.0, [5.5, 7.0, 16.5, 5.5, 11.0, 5.5]),
+        ("t[1]", 7.0, [5.5, 11.0, 16.5, 5.5, 7.0, 5.5]),
+    ];
+    for (leaf, value, parts) in cases {
+        let (part, wanted) = (format!("Top.w.{leaf}"), Composed::g(parts));
+        // one write, in either order, is the source with the values written in
+        Composed::holds(&Composed::open(&[("Top.w.r", r), (&part, value)]), "Top.w.g", wanted, leaf);
+        Composed::holds(&Composed::open(&[(&part, value), ("Top.w.r", r)]), "Top.w.g", wanted, leaf);
+        // separate writes, in either order, and `r` moved again later
+        let mut session = Composed::open(&[]);
+        LiveSession::set(&mut session, &part, value);
+        LiveSession::set(&mut session, "Top.w.r", r);
+        Composed::holds(&session, "Top.w.g", wanted, leaf);
+        let mut session = Composed::open(&[]);
+        LiveSession::set(&mut session, "Top.w.r", r);
+        LiveSession::set(&mut session, &part, value);
+        Composed::holds(&session, "Top.w.g", wanted, leaf);
+        LiveSession::set(&mut session, "Top.w.r", 2.0);
+        LiveSession::set(&mut session, "Top.w.r", r);
+        Composed::holds(&session, "Top.w.g", wanted, leaf);
+    }
+    let written = Composed::source("5.5", "P { a: 7.0, q: Q { c: 2.0 * r, d: 3.0 * r } }", "[r, 2.0 * r]");
+    let written = LiveSession::open(&written, LiveSession::op(&["x"]));
+    Composed::holds(&written, "Top.w.g", Composed::g([7.0, 11.0, 16.5, 5.5, 11.0, 5.5]), "the source with the values written in");
+    // through the parent's param, and two parts of one param
+    let mut session = Composed::open(&[("Top.u.p.a", 7.0), ("Top.k", r)]);
+    Composed::holds(&session, "Top.u.g", Composed::g([7.0, 11.0, 16.5, 5.5, 11.0, 5.5]), "through the parent");
+    LiveSession::set(&mut session, "Top.u.p.q.d", 8.0);
+    LiveSession::set(&mut session, "Top.k", 3.0);
+    Composed::holds(&session, "Top.u.g", Composed::g([7.0, 6.0, 8.0, 3.0, 6.0, 3.0]), "two parts, then the parent");
+}
+
+#[test]
+fn a_part_of_a_variant_stands_while_the_value_holds_it() {
+    let mut session = Composed::open(&[("Top.w.o.Some.0", 7.0)]);
+    Composed::holds(&session, "Top.w.g", Composed::g([2.0, 4.0, 6.0, 2.0, 4.0, 7.0]), "given");
+    LiveSession::set(&mut session, "Top.w.r", 0.5);
+    Composed::holds(&session, "Top.w.g", Composed::following(0.5), "`None` holds no payload");
+    LiveSession::set(&mut session, "Top.w.r", 3.0);
+    Composed::holds(&session, "Top.w.g", Composed::g([3.0, 6.0, 9.0, 3.0, 6.0, 7.0]), "`Some` again holds the part");
+}
+
+#[test]
+fn a_whole_param_given_after_a_part_stops_following() {
+    // an `Option` is the one composite a text gives whole
+    let mut session = Composed::open(&[("Top.w.o.Some.0", 7.0)]);
+    session.set("Top.w.o", HostValue::Text("Some(9.0)".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    LiveSession::set(&mut session, "Top.w.r", 5.5);
+    Composed::holds(&session, "Top.w.g", Composed::g([5.5, 11.0, 16.5, 5.5, 11.0, 9.0]), "the whole `Option` is the host's");
+}
+
+#[test]
+fn a_part_is_kept_by_a_timed_set_a_sweep_and_a_batch() {
+    let print = ["Top.w.g"];
+    let params = vec![("Top.w.p.a".to_string(), HostValue::Real(7.0))];
+    let wanted = [2.0, 5.5].map(|r| Composed::g([7.0, 2.0 * r, 3.0 * r, r, 2.0 * r, r]));
+    // a timed set of `r`
+    let mut session = LiveSession::open(&Composed::written(), RequestOverrides { params: params.clone(), ..LiveSession::transient(&print) });
+    session.set("Top.w.r", HostValue::Real(5.5), At::Time(1.5e-6)).unwrap_or_else(|f| panic!("{f}"));
+    let table = LiveSession::run(&mut session);
+    assert_eq!(LiveReading::column(&table, 1), [wanted[0], wanted[0], wanted[1], wanted[1]]);
+    // a `dc` sweep of `r`
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.w.r".into()), from: Some(2.0), to: Some(5.5), step: Some(3.5), params: params.clone(), ..LiveSession::op(&print) };
+    let table = LiveSession::run(&mut LiveSession::open(&Composed::written(), sweep));
+    assert_eq!(LiveReading::column(&table, 1), wanted);
+    // a batch, as Monte Carlo and the optimizer give their points
+    let (_dir, project) = LiveSession::project(&Composed::written());
+    let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), params, ..LiveSession::op(&print) }).unwrap_or_else(|f| panic!("{f}"));
+    let design = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let batch = Sweep { axes: vec![SweepAxis::Values { param: "Top.w.r".into(), values: vec![HostValue::Real(5.5)] }] };
+    let table = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(LiveReading::real(&table.rows[0][2]), wanted[1]);
+}

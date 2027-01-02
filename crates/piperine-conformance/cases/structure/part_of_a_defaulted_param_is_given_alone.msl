@@ -1,0 +1,11 @@
+//! items: 8.1.23, 23.1/6
+//! expect: run op top=Top print=x set:Top.u.r=5.5 set:Top.u.p.a=7.0
+//! row: 8.1.23: value at Top.x is 0.008547008547008548 within DC_VOLTAGE
+//! row: 23.1/6: value at Top.x is 0.008547008547008548 within DC_VOLTAGE
+
+// `p.a` given is that part alone: `p.b` follows `r = 5.5`, so the conductance is 7 + 10 * 11 = 117 S.
+struct P { a: f64, b: f64 }
+module R(a: Electrical) { r: f64 = 2.0; p: P = P { a: r, b: 2.0 * r }; g: f64 = p.a + 10.0 * p.b; }
+analog for R { i(a, gnd) +> v(a, gnd) * g; }
+module Top() { signal x: Electrical; let u = R(x); }
+analog for Top { i(x, gnd) +> -1.0; }

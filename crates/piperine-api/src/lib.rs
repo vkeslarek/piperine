@@ -44,6 +44,7 @@
 //! - [`csv_table`], [`json_record`], [`render_number`], [`table_file`], [`record_file`]: the layouts of a table as CSV and of a record as
 //!   JSON Lines, the one text of a cell, and the two files a run writes as it goes.
 //! - [`leaf_encoding`]: the bytes one leaf of a composite pin holds for a value a host gives it.
+//! - `given_part`: a part of a composite param a host gave, kept over the default the other parts follow.
 //! - [`metadata`], [`noise`], [`recorder`], [`prelude`]: what a design declares, what a noise run names, the rows of a transient
 //!   as it runs, and the names a host imports.
 //!
@@ -59,6 +60,7 @@ pub mod compiled_design;
 pub mod composite;
 mod csv_table;
 mod external_records;
+mod given_part;
 pub mod failure;
 pub mod fourier;
 pub mod fusion;
@@ -141,6 +143,7 @@ pub use settings::Settings;
 pub use source::NodeSource;
 pub use statistics::{FastPoints, FastReport, TransientStatistics};
 pub use param_text::ParamText;
+pub use given_part::GivenPart;
 pub use params::{Changed, Derive, Params};
 pub use piperine_solver::prelude::{CrossDirection, ParamValue};
 pub use piperine_solver::protocol::SideAnalysisKind;

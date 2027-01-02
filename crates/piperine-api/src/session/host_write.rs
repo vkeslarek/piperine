@@ -6,6 +6,7 @@ use piperine_plan::DeriveSource;
 use piperine_solver::prelude::{ParamWrite, WriteRefusal};
 
 use crate::failure::Failure;
+use crate::given_part::GivenPart;
 use crate::params::{Changed, Derive, Params};
 use crate::pins::PinPins;
 
@@ -80,6 +81,14 @@ impl HostWrite {
         self.working.apply(std::slice::from_ref(&change));
         match self.given.iter_mut().find(|(_, _, held)| held.instance == change.instance && held.param == change.param) {
             Some(held) => {
+                // parts add up; a param given whole, earlier or now, stays given whole
+                if !change.parts.is_empty() && !held.2.derived {
+                    let mut parts = held.2.parts.clone();
+                    if !parts.is_empty() {
+                        GivenPart::merge(&mut parts, &change.parts);
+                    }
+                    change.parts = parts;
+                }
                 change.old = held.2.old;
                 change.old_bytes = held.2.old_bytes.clone();
                 *held = (label, shown, change);
@@ -185,7 +194,7 @@ impl HostWrite {
             return true;
         }
         let Some(binding) = table.plan().deriving(instance, param) else { return false };
-        if binding.source == DeriveSource::Default && (!table.holds_default(instance, param) || given.iter().any(|(_, _, held)| held.instance == instance && held.param == param)) {
+        if binding.source == DeriveSource::Default && (!table.holds_default(instance, param) || given.iter().any(|(_, _, held)| held.instance == instance && held.param == param && held.parts.is_empty())) {
             return false;
         }
         binding.reads.iter().any(|read| HostWrite::reaches(table, given, from, &binding.parent, read))

@@ -84,7 +84,7 @@ impl LeafEncoding<'_> {
     }
 
     /// The bytes the leaf takes: its element's width times the elements the field holds.
-    fn width(&self) -> usize {
+    pub(crate) fn width(&self) -> usize {
         let element = match self.leaf.leaf {
             leaf::BOOL | leaf::U8 | leaf::I8 => 1,
             leaf::U16 | leaf::I16 => 2,

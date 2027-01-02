@@ -235,7 +235,7 @@ argument, a generation range or condition, an array length, a param default and 
   or a struct, a tuple, an array or an `Option` of these, or a function type (§1.2.10); any other (a node, a carrier, an event, a range, an
   iterator, a composite that holds a function type) is `E0180`. A param whose type holds a `str` or a module in any part, and one of a
   function type, is an elaboration value like a `str` param (§8.1.19).
-- **§8.1.16** A default is an expression over constants, const generics and earlier params (stage `param`; Appendix B.2.1, row 7); reading the param itself or a later one is `E0321`. A param that nothing binds (§8.1.17) *holds its default*: its value is the default over the values its earlier params hold in that instance, and it is recomputed when a host `set` changes one of them (§8.1.23). The default of a param fixed at elaboration is folded then, and the params it reads are structural (§8.1.2). (PARA REVISÃO, live-param-defaults, 2026-12-24)
+- **§8.1.16** A default is an expression over constants, const generics and earlier params (stage `param`; Appendix B.2.1, row 7); reading the param itself or a later one is `E0321`. A param that nothing binds (§8.1.17) *holds its default*: its value is the default over the values its earlier params hold in that instance, and it is recomputed when a host `set` changes one of them (§8.1.23). The default of a param fixed at elaboration is folded then, and the params it reads are structural (§8.1.2); that holds of a param structural by its variant alone, whose default is folded whole (`w` of `p: f64? = Some(w)`). (PARA REVISÃO, live-param-defaults, 2026-12-24)
 - **§8.1.17** A param with no default is **required**, except a param whose type implements
   `Omittable` (§3.2.2), which is `Omittable::omitted()` when nothing binds it: `None` for `T?` and
   for `Option<T>`. Every instance and every template **MUST** bind a required param (`E0319`). For
@@ -289,6 +289,12 @@ argument, a generation range or condition, an array length, a param default and 
 - **§8.1.23** When a host `set` changes a param, every value bound from it (§8.1.19) and every param that holds a default reading it (§8.1.16) is recomputed, an instance before its children and a param before the later ones of its instance, and every dependent `where` is checked again. (PARA REVISÃO, live-param-defaults, 2026-12-24) A `set` that violates a `where` is refused (§23).
   Params given together (those of one run request, or of one point of a batch) are written together:
   each `where` is checked once, on the values they leave (§23.1 rule 6).
+  A part of a composite param the host gives (a field, an element, the payload of a variant, at any depth) is that part
+  alone: the other parts keep following the default the param holds, and the part stays given when a param the default
+  reads changes later. The values of one write are all put in place first and what follows them is recomputed once, after
+  them, with the parts given kept, so their order changes nothing. A part of a variant the value does not hold is kept
+  aside and stands again when the value holds that variant. A param given whole follows its default no longer. (PARA REVISÃO,
+  live-param-defaults, 2027-01-02)
 - **§8.1.24** A host `set` of a structural param during a run is refused. The host re-elaborates. Of a param whose variant
   alone is structural (§8.1.2), a `set` that keeps the variant is a `set` of a value and is taken; one that changes it
   (a value for a param that was not given, `None` for one that was) is refused as a `set` of a structural param.

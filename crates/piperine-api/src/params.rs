@@ -18,6 +18,7 @@ use piperine_transpile::Compiled;
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
+use crate::given_part::GivenPart;
 use crate::host_value::HostValue;
 use crate::leaf_encoding::LeafEncoding;
 use crate::number_cell::NumberCell;
@@ -99,6 +100,9 @@ pub struct Changed {
     pub value: f64,
     /// Whether the param was recomputed from another (not the one the host set).
     pub derived: bool,
+    /// The leaves the host gave, when it gave parts of a composite param and not the whole of it: the rest of the param
+    /// keeps following the default it holds (§23.1 rule 6). Empty for a param given whole.
+    pub parts: Vec<GivenPart>,
     /// The bytes a composite param holds after the change, when it is one (§8.1.23: a param bound from another follows it); `value` is
     /// then unused.
     pub bytes: Option<Vec<u8>>,
@@ -170,6 +174,9 @@ pub struct Params {
     /// The params a `set` of the host wrote since elaboration, by `(instance, param)`: their origin is the host (§21 rule 11), and
     /// none of them holds its default any more (§8.1.17).
     host_set: std::collections::BTreeSet<(String, String)>,
+    /// The leaves a `set` of the host wrote of a composite param it did not give whole, by `(instance, param)`: a default
+    /// recomputed keeps them.
+    parts: std::collections::BTreeMap<(String, String), Vec<GivenPart>>,
 }
 
 /// The values of one instance's params.
@@ -334,6 +341,8 @@ pub struct LeafChange {
     pub old: Vec<u8>,
     /// The bytes of the param after.
     pub bytes: Vec<u8>,
+    /// The leaf alone, as the host gave it.
+    pub part: GivenPart,
 }
 
 impl LeafChange {
@@ -398,7 +407,7 @@ impl Params {
             .collect();
         let mut by_path: Vec<u32> = (0..instances.len() as u32).collect();
         by_path.sort_by(|a, b| instances[*a as usize].path.cmp(&instances[*b as usize].path));
-        Params { plan, instances, by_path: by_path.into(), exact: BTreeMap::new(), host_set: std::collections::BTreeSet::new() }
+        Params { plan, instances, by_path: by_path.into(), exact: BTreeMap::new(), host_set: std::collections::BTreeSet::new(), parts: BTreeMap::new() }
     }
 
     /// The `f64` a param of `value_type` given `given` holds; NaN for one no number stands for.
@@ -454,7 +463,7 @@ impl Params {
         let value = if held.is_some() { f64::NAN } else { self.get(instance, param)? };
         let value_type = self.type_of(instance, param);
         let bytes = held.unwrap_or_else(|| PinBytes::encode(&value_type, value, self.exact_integer(instance, param), self.width_of(instance, param)));
-        Some(Changed { instance: instance.to_string(), param: param.to_string(), value_type, old: value, value, derived: true, bytes: Some(bytes.clone()), old_bytes: Some(bytes), text: None })
+        Some(Changed { instance: instance.to_string(), param: param.to_string(), value_type, old: value, value, derived: true, parts: Vec::new(), bytes: Some(bytes.clone()), old_bytes: Some(bytes), text: None })
     }
 
     /// The leaves of the composite param `param` of `instance`, as the layout names them; `None`
@@ -503,7 +512,8 @@ impl Params {
         let mut bytes = held.to_vec();
         let at = found.offset as usize;
         bytes[at..at + encoded.len()].copy_from_slice(&encoded);
-        Ok(LeafChange { instance: instance.to_string(), param: param.to_string(), leaf: leaf.to_string(), old: held.to_vec(), bytes })
+        let part = GivenPart { leaf: leaf.to_string(), offset: at, bytes: encoded };
+        Ok(LeafChange { instance: instance.to_string(), param: param.to_string(), leaf: leaf.to_string(), old: held.to_vec(), bytes, part })
     }
 
     /// Takes `change` into the table.
@@ -513,7 +523,7 @@ impl Params {
         {
             Arc::make_mut(slot).composites[at] = change.bytes.clone();
         }
-        self.host_set.insert((change.instance.clone(), change.param.clone()));
+        GivenPart::merge(self.parts.entry((change.instance.clone(), change.param.clone())).or_default(), std::slice::from_ref(&change.part));
     }
 
     /// Whether the table alone takes a `set` of a param no device pin holds: others derive from it (they are
@@ -615,7 +625,7 @@ impl Params {
             return self.given_integer(instance, param, value as i128);
         }
         let old = self.get(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
-        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value, derived: false, bytes: None, old_bytes: None, text: None })
+        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value, derived: false, parts: Vec::new(), bytes: None, old_bytes: None, text: None })
     }
 
     /// [`Params::given_number`] for an integer, held exactly: the pin gets its own bytes and what a placement derives from it is
@@ -625,7 +635,7 @@ impl Params {
         let old = self.get(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
         let ty = self.type_of(instance, param);
         let width = self.width_of(instance, param);
-        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value: value as f64, derived: false, bytes: Some(value.to_le_bytes()[..width].to_vec()), old_bytes: None, text: Some(value.to_string()) })
+        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value: value as f64, derived: false, parts: Vec::new(), bytes: Some(value.to_le_bytes()[..width].to_vec()), old_bytes: None, text: Some(value.to_string()) })
     }
 
     /// The change of writing `bytes` to the composite param `param` of `instance`.
@@ -637,7 +647,7 @@ impl Params {
             return Err(Failure::Host { code: "E0802", message: format!("`{instance}.{param}` refuses the value {shown}: it is {} bytes, and the param holds {}", bytes.len(), held.len()) });
         }
         let ty = self.type_of(instance, param);
-        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) })
+        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, parts: Vec::new(), bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) })
     }
 
     /// The change writing the exact `bytes` of a param of a number width (`shown` is the text the host gave).
@@ -645,7 +655,7 @@ impl Params {
         self.refuse_derived(instance, param)?;
         let old = self.exact_bytes(instance, param).map(<[u8]>::to_vec);
         let ty = self.type_of(instance, param);
-        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) })
+        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, parts: Vec::new(), bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) })
     }
 
     /// The refusal of a write of the `str` param `label`: a param of an elaboration-value type is fixed at elaboration (§23.1
@@ -675,7 +685,9 @@ impl Params {
     /// before it, stays as given.
     pub(crate) fn changes_together(&self, given: Vec<Changed>, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
         let mut changes = given;
-        if changes.iter().all(|change| self.plan.readers(&change.instance, &change.param).is_empty()) {
+        // a param that holds its default and is given a part is composed again: a part given earlier may stand again
+        let held: Vec<usize> = changes.iter().filter(|change| !change.parts.is_empty()).filter_map(|change| self.plan.default_position(&change.instance, &change.param)).collect();
+        if held.is_empty() && changes.iter().all(|change| self.plan.readers(&change.instance, &change.param).is_empty()) {
             return Ok(changes);
         }
         let labels = changes.iter().map(Changed::label).collect::<Vec<_>>().join("`, `");
@@ -684,22 +696,38 @@ impl Params {
         // only what reads a changed param is visited, in plan order: a binding that a recomputed param makes due stands
         // after the one that gave it, and one nothing makes due costs nothing
         let mut due: BTreeSet<usize> = changes.iter().flat_map(|change| self.plan.readers(&change.instance, &change.param)).copied().collect();
+        due.extend(held);
         while let Some(position) = due.pop_first() {
             let Some(binding) = self.plan.bindings().get(position) else { continue };
             // `working` took what this write gives, so its host-given params are those of the session and of the write
-            if binding.source == DeriveSource::Default && working.is_host_set(&binding.child, &binding.param) {
+            if binding.source == DeriveSource::Default && working.is_given_whole(&binding.child, &binding.param) {
                 continue;
             }
             let inputs = working.parent_bytes(&binding.parent)?;
             let derived = derive.derive(binding.function_index, &inputs, working.width_of(&binding.child, &binding.param)).map_err(|reason| Failure::Host { code: "E0802", message: format!("`{}.{}` cannot be recomputed after `{labels}`: {reason}", binding.child, binding.param) })?;
-            let change = working.derived(binding, derived);
+            let change = working.derived(binding, working.with_parts(binding, derived));
             if change.bytes != change.old_bytes {
                 working.apply(std::slice::from_ref(&change));
                 due.extend(self.plan.readers(&change.instance, &change.param));
-                changes.push(change);
+                // a param the write gave parts of is written once, as the default and the parts make it
+                match changes.iter_mut().find(|given| !given.derived && given.instance == change.instance && given.param == change.param) {
+                    Some(given) => given.bytes = change.bytes,
+                    None => changes.push(change),
+                }
             }
         }
         Ok(changes)
+    }
+
+    /// `value`, what the default `binding` holds gives, with the parts of the param the host gave in their places.
+    fn with_parts(&self, binding: &DeriveBinding, mut value: Vec<u8>) -> Vec<u8> {
+        if binding.source == DeriveSource::Default
+            && let Some(parts) = self.parts.get(&(binding.child.clone(), binding.param.clone()))
+            && let Some((composite, _)) = self.slot(&binding.child).and_then(|slot| slot.composite(&binding.param))
+        {
+            GivenPart::keep(parts, &mut value, composite.layout.leaves(), composite.shape.as_ref());
+        }
+        value
     }
 
     /// The type of `param` of `instance`.
@@ -737,7 +765,7 @@ impl Params {
         };
         let value = PinBytes::decode(&binding.value_type, &bytes).0;
         let old = self.get(&binding.child, &binding.param).unwrap_or(f64::NAN);
-        Changed { instance: binding.child.clone(), param: binding.param.clone(), value_type: binding.value_type.clone(), old, value, derived: true, bytes: Some(bytes), old_bytes, text: None }
+        Changed { instance: binding.child.clone(), param: binding.param.clone(), value_type: binding.value_type.clone(), old, value, derived: true, parts: Vec::new(), bytes: Some(bytes), old_bytes, text: None }
     }
 
     /// Hands `changes` to `write` as one, then takes them into the table; a refused write takes none.
@@ -751,7 +779,13 @@ impl Params {
     pub fn apply(&mut self, changes: &[Changed]) {
         for change in changes {
             if !change.derived {
-                self.host_set.insert((change.instance.clone(), change.param.clone()));
+                let param = (change.instance.clone(), change.param.clone());
+                if change.parts.is_empty() {
+                    self.parts.remove(&param);
+                    self.host_set.insert(param);
+                } else {
+                    GivenPart::merge(self.parts.entry(param).or_default(), &change.parts);
+                }
             }
             self.exact.remove(&(change.instance.clone(), change.param.clone()));
             let Some(slot) = self.place(&change.instance).map(|place| &mut self.instances[place]) else { continue };
@@ -781,15 +815,20 @@ impl Params {
         }
     }
 
-    /// Whether a `set` of the host wrote the param since elaboration.
+    /// Whether a `set` of the host wrote the param, or a part of it, since elaboration.
     pub fn is_host_set(&self, instance: &str, param: &str) -> bool {
+        self.is_given_whole(instance, param) || self.parts.contains_key(&(instance.to_string(), param.to_string()))
+    }
+
+    /// Whether a `set` of the host wrote the whole param since elaboration.
+    pub(crate) fn is_given_whole(&self, instance: &str, param: &str) -> bool {
         self.host_set.contains(&(instance.to_string(), param.to_string()))
     }
 
     /// Whether the param holds a default that follows the params it reads (§8.1.16): nothing bound it at elaboration, and the
     /// host has not given it since.
     pub fn holds_default(&self, instance: &str, param: &str) -> bool {
-        self.plan.holding_default(instance, param).is_some() && !self.is_host_set(instance, param)
+        self.plan.holding_default(instance, param).is_some() && !self.is_given_whole(instance, param)
     }
 
     /// The exact integer a host gave the param, when no `f64` holds it.

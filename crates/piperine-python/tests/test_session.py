@@ -181,6 +181,14 @@ analog for Top { i(x, gnd) +> -1.0; }
 """
 
 
+PARTS_OF_A_DEFAULT = """struct P { a: f64, b: f64 }
+module R(a: Electrical) { r: f64 = 2.0; p: P = P { a: r, b: 2.0 * r }; g: f64 = p.a + 10.0 * p.b; }
+analog for R { i(a, gnd) +> v(a, gnd) * g; }
+module Top() { signal x: Electrical; let u = R(x); }
+analog for Top { i(x, gnd) +> -1.0; }
+"""
+
+
 def test_a_default_follows_the_params_it_reads(tmp_path: Path) -> None:
     file = tmp_path / "live.msl"
     file.write_text(LIVE_DEFAULTS)
@@ -208,3 +216,11 @@ def test_a_default_follows_the_params_it_reads(tmp_path: Path) -> None:
     levels = {"Top.w.level": piperine.uniform(lo=1.0, hi=4.0)}
     report = project.monte_carlo(draws=3, seed=3, vary=levels, **asked)
     assert [draw.requires for draw in report.draws] == [{"follows": True}] * 3
+    # a part given with the param its default reads is that part alone, in either order: `p.b` follows `r = 5.5`
+    parts = tmp_path / "parts.msl"
+    parts.write_text(PARTS_OF_A_DEFAULT)
+    for writes in ([("Top.u.r", 5.5), ("Top.u.p.a", 7.0)], [("Top.u.p.a", 7.0), ("Top.u.r", 5.5)]):
+        session = piperine.Project.open(parts).session(**asked)
+        for path, value in writes:
+            session.set(path, value)
+        assert list(session.run()["value"]) == [pytest.approx(1.0 / 117.0)], writes

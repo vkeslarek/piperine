@@ -44,6 +44,7 @@ analog for Top { i(x, gnd) +> -1.0; }
 - **R3, a default that reads a param of the parent.** A default reads only the params of its own module (§8.1.16), so it reaches a parent's param through a placement: `Top.fed.r` is `k`, and `Top.fed.g` is `1.0 / r`. `set Top.k = 8` writes `Top.fed.r = 8`, `Top.fed.g = 0.125` and `Top.fed.g2 = 0.25` in one write. The order is fixed: an instance before its children, and inside an instance the params a placement gives, then the params that hold their default, in declaration order.
 - **R4, a chain.** `g2` reads `g`, which reads `r`. `set Top.both.r = 4` writes `r = 4`, `g = 0.25`, `g2 = 0.5`, each read from the values already recomputed.
 - **R5, an explicit value is never overwritten.** A param the author bound does not hold its default: `set Top.own.r = 4` leaves `Top.own.g` at `0.25`, and `Top.own.g2` at `0.5`. A param the host gave (as a request param before the run, or by a `set`) stops holding its default from that write on, until the session ends: after `set Top.both.g = 1.0`, `set Top.both.r = 4` leaves `g` at `1.0`, and `g2`, which still holds its default, stays `2.0`. Params given in one write are judged as one: `r = 4` and `g = 1.0` given together leave `g = 1.0`, in either order. Unlike a param a placement derives from an expression (refused, `E0802`: "set that param instead"), a param that holds its default may be set: the default is what stands when nothing else was given (§8.1.17).
+- **R5a, a part given is that part alone.** Amended 2027-01-02 (verdict of `verification-060.md`, F1; PARA REVISÃO). With `p: P = P { a: r, b: 2.0 * r }`, giving `p.a = 7` and `r = 5.5` gives `p = { 7, 11 }`, in one write or two, in either order, and a later `r = 6` gives `{ 7, 12 }`. The same for an element of an array, a field at any depth and the payload of a variant, through a parent's param, and in sweeps, draws, candidates and timed sets of the params the default reads: each is the source with the values written in. A part of a variant the value does not hold stands again when the value holds it. A param given whole follows its default no longer. This replaces "a param the host gave stops holding its default" for a composite param given by parts.
 - **R8, a `where` the recomputed value breaks.** `set Top.both.r = 0.05` would give `g = 20`, and `g < 10.0` is false: the write is refused with `E0802`, the message names `Top.both.r`, its value and the `where` of `g`, and nothing is written: `r`, `g` and `g2` are what they were (§23.1 rule 6). A timed `set` that would break it is refused when it is scheduled, as a timed `set` of a param a placement derives from is today.
 
 **Example 2** (rule R6, a default that reaches a structural use):
@@ -256,25 +257,25 @@ analog for Top { i(a, gnd) +> y - 1.0; }
 
 | Requirement ID | Story | Phase | Status |
 | -------------- | ----- | ----- | ------ |
-| LPD-01 | P1 live | Tasks | Pending |
-| LPD-02 | P1 live | Tasks | Pending |
-| LPD-03 | P1 live | Tasks | Pending |
-| LPD-04 | P1 live | Tasks | Pending |
-| LPD-05 | P1 live | Tasks | Pending |
-| LPD-06 | P1 live | Tasks | Pending |
-| LPD-07 | P1 explicit | Tasks | Pending |
-| LPD-08 | P1 explicit | Tasks | Pending |
-| LPD-09 | P1 no stale | Tasks | Pending |
-| LPD-10 | P1 no stale | Tasks | Pending |
-| LPD-11 | P1 no stale | Tasks | Pending |
-| LPD-12 | P1 no stale | Tasks | Pending |
-| LPD-13 | P1 no stale | Tasks | Pending |
-| LPD-14 | P1 no stale | Tasks | Pending |
-| LPD-15 | P2 batches | Tasks | Pending |
-| LPD-16 | P2 batches | Tasks | Pending |
-| LPD-17 | P2 batches | Tasks | Pending |
-| LPD-18 | P2 batches | Tasks | Pending |
-| LPD-19 | P2 batches | Tasks | Pending |
+| LPD-01 | P1 live | Tasks | Holds (`verification-060.md`) |
+| LPD-02 | P1 live | Tasks | Holds (`verification-060.md`) |
+| LPD-03 | P1 live | Tasks | Holds (`verification-060.md`) |
+| LPD-04 | P1 live | Tasks | Fixed after the verdict (F1), to be judged |
+| LPD-05 | P1 live | Tasks | Holds (`verification-060.md`) |
+| LPD-06 | P1 live | Tasks | Holds (`verification-060.md`) |
+| LPD-07 | P1 explicit | Tasks | Fixed after the verdict (F1), to be judged |
+| LPD-08 | P1 explicit | Tasks | Holds (`verification-060.md`) |
+| LPD-09 | P1 no stale | Tasks | Holds (`verification-060.md`) |
+| LPD-10 | P1 no stale | Tasks | Holds (`verification-060.md`) |
+| LPD-11 | P1 no stale | Tasks | Holds (`verification-060.md`) |
+| LPD-12 | P1 no stale | Tasks | Holds (`verification-060.md`) |
+| LPD-13 | P1 no stale | Tasks | Holds (`verification-060.md`) |
+| LPD-14 | P1 no stale | Tasks | Holds (`verification-060.md`) |
+| LPD-15 | P2 batches | Tasks | Holds (`verification-060.md`) |
+| LPD-16 | P2 batches | Tasks | Holds (`verification-060.md`) |
+| LPD-17 | P2 batches | Tasks | Holds (`verification-060.md`) |
+| LPD-18 | P2 batches | Tasks | Holds (`verification-060.md`) |
+| LPD-19 | P2 batches | Tasks | Holds (`verification-060.md`) |
 
 **Coverage:** 19 total, 19 mapped to tasks, 0 unmapped.
 

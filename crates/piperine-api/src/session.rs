@@ -590,8 +590,12 @@ impl Session {
 
     /// Gives `input` to `leaf` of the composite param `path` names, exactly at any width.
     pub(crate) fn give_leaf(write: &mut HostWrite, path: &ParamPath, leaf: &str, input: &HostValue) -> Result<(), Failure> {
-        let change = write.table().leaf_change(&path.instance, &path.param, leaf, input)?;
-        Session::give_composite(write, path, change.label(), change.bytes, input.refused_as())
+        let leaf = write.table().leaf_change(&path.instance, &path.param, leaf, input)?;
+        let (label, shown) = (leaf.label(), input.refused_as());
+        let mut change = write.table().given_composite(&path.instance, &path.param, leaf.bytes, &shown)?;
+        change.parts = vec![leaf.part];
+        write.give(label, shown, change);
+        Ok(())
     }
 
     /// Gives `text` to the param `path` names as its type reads it (D24): an integer

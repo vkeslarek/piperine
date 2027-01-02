@@ -162,6 +162,7 @@ param path. A **host drive** writes one of the drives the host holds (rule 1).
    written together are one `set` and are judged together: the `--param` entries of one command
    line, the params of one run of the manifest, the values of a point of a sweep, of a draw or of a
    candidate, the params one host call gives, and every param derived, defaulted (§8.1.16) or forwarded from them (PARA REVISÃO, live-param-defaults, 2026-12-24).
+   A part of a composite param given is that part alone; the rest of the param follows its default (§8.1.23).
    Every value is put in place, then each `where` they reach is judged once over the final
    values; a false one writes none of them, and the refusal names the `where` and the entries
    that reach it. So `low = 5` and `high = 10` given together hold `low < high` in either order,
