@@ -168,6 +168,12 @@ impl NativeChecked {
 
 #[pymethods]
 impl NativeChecked {
+    /// The project that was checked, holding the designs the check read.
+    #[getter]
+    fn project(&self) -> NativeProject {
+        NativeProject { project: Arc::new(self.checked.project().clone()) }
+    }
+
     /// The package's name; a lone file's stem.
     #[getter]
     fn package(&self) -> &str {

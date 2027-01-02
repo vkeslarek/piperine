@@ -96,6 +96,7 @@ Changed::old_value	-	exception	param-change bytes are internal to a host set
 Changed::param_value	-	exception	param-change bytes are internal to a host set
 Changed::shown	-	exception	param-change bytes are internal to a host set
 Checked	Checked	bound	the checked-result dataclass
+Checked::project	Checked.project	bound	the project that holds the designs the check read
 Checked	Checked.crates	bound	a dataclass field of the checked result
 Checked	Checked.package	bound	a dataclass field of the checked result
 Checked	Checked.runs	bound	a dataclass field of the checked result

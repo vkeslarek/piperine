@@ -7,6 +7,9 @@ What each version of Piperine means for the people who use it, newest first. Ope
 ### Changed
 - A run that compiles nothing starts sooner: a design with a large transistor model (a BSIM4 sheet) is elaborated in
   about half the time.
+- A host that checks and then runs reads the design once: `Checked::project()` in Rust and `Checked.project` in Python give
+  the project that holds what the check read. A file edited after the check is read by the project you opened, not by
+  that one.
 
 ## 0.5.1 — 2027-01-02
 

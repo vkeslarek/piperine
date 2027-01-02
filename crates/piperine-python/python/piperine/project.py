@@ -8,7 +8,7 @@ Python :class:`ExceptionGroup`, preserving their order and individual codes.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from os import PathLike
 from pathlib import Path
 
@@ -27,6 +27,8 @@ class Checked:
     runs: int
     typed: bool
     warnings: tuple[str, ...]
+    project: Project = field(compare=False, repr=False)
+    """The project that was checked, holding the designs the check read: a run of it reads no file of them again."""
 
 
 class CompiledDesign:
@@ -88,7 +90,7 @@ class Project:
     def check(self) -> Checked:
         """Check every stage before the design is built; raise one failure or an ``ExceptionGroup``."""
         checked = self._native.check()
-        return Checked(checked.package, checked.crates, checked.runs, checked.typed, tuple(checked.warnings))
+        return Checked(checked.package, checked.crates, checked.runs, checked.typed, tuple(checked.warnings), Project(checked.project))
 
     def compile(self, run: str | None = None, **overrides: object) -> CompiledDesign:
         """Build the design of ``run`` (or the sole package run) once, with the keyword overrides over the request."""

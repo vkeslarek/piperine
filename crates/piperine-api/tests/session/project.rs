@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use piperine_api::{RequestAnalysis, Failure, RequestOverrides, Project};
+use piperine_api::{RequestAnalysis, Failure, RequestOverrides, Project, Session};
 
 /// A resistor, as `examples/rc/src/lib.msl` writes it.
 const RESISTOR: &str = "/// Ideal resistor.\npub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n";
@@ -230,6 +230,19 @@ fn a_dependency_crate_is_type_checked() {
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "");
     PackageOnDisk::write(&tmp.path().join("parts/src/lib.msl"), &format!("{CAPACITOR}pub fn broken(x: f64) -> bool {{ x + 1.0 }}\n"));
     assert_eq!(CheckFailure::type_check_codes(PackageOnDisk::open(&rc).check()), ["E0180"]);
+}
+
+#[test]
+fn the_project_a_check_hands_over_runs_the_design_the_check_read() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let rc = PackageOnDisk::rc_with_parts(tmp.path(), "[run.op]\nbench = \"benches/top.msl\"\nanalysis = \"op\"\n");
+    let project = PackageOnDisk::open(&rc);
+    let checked = project.check().unwrap_or_else(|f| panic!("{f:?}"));
+    PackageOnDisk::write(&rc.join("src/lib.msl"), "module Resistor(");
+    let request = |of: &Project| of.request(Some("op"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
+    let settings = piperine_parity::compile_cache::CompileCache::shared().settings();
+    Session::open(checked.project(), &request(checked.project()), &settings).unwrap_or_else(|f| panic!("{f}"));
+    assert!(Session::open(&project, &request(&project), &settings).is_err(), "the project checked reads the files again");
 }
 
 #[test]

@@ -5,26 +5,22 @@
 //! or a crate alone when there is none.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use piperine_ir::Ir;
 use piperine_language::msl::{Diagnostic, Span};
-use piperine_language::pom::{CrateGraph, CrateId, Design};
-use piperine_language::types::Types;
-use piperine_plan::CircuitFault;
+use piperine_language::pom::{CrateGraph, CrateId, Design, DesignDiagnostic};
 use piperine_project::{ResolverOptions, PackageError, PackageGraph, ProjectRoot, Resolver};
 
-use crate::circuit_report::{CircuitFaultText, DesignFaults};
-
 use crate::failure::Failure;
+use crate::project_check::ProjectCheck;
 use crate::request::{RequestOverrides, RunSpec};
-use crate::session::Session;
 
 /// The name the root crate of a run with a bench takes.
 const BENCH: &str = "bench";
 const MANIFEST: &str = "Piperine.toml";
 
 /// What `Project::check` found when every stage passed: the package and how much it covered.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Checked {
     /// The package's name; a lone file's stem.
     pub package: String,
@@ -40,6 +36,32 @@ pub struct Checked {
     /// The circuit faults the warnings tell, by instances and nodes: each island with no path to `gnd`, which a host may
     /// still cure by holding a node.
     pub faults: Vec<piperine_plan::CircuitFault>,
+    /// The project of the check, holding the designs it read.
+    project: Project,
+}
+
+impl Checked {
+    /// What a check that passed found, with the project that holds the designs it read.
+    pub(crate) fn new(package: String, crates: usize, runs: usize, warnings: Vec<String>, faults: Vec<piperine_plan::CircuitFault>, project: Project) -> Checked {
+        Checked { package, crates, runs, typed: true, warnings, faults, project }
+    }
+
+    /// The project that was checked, holding every design the check read: a run of it takes that design, loaded and typed,
+    /// and reads no file of it again. A file edited since is read by the project the check was made of, not by this one.
+    pub fn project(&self) -> &Project {
+        &self.project
+    }
+}
+
+/// A design as a check read it: loaded, every item of it typed.
+#[derive(Debug, Clone)]
+pub(crate) struct Reading {
+    /// The bench whose crate the design roots at; `None` for the package's own.
+    pub(crate) bench: Option<PathBuf>,
+    /// The design, with no diagnostic of its load.
+    pub(crate) design: Arc<Design>,
+    /// What typing every item of it warned about.
+    pub(crate) typing_warnings: Vec<DesignDiagnostic>,
 }
 
 /// How far a command may go to resolve the package's dependencies.
@@ -67,6 +89,8 @@ pub struct Project {
     lone: Option<PathBuf>,
     /// Whether every warning is an error (`--deny-warnings`, §0.2).
     deny_warnings: bool,
+    /// The designs a check read, which this project runs; none for a project no check gave.
+    readings: Vec<Reading>,
 }
 
 impl Project {
@@ -108,6 +132,7 @@ impl Project {
             packages: Some(packages),
             lone: None,
             deny_warnings: false,
+            readings: Vec::new(),
         })
     }
 
@@ -123,7 +148,7 @@ impl Project {
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
         let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let Some(root) = ProjectRoot::find_root(&dir) else {
-            return Ok(Project { name: stem, directory: dir, packages: None, manifest: None, runs: Vec::new(), lone: Some(file), deny_warnings: false });
+            return Ok(Project { name: stem, directory: dir, packages: None, manifest: None, runs: Vec::new(), lone: Some(file), deny_warnings: false, readings: Vec::new() });
         };
         let mut project = Project::at_with(&root, resolution)?;
         if file.starts_with(project.directory.join("src")) {
@@ -180,77 +205,7 @@ impl Project {
     /// (an operating point) so that the top rule of a session applies. No compiler is invoked.
     /// Every failure of every run is collected.
     pub fn check(&self) -> Result<Checked, Vec<Failure>> {
-        let mut islands = Vec::new();
-        let done = |runs: usize, mut warnings: Vec<String>, faults: Vec<CircuitFault>| {
-            warnings.extend(faults.iter().map(|fault| format!("warning: E0503: {}", CircuitFaultText(fault))));
-            Checked { package: self.name.clone(), crates: self.packages.as_ref().map_or(2, |p| p.graph.crates().len() + 1), runs, typed: true, warnings, faults }
-        };
-        let mut warnings = Vec::new();
-        let mut failures = self.faults();
-        if self.lone.is_some() {
-            let probe = RunSpec::from_flags(&self.name, &RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }).and_then(|spec| Session::elaborate(self, &spec));
-            match probe {
-                Ok(front) => {
-                    self.judge_circuit(&front.ir, &mut failures, &mut islands);
-                    warnings.extend(front.warnings);
-                }
-                Err(failure) => failures.push(failure),
-            }
-            return if failures.is_empty() { Ok(done(0, warnings, islands)) } else { Err(failures) };
-        }
-        if self.runs.is_empty() && failures.is_empty() {
-            if let Some(packages) = &self.packages {
-                let design = Design::load_crates(packages.graph.clone());
-                if !design.diagnostics().is_empty() {
-                    failures.push(Failure::from_load(design));
-                } else {
-                    // a library has no top to reach: every item is typed (S3, GN-08)
-                    match Types::review_model(&design) {
-                        Err(found) => failures.push(Failure::Diagnostics { stage: "typeck", design: Box::new(design), found }),
-                        Ok(found) => match Session::warned(design, found, self.deny_warnings) {
-                            Ok((_, rendered)) => warnings.extend(rendered),
-                            Err(failure) => failures.push(failure),
-                        },
-                    }
-                }
-            }
-            return if failures.is_empty() { Ok(done(0, warnings, islands)) } else { Err(failures) };
-        }
-        for run in &self.runs {
-            let checked = self.request(Some(&run.name), &RequestOverrides::default()).and_then(|spec| Session::elaborate(self, &spec));
-            match checked {
-                Ok(front) => {
-                    self.judge_circuit(&front.ir, &mut failures, &mut islands);
-                    for warning in front.warnings {
-                        // runs that share a source find the same warning
-                        if !warnings.contains(&warning) {
-                            warnings.push(warning);
-                        }
-                    }
-                }
-                Err(failure) => failures.push(failure),
-            }
-        }
-        if failures.is_empty() { Ok(done(self.runs.len(), warnings, islands)) } else { Err(failures) }
-    }
-
-    /// The faults of the circuit `ir`: a certain loop is a failure, an island a warning, or a failure when warnings are
-    /// denied. Runs that share a design find a fault once.
-    fn judge_circuit(&self, ir: &Ir, failures: &mut Vec<Failure>, islands: &mut Vec<CircuitFault>) {
-        let found = DesignFaults::of(ir);
-        let mut errors = found.certain;
-        if self.deny_warnings {
-            errors.extend(found.islands);
-        } else {
-            for island in found.islands {
-                if !islands.contains(&island) {
-                    islands.push(island);
-                }
-            }
-        }
-        if !errors.is_empty() {
-            failures.push(Failure::Circuit { faults: errors });
-        }
+        ProjectCheck::of(self).run()
     }
 
     /// The run `name` (the only run when `name` is `None`) with `overrides` applied, validated;
@@ -279,11 +234,47 @@ impl Project {
         Ok(spec)
     }
 
+    /// Whether the project is one file with no package of its own to check.
+    pub(crate) fn is_lone(&self) -> bool {
+        self.lone.is_some()
+    }
+
+    /// The manifest's runs.
+    pub(crate) fn declared_runs(&self) -> &[RunSpec] {
+        &self.runs
+    }
+
+    /// The package graph; none for a lone file with no package.
+    pub(crate) fn package_graph(&self) -> Option<&CrateGraph> {
+        self.packages.as_ref().map(|packages| &packages.graph)
+    }
+
+    /// The file that roots the crate of `spec`'s design beside the package: its bench, or the lone file.
+    pub(crate) fn bench_of(&self, spec: &RunSpec) -> Option<PathBuf> {
+        spec.bench.as_ref().map(|b| self.directory.join(b)).or_else(|| self.lone.clone())
+    }
+
+    /// The design of `spec` a run takes: the one a check read, with what typing it warned about, or the one read now.
+    pub(crate) fn read(&self, spec: &RunSpec) -> Result<(Arc<Design>, Option<Vec<DesignDiagnostic>>), Failure> {
+        let bench = self.bench_of(spec);
+        match self.readings.iter().find(|reading| reading.bench == bench) {
+            Some(reading) => Ok((Arc::clone(&reading.design), Some(reading.typing_warnings.clone()))),
+            None => Ok((Arc::new(self.design(spec)?), None)),
+        }
+    }
+
+    /// Holds `reading` for the runs of this project, one for each bench.
+    pub(crate) fn keep(&mut self, reading: Reading) {
+        if !self.readings.iter().any(|held| held.bench == reading.bench) {
+            self.readings.push(reading);
+        }
+    }
+
     /// The crate graph of `spec`, read: rooted at its bench (or the lone file) when it has one,
     /// at the package's crate otherwise. A language error is a diagnostic of the design, not a
     /// failure here.
     pub fn design(&self, spec: &RunSpec) -> Result<Design, Failure> {
-        let bench = spec.bench.as_ref().map(|b| self.directory.join(b)).or_else(|| self.lone.clone());
+        let bench = self.bench_of(spec);
         let Some(packages) = &self.packages else {
             // a lone file with no package: the file and `std`
             return Ok(Design::load(bench.unwrap_or_default()));

@@ -8,6 +8,7 @@
 //! - `circuit_report`: the faults of a circuit no value can cure, and how one is told.
 //! - [`probe`]: what a table column shows.
 //! - [`project`]: the package a command works on, its runs and the crate graph of a run.
+//! - `project_check`: one check of a whole project, which hands over the designs it read.
 //! - [`packages`]: the dependencies of a package added, removed, updated and listed.
 //! - [`raw_file`]: a run's table as an ngspice raw plot and the file of it.
 //! - [`plot`]: the geometry of a plot, as numbers.
@@ -82,6 +83,7 @@ pub mod plot;
 mod port_path;
 pub mod probe;
 pub mod project;
+mod project_check;
 pub mod raw_file;
 pub mod record;
 mod recorder;

@@ -102,7 +102,7 @@ use crate::run_sink::{LentSink, RunSink};
 use crate::run_stack::RunStack;
 use crate::table::{TableColumn, Table};
 use crate::table_file::TableFile;
-use crate::project::Project;
+use crate::project::{Project, Reading};
 use crate::run_control::{SessionCall, SessionState, StopReason};
 use crate::request::{FastChoice, PointLimit, RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
@@ -190,6 +190,8 @@ pub(crate) struct FrontEnd {
     pub(crate) timing: FrontEndTiming,
     /// What each file read as.
     pub(crate) sources: SourceTexts,
+    /// The design read and typed, which a check holds for the runs after it.
+    pub(crate) reading: Reading,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -976,40 +978,44 @@ impl Session {
     /// finds what a run would.
     pub(crate) fn elaborate(project: &Project, spec: &RunSpec) -> Result<FrontEnd, Failure> {
         let mut clock = StageClock::start();
-        let design = project.design(spec)?;
+        let (design, typing_warnings) = project.read(spec)?;
         let load = clock.since_last();
-        match Session::staged(&design, spec, project.denies_warnings(), &mut clock) {
+        match Session::staged(&design, typing_warnings, spec, project.denies_warnings(), &mut clock) {
             Ok((checked, check)) => match Session::elaborated(&checked, spec) {
                 Ok((ir, declared)) => {
                     let timing = FrontEndTiming { load, check, elaborate: clock.since_last() };
-                    Ok(FrontEnd { ir, top: checked.top, declared, warnings: checked.warnings, timing, sources: SourceTexts::of(&design) })
+                    let reading = Reading { bench: project.bench_of(spec), design: Arc::clone(&design), typing_warnings: checked.typing_warnings };
+                    Ok(FrontEnd { ir, top: checked.top, declared, warnings: checked.warnings, timing, sources: SourceTexts::of(&design), reading })
                 }
                 Err(found) => {
                     drop(checked);
-                    Err(Session::diagnosed("elaborate", design, found))
+                    Err(Session::diagnosed("elaborate", Arc::unwrap_or_clone(design), found))
                 }
             },
-            Err(refused) => Err(refused.of(design)),
+            Err(refused) => Err(refused.of(Arc::unwrap_or_clone(design))),
         }
     }
 
     /// A loaded design checked: its diagnostics empty, every item typed (reached from the top or not: a run fails as a
     /// check does), its top chosen and checked. The design, its top and its rendered warnings, which are the errors of the
-    /// failure when `deny_warnings`.
-    fn checked_design<'d>(design: &'d Design, spec: &RunSpec, deny_warnings: bool) -> Result<CheckedTop<'d>, Refused> {
+    /// failure when `deny_warnings`. `typing_warnings` is what typing every item warned about, for a design a check typed already.
+    fn checked_design<'d>(design: &'d Design, typing_warnings: Option<Vec<DesignDiagnostic>>, spec: &RunSpec, deny_warnings: bool) -> Result<CheckedTop<'d>, Refused> {
         if !design.diagnostics().is_empty() {
             return Err(Refused::Load);
         }
-        let warnings = Types::review_model(design).map_err(Refused::Checked)?;
+        let typing_warnings = match typing_warnings {
+            Some(typing_warnings) => typing_warnings,
+            None => Types::review_model(design).map_err(Refused::Checked)?,
+        };
         let top = Session::top_of(design, spec).map_err(|failure| Refused::Other(Box::new(failure)))?;
         let types = Types::check(design, &top).map_err(Refused::Checked)?;
-        let warnings = Session::rendered_warnings(design, warnings, deny_warnings).map_err(Refused::Checked)?;
-        Ok(CheckedTop { design, types, top, warnings })
+        let warnings = Session::rendered_warnings(design, typing_warnings.clone(), deny_warnings).map_err(Refused::Checked)?;
+        Ok(CheckedTop { design, types, top, warnings, typing_warnings })
     }
 
     /// [`Self::checked_design`], and the time it took on `clock`.
-    fn staged<'d>(design: &'d Design, spec: &RunSpec, deny_warnings: bool, clock: &mut StageClock) -> Result<(CheckedTop<'d>, Duration), Refused> {
-        let checked = Session::checked_design(design, spec, deny_warnings)?;
+    fn staged<'d>(design: &'d Design, typing_warnings: Option<Vec<DesignDiagnostic>>, spec: &RunSpec, deny_warnings: bool, clock: &mut StageClock) -> Result<(CheckedTop<'d>, Duration), Refused> {
+        let checked = Session::checked_design(design, typing_warnings, spec, deny_warnings)?;
         Ok((checked, clock.since_last()))
     }
 
@@ -1078,17 +1084,17 @@ impl Session {
         }
         let mut timing = CompileTiming::default();
         let mut clock = StageClock::start();
-        let design = project.design(spec)?;
+        let (design, typing_warnings) = project.read(spec)?;
         timing.set(CompileStage::Load, clock.since_last());
         if last == CompileStage::Load {
             return Ok(timing);
         }
-        let checked = match Session::staged(&design, spec, project.denies_warnings(), &mut clock) {
+        let checked = match Session::staged(&design, typing_warnings, spec, project.denies_warnings(), &mut clock) {
             Ok((checked, check)) => {
                 timing.set(CompileStage::Check, check);
                 checked
             }
-            Err(refused) => return Err(refused.of(design)),
+            Err(refused) => return Err(refused.of(Arc::unwrap_or_clone(design))),
         };
         if last == CompileStage::Check {
             return Ok(timing);
@@ -1097,7 +1103,7 @@ impl Session {
             Ok((ir, _)) => ir,
             Err(found) => {
                 drop(checked);
-                return Err(Session::diagnosed("elaborate", design, found));
+                return Err(Session::diagnosed("elaborate", Arc::unwrap_or_clone(design), found));
             }
         };
         drop(checked);
@@ -1548,6 +1554,8 @@ struct CheckedTop<'d> {
     top: String,
     /// The warnings of the check, rendered.
     warnings: Vec<String>,
+    /// The warnings of typing every item, as diagnostics.
+    typing_warnings: Vec<DesignDiagnostic>,
 }
 
 /// Why a design did not pass its check, before the failure that holds the design is made.

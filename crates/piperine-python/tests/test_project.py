@@ -46,6 +46,17 @@ def test_a_passing_check_reports_what_it_covered(repository: Path) -> None:
     assert checked.warnings == ()
 
 
+def test_the_project_of_a_check_runs_the_design_the_check_read(tmp_path: Path) -> None:
+    source = "module Top() { signal a: Electrical; }\n"
+    package = write_project(tmp_path, "kept", '[run.main]\nanalysis = "op"\n', {"src/lib.msl": source})
+    project = piperine.Project.open(package)
+    checked = project.check()
+    (package / "src" / "lib.msl").write_text("module Top(")
+    assert checked.project.session("main") is not None
+    with pytest.raises(piperine.DiagnosticsError):
+        project.session("main")
+
+
 def test_one_check_failure_raises_its_mapped_exception(repository: Path) -> None:
     project = piperine.Project.open(repository / "crates" / "piperine-cli" / "tests" / "projects" / "type_error")
     with pytest.raises(piperine.DiagnosticsError) as raised:
