@@ -146,6 +146,18 @@ fn the_pss_rc_orbit_has_the_harmonics_of_its_analytic_orbit() {
     FourierRun::magnitude("hd3", 12.893199735561177, tables[0].hd3);
 }
 
+#[test]
+fn a_fundamental_beside_the_orbit_of_a_pss_run_is_refused_with_its_frequency() {
+    // the orbit of 4 us is 250 kHz: 300 kHz is 1.2 of it, and its window would cut the square wave
+    let asked = |fundamental: f64| RequestOverrides { fourier: Some(fundamental), max_step: Some(1e-8), ..FourierRun::square_wave() };
+    match FourierRun::run(PSS_RC, asked(3e5)) {
+        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("frequency of the orbit, 250000 Hz"), "{message}"),
+        other => panic!("P0010, found {other:?}"),
+    }
+    // the second multiple is read, over half the orbit
+    assert_eq!(FourierRun::tables(PSS_RC, asked(5e5)).len(), 1);
+}
+
 /// 1 V behind 75 ohms into `a`, and from `a` to `gnd` 1 nF and a load that is 25 ohms where
 /// `analysis(Analysis::Transient)` holds and 100 ohms elsewhere.
 const TRANSIENT_LOAD: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\npub module Source(p: Electrical) {}\nanalog for Source { v(p) +> 1.0; }\npub module Load(p: Electrical) {}\nanalog for Load { i(p, gnd) +> if analysis(Analysis::Transient) { v(p) / 25.0 } else { v(p) / 100.0 }; }\nmodule Top() {\n    signal s: Electrical;\n    signal a: Electrical;\n    let v1 = Source(s);\n    let r1 = Resistor { r: 75.0 }(s, a);\n    let c1 = Capacitor { c: 1n }(a, gnd);\n    let d = Load(a);\n}\n";

@@ -82,6 +82,9 @@ a Fourier table of each analog signal it prints over the last period of the fund
 `thd`, `hd2` and `hd3` are in percent of the fundamental. Each **MUST** be `NaN`, never 0, when
 there is nothing to take it from: no fundamental, or no listed harmonic that it needs (`thd` and
 `hd2` need `harmonics` of 2 or more, `hd3` of 3 or more).
+The fundamental of a `pss` run is a whole multiple of the frequency of the orbit, `1 / period`,
+within the relative tolerance of the run (`reltol`); any other is refused (`P0010`), naming that
+frequency.
 Appendix C.2.1 lists the defaults.
 
 The run key `gradients` lists the params, by path, that a run differentiates by, and

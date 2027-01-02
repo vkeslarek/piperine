@@ -33,6 +33,10 @@ impl<'s> PeriodicRunner<'s> {
         // and the flow of each term of a printed branch that is no potential branch
         let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
         options.record_terms = flows.concat();
+        // the orbit repeats every `period`: a fundamental that is no whole multiple of its frequency has no whole part of it
+        if let Some(request) = &session.spec.fourier {
+            Fourier::refuse_beside_orbit(request, period, session.context.tolerances.reltol)?;
+        }
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let orbit = solver
             .pss(options)

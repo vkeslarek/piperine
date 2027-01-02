@@ -76,6 +76,22 @@ impl Fourier {
         Ok(())
     }
 
+    /// `P0010` for a fundamental that is no whole multiple of the frequency of an orbit of `period` seconds, within `reltol`,
+    /// the relative tolerance the orbit is found to: one period of it would be no whole part of the signal's.
+    pub(crate) fn refuse_beside_orbit(request: &FourierRequest, period: f64, reltol: f64) -> Result<(), Failure> {
+        let multiple = request.fundamental * period;
+        let whole = multiple.round().max(1.0);
+        if (multiple - whole).abs() <= reltol * whole {
+            return Ok(());
+        }
+        Err(Fourier::refused(format!(
+            "`fourier` {} Hz is no whole multiple of the frequency of the orbit, {} Hz (`period` {}): one period of `fourier` would hold no whole part of the orbit, and its harmonics would not be the signal's",
+            request.fundamental,
+            1.0 / period,
+            Seconds(period)
+        )))
+    }
+
     /// The `P0010` of `message`.
     fn refused(message: String) -> Failure {
         Failure::Host { code: "P0010", message }

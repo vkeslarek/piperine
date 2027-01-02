@@ -142,3 +142,8 @@ def test_the_outcome_holds_noise_fourier_and_statistics(repository: Path) -> Non
         assert math.isfinite(row.phase)
     assert found.hd2 == 100.0 * found.harmonics[2].normalized_magnitude
     assert found.thd >= found.hd3
+
+
+def test_a_fourier_beside_the_orbit_of_a_pss_run_is_refused(repository: Path) -> None:
+    with pytest.raises(piperine.HostError, match="no whole multiple of the frequency of the orbit, 250000 Hz"):
+        Bench.orbit(repository, fourier=3e5, max_step=1e-8).run()

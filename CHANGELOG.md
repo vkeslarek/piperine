@@ -13,6 +13,8 @@ What each version of Piperine means for the people who use it, newest first. Ope
   does), add a `require` or a `target` that every run reaches.
 - A Monte Carlo spread given as `rel` around a param whose value is 0 drew 0 every time and said a yield of 100 %: it
   is refused, and `sigma` says a spread there.
+- `fourier` of a `pss` run with a frequency that is no whole multiple of the orbit's printed the harmonics of a cut
+  signal (a THD of 21.8 % where it is 12.9 %): it is refused, with the orbit's frequency.
 
 ## 0.5.1 — 2027-01-02
 
