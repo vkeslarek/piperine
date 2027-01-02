@@ -49,30 +49,57 @@ impl DrawTarget {
 pub(crate) struct VaryTargets {
     /// The params.
     targets: Vec<DrawTarget>,
+    /// The params a `rel` is given around a value of 0, which every draw leaves at 0, by full path.
+    not_varied: Vec<String>,
+    /// The first entry all of whose params are such, with one of them.
+    without_spread: Option<(String, String)>,
 }
 
 impl VaryTargets {
     /// Each entry of `vary` resolved on `ir`, whose top is `top`, with the mean of each param read from `params`. `E0801` for no
     /// param or no instance; `P0010` for a param two entries reach, a `global` scope on a path, a negative spread, `lo` over
-    /// `hi`, a param that is neither an `f64` nor an `Option` of one, and one that is `none`.
+    /// `hi`, a param that is neither an `f64` nor an `Option` of one and one that is `none`. A `rel` around a value of 0 is
+    /// noted ([`VaryTargets::not_varied`], [`VaryTargets::refuse_entry_with_no_spread`]).
     pub(crate) fn of(vary: &[Vary], ir: &Ir, top: &str, params: &Params) -> Result<VaryTargets, Failure> {
         let mut targets: Vec<DrawTarget> = Vec::new();
+        let (mut not_varied, mut without_spread) = (Vec::new(), None);
         for entry in vary {
             VaryTargets::refuse_distribution(entry)?;
-            for path in VaryTargets::reached(entry, ir, top)? {
+            let (before, reached) = (not_varied.len(), VaryTargets::reached(entry, ir, top)?);
+            let count = reached.len();
+            for path in reached {
                 let label = path.label();
                 if targets.iter().any(|target| target.label == label) {
                     return Err(VaryTargets::refused(format!("`vary` names `{label}` twice, the second time through `{}`", entry.param)));
                 }
                 let mean = VaryTargets::mean(&path, ir, params)?;
+                if VaryTargets::is_share_of_nothing(entry, mean) {
+                    not_varied.push(label.clone());
+                }
                 let key = match entry.per {
                     DrawScope::Global => entry.param.clone(),
                     DrawScope::Instance => label.clone(),
                 };
                 targets.push(DrawTarget { label, key, mean, distribution: entry.distribution });
             }
+            if count > 0 && not_varied.len() - before == count {
+                without_spread = without_spread.or_else(|| not_varied.get(before).map(|label| (entry.param.clone(), label.clone())));
+            }
         }
-        Ok(VaryTargets { targets })
+        Ok(VaryTargets { targets, not_varied, without_spread })
+    }
+
+    /// The params that every draw leaves at 0, their `rel` given around 0.
+    pub(crate) fn not_varied(&self) -> &[String] {
+        &self.not_varied
+    }
+
+    /// `P0010` for an entry that varies nothing: a `rel` around a value of 0 in every param it reaches. Every draw would give
+    /// 0, and a yield of draws that never varied says nothing of the spread asked for.
+    pub(crate) fn refuse_entry_with_no_spread(&self) -> Result<(), Failure> {
+        let Some((entry, label)) = &self.without_spread else { return Ok(()) };
+        let instead = "give `sigma`, the spread in the unit of the param, or `lo` and `hi` of a uniform";
+        Err(VaryTargets::refused(format!("`vary` entry `{entry}` gives `rel` around the value of `{label}`, which is 0, so every draw would be 0: {instead}")))
     }
 
     /// The refusal of the first param no draw may set, which no `where` decides (a param a placement gives).
@@ -124,6 +151,14 @@ impl VaryTargets {
             return Err(VaryTargets::refused(format!("`{}` is `none` and has no value to draw around", path.label())));
         }
         path.real_in(ir, params).ok_or_else(|| VaryTargets::refused(format!("`{}` holds no value to draw around", path.label())))
+    }
+
+    /// Whether `entry` gives a share of `mean` that is no spread at all, `mean` being 0.
+    fn is_share_of_nothing(entry: &Vary, mean: f64) -> bool {
+        let (Distribution::Normal { spread: Spread::Relative(share) } | Distribution::UniformAround { spread: Spread::Relative(share) }) = entry.distribution else {
+            return false;
+        };
+        mean == 0.0 && share != 0.0
     }
 
     /// `P0010` for the numbers of `entry`'s distribution that draw nothing.

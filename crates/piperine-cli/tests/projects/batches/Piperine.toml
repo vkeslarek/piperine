@@ -145,3 +145,100 @@ analysis = "transient"
 stop = 2e-6
 params = { x = 0.9 }
 optimize = { vary = ["x"], objectives = ["reach"], constraints = ["room"], max_iterations = 1 }
+
+[run.level]
+bench = "benches/level.msl"
+top = "Level"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["x"], objectives = ["rise"], method = "gradient" }
+
+[run.early]
+bench = "benches/gated.msl"
+top = "Gated"
+analysis = "transient"
+stop = 5e-7
+mc = { draws = 8, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+
+[run.gated]
+bench = "benches/gated.msl"
+top = "Gated"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 8, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+
+[run.blind]
+bench = "benches/blind.msl"
+top = "Blind"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 8, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+
+[run.blind_sweep]
+bench = "benches/blind.msl"
+top = "Blind"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "x", values = [0.0, 1.0] }]
+
+[run.quiet_search]
+bench = "benches/gated.msl"
+top = "Gated"
+analysis = "transient"
+stop = 5e-7
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+optimize = { vary = ["y"], objective = "yield", max_iterations = 1 }
+
+[run.count_sweep]
+bench = "benches/counted.msl"
+top = "Count"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "n", values = [0, 1] }]
+
+[run.count_mc]
+bench = "benches/counted.msl"
+top = "Count"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "n", values = [0, 1] }]
+mc = { draws = 8, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+
+[run.margin]
+bench = "benches/counted.msl"
+top = "Margin"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 8, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+
+[run.margin_held]
+bench = "benches/counted.msl"
+top = "Margin"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 8, seed = 7, constraints = ["margin"] }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+
+[run.blind_search]
+bench = "benches/blind.msl"
+top = "Blind"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+optimize = { vary = ["x"], objective = "yield", max_iterations = 1 }
+
+[run.floor_search]
+bench = "benches/counted.msl"
+top = "Floor"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 8, seed = 7 }
+vary = [{ param = "x", dist = "normal", rel = 0.3 }]
+optimize = { vary = ["x"], objective = "yield", max_iterations = 6 }

@@ -24,6 +24,9 @@ module Top() {
     let v1 = Source(a, gnd);
     let r1 = Resistor(a, gnd) { r: 1k };
 }
+digital for Top {
+    on settle() { require("solved", true); }
+}
 """
 
 RUNS = """

@@ -297,9 +297,16 @@ impl CrossedPath {
         }
     }
 
-    /// Whether the value may be another one after the jump the step reads than before it.
+    /// Whether the value may be another one after the jump the step reads than before it. Where no solve gave the value at the
+    /// start, the first look tells: a value it finds there as it was at the point before, by its own error, did not jump.
     fn jumps(&self) -> bool {
-        self.origin.after_jump && self.start.is_none_or(|start| start.jumped)
+        self.origin.after_jump && self.start.map_or_else(|| !self.looks_as_before(), |start| start.jumped)
+    }
+
+    /// Whether the interpolant starts at the value of the point before the step, as nearly as it knows it.
+    fn looks_as_before(&self) -> bool {
+        let start = self.turn(0.0);
+        self.origin.before.is_some_and(|(value, _)| (start.value - value).abs() <= start.error + self.nothing())
     }
 
     /// Whether the jump the step reads took the expression past its level, so that its crossing is at the time of the jump.
@@ -379,6 +386,21 @@ mod tests {
         fn parabola(peak: f64, at: f64) -> CrossedPath {
             Paths::path(|time| peak - 1e12 * (time - at).powi(2), |time| -2e12 * (time - at), -1.0)
         }
+    }
+
+    #[test]
+    fn a_crossing_that_just_fired_is_no_turn_where_the_start_was_not_solved() {
+        // the step after the jump of the crossing's own reaction, a few femtoseconds long: the expression stands where the run
+        // located it, just over its level, and goes on up
+        let (over, slope, length) = (1.825e-6, 4.186e9, 2e-15);
+        let stage = |elapsed: f64| StageValue { elapsed, value: over + slope * elapsed, left_out: 0.0, slope };
+        let origin = StepOrigin { before: Some((over, slope)), after_jump: true };
+        let path = CrossedPath::new([stage(FIRST * length), stage(length)], origin);
+        assert_eq!(path.turns(false), Vec::new());
+        assert!(!path.starts_past() && !path.hides_a_crossing(false));
+        // one the jump moved is a turn there still
+        let moved = CrossedPath::new([stage(FIRST * length), stage(length)], StepOrigin { before: Some((1e-3, slope)), after_jump: true });
+        assert_eq!(moved.turns(false).len(), 1);
     }
 
     #[test]

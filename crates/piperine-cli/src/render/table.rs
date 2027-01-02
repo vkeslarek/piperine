@@ -12,10 +12,16 @@ impl TextTable {
     /// One header row and one row per data row; cells left-aligned, each column padded to its
     /// widest cell, columns separated by two spaces, no trailing space on a line.
     pub fn write(table: &Table, out: &mut dyn Write) -> io::Result<()> {
+        TextTable::write_within(table, usize::MAX, out)
+    }
+
+    /// As [`TextTable::write`], but a cell of more than `widest` characters pads no column: it is written whole and moves the
+    /// rest of its own line alone.
+    pub fn write_within(table: &Table, widest: usize, out: &mut dyn Write) -> io::Result<()> {
         let mut lines: Vec<Vec<String>> = vec![table.columns.clone()];
         lines.extend(table.rows.iter().map(|row| row.iter().map(RenderNumber::text).collect::<Vec<_>>()));
         TextTable::tell_times_apart(table, &mut lines);
-        let widths: Vec<usize> = (0..table.columns.len()).map(|c| lines.iter().map(|l| l.get(c).map_or(0, |cell| cell.chars().count())).max().unwrap_or(0)).collect();
+        let widths: Vec<usize> = (0..table.columns.len()).map(|c| lines.iter().map(|l| l.get(c).map_or(0, |cell| cell.chars().count())).filter(|width| *width <= widest).max().unwrap_or(0)).collect();
         for line in &lines {
             let padded: Vec<String> = line.iter().zip(&widths).map(|(cell, width)| format!("{cell:<width$}")).collect();
             writeln!(out, "{}", padded.join("  ").trim_end())?;

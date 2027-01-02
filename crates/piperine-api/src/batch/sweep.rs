@@ -1,6 +1,7 @@
 //! `Sweep::run`: the points of the grid run, and the one table of their rows.
 
 use super::axis::SweepGrid;
+use super::declared_checks::Judging;
 use super::point::PointOutcome;
 use super::runner::BatchRunner;
 use super::{CancelledBatch, BatchOptions, BatchReport, BatchSink, PointResult, Sweep};
@@ -50,6 +51,8 @@ impl Sweep {
                 Ok(result)
             });
             report.count(&shown);
+            report.judging = report.judging.max(outcome.judging);
+            report.idle += usize::from(shown.is_ok() && outcome.judging != Judging::CanFail);
             sink.point(outcome.index, &outcome.values, &shown);
         });
         report.table = table.table();
@@ -80,6 +83,10 @@ pub struct SweepReport {
     pub fatal: usize,
     /// How many of those that ran with no `fatal` fail a check.
     pub unmet: usize,
+    /// The most the design of some point can judge.
+    judging: Judging,
+    /// How many of the points that ran had a design that holds nothing that can fail it.
+    idle: usize,
 }
 
 impl SweepReport {
@@ -93,9 +100,20 @@ impl SweepReport {
         self.stopped + self.fatal == 0
     }
 
-    /// Whether the sweep passes: no point failed, and one was simulated, for a run that judged nothing passes nothing.
+    /// Whether the sweep passes: it was judged, no point failed, and one was simulated, for a run that judged nothing passes
+    /// nothing.
     pub fn passed(&self) -> bool {
-        self.failed() == 0 && self.simulated > 0
+        self.failed() == 0 && self.simulated > 0 && self.nothing_judged().is_none()
+    }
+
+    /// How many of the points that ran had nothing to judge: no `require`, no `fatal` or other check that can fail them.
+    pub fn idle(&self) -> usize {
+        self.idle
+    }
+
+    /// Why nothing of the sweep can be judged: no point ran on a design that holds something that can fail it.
+    pub fn nothing_judged(&self) -> Option<String> {
+        (self.judging != Judging::CanFail).then(|| Failure::nothing_judged_sentence(self.judging == Judging::TargetsAlone))
     }
 
     /// Counts how the point that gave `result` ended.

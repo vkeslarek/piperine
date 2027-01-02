@@ -25,3 +25,6 @@ module Ladder() {
     let held = Capacitor(r#out, gnd);
     let load = Resistor(r#out, gnd) { r: r };
 }
+digital for Ladder {
+    on settle() { require("solved", true); }
+}

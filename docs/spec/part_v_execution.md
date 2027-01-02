@@ -491,7 +491,9 @@ every round of it (§11.1).
 - **H1.** A **held node** is a node declared with `= value`, during the operating point of a
   `Transient` analysis. Through step 3 and every round of step 4 it is tied to that potential by a
   potential source to `gnd`, the **hold**. The hold is removed as the first step begins
-  (SPICE `.ic`).
+  (SPICE `.ic`). The row at the start time
+  is that held solution: every `ddt` is 0 in it, so a capacitor on a held node shows no current there and the hold
+  carries what the rest of the circuit puts into the node, as the first row of ngspice with `.ic` and no `uic` does.
 - **H2.** The first step starts from the held solution, with the arguments of `ddt` as its
   states (§15.2.1). The release is not a jump. A held node with no `ddt` on it moves
   freely in that step, which the integrator takes as a restart (§15.2.6).

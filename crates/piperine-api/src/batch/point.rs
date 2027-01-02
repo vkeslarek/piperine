@@ -7,6 +7,7 @@
 use piperine_ir::Ir;
 
 use super::PointResult;
+use super::declared_checks::Judging;
 use crate::cancel::CancelToken;
 use crate::compiled_design::{CompiledDesign, DesignStructure};
 use crate::failure::Failure;
@@ -49,6 +50,8 @@ pub(crate) struct PointOutcome {
     pub(crate) values: Vec<(String, HostValue)>,
     /// What its run gave, or the first refusal or failure.
     pub(crate) result: Result<PointResult, Failure>,
+    /// What the design it ran on can judge; `Nothing` for a point that had none.
+    pub(crate) judging: Judging,
 }
 
 impl BatchPoint {
@@ -56,12 +59,12 @@ impl BatchPoint {
     /// is made, run and dropped here. `cancel` stops the point; without it the token of `spec` does.
     pub(crate) fn run(self, design: &CompiledDesign, spec: &RunSpec, cancel: Option<&CancelToken>) -> PointOutcome {
         let result = self.simulate(design, spec, cancel);
-        PointOutcome { index: self.index, values: self.values, result }
+        PointOutcome { index: self.index, values: self.values, result, judging: design.judging() }
     }
 
     /// The outcome of this point when `failure` stopped it before it had a session.
     pub(crate) fn failed(self, failure: Failure) -> PointOutcome {
-        PointOutcome { index: self.index, values: self.values, result: Err(failure) }
+        PointOutcome { index: self.index, values: self.values, result: Err(failure), judging: Judging::Nothing }
     }
 
     /// [`BatchPoint::run`] up to its first failure.
@@ -69,7 +72,7 @@ impl BatchPoint {
         let mut session = self.session(design, spec, cancel)?;
         let mut kept = PointRecords::default();
         let table = session.run(&mut kept).map_err(BatchPoint::of_the_run)?;
-        Ok(PointResult { table, outcome: session.outcome().clone(), verdict: session.verdict(), records: kept.records, yield_share: None })
+        Ok(PointResult { table, outcome: session.outcome().clone(), verdict: session.verdict(), records: kept.records, yield_share: None, draws_with_no_check: 0 })
     }
 
     /// The session of this point, its values written and its run not begun.

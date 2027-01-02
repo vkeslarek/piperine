@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use piperine_api::{CancelToken, Failure, Project, Record, RequestOverrides, RunSink, RunSpec, Session, Table};
+use piperine_api::{CancelToken, Failure, Project, Record, RequestOverrides, RunSink, RunSpec, Session, SessionState, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -86,4 +86,24 @@ fn smo19_send_marks() {
     SendMark::holds::<RunSpec>();
     SendMark::holds::<Project>();
     SendMark::holds::<CancelToken>();
+}
+
+#[test]
+fn a_cancelled_operating_point_leaves_a_session_that_never_ran() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("counted.msl");
+    std::fs::write(&file, TWENTY_RECORDS).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["b".into()], ..RequestOverrides::default() };
+    let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let whole = CountedRun::run(&project, &spec, &mut Kept(Vec::new())).unwrap_or_else(|f| panic!("{f}"));
+    let token = CancelToken::new();
+    spec.options.cancel = Some(token.clone());
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    token.cancel();
+    let stopped = session.run(&mut Kept(Vec::new()));
+    assert!(matches!(stopped, Err(Failure::Cancelled)), "{stopped:?}");
+    assert_eq!(session.state(), SessionState::Ready);
+    token.reset();
+    assert_eq!(session.run(&mut Kept(Vec::new())).unwrap_or_else(|f| panic!("{f}")), whole);
 }

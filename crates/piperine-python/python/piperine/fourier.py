@@ -36,9 +36,9 @@ class FourierTable:
     hd3: float
 
     @classmethod
-    def _from_native(cls, sections: tuple[str, list[tuple[int, float, float, float, float, float]], float, float, float]) -> FourierTable:
+    def _from_native(cls, sections: tuple[str, list[tuple[int, float, float, float, float, float]], float, float, float, str | None]) -> FourierTable:
         """Wrap the sections of one native Fourier table."""
-        signal, rows, thd, hd2, hd3 = sections
+        signal, rows, thd, hd2, hd3, _ = sections
         return cls(signal, tuple(Harmonic(*row) for row in rows), thd, hd2, hd3)
 
 

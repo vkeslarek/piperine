@@ -253,6 +253,26 @@ impl Failure {
         matches!(self, Failure::Host { code: "E0802", .. })
     }
 
+    /// What a batch that nothing of was judged says (§23.1 rule 5).
+    const NOTHING_TO_JUDGE: &'static str = "nothing was judged";
+
+    /// What a batch that has no yield and no verdict says; `targets` says that it writes a `target`, which judges nothing
+    /// unless `constraints` names it.
+    pub(crate) fn nothing_judged_sentence(targets: bool) -> String {
+        let alone = if targets { "; a `target` judges only when `constraints` names it" } else { "" };
+        format!("{} (no require, fatal or constraint in the design{alone})", Failure::NOTHING_TO_JUDGE)
+    }
+
+    /// The `P0010` that refuses a batch for `sentence`, of [`Failure::nothing_judged_sentence`].
+    pub(crate) fn nothing_to_judge(sentence: String) -> Failure {
+        Failure::Host { code: "P0010", message: sentence }
+    }
+
+    /// Whether this says that nothing of a batch was judged.
+    pub fn is_nothing_to_judge(&self) -> bool {
+        matches!(self, Failure::Host { code: "P0010", message } if message.starts_with(Failure::NOTHING_TO_JUDGE))
+    }
+
     /// What a `where` says of `values`, the structural values a design was elaborated with, when this is why it was not: a
     /// diagnostic says that a `where` is false (`E0317`). It is then the refusal a `set` of any other value gets, `E0802`, for the points
     /// that give those values; `None` for a design that failed in any other way.

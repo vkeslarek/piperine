@@ -71,13 +71,32 @@ impl BatchLines {
         format!("at {}:", BatchLines::assignments(values))
     }
 
-    /// `yield: <share> % (<passed> of <draws> draws)`, the share with one decimal, or none when it is a whole number.
-    pub fn yield_line(passed: usize, draws: usize) -> String {
+    /// `yield: <share> % (<passed> of <draws> draws)`, the share with one decimal, or none when it is a whole number; the draws
+    /// that reached no check are counted after them.
+    pub fn yield_line(passed: usize, draws: usize, with_no_check: usize) -> String {
         let share = format!("{:.1}", 100.0 * passed as f64 / draws.max(1) as f64);
         format!(
-            "yield: {} % ({passed} of {draws} draws)",
-            share.strip_suffix(".0").unwrap_or(&share)
+            "yield: {} % ({passed} of {draws} draws{})",
+            share.strip_suffix(".0").unwrap_or(&share),
+            BatchLines::unreached(with_no_check)
         )
+    }
+
+    /// `; no check was reached in <count> of them`, after a count of draws; nothing when every one reached one.
+    pub fn unreached(count: usize) -> String {
+        match count {
+            0 => String::new(),
+            count => format!("; no check was reached in {count} of them"),
+        }
+    }
+
+    /// What the `best:` line of a yield search says of the draws of its candidate that reached no check; nothing when every
+    /// draw reached one.
+    pub fn unreached_of_best(count: usize) -> String {
+        match count {
+            0 => String::new(),
+            count => format!("; no check was reached in {count} of its draws"),
+        }
     }
 
     /// `candidate <index>: <values> | <margins> | <state>`; a candidate that did not run has no margins.
@@ -133,6 +152,8 @@ impl BatchLines {
                 };
             }
             OptimizeStop::Converged => "converged".to_string(),
+            // only a gradient search ends flat on one candidate
+            OptimizeStop::Flat if report.candidates == 1 => "flat (the objective has no slope at the start)".to_string(),
             OptimizeStop::Flat => "flat (no feasible candidate changed the objective)".to_string(),
             OptimizeStop::MaxIterations => {
                 let plural = if report.iterations == 1 { "" } else { "s" };
@@ -212,7 +233,7 @@ mod tests {
         /// The report of a search that ended by `stopped` after 8 iterations, with the counts `candidates`, `failed` and
         /// `not_simulated`.
         fn report(stopped: OptimizeStop, [candidates, failed, not_simulated]: [u32; 3]) -> OptimizeReport {
-            OptimizeReport { best: Vec::new(), margins: Vec::new(), at_bounds: Vec::new(), candidates, failed, not_simulated, iterations: 8, stopped }
+            OptimizeReport { best: Vec::new(), margins: Vec::new(), at_bounds: Vec::new(), candidates, failed, not_simulated, iterations: 8, stopped, draws_with_no_check: 0, not_varied: Vec::new() }
         }
     }
 
@@ -241,12 +262,16 @@ mod tests {
     #[test]
     fn a_yield_is_a_percentage_of_the_draws() {
         assert_eq!(
-            BatchLines::yield_line(863, 1000),
+            BatchLines::yield_line(863, 1000, 0),
             "yield: 86.3 % (863 of 1000 draws)"
         );
         assert_eq!(
-            BatchLines::yield_line(64, 64),
+            BatchLines::yield_line(64, 64, 0),
             "yield: 100 % (64 of 64 draws)"
+        );
+        assert_eq!(
+            BatchLines::yield_line(3, 8, 5),
+            "yield: 37.5 % (3 of 8 draws; no check was reached in 5 of them)"
         );
     }
 

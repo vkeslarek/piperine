@@ -1,0 +1,9 @@
+//! A check only some designs reach: `low` is judged where `x` is below 0.5, and a design with `x` at or above it judges nothing.
+
+module Gated() {
+    x: f64 = 0.25;
+    y: f64 = 0.25 where y >= 0.0 && y <= 1.0;
+}
+digital for Gated {
+    on at(1u) { if x < 0.5 { require("low", true); } }
+}

@@ -35,6 +35,13 @@ brought one slice of `module-libraries` (item 11) forward: every design's librar
 without the comments, so a comment, or a new name of a top or a file that declares no body, builds nothing. What still builds a
 library again is GAPS V45.
 
+### 0.5.2 is closed
+
+The repairs of the verdicts on the hosts, sweeps and gradients (the `verification-060.md` of each feature) that give a wrong
+answer in silence, and the warning of GAPS V49, released on 2027-01-02 alone, ahead of 0.6.0 (for users, `CHANGELOG.md`). Left
+for 0.6.0: the memory of a build with many gradient params and the gradients of `Option<f64>` params
+(`.specs/features/gradients/option-params.md`).
+
 ### 1. Written: merge, verify, close
 
 | # | Feature | Where the code is | What is left |

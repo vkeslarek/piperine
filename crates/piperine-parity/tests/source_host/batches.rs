@@ -140,7 +140,8 @@ fn smo08_the_divider_yield_matches_its_closed_form() {
     let share = 0.842_700_792_949_714_9;
     let spread = DividerSpread::run();
     let bound = ToleranceContract::STATISTICAL_STANDARD_ERRORS * (share * (1.0 - share) / f64::from(DividerSpread::DRAWS)).sqrt();
-    assert!((spread.report.yield_share - share).abs() <= bound, "yield {}", spread.report.yield_share);
+    let drawn = spread.report.yield_share.expect("a judged run");
+    assert!((drawn - share).abs() <= bound, "yield {drawn}");
 }
 
 /// The reading of an optimization's report.
@@ -205,7 +206,7 @@ impl Centring {
     fn share_at(&self, threshold: f64) -> f64 {
         let spec = self.fixture.spec.with_values(&self.fixture.design, &[("vth".to_string(), HostValue::Real(threshold))]).unwrap_or_else(|f| panic!("vth = {threshold}: {f}"));
         let report = self.monte_carlo.run(&self.fixture.design, &spec, &BatchOptions::default(), &mut Unwatched);
-        report.unwrap_or_else(|f| panic!("vth = {threshold}: {f}")).yield_share
+        report.unwrap_or_else(|f| panic!("vth = {threshold}: {f}")).yield_share.expect("a judged run")
     }
 
     /// The optimization of the yield over `vth`, as the request of `mc` with `objective = "yield"` runs it.

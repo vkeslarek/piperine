@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn a_fourier_table_has_a_row_per_harmonic_and_three_measures() {
-        let table = FourierTable { signal: "out".into(), harmonics: vec![SampleHarmonics::row(0, 0.5, 0.0), SampleHarmonics::row(1, 2.0, 30.0), SampleHarmonics::row(2, 1.0, 60.0)], thd: 50.0, hd2: 40.0, hd3: 30.0 };
+        let table = FourierTable { signal: "out".into(), harmonics: vec![SampleHarmonics::row(0, 0.5, 0.0), SampleHarmonics::row(1, 2.0, 30.0), SampleHarmonics::row(2, 1.0, 60.0)], thd: 50.0, hd2: 40.0, hd3: 30.0, beside_component: None };
         let rows = Table::fourier(&table);
         assert_eq!(rows.columns, ["harmonic", "freq", "mag", "phase", "norm_mag", "norm_phase"]);
         assert_eq!(rows.rows.len(), 3);

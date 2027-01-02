@@ -174,6 +174,8 @@ FourierRequest::MOST_HARMONICS	-	exception	the keywords `fourier` and `harmonics
 FourierRequest::new	-	exception	the keywords `fourier` and `harmonics` of a run, and the arguments of `Fourier.of`
 FourierTable	FourierTable	bound	the harmonics of one signal
 FourierTable	FourierTable.harmonics	bound	a field of the table
+BesideComponent	-	exception	Python gives the table's warning to `warnings`
+FourierTable::warning	-	exception	Python gives the table's warning to `warnings`
 FourierTable	FourierTable.hd2	bound	a field of the table
 FourierTable	FourierTable.hd3	bound	a field of the table
 FourierTable	FourierTable.signal	bound	a field of the table
@@ -418,6 +420,7 @@ MonteCarloReport	MonteCarloReport.draws	bound	a field of the report
 MonteCarloReport	MonteCarloReport.yield_share	bound	a field of the report
 MonteCarloReport::table	MonteCarloReport.table	bound	the report as a table
 MonteCarloReport::passed	MonteCarloReport.passed	bound	a property
+MonteCarloReport::nothing_judged	-	exception	`yield_share` is `None` then
 DrawOutcome	Draw	bound	one draw
 DrawOutcome	Draw.index	bound	a field of the draw
 DrawOutcome	Draw.values	bound	a field of the draw
@@ -435,16 +438,22 @@ OptimizeReport	OptimizeReport.failed	bound	a field of the report
 OptimizeReport	OptimizeReport.not_simulated	bound	a field of the report
 OptimizeReport	OptimizeReport.iterations	bound	a field of the report
 OptimizeReport	OptimizeReport.stopped	bound	a field of the report
+OptimizeReport	OptimizeReport.draws_with_no_check	bound	a field of the report
 OptimizeStop	OptimizeReport.stopped	bound	`converged`, `flat` or `max_iterations`
 Batch	-	exception	the three methods of a project are the kinds of batch
 Batch::of	-	exception	the three methods of a project are the kinds of batch
 Batch::run	-	exception	the three methods of a project are the kinds of batch
 BatchReport	-	exception	each method returns its own report
 SweepReport	-	exception	Python's `sweep` gives the table
+SweepReport::nothing_judged	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+SweepReport::idle	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
 SweepReport::failed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
 SweepReport::completed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
 SweepReport::passed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+SweptReport::all_passed	-	exception	`BatchReport::passed`'s rule for a swept run; Python reads each point's `passed`
 BatchReport::passed	-	exception	the rule of a batch's verdict; each Python method returns its own report
+BatchReport::not_varied_warning	-	exception	Python gives the batch's warning to `warnings`
+BatchReport::nothing_judged	-	exception	`MonteCarloReport.yield_share` is `None` then
 BatchOptions::MOST_AT_ONCE	-	exception	the highest `jobs`, which a refusal of the engine names
 BatchOptions::points_at_once	-	exception	the header of the command line reads it; Python names the number with `jobs=`
 BatchOptions	-	exception	keywords: `jobs=` and `cancel=`
@@ -649,3 +658,12 @@ RunStatus::linked_by	-	exception	the command line's status line says the linker;
 RunSummary	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
 RunSummary::line	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
 RunSummary::of	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
+MonteCarloReport	MonteCarloReport.draws_with_no_check	bound	a field of the report
+PointResult	PointResult.draws_with_no_check	bound	a field of the point
+DrawOutcome::reached_no_check	-	exception	`MonteCarloReport.draws_with_no_check` counts them
+Failure::is_nothing_to_judge	-	exception	Python raises the failure with its message
+UncheckedDraws	-	exception	the one warning of a batch, which Python gives to `warnings`
+UncheckedDraws::of	-	exception	the one warning of a batch, which Python gives to `warnings`
+UncheckedDraws::told	-	exception	the one warning of a batch, which Python gives to `warnings`
+UncheckedDraws::take	-	exception	the one warning of a batch, which Python gives to `warnings`
+UncheckedDraws::warning	-	exception	the one warning of a batch, which Python gives to `warnings`

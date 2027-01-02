@@ -555,6 +555,15 @@ fn an_exclusion_that_names_no_param_is_e0801() {
 }
 
 #[test]
+fn a_gradient_param_named_twice_is_refused() {
+    // by its short and its full path: the column would come twice under one name
+    let design = WrittenDesign::of(REASONS);
+    let (code, message) = design.refusal(&design.point(&["load.r", "Top.load.r"], &[]));
+    assert_eq!(code, "P0010");
+    assert!(message.contains("names `Top.load.r` twice"), "{message}");
+}
+
+#[test]
 fn a_param_with_no_gradient_is_e0809_with_its_reason() {
     // GRD-10: the param by its full path and the reason in words, before anything compiles
     let design = WrittenDesign::of(REASONS);

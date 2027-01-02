@@ -1,0 +1,8 @@
+//! A design with no check at all: nothing of a run of it can be judged.
+
+module Blind() {
+    x: f64 = 0.25;
+}
+digital for Blind {
+    on at(1u) { log(Severity::Info, "seen"); }
+}

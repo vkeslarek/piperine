@@ -184,7 +184,8 @@ fn smo05_ac6_a_module_entry_reaches_the_instances_of_an_alias_and_of_a_generic()
                   pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\n\
                   analog for Vsource { v(p, n) +> dc; }\n\
                   alias Kilo = Resistor { r: 2e3 };\n\
-                  module Top() { signal vin: Electrical; signal mid: Electrical; let v1 = Vsource(vin, gnd); let r1 = Kilo(vin, mid); let g1 = Leg(mid, gnd); let g2 = Leg(mid, gnd); }\n";
+                  module Top() { signal vin: Electrical; signal mid: Electrical; let v1 = Vsource(vin, gnd); let r1 = Kilo(vin, mid); let g1 = Leg(mid, gnd); let g2 = Leg(mid, gnd); }\n\
+                  digital for Top { on settle() { require(\"solved\", true); } }\n";
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, source).expect("write");
@@ -198,7 +199,7 @@ fn smo05_ac6_a_module_entry_reaches_the_instances_of_an_alias_and_of_a_generic()
 #[derive(Debug, PartialEq)]
 struct Bits {
     draws: Vec<DrawBits>,
-    yield_share: u64,
+    yield_share: Option<u64>,
 }
 
 /// One draw of [`Bits`].
@@ -223,7 +224,7 @@ impl Bits {
                 DrawBits { index: draw.index, values: bits(&draw.values), targets: result.targets.iter().map(|target| (target.label(), target.margin.to_bits())).collect(), requires: result.requires.clone(), fatal: result.fatal }
             })
             .collect();
-        Bits { draws, yield_share: report.yield_share.to_bits() }
+        Bits { draws, yield_share: report.yield_share.map(f64::to_bits) }
     }
 }
 
@@ -262,7 +263,7 @@ fn smo07_ac11_a_failed_draw_is_reported_and_the_others_run() {
             (index, result) => panic!("draw {index}: {result:?}"),
         }
     }
-    assert_eq!(report.yield_share, 5.0 / 8.0);
+    assert_eq!(report.yield_share, Some(5.0 / 8.0));
 }
 
 /// The divider with `r1.r` drawn so wide that two of the first eight draws are negative.
@@ -319,7 +320,7 @@ fn smo08_ac15_the_yield_is_the_share_of_passing_draws() {
     let report = divider.report(&Ask::run(16, vary.clone()));
     // `reference/draws.py`'s deviates put 13 of the 16 dividers inside 5 mV of 0.5 V
     let passing = report.draws.iter().filter(|draw| draw.passed(&[])).count();
-    assert_eq!((passing, report.yield_share), (13, 13.0 / 16.0));
+    assert_eq!((passing, report.yield_share), (13, Some(13.0 / 16.0)));
     assert!(!report.passed());
     let constrained = MonteCarlo { constraints: vec!["vout_margin".into()], ..Ask::run(16, vary.clone()) };
     let report = divider.report(&constrained);
@@ -327,11 +328,11 @@ fn smo08_ac15_the_yield_is_the_share_of_passing_draws() {
         let margin = draw.result.as_ref().unwrap_or_else(|f| panic!("{f}")).targets[0].margin;
         assert_eq!(draw.passed(&constrained.constraints), margin >= 0.0, "draw {}: {margin}", draw.index);
     }
-    assert_eq!(report.yield_share, 13.0 / 16.0);
+    assert_eq!(report.yield_share, Some(13.0 / 16.0));
     // a constraint alone fails a draw: `spare_margin` is -1 and the fixture has no `require`
     let spare = MonteCarlo { constraints: vec!["spare_margin".into()], ..Ask::run(4, vec![Ask::percent("SizeRc.r")]) };
     let report = Drawing::fixture("batch_size_rc.msl", &[]).report(&spare);
-    assert_eq!(report.yield_share, 0.0);
+    assert_eq!(report.yield_share, Some(0.0));
     assert!(report.passed(), "a target only reports under `test`");
     let unwritten = MonteCarlo { constraints: vec!["nothing".into()], ..Ask::run(4, vary) };
     let (report, _) = divider.run(&unwritten, 1);
@@ -349,9 +350,9 @@ fn smo08_ac15_a_draw_that_calls_fatal_does_not_pass() {
         assert!(result.fatal && result.requires.iter().all(|(_, verdict)| *verdict == CheckVerdict::Pass), "{result:?}");
         assert!(!draw.passed(&[]), "draw {}", draw.index);
     }
-    assert!(broken.yield_share == 0.0 && !broken.passed());
+    assert!(broken.yield_share == Some(0.0) && !broken.passed());
     let held = strained(0.0, 0.5);
-    assert!(held.yield_share == 1.0 && held.passed());
+    assert!(held.yield_share == Some(1.0) && held.passed());
 }
 
 #[test]
@@ -366,7 +367,7 @@ fn a_draw_is_judged_on_the_streams_its_request_does_not_keep() {
         let report = monte_carlo.run(&choice.design, &choice.spec, &BatchOptions::default(), &mut sink).unwrap_or_else(|f| panic!("{f}"));
         let result = report.draws[0].result.as_ref().unwrap_or_else(|f| panic!("{f}"));
         assert_eq!((result.targets.len(), result.requires.len(), result.fatal), (1, 1, strain > 1.0), "`{kept}` kept, strain {strain}: {result:?}");
-        assert_eq!(report.yield_share, share, "`{kept}` kept, strain {strain}");
+        assert_eq!(report.yield_share, Some(share), "`{kept}` kept, strain {strain}");
         assert_eq!(sink.0, shown, "`{kept}` kept, strain {strain}");
     }
 }
@@ -377,7 +378,7 @@ fn a_constraint_two_instances_write_is_the_worst_of_them() {
     let pair = Drawing::of(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/batch_pair.msl"), Some("Pair"), &[]);
     let run = |constraint: &str| pair.report(&MonteCarlo { constraints: vec![constraint.into()], ..Ask::run(4, vec![Ask::percent("high")]) });
     for (constraint, share) in [("slack", 0.0), ("first.slack", 0.0), ("second.slack", 1.0), ("Pair.second.slack", 1.0)] {
-        assert_eq!(run(constraint).yield_share, share, "{constraint}");
+        assert_eq!(run(constraint).yield_share, Some(share), "{constraint}");
     }
     assert_eq!(run("slack").table().columns, ["draw", "Pair.high", "Pair.first.slack", "Pair.second.slack"]);
 }
@@ -405,8 +406,69 @@ fn smo08_edge_every_draw_failing_where_gives_a_yield_of_zero() {
     let report = Drawing::divider().report(&Ask::run(4, vec![negative]));
     assert_eq!(report.draws.len(), 4);
     assert!(report.draws.iter().all(|draw| matches!(draw.result, Err(Failure::Host { code: "E0802", .. }))), "{report:?}");
-    assert_eq!(report.yield_share, 0.0);
+    assert_eq!(report.yield_share, Some(0.0));
     let table = report.table();
     assert_eq!(table.columns, ["draw", "Divider.r1.r"]);
     assert_eq!(table.rows.len(), 4);
+}
+
+#[test]
+fn a_design_with_nothing_that_can_fail_runs_its_draws_and_has_no_yield() {
+    let blind = Drawing::fixture("batch_blind.msl", &[]);
+    let (report, seen) = blind.run(&Ask::run(4, vec![Ask::entry("x", Distribution::Uniform { lo: 0.0, hi: 1.0 })]), 1);
+    let report = report.expect("the draws run");
+    assert_eq!((report.draws.len(), seen.0.len(), report.yield_share, report.passed()), (4, 4, None, false));
+    let why = report.nothing_judged().expect("why").to_string();
+    assert!(why.contains("nothing was judged (no require, fatal or constraint in the design)"), "{why}");
+}
+
+#[test]
+fn a_draw_that_reaches_no_check_passes_and_is_counted() {
+    // `low` is reached where `x` is below 0.5 alone: a check may be written only for the draws it concerns
+    let gated = Drawing::fixture("batch_gated.msl", &[]);
+    let report = gated.report(&Ask::run(8, vec![Ask::entry("x", Distribution::Uniform { lo: 0.0, hi: 1.0 })]));
+    for draw in &report.draws {
+        assert_eq!((draw.passed(&[]), draw.reached_no_check()), (true, draw.values[0].1 >= 0.5), "draw {}: {:?}", draw.index, draw.values);
+    }
+    let quiet = report.draws.iter().filter(|draw| draw.values[0].1 >= 0.5).count();
+    assert!(quiet > 0 && quiet < 8 && report.draws_with_no_check == quiet, "{report:?}");
+    assert!(report.yield_share == Some(1.0) && report.passed(), "{report:?}");
+}
+
+#[test]
+fn a_share_over_several_params_is_refused_only_when_every_one_is_zero() {
+    let source = "pub module Part() { x: f64 = 1.0; }\n\
+                  digital for Part { on at(1u) { require(\"ran\", true); } }\n\
+                  module Top() { let p1 = Part() { x: 1.0 }; let p2 = Part() { x: 0.0 }; let p3 = Part() { x: -3.0 }; }\n\
+                  module Zeros() { let p1 = Part() { x: 0.0 }; let p2 = Part() { x: 0.0 }; }\n\
+                  module Derived() { r: f64 = 0.0; let p = Part() { x: r }; }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, source).expect("write");
+    let share = Ask::run(4, vec![Ask::entry("Part::x", Distribution::Normal { spread: Spread::Relative(0.1) })]);
+    let mixed = Drawing::of(&file, Some("Top"), &[]).report(&share);
+    assert_eq!(mixed.not_varied, ["Top.p2.x"]);
+    assert!(mixed.draws.iter().all(|draw| draw.values.iter().any(|(name, value)| name == "Top.p2.x" && *value == 0.0)), "{mixed:?}");
+    match Drawing::of(&file, Some("Zeros"), &[]).run(&share, 1).0 {
+        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`Zeros.p1.x`, which is 0"), "{message}"),
+        other => panic!("P0010, found {other:?}"),
+    }
+    // a param its placement derives from another is no draw's to set, whatever it is worth
+    let given = Ask::run(2, vec![Ask::entry("p.x", Distribution::Normal { spread: Spread::Relative(0.1) })]);
+    let refused = Drawing::of(&file, Some("Derived"), &[]).run(&given, 1).0;
+    assert!(matches!(&refused, Err(Failure::Host { code: "E0802", .. })), "{refused:?}");
+}
+
+#[test]
+fn a_share_of_a_value_of_zero_is_refused_by_name() {
+    let gated = Drawing::fixture("batch_gated.msl", &[("x", 0.0)]);
+    let share = Spread::Relative(0.1);
+    for distribution in [Distribution::Normal { spread: share }, Distribution::UniformAround { spread: share }] {
+        let (report, seen) = gated.run(&Ask::run(2, vec![Ask::entry("x", distribution)]), 1);
+        match report {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`Gated.x`, which is 0") && message.contains("`sigma`"), "{message}"),
+            other => panic!("P0010, found {other:?}"),
+        }
+        assert!(seen.0.is_empty(), "{:?}", seen.0);
+    }
 }

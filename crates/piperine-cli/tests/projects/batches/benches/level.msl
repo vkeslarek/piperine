@@ -1,0 +1,9 @@
+//! A margin with no slope at its start: `rise` is the square of `x`, least at `x = 0`, where the design starts, and 1 at either
+//! bound.
+
+module Level() {
+    x: f64 = 0.0 where x >= -1.0 && x <= 1.0;
+}
+digital for Level {
+    on at(1u) { target("rise", x * x); }
+}

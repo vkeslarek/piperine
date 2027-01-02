@@ -368,3 +368,14 @@ def test_a_sink_that_calls_the_session_is_refused(tmp_path: Path) -> None:
 def test_the_times_an_action_names() -> None:
     assert (repr(piperine.START), repr(piperine.NOW)) == ("START", "NOW")
     assert piperine.Wait.time(1.0) == piperine.Wait.time(1)
+
+
+def test_a_cancelled_operating_point_leaves_a_session_that_runs(tmp_path: Path) -> None:
+    token = piperine.CancelToken()
+    package = write_project(tmp_path, "rc_point", '[run.main]\nanalysis = "op"\ntop = "Top"\nprint = ["out"]\n', {"src/lib.msl": RC_SOURCE})
+    session = piperine.Project.open(package).session("main", cancel=token)
+    token.cancel()
+    with pytest.raises(piperine.CancelledError):
+        session.run()
+    token.reset()
+    assert len(session.run()) > 0

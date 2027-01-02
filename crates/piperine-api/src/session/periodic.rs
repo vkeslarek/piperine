@@ -33,6 +33,10 @@ impl<'s> PeriodicRunner<'s> {
         // and the flow of each term of a printed branch that is no potential branch
         let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
         options.record_terms = flows.concat();
+        // the orbit repeats every `period`: a fundamental that is no whole multiple of its frequency has no whole part of it
+        if let Some(request) = &session.spec.fourier {
+            Fourier::refuse_beside_orbit(request, period, session.context.tolerances.reltol)?;
+        }
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let orbit = solver
             .pss(options)
@@ -43,7 +47,8 @@ impl<'s> PeriodicRunner<'s> {
         // the Fourier tables are of the orbit's own steps, whatever grid the run prints on
         if let Some(request) = &session.spec.fourier {
             let analog = session.probes.iter().filter(|probe| probe.is_analog_signal());
-            session.outcome.fourier = analog.map(|probe| Fourier::of(&table, &probe.label(), request)).collect::<Result<Vec<_>, Failure>>()?;
+            let reltol = session.context.tolerances.reltol;
+            session.outcome.fourier = analog.map(|probe| Fourier::of_orbit(&table, &probe.label(), request, period, reltol)).collect::<Result<Vec<_>, Failure>>()?;
         }
         // the orbit is whole once it is found: its rows are handed together
         rows.give(match print_step {

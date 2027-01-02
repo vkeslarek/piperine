@@ -265,3 +265,11 @@ module Top() {\n signal s: Electrical;\n signal o: Electrical;\n let v1 = Source
     let gm: f64 = PiperineProcess::cells(row)[1].parse().expect("a value");
     ToleranceContract::DC_CURRENT.assert(&Point::new("square", "sq.gm", Coordinate::Time(0.0)), 4e-3, gm);
 }
+
+#[test]
+fn a_pss_run_refuses_a_fourier_beside_its_orbit() {
+    let dir = SmallBench::project();
+    let out = PiperineProcess::piperine_in(dir.path(), &["run", "pss", "--fourier", "3e5"]);
+    let said = PiperineProcess::text(&out.stderr);
+    assert!(!out.status.success() && said.contains("the frequency of the orbit, 250000 Hz"), "{said}");
+}

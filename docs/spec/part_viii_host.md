@@ -82,12 +82,20 @@ a Fourier table of each analog signal it prints over the last period of the fund
 `thd`, `hd2` and `hd3` are in percent of the fundamental. Each **MUST** be `NaN`, never 0, when
 there is nothing to take it from: no fundamental, or no listed harmonic that it needs (`thd` and
 `hd2` need `harmonics` of 2 or more, `hd3` of 3 or more).
+The fundamental of a `pss` run is a whole multiple of the frequency of the orbit, `1 / period`,
+within the relative tolerance of the run (`reltol`); any other is refused (`P0010`), naming that
+frequency. The sums of a `pss` table run over the **whole orbit**, so harmonic `k` of a fundamental
+`n` times the orbit's frequency is harmonic `n k` of the orbit. Where the orbit holds a component
+that is no multiple of the fundamental, above `reltol` of its largest one and no higher than the
+last listed harmonic, the host **MUST** warn, giving its frequency, its size and the frequency of
+the orbit, for no row and not the `thd` counts it.
 Appendix C.2.1 lists the defaults.
 
 The run key `gradients` lists the params, by path, that a run differentiates by, and
 `exclude_gradients` those the session gives no gradient (§23.3). `gradients` belongs to the
 analyses `op`, `dc` and `transient`: any other refuses it with `P0010`, as it refuses every key
-it does not read. Every analysis takes `exclude_gradients`.
+it does not read. Every analysis takes `exclude_gradients`. A param that `gradients`, or the `wrt`
+of a `sens` run, names twice is refused (`P0010`).
 
 These are not model text (§8.1.3).
 
@@ -139,7 +147,11 @@ param path. A **host drive** writes one of the drives the host holds (rule 1).
    `v(gnd, gnd)` read 0 in every analysis (0 + 0j in `ac`), and `gnd` may stand on either side of a difference.
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before the run: a structural value before
-   elaboration, and any other as a `set` of rule 4. A point of a sweep of the host, a draw
+   elaboration, and any other as a `set` of rule 4. A spread given as a share of the value
+   (`rel`) around a value of 0 draws nothing: an entry every param of which is 0 is refused
+   (`P0010`), and where only some are the run goes on and **MUST** name those that do not vary.
+   No candidate of a search for a yield is refused so, for nothing varies there and its yield is
+   defined; the search names them once. A point of a sweep of the host, a draw
    or a candidate whose values a `where` refuses is **skipped**: it is not simulated, it is
    reported with `E0802`, a structural value as any other though its `where` is judged at
    elaboration, and the others go on. A sweep point of a `Dc` analysis (§16.1)
@@ -147,6 +159,21 @@ param path. A **host drive** writes one of the drives the host holds (rule 1).
    does not hold, and a param that is not set (one a placement gives), is an error of the request,
    given before any point runs; so is the param a `Dc` sweep of the same run steps, given again as
    an axis, a draw or a searched param. A judged batch that simulated nothing does not pass.
+   A batch always runs and gives what it ran. A **yield** is the share of the draws it is told of
+   that pass, and it exists when the design of at least one of those draws holds something that can
+   fail it (a `require`, a `fatal`, a `finish` that may fail, any other check but a `cover` and a
+   `target`, or an extern device), or when `constraints` names a target; a `target` alone reports
+   and does not judge. This is decided over the designs built for those draws, after they ran.
+   Where nothing was judged there is no yield, neither 100 % nor 0 %: the host says so in its place.
+   In a Monte Carlo run at every point of a sweep each point tells its own yield, or that it has
+   none. A judged Monte Carlo run or sweep fails for this only when no point of it was judged; where
+   some were and some were not it passes or fails by those that were, and says how many points had
+   nothing to judge. A search for a yield is refused (`P0010`) when its first candidate that runs
+   has no yield, for the search has no objective; a later candidate that has none is not ranked and
+   is reported with that reason. In a yield, a draw that reaches no check passes, as one whose checks
+   all hold does, for a check may be written only for a violation; the host **MUST** say how many
+   draws reached no check wherever it says the yield, that of the best candidate of a search
+   included.
    A point is judged on all the records of its run: the streams the request keeps choose what
    else the host is shown, never what a check, a target or a `fatal` says. What fails a verdict, a
    `fatal` and a check that does not pass, is shown whatever streams the request keeps.
@@ -454,7 +481,9 @@ The language already states an optimization problem; the host solves it.
    candidate that is no better halves the region. The first region is 0.25 of each coordinate.
 9. The search ends when the region is smaller than `1e-6` of each coordinate, or after
    `max_iterations` candidates, the start among them. What it finds may be a local optimum, as
-   with `nelder-mead`. A start that does not run ends the search there.
+   with `nelder-mead`. A start that does not run ends the search there. A search that judged no
+   candidate but its start, where the score has no slope, ends `flat`, not `converged`: the lines
+   cannot tell a least from a most there.
 10. **What `method = "gradient"` refuses.** A param of `vary` that has no gradient is `E0809`
     before any candidate runs. `objective = "yield"`, a count of draws with no derivative, an
     analysis other than `op`, `dc` and `transient`, and a start whose margin or slope is no

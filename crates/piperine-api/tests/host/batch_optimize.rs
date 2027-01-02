@@ -369,8 +369,8 @@ fn smo15_two_candidates_at_one_point_have_one_yield() {
     // the yield reported at the best candidate is the yield of a run there, bit for bit
     let [(name, share)] = report.margins.as_slice() else { panic!("one margin, the yield: {report:?}") };
     assert_eq!(name, "yield");
-    assert_eq!(share.to_bits(), sizing.drawn_at(report.best[0].1).yield_share.to_bits());
-    assert!(*share >= start.yield_share, "{report:?}");
+    assert_eq!(share.to_bits(), sizing.drawn_at(report.best[0].1).yield_share.expect("judged").to_bits());
+    assert!(Some(*share) >= start.yield_share, "{report:?}");
 }
 
 #[test]

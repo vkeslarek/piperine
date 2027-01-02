@@ -67,12 +67,15 @@ impl InfoCommand {
         Ok(())
     }
 
+    /// The widest cell a column of `info` is padded to: a `where` of thousands of characters sets no width.
+    const WIDEST_CELL: usize = 60;
+
     /// The seven tables of `metadata`, each after an empty line and its title.
     pub(crate) fn write_tables(metadata: &Metadata, out: &mut dyn Write) -> io::Result<()> {
         for (title, table) in [("params", Self::params(metadata)), ("ports", Self::ports(metadata)), ("streams", Self::streams(metadata)), ("aliases", Self::aliases(metadata)), ("opvars", Self::operating_point_variables(metadata)), ("items", Self::items(metadata)), ("sites", Self::sites(metadata))] {
             writeln!(out)?;
             writeln!(out, "{title}")?;
-            TextTable::write(&table, out)?;
+            TextTable::write_within(&table, Self::WIDEST_CELL, out)?;
         }
         Ok(())
     }
