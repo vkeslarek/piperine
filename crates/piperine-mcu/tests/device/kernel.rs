@@ -519,7 +519,7 @@ fn a_firmware_over_a_limit_runs_unless_the_limits_are_enforced() {
     match bench.start(true) {
         Err(DigitalError::Fault { code, message, .. }) => {
             assert_eq!(code, McuFault::LIMITS);
-            assert!(message.starts_with("the firmware takes more memory than its chip has, at t = 0e0 s: flash: "), "{message}");
+            assert!(message.starts_with("the firmware takes more memory than its chip has, at t = 0 s: flash: "), "{message}");
             assert!(message.ends_with(" over the chip's 1"), "{message}");
         }
         other => panic!("the fault of the limits, not {other:?}"),

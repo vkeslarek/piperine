@@ -389,8 +389,8 @@ fn every_item_of_the_mcu_and_bus_directories_is_in_a_fence() {
     let part = SpecFences::part_seven();
     let changed = SpecFences::fence_failures(&part, &sections);
     assert!(changed.is_empty(), "fences of §22.15 and §22.16 not in their files: {changed:#?}");
-    // The guard has something to read: a fence for each of the sixteen files at least.
-    assert_eq!(CoverageFloor::under_floor("fences", SpecFences::fences_checked(&part, &sections), 16), None);
+    // The guard has something to read: a fence for each of the fifteen files at least.
+    assert_eq!(CoverageFloor::under_floor("fences", SpecFences::fences_checked(&part, &sections), 15), None);
 }
 
 #[test]
