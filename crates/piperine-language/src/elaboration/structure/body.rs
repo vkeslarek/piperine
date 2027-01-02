@@ -3,6 +3,7 @@
 //! potential). A body is a function of its module alone: one variant per module in M1.
 
 use super::StructureLowering;
+use std::rc::Rc;
 use std::collections::BTreeMap;
 use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, LiveDefault, TypeConstant, NodeRole, Merge, BodyParam, ParamStructure, Terminal, ValueType, ExpressionId as LoweredExpr};
 
@@ -217,7 +218,7 @@ impl StructureLowering<'_, '_, '_> {
         self.functions().discharge_body(module);
         let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
         for (index, param) in params.iter().enumerate() {
-            scope.values.params.insert(*param, index as u32);
+            Rc::make_mut(&mut scope.values.params).insert(*param, index as u32);
         }
         self.state.structure.body_defaults = None;
         let mut param_specs = Vec::new();

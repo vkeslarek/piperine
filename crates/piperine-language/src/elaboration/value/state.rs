@@ -4,6 +4,7 @@
 use crate::elaboration::analog::node_choice::ChosenOperand;
 use crate::elaboration::digital::references::ReferenceSelection;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use piperine_ir::{ExpressionId as LoweredExpr, Local, IrOrigin, StatementId as LoweredStmt, TypeConstant, ValueType};
 
@@ -151,8 +152,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The row of T1 the code being lowered stands in: what the evaluator reads to know whether an expression there asks a
     /// known value (`Evaluator::residual`).
     pub(in crate::elaboration) position: &'static crate::types::PositionRow,
-    /// Param declaration to its index in the body's params.
-    pub(in crate::elaboration) params: BTreeMap<DeclarationId, u32>,
+    /// Param declaration to its index in the body's params. Shared, so a scope made for one expression costs no copy of it: a body
+    /// makes one for each default it keeps.
+    pub(in crate::elaboration) params: Rc<BTreeMap<DeclarationId, u32>>,
     /// The local that holds the param of the body of an index, in code lowered as a function of the params it reads
     /// (`structure/children.rs`); empty in every other code.
     pub(in crate::elaboration) param_locals: BTreeMap<u32, u32>,
@@ -234,7 +236,7 @@ impl ValueScope {
             file,
             called_from: None,
             position: crate::types::PositionRow::numbered(20),
-            params: BTreeMap::new(),
+            params: Rc::default(),
             locals: Vec::new(),
             local_index: BTreeMap::new(),
             frame: 0,
