@@ -186,3 +186,49 @@ Claims of `join.md` that are not so: "a default of a param that is structural on
 - F3: `cargo test -p piperine-api --test session ten_thousand_params`, on `main` and here.
 - Item 3: the module `R` above with `analog for R { if p.is_some() { v(a, gnd) +> p.unwrap_or(0.0); } else { i(a, gnd) +> v(a, gnd); } }`, then `Session::set("Top.u.w", …)`.
 - Item 4: a module with eight defaults over `r`, `w`, `l`, placed 500 times with values of its own; `piperine run` with an empty `PIPERINE_CACHE_DIR`.
+
+# Second judgement, on 6da7c7903
+
+2027-01-02, the same judge, only what the first one failed. Release build of the command line and development builds of the tests, beside
+another lane's gate (load 10 to 14). The branch stands on 0.5.1.
+
+| Item | Verdict |
+| ---- | ------- |
+| F1, a part of a composite given with the param its default reads | **PASS** |
+| F2, the conformance ledger | **PASS**: 152 of 152, the ledger's unit tests 67 of 67 |
+| F3, a chain of 10 000 defaults | **PASS**: the work grows with what is read |
+| Reading 1 (a default structural by its variant) | **PASS**: the text now says what the build does |
+
+LPD-04 and LPD-07 hold; with them all 19 requirements. Left: one sentence of the specification (below).
+
+**F1.** The design of the first verdict gives 117 and 8.547e-3 V in either order of the two `--param`, in a sweep of `r` with the part in the
+request (117, 127) and in a sweep of both, either axis first. Beyond the lane's tests, against a model written apart, on a
+design with a nested struct, an array of structs, an enum of three variants, an `Option` of a struct, a struct of mixed widths, a composite
+whose default reads another composite, and a child fed by both; one instance by its own `r`, one by the top's param:
+
+- 1 000 random `set`s over 40 sessions, every param compared after each one and the operating point at the end: none differs. 39 gave a part of a variant
+  not held at that moment; each stood when its variant came back.
+- 150 sessions opened with one to seven random values in random order, some given twice: none differs.
+- 60 transients with up to seven writes, `r` at times given out of order and parts before the run: every cell of every row is right. A part at a later time is
+  refused by name (`E0806`), as before.
+- Beside a structural param that elaborates anew, also swept; through a parent's param, also swept; a Monte Carlo of `r` with the part held; the
+  gradient to `r` with the part held (-1.461027e-3, closed form -1.461027e-3): right.
+
+**F3.** `info`, release: 0.32, 0.63, 1.42 and 2.90 s for 500, 2 000, 5 000 and 10 000 defaults (the first verdict: 0.36, 0.94, 5.22, 13.32). The test of 10 000 alone takes 2.2 s, where it took 126.6. A cold `run` of 2 000 takes 11.6 s (14.0), which is `rustc`'s. Its guard counts
+the params visited and no time, so it does not depend on the machine.
+
+**Nothing weakened.** `bound_dispatch` puts many expressions in one design for each order of its items, where it made four for each: the same
+positions, orders and expected values.
+
+Green here besides: `small_threads` and `bound_dispatch` (121), the gradient tests of `session` (44), `host live_` (32), `piperine-plan`, `piperine-transpile --test print`
+(59), the repository guards, the `info` and default tests of the command line (13). Not run: the whole `session` target, Python, the Book.
+
+**To correct in the text.** §8.1.17 still says "A param the host gave, before the run or by a `set`, no longer holds its default", and §8.1.23 now says that
+a composite given by parts does. §8.1.17 should say "a param the host gave whole".
+
+**Seen.**
+- `small_threads::a_chain_of_ten_thousand_lets_compiles_from_a_small_thread` takes 70 s alone. This feature does not touch `let`s; it was not compared with 0.5.1.
+- `vary` takes no part of a composite (`u.p.a`: `E0801`, "no instance of that path"), while `sweeps` does. The sentence does not say why.
+- L126 is not judged: it is not built here, and GAPS names its owner.
+- Joining with 0.5.2 conflicts in `STATE.md`, `CHANGELOG.md`, the two lists of `code-clarity`, `info.rs` of the command line tests and `library_2.tsv`, all
+  texts, tests and lists. The fingerprints of `23.1/*` have to be taken again after it.
