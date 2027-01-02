@@ -15,7 +15,7 @@ use piperine_embedded::capture::{CaptureConfig, EdgeCapture};
 use piperine_embedded::configuration::Edge;
 use piperine_embedded::conformance::{I2cJumpers, Jig, PwmJumpers, Suite};
 use piperine_embedded::dac::{AnalogOutput, DacConfig};
-use piperine_embedded::description::{ChipDescription, PeripheralKind, PinFunction};
+use piperine_embedded::description::{ChipDescription, PeripheralKind, PinDescription, PinFunction, SupplyBank};
 use piperine_embedded::encoder::{EncoderConfig, EncoderPins, QuadratureEncoder};
 use piperine_embedded::interrupt::InterruptTable;
 use piperine_embedded::power_pwm::{Alignment, BreakConfig, BreakInput, DeadTime, LegPins, PowerPwm, PowerPwmConfig, PwmEvent, UpdatePoint};
@@ -344,6 +344,20 @@ fn what_the_description_lacks_is_an_error_naming_it() {
         assert_eq!(error.to_string(), message);
     }
     assert_eq!(small.check(PinId(1), PinFunction::Adc { converter: 0, channel: 1 }), Ok(()));
+}
+
+/// One pin that is an input alone and has no pull resistor, as a chip described outside the toolkit may state.
+const BARE_PINS: &[PinDescription] =
+    &[PinDescription { id: PinId(0), name: "P0", bank: SupplyBank("VDD"), has_pull: false, functions: &[PinFunction::Input] }];
+
+#[test]
+fn a_pull_is_refused_on_a_pin_that_has_no_resistor() {
+    let chip = ChipDescription { pins: BARE_PINS, pads: 1, ..GENERIC };
+    for pull in [Pull::Up, Pull::Down] {
+        assert_eq!(chip.check_pull(PinId(0), pull), Err(ConfigError::NoPull { pin: PinId(0) }));
+    }
+    assert_eq!(chip.check_pull(PinId(0), Pull::None), Ok(()));
+    assert_eq!(GENERIC.check_pull(PinId(0), Pull::Up), Ok(()));
 }
 
 /// A run of the suite on the second chip, which never returns: it ends at the panic of its idle pause.

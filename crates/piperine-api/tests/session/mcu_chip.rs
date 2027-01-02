@@ -54,39 +54,37 @@ impl BoardRun {
     }
 }
 
-/// A board with the firmware library `mcu_conformance` on the ESP32's package or on the generic chip.
+/// A board with the firmware library `mcu_conformance` on `Mcu`, with the pads of the generic chip or with its own.
 struct ConformanceBoard {
     /// Whether GPIO39 is strapped high.
     strap_39: bool,
     /// Whether GPIO36 is strapped high.
     strap_36: bool,
-    /// Whether the chip is the module's package, or the generic chip with the same pads and channels.
-    package: bool,
+    /// Whether the pads are those of a real part, 33 Ω with a leak of 66 MΩ, or those of `Mcu` as it stands.
+    own_pads: bool,
     /// The params of the core, as the extern module declares them.
     params: &'static str,
-    /// The rest of the board, in the names of the package: `chip.gpio18`.
+    /// The rest of the board, in the names of the pads: `pad[18]`.
     wires: String,
 }
 
 impl ConformanceBoard {
-    /// The package with nothing but its straps low and a load of 1 kΩ on GPIO0.
+    /// The chip with its own pads and nothing but its straps low and a load of 1 kΩ on GPIO0.
     fn new() -> ConformanceBoard {
-        ConformanceBoard { strap_39: false, strap_36: false, package: true, params: "", wires: String::new() }
+        ConformanceBoard { strap_39: false, strap_36: false, own_pads: true, params: "", wires: String::new() }
     }
 
     /// The source of the board; its top is `Top`.
     fn source(&self) -> String {
-        let pin = |number: u8| if self.package { format!("chip.gpio{number}") } else { format!("pad[{number}]") };
+        let pin = |number: u8| format!("pad[{number}]");
         let rail = |high: bool| if high { "v3" } else { "gnd" };
-        let chip = if self.package {
-            "signal chip: Esp32Wroom32EPins;\n    let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: Conformance };"
-        } else {
-            "signal pad: [Electrical; 40];\n    let mcu = Mcu(pad, [pad[36], pad[37], pad[38], pad[39], pad[32], pad[33], pad[34], pad[35]], \
-             [pad[25], pad[26]], v3, v3, gnd) { firmware: Conformance };"
-        };
+        let pads = if self.own_pads { ", ron: 33.0, rleak: 66M" } else { "" };
+        let chip = format!(
+            "signal pad: [Electrical; 40];\n    let mcu = Mcu(pad, [pad[0], pad[1], pad[2], pad[3], pad[4], pad[5], pad[6], pad[7]], \
+             [pad[16], pad[17]], v3, v3, gnd) {{ firmware: Conformance{pads} }};"
+        );
         format!(
             "use std::mcu::{{Mcu, McuIo}};\n\
-             use std::mcu::esp32::{{Esp32Wroom32E, Esp32Wroom32EPins}};\n\
              use std::bus::{{I2cTarget, UartEnd}};\n\
              module Resistor(p: Electrical, n: Electrical) {{ r: f64; }}\n\
              analog for Resistor {{ i(p, n) +> v(p, n) / r; }}\n\
@@ -120,27 +118,27 @@ impl ConformanceBoard {
 }
 
 #[test]
-fn both_packages_run_the_same_blink() {
+fn one_firmware_blinks_alike_on_two_sets_of_pads() {
     let mut runs = Vec::new();
-    for package in [true, false] {
-        let board = ConformanceBoard { strap_39: true, package, ..ConformanceBoard::new() };
+    for own_pads in [true, false] {
+        let board = ConformanceBoard { strap_39: true, own_pads, ..ConformanceBoard::new() };
         let run = board.run(8e-3, &["Top.led"]).unwrap_or_else(|report| panic!("{report}"));
         runs.push(run.crossings("Top.led", 1.6));
     }
-    let [(module, module_high), (generic, generic_high)] = [runs[0].clone(), runs[1].clone()];
+    let [(part, part_high), (generic, generic_high)] = [runs[0].clone(), runs[1].clone()];
     // One firmware on the same costs: the edges fall together. A toggle is a pause of 1 ms and the write's microsecond.
-    assert!(module.len() >= 7, "about eight edges in 8 ms: {module:?}");
-    assert_eq!(module.len(), generic.len(), "{module:?} against {generic:?}");
-    for (first, second) in module.iter().zip(&generic) {
+    assert!(part.len() >= 7, "about eight edges in 8 ms: {part:?}");
+    assert_eq!(part.len(), generic.len(), "{part:?} against {generic:?}");
+    for (first, second) in part.iter().zip(&generic) {
         assert!((first - second).abs() < 100e-9, "{first} against {second}");
     }
-    for pair in module.windows(2) {
+    for pair in part.windows(2) {
         assert!((1.0e-3..1.01e-3).contains(&(pair[1] - pair[0])), "{pair:?}");
     }
-    // The level differs, by the resistance of each package's pad against the load of 1 kΩ. The module's is 33 Ω, and its
-    // leak of 66 MΩ is beside the load: 1 kΩ with 66 MΩ is 999.985 Ω, so 3.3 · 999.985 / 1032.985 = 3.194578 V. The
-    // generic chip's is 25 Ω with a leak of 1 TΩ: 3.3 · 1000 / 1025 = 3.219512 V.
-    assert!((module_high - 3.194578).abs() < 1e-4, "{module_high}");
+    // The level differs, by the resistance of each pad against the load of 1 kΩ. The first is 33 Ω, and its leak of 66 MΩ
+    // is beside the load: 1 kΩ with 66 MΩ is 999.985 Ω, so 3.3 · 999.985 / 1032.985 = 3.194578 V. The second is 25 Ω with
+    // a leak of 1 TΩ: 3.3 · 1000 / 1025 = 3.219512 V.
+    assert!((part_high - 3.194578).abs() < 1e-4, "{part_high}");
     assert!((generic_high - 3.219512).abs() < 1e-4, "{generic_high}");
 }
 
@@ -248,24 +246,24 @@ fn the_bench_supply_builds_for_a_second_chip() {
 }
 
 impl ConformanceBoard {
-    /// The jumpers of `Esp32Jig::WIRED` on the board, without those of `removed`.
+    /// The jumpers of the fixture's `BoardJig::WIRED` on the board, without those of `removed`.
     fn jig(removed: &str) -> ConformanceBoard {
         let jumpers = [
-            ("gpio_loop", "let gpio_loop = Short(chip.gpio18, chip.gpio35);"),
-            ("adc_loop", "let adc_loop = Short(chip.gpio23, chip.gpio34);"),
-            ("pwm_high", "let pwm_high = Short(chip.gpio16, chip.gpio32);"),
-            ("pwm_low", "let pwm_low = Short(chip.gpio17, chip.gpio33);"),
-            ("uart_loop", "let uart_loop = Short(chip.gpio13, chip.gpio14);"),
+            ("gpio_loop", "let gpio_loop = Short(pad[18], pad[35]);"),
+            ("adc_loop", "let adc_loop = Short(pad[23], pad[4]);"),
+            ("pwm_high", "let pwm_high = Short(pad[16], pad[32]);"),
+            ("pwm_low", "let pwm_low = Short(pad[17], pad[33]);"),
+            ("uart_loop", "let uart_loop = Short(pad[13], pad[14]);"),
         ];
-        let bus = "let pull_sda = Resistor(v3, chip.gpio21) { r: 4.7k };\n    \
-                   let pull_scl = Resistor(v3, chip.gpio22) { r: 4.7k };\n    \
+        let bus = "let pull_sda = Resistor(v3, pad[21]) { r: 4.7k };\n    \
+                   let pull_scl = Resistor(v3, pad[22]) { r: 4.7k };\n    \
                    signal ready: Bit = true;\n    signal reply: [Bit<u8>; 1] = [0];\n    \
                    signal received: Bit<u8>;\n    signal written: Bit<u32>;\n    \
-                   let target = I2cTarget(chip.gpio21, chip.gpio22, v3, gnd, ready, reply, received, written) { address: 0x44 };\n    \
+                   let target = I2cTarget(pad[21], pad[22], v3, gnd, ready, reply, received, written) { address: 0x44 };\n    \
                    signal host_tx: Bit<u8> = 0;\n    signal host_count: Bit<u32> = 0;\n    \
                    signal echoed: Bit<u8>;\n    signal echoes: Bit<u32>;\n    \
-                   let pull_rx = Resistor(v3, chip.gpio3) { r: 10k };\n    \
-                   let terminal = UartEnd(chip.gpio1, chip.gpio3, v3, gnd, host_tx, host_count, echoed, echoes) { baud: 115200.0 };";
+                   let pull_rx = Resistor(v3, pad[3]) { r: 10k };\n    \
+                   let terminal = UartEnd(pad[1], pad[3], v3, gnd, host_tx, host_count, echoed, echoes) { baud: 115200.0 };";
         let mut wires = format!("    {bus}\n");
         for (name, wire) in jumpers {
             if name != removed {
@@ -349,7 +347,7 @@ impl BoardRun {
 #[test]
 fn the_table_of_limits_marks_each_estimate() {
     let run = ConformanceBoard { strap_39: true, ..ConformanceBoard::new() }.run(3e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
-    // The module's limits: 4 MiB of flash and 520 KiB of RAM; no stack of its own. No factor is fitted for Xtensa.
+    // The chip's limits: 4 MiB of flash and 520 KiB of RAM; no stack of its own. No factor is fitted for any architecture.
     for (resource, limit) in [("flash", 4_194_304), ("static ram", 532_480), ("stack", 0), ("heap", 532_480)] {
         let (_, estimated, of, state) = run.limit(resource);
         assert_eq!((estimated, of), (0, limit), "{resource}");
@@ -374,7 +372,7 @@ fn a_constant_of_one_mebibyte_is_in_the_flash_estimate() {
 
 #[test]
 fn over_the_limit_warns_or_fails_as_asked() {
-    // The firmware holds 1 MiB of heap, over the module's 532480 bytes of RAM.
+    // The firmware holds 1 MiB of heap, over the chip's 532480 bytes of RAM.
     let held = ConformanceBoard { strap_39: true, strap_36: true, ..ConformanceBoard::new() };
     let run = held.run(3e-3, &[]).unwrap_or_else(|report| panic!("over a limit is a warning: {report}"));
     let (host, _, limit, _) = run.limit("heap");
@@ -400,7 +398,7 @@ fn a_count_or_a_rate_the_chip_lacks_is_refused() {
             other => panic!("a text, not {other:?}"),
         })
         .collect();
-    // The module has two I2C buses and a 12-bit ADC of 2 MS/s; the default sample time of 1 µs and the conversion of 0.5 µs
+    // The chip has two I2C buses and a 12-bit ADC of 2 MS/s; the default sample time of 1 µs and the conversion of 0.5 µs
     // make a round of 1.5 µs, so at most 666 666 conversions a second.
     assert_eq!(
         said,

@@ -2582,7 +2582,6 @@ dependencies = [
  "one-wire-bus",
  "piperine-abi",
  "piperine-embedded",
- "piperine-embedded-esp32",
  "piperine-mcu",
  "pmsx003",
  "sht4x 0.1.0",
