@@ -1,6 +1,7 @@
 # Release 0.5.1: the design of the corrections
 
-**Status**: PROPOSAL for the owner to read. Nothing here is implemented. The finds and their proofs are in
+**Status**: APPROVED by the owner on 2026-12-30, implemented and released as 0.5.1 (2027-01-02). The text below is the design as
+it was proposed; what the work changed is in `proofs/`, the commits and `GAPS.md`. The finds and their proofs are in
 `spec.md`; the work in lanes is in `tasks.md`.
 
 ## Overview (five minutes)

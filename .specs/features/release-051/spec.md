@@ -1,6 +1,7 @@
 # Release 0.5.1: the repairs (the hunt's list)
 
-**Status**: PROPOSAL. Nothing is repaired until the owner has read `design.md` (owner, 2026-12-30). **Base**:
+**Status**: IMPLEMENTED and released as 0.5.1 (2027-01-02); the design was approved by the owner on 2026-12-30. What was found
+and not repaired is in `GAPS.md` and `open-cases.md`. **Base**:
 `origin/main` at `bd8cfd77f` (Piperine 0.5.0 plus linking without `cc` and the stop of long transients).
 **Made by**: the hunt of 2026-12-30 (Fable), by running small circuits against an oracle. The probes are the hunt's own,
 not in the repository (`c/`, `b/`, `g/`, `probe/src/bin/`); each find below names the one that shows it.

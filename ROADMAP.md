@@ -28,12 +28,12 @@ merge and test what is already written, then build what is specified and approve
 holds `live-and-fast`, the repairs of the periodic steady state, the planning time of large digital designs and the polish of
 the messages, and nothing below changes it.
 
-### 0.5.1: the repairs (open)
+### 0.5.1 is closed
 
-The list is `.specs/features/release-051/`. It is not closed: the owner reviews it and may add to it, and the version number
-stays 0.5.0. It brought one slice of `module-libraries` (item 11) forward: every design's library has one name and is keyed by
-its code without the comments, so a comment, or a new name of a top or a file that declares no body, builds nothing. What still
-builds a library again is GAPS V45.
+The repairs of the hunt of 2026-12-30, released on 2027-01-02 (`.specs/features/release-051/`; for users, `CHANGELOG.md`). It
+brought one slice of `module-libraries` (item 11) forward: every design's library has one name and is keyed by its code
+without the comments, so a comment, or a new name of a top or a file that declares no body, builds nothing. What still builds a
+library again is GAPS V45.
 
 ### 1. Written: merge, verify, close
 
