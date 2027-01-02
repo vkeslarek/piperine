@@ -341,12 +341,19 @@ fn a_pull_up_too_large_is_the_drivers_error() {
     assert!(DriverBench::clocked_at(&good.periods("patient"), 2.765e-6), "{:?}", good.periods("patient"));
     assert!(DriverBench::clocked_at(&good.periods("hasty"), 2.765e-6), "{:?}", good.periods("hasty"));
     assert!(DriverBench::rises_as(&good.rises(), 2.2e3), "{:?}", good.rises());
+}
 
+#[test]
+fn a_large_pull_up_is_a_bus_fault() {
     let slow = DriverBench::sensors("100k").run(25e-3);
     assert_eq!(slow.printed(), ["t=24998 h=56500", "bus fault Bus"]);
     assert!(DriverBench::clocked_at(&slow.periods("patient"), 14.54e-6), "{:?}", slow.periods("patient"));
     assert!(DriverBench::rises_as(&slow.rises(), 100e3), "{:?}", slow.rises());
 
+}
+
+#[test]
+fn the_current_monitor_and_the_flash_drivers_read_their_models() {
     // `ina219` 0.2.1: the bus register is 4 mV a step above its three flag bits, the shunt register 10 uV a step
     let monitor = DriverBench::i2c(McuFixtureLibrary::INA219, DriverBench::INA219, "Ina219Model", "4.7k").run(2e-3);
     assert_eq!(monitor.printed(), ["bus=12000 shunt=40000"]);
@@ -364,6 +371,10 @@ fn a_driver_of_the_old_line_runs_through_compat() {
     let legacy = DriverBench::i2c(McuFixtureLibrary::LEGACY, DriverBench::SHT4X, "Sht4xModel", "4.7k").run(12e-3);
     assert_eq!(legacy.printed(), ["t=24998 h=56500"]);
 
+}
+
+#[test]
+fn the_one_wire_and_the_serial_drivers_read_their_models() {
     // `one-wire-bus` 1.0.0 and `ds18b20` 1.0.0 on pin 0: 0x0191 sixteenths is 25.0625, and the alarms are 0x4B and 0x46;
     // the conversion the driver waits for is 750 ms
     let circuit = "    let up = Resistor(v3, pins.gpio0) { r: 4.7k };\n    let part = Ds18b20Model(pins.gpio0, v3, gnd);\n";

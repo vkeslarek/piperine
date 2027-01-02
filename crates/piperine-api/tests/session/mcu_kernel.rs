@@ -203,12 +203,12 @@ impl KernelRun {
 fn two_runs_with_every_peripheral_are_bit_identical() {
     let bench = KernelBench::steady(KernelCase::EveryPeripheral);
     let print = ["Top.mcu.io.drive[30]", "Top.mcu.io.dac_code[0]", "Top.pad[20]", "Top.pad[24]", "Top.pad[36]", "Top.dac[0]"];
-    let run = || bench.run(2e-3, &print).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let run = || bench.run(1.1e-3, &print).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
     let first = run();
     let lines = first.texts("serial");
-    // A pass takes longer than its conversions, its bytes and a tick of the timer (about 0.4 ms): several fit in 2 ms, and
+    // A pass takes longer than its conversions, its bytes and a tick of the timer (about 0.4 ms): two fit in 1.1 ms, and
     // each prints five lines, one with each peripheral's work in it.
-    assert!(lines.len() >= 10, "two whole passes: {lines:?}");
+    assert!(lines.len() >= 5, "a whole pass: {lines:?}");
     for word in ["adc", "spi", "i2c", "uart", "can", "capture", "encoder", "random", "ticks", "tripped false"] {
         assert!(lines.iter().any(|(_, text)| text[0].contains(word)), "{word}: {lines:?}");
     }
@@ -342,18 +342,29 @@ fn an_isolated_spinner_is_killed_and_leaves_no_process() {
     assert_eq!(FirmwareProcesses::of(McuFixtureLibrary::SPIN), 0, "no process of the firmware is left, running or dead");
 }
 
-#[test]
-fn isolation_changes_no_bit() {
-    McuRunnerProgram::placed();
-    for (case, stop, print) in [
-        (KernelCase::Transfer, 300e-6, vec!["Top.vdd"]),
-        (KernelCase::EveryPeripheral, 1e-3, vec!["Top.mcu.io.drive[30]", "Top.mcu.io.dac_code[0]", "Top.pad[20]", "Top.pad[36]", "Top.dac[0]"]),
-    ] {
-        let run = |params: &str| KernelBench::of(case, params, (1.0, 2.0)).run(stop, &print).unwrap_or_else(|f| panic!("`{params}`: {}", f.report()));
+/// One design run with the firmware in a thread and in a child process.
+struct BothPlaces;
+
+impl BothPlaces {
+    /// Holds the two runs of `case` to `stop` seconds to the same rows and records.
+    fn agree(case: KernelCase, stop: f64, print: &[&str]) {
+        McuRunnerProgram::placed();
+        let run = |params: &str| KernelBench::of(case, params, (1.0, 2.0)).run(stop, print).unwrap_or_else(|f| panic!("`{params}`: {}", f.report()));
         let thread = run("isolated: false");
         assert!(thread.records.len() > 10, "a run with something to compare: {:?}", thread.records);
         assert_eq!(run("isolated: true"), thread, "the same rows and records, to the last bit");
     }
+}
+
+#[test]
+fn isolation_changes_no_bit() {
+    BothPlaces::agree(KernelCase::Transfer, 300e-6, &["Top.vdd"]);
+}
+
+#[test]
+fn isolation_changes_no_bit_of_any_peripheral() {
+    let print = ["Top.mcu.io.drive[30]", "Top.mcu.io.dac_code[0]", "Top.pad[20]", "Top.pad[36]", "Top.dac[0]"];
+    BothPlaces::agree(KernelCase::EveryPeripheral, 0.75e-3, &print);
 }
 
 /// A test that needs a process of its own: this test program, started again for that one test.

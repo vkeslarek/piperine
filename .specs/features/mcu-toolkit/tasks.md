@@ -1282,7 +1282,7 @@ T74 -> T75
 - [ ] the driver crates are those of crates.io, with no patch
 - [ ] the rise time from 30 % to 70 % is 0.8473·R·C within the transient's tolerance
 
-**Tests**: `Run session`: `mcu_drivers::a_pull_up_too_large_is_the_drivers_error`
+**Tests**: `Run session`: `mcu_drivers::a_pull_up_too_large_is_the_drivers_error`, `mcu_drivers::a_large_pull_up_is_a_bus_fault`, `mcu_drivers::the_current_monitor_and_the_flash_drivers_read_their_models`
 **Gate**: lane
 
 **Commit**: `test(mcu): drivers of crates.io over I2C and SPI`
@@ -1304,7 +1304,7 @@ T74 -> T75
 - [ ] the tests below are written, each failing when its claim is broken
 - [ ] the 0.2 driver chosen depends on `embedded-hal` 0.2 alone, and the test's comment says which and why
 
-**Tests**: `Run session`: `mcu_drivers::a_driver_of_the_old_line_runs_through_compat`
+**Tests**: `Run session`: `mcu_drivers::a_driver_of_the_old_line_runs_through_compat`, `mcu_drivers::the_one_wire_and_the_serial_drivers_read_their_models`
 **Gate**: lane
 
 **Commit**: `test(mcu): drivers over one wire, a serial line and compat`
@@ -1597,7 +1597,7 @@ T74 -> T75
 - [ ] the tests below are written, each failing when its claim is broken
 - [ ] the pass is read line by line: every check of the suite is there
 
-**Tests**: `Run session`: `mcu_chip::the_suite_passes_and_a_missing_jumper_is_named`
+**Tests**: `Run session`: `mcu_chip::the_suite_passes_on_the_jig`, `mcu_chip::a_missing_jumper_is_named_and_the_suite_goes_on`
 **Gate**: lane
 
 **Commit**: `test(mcu): the conformance suite passes in the simulator`
@@ -2074,7 +2074,7 @@ Proof: run session | test mcu_wires::a_byte_of_the_host_is_a_frame_on_the_line .
 Proof: run session | test mcu_buses::a_sensor_that_is_a_firmware_answers_over_both_buses ... ok
 
 **C58** - The five driver crates of design §9.5 read their targets' values, and a pull-up too large makes the I2C one fail. (DRV-01; T47)
-Proof: run session | test mcu_drivers::a_pull_up_too_large_is_the_drivers_error ... ok
+Proof: run session | test mcu_drivers::a_large_pull_up_is_a_bus_fault ... ok
 
 **C59** - A handler runs at the first call boundary after its cause, or inside the wait at its instant. (INT-01; T49)
 Proof: run device | test styles::a_handler_runs_at_the_boundary_or_inside_the_wait ... ok
@@ -2212,7 +2212,7 @@ Proof: run session | test mcu_chip::a_count_or_a_rate_the_chip_lacks_is_refused 
 Proof: run embedded | test the_suite_reports_a_line_per_check ... ok
 
 **C104** - The suite passes on `Simulated` over the MSL jig, and without a jumper the check that needs it fails by name. (CNF-02; T61)
-Proof: run session | test mcu_chip::the_suite_passes_and_a_missing_jumper_is_named ... ok
+Proof: run session | test mcu_chip::a_missing_jumper_is_named_and_the_suite_goes_on ... ok
 
 **C105** - The jig's jumpers are documented, one row per jumper a check needs. (CNF-03; T60)
 Proof: run embedded | test every_jumper_of_the_jig_is_documented ... ok

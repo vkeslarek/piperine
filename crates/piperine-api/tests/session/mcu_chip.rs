@@ -14,6 +14,20 @@ struct BoardRun {
 }
 
 impl BoardRun {
+    /// What the records of the stream `rx` of the UART end `instance` spell.
+    fn received(&self, instance: &str) -> String {
+        let bytes: Vec<u8> = self
+            .records
+            .iter()
+            .filter(|record| record.instance == instance && record.stream == "rx")
+            .map(|record| match record.fields.first() {
+                Some((_, RecordField::Integer(byte))) => *byte as u8,
+                other => panic!("a byte, not {other:?}"),
+            })
+            .collect();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
     /// A transient to `stop` seconds of the run `name` of `project` printing `print`; the error is the report.
     fn of(project: &Project, name: Option<&str>, top: Option<&str>, stop: f64, print: &[&str]) -> Result<BoardRun, String> {
         let overrides = RequestOverrides {
@@ -209,14 +223,12 @@ impl ConformanceBoard {
     }
 }
 
-#[test]
-fn the_suite_passes_and_a_missing_jumper_is_named() {
-    // Ten lines of some 40 bytes at 115200 baud are about 35 ms; the PWM is polled for 10 ms.
-    let lines = |removed: &str| -> Vec<String> {
-        let run = ConformanceBoard::jig(removed).run(80e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
-        run.received("Top.terminal").lines().map(str::to_string).collect()
-    };
-    let checks = [
+/// The run of the conformance suite on a board.
+struct SuiteRun;
+
+impl SuiteRun {
+    /// The checks of the fixture's suite, in the order it reports them.
+    const CHECKS: [&str; 10] = [
         "gpio.output_reads_back",
         "gpio.pulls",
         "gpio.open_drain",
@@ -228,13 +240,32 @@ fn the_suite_passes_and_a_missing_jumper_is_named() {
         "i2c.absent_address_is_not_acknowledged",
         "i2c.target_acknowledges",
     ];
-    let passes: Vec<String> = checks.iter().map(|check| format!("PASS {check}")).collect();
-    assert_eq!(lines(""), passes);
-    let without = lines("gpio_loop");
-    assert_eq!(without.len(), checks.len(), "{without:#?}");
+
+    /// What the suite prints on the jig without the jumper `removed`.
+    fn lines(removed: &str) -> Vec<String> {
+        // Ten lines of some 40 bytes at 115200 baud are about 35 ms; the PWM is polled for 10 ms.
+        let run = ConformanceBoard::jig(removed).run(50e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
+        run.received("Top.terminal").lines().map(str::to_string).collect()
+    }
+
+    /// The line of each check that passes.
+    fn passes() -> Vec<String> {
+        SuiteRun::CHECKS.iter().map(|check| format!("PASS {check}")).collect()
+    }
+}
+
+#[test]
+fn the_suite_passes_on_the_jig() {
+    assert_eq!(SuiteRun::lines(""), SuiteRun::passes());
+}
+
+#[test]
+fn a_missing_jumper_is_named_and_the_suite_goes_on() {
+    let without = SuiteRun::lines("gpio_loop");
+    assert_eq!(without.len(), SuiteRun::CHECKS.len(), "{without:#?}");
     assert!(without[0].starts_with("FAIL gpio.output_reads_back: "), "{}", without[0]);
     assert!(without[0].ends_with("(jumper `gpio_loop`)"), "{}", without[0]);
-    assert_eq!(without[1..], passes[1..], "the suite goes on");
+    assert_eq!(without[1..], SuiteRun::passes()[1..], "the suite goes on");
 }
 
 impl BoardRun {
