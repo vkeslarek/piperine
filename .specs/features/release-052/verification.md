@@ -3,10 +3,10 @@
 Judged on 2027-01-02 by an agent that wrote none of it. Nothing was repaired and no tolerance or assertion was touched. Trials ran on the
 released binaries of v0.5.0 and v0.5.1 and on a release build of the branch. "v0.5.1" below is always the released binary.
 
-**e6b49ae33: PASS**, but for the Python tests, red at 2484c1f5f and being repaired (section 8).
+**1dce25b49: PASS.**
 
 Sections 1 to 9 were judged on d46006087 and 2484c1f5f; no commit after them touches what they judge, except the law of `Vdmos`, judged in
-section 10 on the file of e6b49ae33 (`vdmos.msl`, md5 b4abe29e). The full gate is the author's and is not part of this verdict.
+section 10 on the file of e6b49ae33 (`vdmos.msl`, md5 b4abe29e), and the Python package (section 8). The full gate is the author's and is not part of this verdict.
 
 ## 1. Gradients after an edge (4091d63d1): PASS
 
@@ -108,8 +108,9 @@ The held node (a4525402f): the text is what ngspice does. With `.ic` and no `uic
 resistor, and both 1 mA from row 1.
 
 `piperine-conformance` once: 152 of 152, with its ledger (67 of 67); it was red by three reworded rules at d46006087. The repository guards: green.
-Python, from an installed wheel of 2484c1f5f: 239 of 245. The package behaves as specified; two tests wait for the old sentences
-(`test_batches`, `test_host_analyses`) and four find `host_surface.tsv` and `api_cases.tsv` without the new fields. **To be made green before the tag.**
+Python, from an installed wheel of 1dce25b49, with pandas and polars: 246 of 246. At 2484c1f5f six were red: two waited for the old
+sentences, four found the tables of the surface without the new fields. No test was lost or weakened in their repair, one was added. Without
+pandas or polars pytest skips `test_dataframes.py` whole: 241 passed, 1 skipped.
 
 ## 9. Seen, not new
 
