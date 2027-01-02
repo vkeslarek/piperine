@@ -1,4 +1,4 @@
-//! `piperine-mcu size`: the memory an ELF built for a chip takes, against the chip's limits.
+//! `piperine-mcu size`: the memory an ELF built for a chip takes, against the chip's limits, which a limits file gives.
 //!
 //! A section that is loaded takes flash; one that is written to, or has no bytes in the file, takes RAM, and so does one
 //! that the chip copies to instruction RAM (`iram`, `rwtext` in its name). A section that only holds an address range
@@ -8,15 +8,11 @@ use std::path::Path;
 
 use object::{Object, ObjectSection, SectionFlags, elf};
 
-/// The limits files of the chips known here, each shipped by its support crate and built into the program: this crate
-/// depends on none of them.
-const SHIPPED: [&str; 1] = [include_str!("../../../piperine-embedded-esp32/limits.txt")];
-
 /// What a limits file says of a chip that `size` holds an ELF to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct ChipMemory {
     /// The chip's name.
-    name: &'static str,
+    name: String,
     /// Bytes of flash, when known.
     flash_bytes: Option<u32>,
     /// Bytes of RAM, when known.
@@ -26,7 +22,7 @@ struct ChipMemory {
 impl ChipMemory {
     /// The chip of a limits file: lines `key = value`, a `#` one a comment. The keys are `name`, `flash_bytes`,
     /// `ram_bytes`, `stack_bytes` and `core_hertz`, of which the last two are not of an ELF's sections.
-    fn read(file: &'static str) -> Result<ChipMemory, String> {
+    fn read(file: &str) -> Result<ChipMemory, String> {
         let (mut name, mut flash_bytes, mut ram_bytes) = (None, None, None);
         for line in file.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
             let (key, value) = line.split_once('=').map(|(key, value)| (key.trim(), value.trim())).ok_or_else(|| format!("no `=` in the line `{line}`"))?;
@@ -40,7 +36,7 @@ impl ChipMemory {
             }
         }
         let name = name.ok_or("a limits file with no `name`")?;
-        Ok(ChipMemory { name, flash_bytes, ram_bytes })
+        Ok(ChipMemory { name: name.to_string(), flash_bytes, ram_bytes })
     }
 }
 
@@ -48,13 +44,10 @@ impl ChipMemory {
 pub struct ElfSize;
 
 impl ElfSize {
-    /// The table of `elf` against the limits of the chip `chip`; an unknown name is an error that lists the known ones.
-    pub fn table(elf: &Path, chip: &str) -> Result<String, String> {
-        let chips = SHIPPED.iter().map(|file| ChipMemory::read(file)).collect::<Result<Vec<ChipMemory>, String>>()?;
-        let Some(memory) = chips.iter().find(|memory| memory.name == chip) else {
-            let known: Vec<&str> = chips.iter().map(|memory| memory.name).collect();
-            return Err(format!("no chip `{chip}`; the known ones are: {}", known.join(", ")));
-        };
+    /// The table of `elf` against the limits of the chip that the file `limits` describes.
+    pub fn table(elf: &Path, limits: &Path) -> Result<String, String> {
+        let text = std::fs::read_to_string(limits).map_err(|error| format!("cannot read {}: {error}", limits.display()))?;
+        let memory = ChipMemory::read(&text).map_err(|reason| format!("{}: {reason}", limits.display()))?;
         let bytes = std::fs::read(elf).map_err(|error| format!("cannot read {}: {error}", elf.display()))?;
         let (flash, ram) = ElfSize::of_bytes(&bytes).map_err(|reason| format!("{}: {reason}", elf.display()))?;
         Ok(format!("{}\n{}{}", memory.name, ElfSize::row("flash", flash, memory.flash_bytes), ElfSize::row("ram", ram, memory.ram_bytes)))
@@ -124,14 +117,17 @@ mod tests {
         std::fs::create_dir_all(&directory).expect("a directory for the ELF");
         let path = directory.join("firmware.elf");
         std::fs::write(&path, object.write().expect("a 32-bit ELF")).expect("it is written");
-        let table = ElfSize::table(&path, "ESP32-WROOM-32E");
-        let unknown = ElfSize::table(&path, "ATmega328P");
+        let limits = directory.join("limits.txt");
+        std::fs::write(&limits, "# A made-up chip.\nname = TestChip\nflash_bytes = 4194304\nram_bytes = 532480\n").expect("it is written");
+        let table = ElfSize::table(&path, &limits);
+        std::fs::write(&limits, "flash_bytes = 1\n").expect("it is written");
+        let nameless = ElfSize::table(&path, &limits);
         std::fs::remove_dir_all(&directory).expect("the directory is removed");
         // Flash: .text 1000 + .rodata 200 + .data 40 = 1240 of 4 MiB = 4194304, leaving 4193064. RAM: .data 40 + .bss
         // 600000 = 600040 of 520 KiB = 532480, leaving -67560. `.comment` is not loaded.
         let table = table.expect("a table");
         assert!(table.contains("flash        1240 bytes of    4194304, margin 4193064\n"), "{table}");
         assert!(table.contains("ram        600040 bytes of     532480, margin -67560  OVER\n"), "{table}");
-        assert_eq!(unknown, Err("no chip `ATmega328P`; the known ones are: ESP32-WROOM-32E".to_string()));
+        assert_eq!(nameless, Err(format!("{}: a limits file with no `name`", limits.display())));
     }
 }
