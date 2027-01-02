@@ -607,7 +607,8 @@ pub struct LanguageItems {
 impl LanguageItems {
     /// The language items `design`'s `std` declares, each at its [`LanguageItem::path`] and of its kind.
     pub(crate) fn of(design: &Design) -> LanguageItems {
-        let standard = design.std_crate();
+        let paths = LanguageItem::PATHS.iter().map(|(_, path, _)| *path).chain(CalleeMethod::PATHS.iter().map(|(path, _)| *path));
+        let standard = design.std_crate().lookup(paths);
         let mut items = LanguageItems::default();
         for (item, path, _) in LanguageItem::PATHS {
             let Some(declaration) = standard.find(path).filter(|declaration| item.is_declared_by(declaration.kind())) else { continue };

@@ -2,6 +2,12 @@
 
 What each version of Piperine means for the people who use it, newest first. Open problems are listed in `GAPS.md`.
 
+## 0.6.0 — unreleased
+
+### Changed
+- A run that compiles nothing starts sooner: a design with a large transistor model (a BSIM4 sheet) is elaborated in
+  about half the time.
+
 ## 0.5.1 — 2027-01-02
 
 A repair release: long and continued runs no longer stop or misreport by themselves, output files keep every digit, and

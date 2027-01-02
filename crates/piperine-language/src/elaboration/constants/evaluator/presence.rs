@@ -22,6 +22,8 @@ use crate::types::CheckedType;
 /// The state of one probe: the unknown values made and the params read as values on some path.
 #[derive(Debug, Default)]
 pub(super) struct PresenceProbe {
+    /// The value each `let` of a behaviour block read so far has (`flow_reads.rs`), with what its evaluation recorded.
+    pub(super) lets: BTreeMap<DeclarationId, ProbedLet>,
     /// The fault each unknown value stands for, by the order it was made: the read of an unbound param, of the run, or of a
     /// form the probe does not follow.
     stands_for: Vec<ConstFault>,
@@ -50,7 +52,61 @@ pub(super) struct PresenceProbe {
     pub(super) reference: Option<CheckedType>,
 }
 
+/// The value of a `let` of a behaviour block over the bindings it was evaluated with.
+#[derive(Debug)]
+pub(super) struct ProbedLet {
+    /// The bindings, the very tables of which a later read has when the value is its own.
+    pub(super) bindings: Bindings,
+    /// The value, an unknown of the probe among them.
+    pub(super) value: TypeConstant,
+    /// What the evaluation recorded.
+    pub(super) recorded: ProbeRecord,
+}
+
+/// What an evaluation added to a probe.
+#[derive(Debug, Clone)]
+pub(super) struct ProbeRecord {
+    /// The params it read where they decide.
+    deciding: Vec<DeclarationId>,
+    /// The params that decide beside a read of the run.
+    beside_the_run: Vec<DeclarationId>,
+    /// The branches it explored past an unknown.
+    branches_opened: u32,
+}
+
+/// How much a probe had recorded at one moment.
+#[derive(Clone, Copy)]
+pub(super) struct ProbeMark {
+    /// The length of `deciding`.
+    deciding: usize,
+    /// The length of `beside_the_run`.
+    beside_the_run: usize,
+    /// The branches opened.
+    branches_opened: u32,
+}
+
 impl PresenceProbe {
+    /// How much is recorded now.
+    pub(super) fn mark(&self) -> ProbeMark {
+        ProbeMark { deciding: self.deciding.len(), beside_the_run: self.beside_the_run.len(), branches_opened: self.branches_opened }
+    }
+
+    /// What was recorded since `mark`.
+    pub(super) fn recorded_since(&self, mark: ProbeMark) -> ProbeRecord {
+        ProbeRecord {
+            deciding: self.deciding.get(mark.deciding..).unwrap_or_default().to_vec(),
+            beside_the_run: self.beside_the_run.get(mark.beside_the_run..).unwrap_or_default().to_vec(),
+            branches_opened: self.branches_opened - mark.branches_opened,
+        }
+    }
+
+    /// Records `record` once more.
+    pub(super) fn record_again(&mut self, record: &ProbeRecord) {
+        self.deciding.extend_from_slice(&record.deciding);
+        self.beside_the_run.extend_from_slice(&record.beside_the_run);
+        self.branches_opened += record.branches_opened;
+    }
+
     /// The index of the first unknown value: in the kept region, past every entry it holds, so no arena reads it as a
     /// composite and no scope reclaims it.
     const FIRST_UNKNOWN: u32 = KeptRegion::BIT | (1 << 30);

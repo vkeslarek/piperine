@@ -12,6 +12,7 @@ use piperine_ir::TypeConstant;
 
 use super::control::IterationOutcome;
 use super::open_branches::ArmOutcome;
+use super::presence::ProbedLet;
 use super::{Bindings, ConstEval, ConstFault, FaultExit};
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, PatternId};
 use crate::types::CheckedType;
@@ -41,12 +42,40 @@ impl ConstEval<'_, '_> {
         self.open_lets.push(decl);
         let outer = std::mem::take(&mut self.locals);
         let value = match self.initial_value_of(decl).filter(|_| !self.types.is_assigned(decl)) {
-            Some((pattern, value)) => self.bound_by_let(decl, pattern, value, bindings),
+            Some((pattern, value)) => self.probed_let(decl, (pattern, value), bindings),
             None => self.left_by_flow(expr, decl, bindings),
         };
         self.locals = outer;
         self.open_lets.pop();
         value
+    }
+
+    /// [`Self::bound_by_let`], once in a probe for the `let` of a behaviour block over the same bindings: nothing assigns the
+    /// local, so a chain of `let`s that read the ones before them is walked once and not once for each read. What the
+    /// evaluation recorded of the params that decide is recorded again at each later read, so the probe ends as it would
+    /// have. A value of a function's `let` follows its call, and one in the flow of a body where it is read: neither is kept.
+    fn probed_let(&mut self, decl: DeclarationId, (pattern, value): (PatternId, BodyExpressionId), bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let of_a_block = matches!(self.design.declaration_data(self.design.expression_node(value).owner).kind, DeclarationKind::Behavior(_));
+        let Some(probe) = self.probe.as_ref().filter(|probe| of_a_block && probe.flow.is_none() && !probe.names_nodes) else {
+            return self.bound_by_let(decl, pattern, value, bindings);
+        };
+        if let Some(known) = probe.lets.get(&decl).filter(|known| known.bindings.is(bindings)) {
+            let (found, recorded) = (known.value, known.recorded.clone());
+            if let Some(probe) = self.probe.as_mut() {
+                probe.record_again(&recorded);
+            }
+            return Ok(found);
+        }
+        let mark = probe.mark();
+        let found = self.bound_by_let(decl, pattern, value, bindings)?;
+        // a composite may belong to a region of the evaluation that ends before a later read
+        if self.composite_of(found).is_none()
+            && let Some(probe) = self.probe.as_mut()
+        {
+            let recorded = probe.recorded_since(mark);
+            probe.lets.insert(decl, ProbedLet { bindings: bindings.clone(), value: found, recorded });
+        }
+        Ok(found)
     }
 
     /// The pattern and the value of the `let` that binds the local `decl`; `None` for a name no `let` with a value binds.

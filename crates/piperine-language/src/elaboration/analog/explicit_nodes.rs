@@ -379,7 +379,8 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         let design = self.elaboration.state.design;
         let walk = BodyWalk::new(design);
         let mut reached = Reached::default();
-        let (mut read, mut followed) = (BTreeSet::new(), BTreeSet::new());
+        // a block is read whole for any `let` of it, so once; its first statement names it
+        let (mut read, mut followed, mut expanded) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
         let mut slices: BTreeMap<DeclarationId, GrowingSlice> = BTreeMap::new();
         let mut open = values.to_vec();
         while let Some(expression) = open.pop() {
@@ -410,7 +411,10 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                     (Some(value), _) => open.push(value),
                     (None, Some(block)) => open.extend(self.extended(&mut slices, block, declaration)),
                     // a `let` of a nested block: the statements of its own block, a superset of what it reads
-                    (None, None) => open.extend(self.elaboration.block_declaring(declaration).into_iter().flat_map(|(statements, _)| statements).flat_map(|statement| walk.statement_children(statement))),
+                    (None, None) => {
+                        let unread = self.elaboration.block_declaring(declaration).filter(|block| block.first().is_some_and(|first| expanded.insert(*first)));
+                        open.extend(unread.iter().flat_map(|block| block.iter()).flat_map(|statement| walk.statement_children(*statement)));
+                    }
                 },
                 DeclarationKind::Param(_) => {
                     reached.params.insert(declaration);

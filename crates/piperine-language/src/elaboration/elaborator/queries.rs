@@ -135,25 +135,10 @@ impl<'d, 't> Elaboration<'d, 't> {
         inside
     }
 
-    /// The statements of the block that declares the `let` `local` with a name, and the index of its `let` among them: the body
-    /// of a function, an `analog` block or a reaction, or a block of an expression of the same owner.
-    pub(in crate::elaboration) fn block_declaring(&self, local: DeclarationId) -> Option<(Vec<crate::pom::BodyStatementId>, usize)> {
-        let statement = self.named_let(local)?;
-        let declares = |candidate: &crate::pom::BodyStatementId| *candidate == statement;
-        let owner = self.state.design.statement_node(statement).owner;
-        let mut blocks: Vec<Vec<crate::pom::BodyStatementId>> = match &self.state.design.declaration_data(owner).kind {
-            crate::pom::DeclarationKind::Fn(data) => data.body.iter().map(|body| body.statements.clone()).collect(),
-            crate::pom::DeclarationKind::Behavior(data) => vec![data.body.clone()],
-            crate::pom::DeclarationKind::Reaction(data) => vec![data.body.statements.clone()],
-            _ => Vec::new(),
-        };
-        for expression in self.design_index().owned_by(owner) {
-            match &self.state.design.expression_node(*expression).kind {
-                BodyExpressionKind::Block(block) | BodyExpressionKind::If { then: block, .. } | BodyExpressionKind::While { body: block, .. } | BodyExpressionKind::Loop { body: block } | BodyExpressionKind::For { body: block, .. } => blocks.push(block.statements.clone()),
-                _ => {}
-            }
-        }
-        blocks.into_iter().find_map(|stmts| stmts.iter().position(declares).map(|from| (stmts, from)))
+    /// The statements of the block that declares the `let` `local` with a name: the body of a function, an `analog` block or a
+    /// reaction, or a block of an expression of the same owner.
+    pub(in crate::elaboration) fn block_declaring(&self, local: DeclarationId) -> Option<std::rc::Rc<[crate::pom::BodyStatementId]>> {
+        self.design_index().block_of(self.state.design, self.named_let(local)?)
     }
 
     /// The values the params a frame's initial values may read take: the body's key params for the body's

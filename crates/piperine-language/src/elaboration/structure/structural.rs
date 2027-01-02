@@ -740,17 +740,23 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
+        // the reader of a condition the body writes itself, kept over all of them so a chain of `let`s is walked once
+        let (design, types) = (self.state.design, self.state.types);
+        let own_reads = StructuralParamReads::new(design, types).through_instances();
         for module in modules {
             for contribution in self.potential_capable_contributions(*module) {
                 let written_here = contribution.placements.is_empty();
                 // of a condition that reads more than params, the operands that read params alone can decide it
-                let parts: Vec<BodyExpressionId> = contribution.conditions.iter().flat_map(|condition| StructuralParamReads::within(self.state.design, self.state.types, &contribution.placements).through_instances().deciding_parts(*condition)).collect();
+                // beneath a placement a read depends on the arguments given there, so each such condition has its own reader
+                let placed_reads = (!written_here).then(|| StructuralParamReads::within(design, types, &contribution.placements).through_instances());
+                let reads = placed_reads.as_ref().unwrap_or(&own_reads);
+                let parts: Vec<BodyExpressionId> = contribution.conditions.iter().flat_map(|condition| reads.deciding_parts(*condition)).collect();
                 for condition in &parts {
                     if written_here {
                         self.state.structure.keys.conditions.entry(*module).or_default().push(*condition);
                     }
                     let taken: &[ReadStep] = if self.state.structure.keys.variant_read_scrutinee.contains(condition) { &[ReadStep::Variant] } else { &[] };
-                    let read = StructuralParamReads::within(self.state.design, self.state.types, &contribution.placements).through_instances().of_part(*condition, taken);
+                    let read = reads.of_part(*condition, taken);
                     for (param, part) in read.iter().flat_map(ParamParts::iter) {
                         // a param of an instance is a key of another module, whatever the arms of this one choose
                         let own = self.module_around(param) == Some(*module);
