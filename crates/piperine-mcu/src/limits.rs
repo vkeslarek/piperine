@@ -1,12 +1,13 @@
-//! What the firmware takes of the chip's memory, as an estimate against the limits of its description.
+//! What the firmware takes of the chip's memory, against the limits of its description.
 //!
 //! Flash and static RAM come from the symbols of the firmware's library, the stack from the deepest mark seen at a call,
 //! and the heap from `FirmwareHeap`, where the library declares it; each is a record of `limits`, written at the start
-//! and whenever it rises, so the last one of a resource is its row of the table.
+//! and whenever it rises, so the last one of a memory is its row of the table. A memory the description gives no limit
+//! writes no record: there is nothing to hold its bytes against.
 //!
-//! No number here measures the chip. `CALIBRATIONS` would hold the factor of each architecture with the firmwares it was
-//! fitted on and its spread; none has been fitted, so every record says `not calibrated` and gives the host's own bytes.
-//! The state of a record ends in the build of the library, `(debug)` or `(release)`, told by its debug assertions.
+//! The bytes are those of the host's build: no number here measures the chip, and none estimates it. The state of a
+//! record says what the number is and ends in the build of the library, `(debug)` or `(release)`, told by its debug
+//! assertions. `piperine-mcu size` reads the numbers of a build for the real chip.
 //!
 //! What the host's symbols miss or add: constants the compiler gives no symbol are not counted, pointers are the host's,
 //! and the heap counts what the simulator's own drivers allocate on the firmware's thread.
@@ -15,7 +16,7 @@ use std::sync::OnceLock;
 
 use object::{Object, ObjectSection, ObjectSymbol};
 use piperine_abi::layout::TextLeaf;
-use piperine_embedded::description::{Architecture, ChipDescription};
+use piperine_embedded::description::ChipDescription;
 
 use crate::firmware_heap::FirmwareHeap;
 
@@ -46,23 +47,6 @@ const NOT_THE_FIRMWARE: [&str; 21] = [
     "piperine_mcu",
     "critical_section",
 ];
-
-/// The factors of one architecture, each in thousandths of a chip byte per host byte.
-pub struct Calibration {
-    /// The architecture.
-    pub architecture: Architecture,
-    /// Of code and constant data.
-    pub flash_permille: u32,
-    /// Of static data, stack and heap.
-    pub ram_permille: u32,
-    /// The firmwares the factors were fitted on.
-    pub fitted_on: &'static [&'static str],
-    /// The largest difference observed between an estimate and the real build, in percent.
-    pub spread_percent: u32,
-}
-
-/// The factors fitted. None: no real build has been compared with its library.
-pub const CALIBRATIONS: &[Calibration] = &[];
 
 /// A memory of the chip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -101,101 +85,83 @@ impl MemoryResource {
     }
 }
 
-/// One record of the stream `limits`. A number that is not known is 0, and `state` says why.
+/// One record of the stream `limits`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LimitRecord {
     /// The memory.
     pub resource: MemoryResource,
-    /// The bytes on this host.
+    /// The bytes on this host; 0 when `state` says they are not known.
     pub host_bytes: u64,
-    /// The estimate on the chip.
-    pub estimated_bytes: u64,
     /// The chip's limit.
     pub limit_bytes: u64,
-    /// `estimate`, `not calibrated`, `not measured`, `no symbols` or `no limit`, then the build.
+    /// `host bytes`, `not measured` or `no symbols`, then the build.
     pub state: &'static str,
 }
 
 impl LimitRecord {
-    /// The record of `host` bytes of `resource` on the chip of `description`.
-    pub fn of(resource: MemoryResource, host: u64, description: &ChipDescription) -> LimitRecord {
-        let limit = resource.limit(description);
-        let factor = CALIBRATIONS.iter().find(|calibration| calibration.architecture == description.architecture).map(|calibration| {
-            match resource {
-                MemoryResource::Flash => calibration.flash_permille,
-                _ => calibration.ram_permille,
-            }
-        });
-        let (estimated, state) = match factor {
-            None => (0, RecordState::NotCalibrated),
-            Some(permille) => {
-                let state = if limit.is_some() { RecordState::Estimate } else { RecordState::NoLimit };
-                (host.saturating_mul(u64::from(permille)) / 1_000, state)
-            }
-        };
-        LimitRecord { resource, host_bytes: host, estimated_bytes: estimated, limit_bytes: limit.map_or(0, u64::from), state: state.word() }
+    /// The record of `host` bytes of `resource`; `None` when the chip of `description` gives that memory no limit.
+    pub fn of(resource: MemoryResource, host: u64, description: &ChipDescription) -> Option<LimitRecord> {
+        LimitRecord::in_state(resource, host, RecordState::HostBytes, description)
     }
 
     /// The record of a `resource` that has no number, in the state `state`.
-    fn unknown(resource: MemoryResource, state: RecordState, description: &ChipDescription) -> LimitRecord {
-        let limit = resource.limit(description).map_or(0, u64::from);
-        LimitRecord { resource, host_bytes: 0, estimated_bytes: 0, limit_bytes: limit, state: state.word() }
+    fn unknown(resource: MemoryResource, state: RecordState, description: &ChipDescription) -> Option<LimitRecord> {
+        LimitRecord::in_state(resource, 0, state, description)
     }
 
-    /// What to say when the number is over the chip's limit: the estimate, or the host's bytes where no factor is known.
+    /// The record of `host` bytes of a limited `resource`, in the state `state`.
+    fn in_state(resource: MemoryResource, host: u64, state: RecordState, description: &ChipDescription) -> Option<LimitRecord> {
+        let limit_bytes = u64::from(resource.limit(description)?);
+        Some(LimitRecord { resource, host_bytes: host, limit_bytes, state: state.word() })
+    }
+
+    /// What to say when the host's bytes are over the chip's limit.
     pub fn excess(&self) -> Option<String> {
-        LimitRecord::excess_of(self.resource, [self.host_bytes, self.estimated_bytes, self.limit_bytes])
+        LimitRecord::excess_of(self.resource, [self.host_bytes, self.limit_bytes])
     }
 
     /// `excess` of a record read back from its `bytes`, with its memory; `None` too when they are no record.
     pub fn excess_in(bytes: &[u8]) -> Option<(MemoryResource, String)> {
-        let (counts, texts) = bytes.split_at_checked(3 * size_of::<u64>())?;
+        let (counts, texts) = bytes.split_at_checked(2 * size_of::<u64>())?;
         let mut read = counts.chunks_exact(size_of::<u64>()).filter_map(|count| count.try_into().ok()).map(u64::from_le_bytes);
-        let counts = [read.next()?, read.next()?, read.next()?];
+        let counts = [read.next()?, read.next()?];
         let name = TextLeaf::of(texts.get(..LIMIT_TEXT_BYTES)?).text().ok()?;
         let resource = MemoryResource::ALL.into_iter().find(|resource| resource.name() == name)?;
         LimitRecord::excess_of(resource, counts).map(|message| (resource, message))
     }
 
-    /// The message of `excess` for the bytes of `resource` on the host, estimated and of the limit.
-    fn excess_of(resource: MemoryResource, [host, estimated, limit]: [u64; 3]) -> Option<String> {
-        let (bytes, kind) = if estimated > 0 { (estimated, "estimated") } else { (host, "on this host, not calibrated") };
-        (limit > 0 && bytes > limit).then(|| format!("{}: {bytes} bytes ({kind}) over the chip's {limit}", resource.name()))
+    /// The message of `excess` for the bytes of `resource` on the host and of the limit.
+    fn excess_of(resource: MemoryResource, [host, limit]: [u64; 2]) -> Option<String> {
+        (host > limit).then(|| format!("{}: {host} bytes on this host over the chip's {limit}", resource.name()))
     }
 
-    /// The record's bytes: `host`, `estimated` and `limit`, then `resource` and `state`.
+    /// The record's bytes: `host` and `limit`, then `resource` and `state`.
     pub fn bytes(&self) -> Vec<u8> {
-        let mut bytes: Vec<u8> = [self.host_bytes, self.estimated_bytes, self.limit_bytes].iter().flat_map(|count| count.to_le_bytes()).collect();
+        let mut bytes: Vec<u8> = [self.host_bytes, self.limit_bytes].iter().flat_map(|count| count.to_le_bytes()).collect();
         bytes.extend(TextLeaf::written(self.resource.name(), LIMIT_TEXT_BYTES));
         bytes.extend(TextLeaf::written(self.state, LIMIT_TEXT_BYTES));
         bytes
     }
 }
 
-/// How far a number can be trusted.
+/// What the number of a record is.
 #[derive(Clone, Copy)]
 enum RecordState {
-    /// A factor gave an estimate.
-    Estimate,
-    /// No factor is known for the architecture.
-    NotCalibrated,
+    /// The bytes on the host.
+    HostBytes,
     /// The library does not declare what measures it.
     NotMeasured,
     /// The library has no symbol table.
     NoSymbols,
-    /// The description gives no limit.
-    NoLimit,
 }
 
 impl RecordState {
     /// The word of the record, with the build of the library.
     fn word(self) -> &'static str {
         let (debug, release) = match self {
-            RecordState::Estimate => ("estimate (debug)", "estimate (release)"),
-            RecordState::NotCalibrated => ("not calibrated (debug)", "not calibrated (release)"),
+            RecordState::HostBytes => ("host bytes (debug)", "host bytes (release)"),
             RecordState::NotMeasured => ("not measured (debug)", "not measured (release)"),
             RecordState::NoSymbols => ("no symbols (debug)", "no symbols (release)"),
-            RecordState::NoLimit => ("no limit (debug)", "no limit (release)"),
         };
         if cfg!(debug_assertions) { debug } else { release }
     }
@@ -313,16 +279,20 @@ impl LimitMarks {
     pub fn start(description: &'static ChipDescription) -> (LimitMarks, Vec<LimitRecord>) {
         FirmwareHeap::count_this_thread();
         let mut records: Vec<LimitRecord> = match OwnSymbols::of_this_library() {
-            Some(own) => vec![
+            Some(own) => [
                 LimitRecord::of(MemoryResource::Flash, own.flash, description),
                 LimitRecord::of(MemoryResource::StaticRam, own.ram, description),
-            ],
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             None => [MemoryResource::Flash, MemoryResource::StaticRam]
-                .map(|resource| LimitRecord::unknown(resource, RecordState::NoSymbols, description))
-                .to_vec(),
+                .into_iter()
+                .filter_map(|resource| LimitRecord::unknown(resource, RecordState::NoSymbols, description))
+                .collect(),
         };
         if FirmwareHeap::peak().is_none() {
-            records.push(LimitRecord::unknown(MemoryResource::Heap, RecordState::NotMeasured, description));
+            records.extend(LimitRecord::unknown(MemoryResource::Heap, RecordState::NotMeasured, description));
         }
         (LimitMarks { description, base: LimitMarks::stack_address(), stack: 0, heap: 0 }, records)
     }
@@ -335,11 +305,11 @@ impl LimitMarks {
         let depth = self.base.saturating_sub(LimitMarks::stack_address()) as u64;
         if depth > self.stack {
             self.stack = depth;
-            records.push(LimitRecord::of(MemoryResource::Stack, depth, self.description));
+            records.extend(LimitRecord::of(MemoryResource::Stack, depth, self.description));
         }
         if let Some(peak) = heap.filter(|peak| *peak > self.heap) {
             self.heap = peak;
-            records.push(LimitRecord::of(MemoryResource::Heap, peak, self.description));
+            records.extend(LimitRecord::of(MemoryResource::Heap, peak, self.description));
         }
         records
     }
@@ -354,26 +324,23 @@ impl LimitMarks {
 
 #[cfg(test)]
 mod tests {
-    use piperine_embedded::description::{Architecture, ChipDescription};
+    use piperine_embedded::description::ChipDescription;
 
     use super::{LimitRecord, MemoryResource, OwnSymbols};
 
     #[test]
-    fn an_architecture_without_a_factor_is_not_calibrated() {
-        let architectures =
-            [Architecture::Xtensa, Architecture::RiscV32, Architecture::ThumbV6, Architecture::ThumbV7, Architecture::Avr, Architecture::Host];
-        for architecture in architectures {
-            let mut chip = ChipDescription::GENERIC;
-            chip.architecture = architecture;
-            chip.limits.ram_bytes = Some(1_000);
-            let record = LimitRecord::of(MemoryResource::Heap, 1_500, &chip);
-            assert_eq!((record.host_bytes, record.estimated_bytes, record.limit_bytes), (1_500, 0, 1_000), "{architecture:?}");
-            assert!(record.state.starts_with("not calibrated ("), "{architecture:?}: {}", record.state);
-            let excess = record.excess().expect("1500 bytes are over 1000");
-            assert!(excess.contains("1500 bytes (on this host, not calibrated) over the chip's 1000"), "{excess}");
-            assert_eq!(LimitRecord::excess_in(&record.bytes()), Some((MemoryResource::Heap, excess)), "read back from its bytes");
-            assert_eq!(LimitRecord::excess_in(&LimitRecord::of(MemoryResource::Heap, 1_000, &chip).bytes()), None, "at the limit");
-        }
+    fn a_record_is_the_hosts_bytes_against_a_limit_the_chip_gives() {
+        assert_eq!(LimitRecord::of(MemoryResource::Heap, 1_500, &ChipDescription::GENERIC), None, "no limit, no record");
+        let mut chip = ChipDescription::GENERIC;
+        chip.limits.ram_bytes = Some(1_000);
+        let record = LimitRecord::of(MemoryResource::Heap, 1_500, &chip).expect("the chip limits its RAM");
+        assert_eq!((record.host_bytes, record.limit_bytes), (1_500, 1_000));
+        assert!(record.state.starts_with("host bytes ("), "{}", record.state);
+        let excess = record.excess().expect("1500 bytes are over 1000");
+        assert!(excess.contains("1500 bytes on this host over the chip's 1000"), "{excess}");
+        assert_eq!(LimitRecord::excess_in(&record.bytes()), Some((MemoryResource::Heap, excess)), "read back from its bytes");
+        let at_the_limit = LimitRecord::of(MemoryResource::Heap, 1_000, &chip).expect("a record");
+        assert_eq!(LimitRecord::excess_in(&at_the_limit.bytes()), None, "at the limit");
         // The crate a symbol is counted for.
         assert_eq!(OwnSymbols::crate_of("supply::control::Loop::step"), Some("supply"));
         assert_eq!(OwnSymbols::crate_of("<supply::Port as core::fmt::Write>::write_str"), Some("supply"));

@@ -12,11 +12,9 @@ struct LimitsRow {
     resource: String,
     /// The bytes on the host.
     host: u64,
-    /// The estimate.
-    estimated: u64,
-    /// The limit; 0 when the chip gives none.
+    /// The chip's limit.
     limit: u64,
-    /// How far the numbers can be trusted.
+    /// What the host's number is.
     state: String,
 }
 
@@ -33,7 +31,6 @@ impl LimitsRow {
             instance: text("instance")?,
             resource: text("resource")?,
             host: number("host")?,
-            estimated: number("estimated")?,
             limit: number("limit")?,
             state: text("state")?,
         }))
@@ -56,24 +53,14 @@ impl LimitsRow {
         rest[..rest.find(|letter: char| !letter.is_ascii_digit()).unwrap_or(rest.len())].parse().ok()
     }
 
-    /// The row as a line: each number is the host's or an estimate, and the margin is what the limit leaves of the one
-    /// judged.
+    /// The row as a line: the margin is what the limit leaves of the host's bytes.
     fn line(&self) -> String {
-        let judged = if self.estimated > 0 { self.estimated } else { self.host };
-        let estimate = if self.estimated > 0 { self.estimated.to_string() } else { "-".to_string() };
-        let (limit, margin) = if self.limit == 0 {
-            ("-".to_string(), "-".to_string())
-        } else {
-            (self.limit.to_string(), (i128::from(self.limit) - i128::from(judged)).to_string())
-        };
-        format!(
-            "{:<20} {:<10} {:>10} {:>10} {:>10} {:>11}  {}\n",
-            self.instance, self.resource, self.host, estimate, limit, margin, self.state
-        )
+        let margin = i128::from(self.limit) - i128::from(self.host);
+        format!("{:<20} {:<10} {:>10} {:>10} {:>11}  {}\n", self.instance, self.resource, self.host, self.limit, margin, self.state)
     }
 }
 
-/// The last record of each memory, as a row that says it is an estimate.
+/// The last record of each memory, as a row that says what its number is.
 pub struct LimitsTable;
 
 impl LimitsTable {
@@ -94,13 +81,10 @@ impl LimitsTable {
             }
         }
         if rows.is_empty() {
-            return Err("no record of the stream `limits` in the file".to_string());
+            return Err("no record of the stream `limits` in the file: a chip that states no limit writes none".to_string());
         }
-        let mut table = String::from("Estimates from the host's build of the firmware, not measurements of the chip. Bytes.\n");
-        table += &format!(
-            "{:<20} {:<10} {:>10} {:>10} {:>10} {:>11}  {}\n",
-            "instance", "memory", "host", "estimate", "limit", "margin", "state"
-        );
+        let mut table = String::from("Bytes of the host's build of the firmware, not measurements of the chip.\n");
+        table += &format!("{:<20} {:<10} {:>10} {:>10} {:>11}  {}\n", "instance", "memory", "host", "limit", "margin", "state");
         for row in &rows {
             table += &row.line();
         }

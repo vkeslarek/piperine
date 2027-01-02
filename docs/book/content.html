@@ -31493,10 +31493,6 @@ module Board() {
 piperine run blink --print chip.gpio0 --print-step 0.5e-3</pre>
 
 <pre data-lang="text" data-mcu-output="blink">run blink: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=10771 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=208 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 
 time         Board.chip.gpio0
 0.000000e0   0.000000e0
@@ -31578,10 +31574,6 @@ time         Board.chip.gpio0
 <p>The same run with that load, <code>piperine run blink --print chip.gpio0 --print-step 0.5e-3</code>, ends like this:</p>
 
 <pre data-lang="text" data-mcu-output="overcurrent">run blink: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=9876 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=256 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @2.007576e-6 Board.mcu.chip.cells[0] checks kind="require" name="overcurrent" pass=false
 @2.007576e-6 Board.mcu.chip.cells[0] overcurrent amperes=-2.640000e-2 limit=2.000000e-2
 @2.004008e-3 Board.mcu.chip.cells[0] checks kind="require" name="overcurrent" pass=false
@@ -31638,10 +31630,6 @@ impl Follow {
 <pre data-lang="sh">piperine run follow.msl --top Board --analysis transient --stop 3e-3 --print chip.gpio1 --print chip.gpio0 --print-step 0.25e-3</pre>
 
 <pre data-lang="text" data-mcu-output="follow">run follow: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=11362 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=624 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 
 time         Board.chip.gpio1  Board.chip.gpio0
 0.000000e0   3.299851e0        0.000000e0
@@ -31743,11 +31731,6 @@ impl Meter {
 <pre data-lang="sh">piperine run adc.msl --top Board --analysis transient --stop 5e-3 --print chip.gpio2 --print-step 1e-3</pre>
 
 <pre data-lang="text" data-mcu-output="adc">run adc: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=14032 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=896 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@1.500000e-6 Board.mcu.chip.core limits host=1056 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @1.500000e-6 Board.mcu.chip.core serial text="code=2482"
 @1.004000e-3 Board.mcu.chip.core serial text="code=2482"
 @2.006500e-3 Board.mcu.chip.core serial text="code=2482"
@@ -32081,10 +32064,6 @@ if pwm.tripped() {
 <pre data-lang="sh">piperine run break.msl --top Board --analysis transient --stop 70e-6 --print chip.gpio4 --print chip.gpio18 --print chip.gpio19 --print-step 2.5e-6</pre>
 
 <pre data-lang="text" data-mcu-output="break">run break: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=16006 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=1904 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @3.700000e-5 Board.mcu.chip.core serial text="tripped"
 @5.000000e-5 Board.mcu.chip.core serial text="tripped"
 @6.300000e-5 Board.mcu.chip.core serial text="tripped"
@@ -32230,12 +32209,7 @@ digital for Sht4xModel {
 <pre data-lang="sh">piperine run i2c_4_7k.msl --top Board --analysis transient --stop 25e-3 --print chip.gpio22 --print-step 5e-3</pre>
 
 <pre data-lang="text" data-mcu-output="i2c_4_7k">run i2c_4_7k: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=46501 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=1472 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @6.001576e-5 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
-@9.059452e-3 Board.mcu.chip.core limits host=1504 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @9.256753e-3 Board.mcu.chip.core serial text="t=41498"
 @9.257316e-3 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, …] …
 @1.931777e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
@@ -32268,20 +32242,15 @@ time         Board.chip.gpio22
 <p>The same run with the two resistors at 100&nbsp;kΩ, the file <code>i2c_100k.msl</code>:</p>
 
 <pre data-lang="text" data-mcu-output="i2c_100k">run i2c_100k: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=46501 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=1472 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@2.894561e-4 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
-@9.277421e-3 Board.mcu.chip.core limits host=1504 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@1.020893e-2 Board.mcu.chip.core serial text="t=41498"
+@2.894566e-4 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
+@1.020894e-2 Board.mcu.chip.core serial text="t=41498"
 @1.022097e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, …] …
 @2.049939e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
 
 time         Board.chip.gpio22
 0.000000e0   3.299999e0
 5.000000e-3  3.299999e0
-1.000000e-2  1.794689e0
+1.000000e-2  1.794389e0
 1.500000e-2  3.299999e0
 2.000000e-2  3.299999e0
 2.500000e-2  3.299999e0</pre>
@@ -32299,10 +32268,6 @@ time         Board.chip.gpio22
 <p>The file <code>i2c_timeout_10us_100k.msl</code> has the weak pull-ups and a firmware with that line:</p>
 
 <pre data-lang="text" data-mcu-output="i2c_timeout_10us_100k">run i2c_timeout_10us_100k: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=46556 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=1472 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @1.250000e-5 Board.mcu.chip.core serial text="t=?"
 @1.002600e-2 Board.mcu.chip.core serial text="t=?"
 @2.003950e-2 Board.mcu.chip.core serial text="t=?"
@@ -32445,12 +32410,6 @@ chip.run_tasks(TaskSet::new().with(echo).with(blink))</pre>
 <pre data-lang="sh">piperine run tasks.msl --top Board --analysis transient --stop 0.5e-3 --print chip.gpio0 --print-step 50e-6</pre>
 
 <pre data-lang="text" data-mcu-output="tasks">run tasks: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=15143 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=976 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@1.000000e-6 Board.mcu.chip.core limits host=1424 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@1.040000e-4 Board.mcu.chip.core limits host=1888 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 
 time         Board.chip.gpio0
 0.000000e0   0.000000e0
@@ -32494,14 +32453,6 @@ loop {
 <pre data-lang="sh">piperine run watchdog.msl --top Board --analysis transient --stop 70e-3 --print chip.gpio0 --print-step 5e-3</pre>
 
 <pre data-lang="text" data-mcu-output="watchdog">run watchdog: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=11001 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=288 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@6.000200e-2 Board.mcu.chip.core limits host=11001 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@6.000200e-2 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@6.000200e-2 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@6.000200e-2 Board.mcu.chip.core limits host=288 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @6.000200e-2 Board.mcu.chip.core reset cause="watchdog" statics="cleared"
 
 time         Board.chip.gpio0
@@ -32556,8 +32507,7 @@ extern "cosim" module BenchSupply(io: McuIo) {
 
 <pre data-lang="text" data-mcu-output="supply_8_1_9">@0.000000e0 Board.mcu.chip.core limits host=44049 estimated=0 limit=4194304 resource="flash" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=1 estimated=0 limit=532480 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=532480 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=2608 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"</pre>
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=532480 resource="heap" state="not measured (debug)"</pre>
 
 <p>Each line is one memory: what the firmware takes on your computer (<code>host</code>, in bytes), the estimate for the chip (0 here: there is none yet, as the state says), and the chip's limit (0 where the description gives none). Earlier runs showed a second <code>stack</code> line, later and larger: the stack is the deepest seen so far, and its line comes again when it grows. A small program gathers the last line of each memory into a table. Save the records of a run, then ask for it:</p>
 
@@ -32906,7 +32856,6 @@ piperine run board</pre>
 @0.000000e0 Board.mcu.chip.core limits host=44049 estimated=0 limit=4194304 resource="flash" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=1 estimated=0 limit=532480 resource="static ram" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=532480 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=2608 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @1.007563e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
 @1.927836e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, …] …
 @1.936127e-2 Board.terminal rx byte=118 framed=true parity_ok=true

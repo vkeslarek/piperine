@@ -142,7 +142,7 @@ fn two_sets_of_pads_run_the_same_blink() {
     assert!((generic_high - 3.219512).abs() < 1e-4, "{generic_high}");
 }
 
-/// The example `bench_supply`: its board, its firmware library and the same firmware against a second chip.
+/// The example `bench_supply`: its firmware against a second chip. Its board is run by the Book's target (`mcu_targets`).
 struct BenchSupply;
 
 impl BenchSupply {
@@ -150,71 +150,6 @@ impl BenchSupply {
     fn root() -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
-
-    /// The library of the firmware, built in a target directory of its own.
-    fn library() -> std::path::PathBuf {
-        let target = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("bench-supply");
-        let built = std::process::Command::new(env!("CARGO"))
-            .args(["build", "-p", "bench-supply-sim", "--offline", "--target-dir"])
-            .arg(&target)
-            .current_dir(BenchSupply::root())
-            .status()
-            .expect("cargo runs");
-        assert!(built.success(), "the library of the firmware builds");
-        target.join("debug/libbench_supply_sim.so")
-    }
-
-    /// A copy of the board's package in `directory`, its bench linked to `library`.
-    fn board(directory: &std::path::Path, library: &std::path::Path) {
-        let board = BenchSupply::root().join("examples/bench_supply/board");
-        for file in ["Piperine.toml", "src/lib.msl", "src/power.msl", "src/sensors.msl", "benches/board.msl"] {
-            let target = directory.join(file);
-            std::fs::create_dir_all(target.parent().expect("a directory")).expect("the directory is made");
-            let text = std::fs::read_to_string(board.join(file)).expect("a file of the board");
-            let linked = text.replace("../../../../target/debug/libbench_supply_sim.so", &library.display().to_string());
-            std::fs::write(target, linked).expect("the file is written");
-        }
-    }
-}
-
-impl BoardRun {
-    /// What the records of the stream `rx` of the UART end `instance` spell.
-    fn received(&self, instance: &str) -> String {
-        let bytes: Vec<u8> = self
-            .records
-            .iter()
-            .filter(|record| record.instance == instance && record.stream == "rx")
-            .map(|record| match record.fields.first() {
-                Some((_, RecordField::Integer(byte))) => *byte as u8,
-                other => panic!("a byte, not {other:?}"),
-            })
-            .collect();
-        String::from_utf8_lossy(&bytes).into_owned()
-    }
-}
-
-#[test]
-fn the_bench_supply_regulates_and_reports() {
-    let directory = tempfile::tempdir().expect("a directory for the board");
-    BenchSupply::board(directory.path(), &BenchSupply::library());
-    let project = Project::at(directory.path()).unwrap_or_else(|failure| panic!("{}", failure.report()));
-    // The first report follows 2000 periods of 5 µs, 10 ms, and the sensor's measurement of some 10 ms more.
-    let run = BoardRun::of(&project, Some("board"), None, 25e-3, &["Board.vout"]).unwrap_or_else(|report| panic!("{report}"));
-    let text = run.received("Board.terminal");
-    let line = text.lines().next().unwrap_or_else(|| panic!("a line of telemetry: {text:?}"));
-    let (code, temperature) = line.strip_prefix("vout=").and_then(|rest| rest.split_once(" t=")).unwrap_or_else(|| panic!("{line:?}"));
-    // The loop holds the code 2482; 25 codes are 1 %.
-    let code: i32 = code.parse().unwrap_or_else(|_| panic!("a code: {line:?}"));
-    assert!((code - 2482).abs() <= 25, "{line}");
-    // The sensor at 41.5 °C answers raw = round((41.5 + 45) / 175 · 65535) = 32393. `sht4x` computes it in fixed point of
-    // 16 bits: -45 + 175 · 32393/65536 (the quotient by 65535, truncated to 16 bits, is 32393/65536) = 41.49864 °C,
-    // truncated to 14 bits and then to milli: 41498.
-    assert_eq!(temperature, "41498", "{line}");
-    // The output at the code held: 2482/4095 · 3.3 V at the pin, times (22k + 10k)/10k = 6.400 V.
-    let column = run.table.columns.iter().position(|column| column == "Board.vout").expect("the output");
-    let at_report = run.table.rows.iter().take_while(|row| matches!(row[0], TableCell::Real(time) if time <= 9.9e-3)).last();
-    let Some(TableCell::Real(volts)) = at_report.map(|row| &row[column]) else { panic!("a voltage") };
-    assert!((volts - 6.4).abs() < 0.1, "{volts}");
 }
 
 #[test]
@@ -303,8 +238,8 @@ fn the_suite_passes_and_a_missing_jumper_is_named() {
 }
 
 impl BoardRun {
-    /// The last record of the stream `limits` of the memory `resource`: `(host, estimated, limit, state)`.
-    fn limit(&self, resource: &str) -> (i128, i128, i128, String) {
+    /// The last record of the stream `limits` of the memory `resource`: `(host, limit, state)`.
+    fn limit(&self, resource: &str) -> (i128, i128, String) {
         let text = |record: &Record, name: &str| match record.fields.iter().find(|field| field.0 == name) {
             Some((_, RecordField::Text(text))) => text.clone(),
             other => panic!("the text `{name}`, not {other:?}"),
@@ -319,7 +254,7 @@ impl BoardRun {
             .filter(|record| record.stream == "limits" && text(record, "resource") == resource)
             .next_back()
             .unwrap_or_else(|| panic!("a record of the {resource}"));
-        (number(record, "host"), number(record, "estimated"), number(record, "limit"), text(record, "state"))
+        (number(record, "host"), number(record, "limit"), text(record, "state"))
     }
 
     /// The table `piperine-mcu limits` prints for the records of this run.
@@ -345,25 +280,26 @@ impl BoardRun {
 }
 
 #[test]
-fn the_table_of_limits_marks_each_estimate() {
+fn the_table_of_limits_holds_the_hosts_bytes_to_each_limit() {
     let run = ConformanceBoard { strap_39: true, ..ConformanceBoard::new() }.run(3e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
-    // The chip's limits: 4 MiB of flash and 520 KiB of RAM; no stack of its own. No factor is fitted for any architecture.
-    for (resource, limit) in [("flash", 4_194_304), ("static ram", 532_480), ("stack", 0), ("heap", 532_480)] {
-        let (_, estimated, of, state) = run.limit(resource);
-        assert_eq!((estimated, of), (0, limit), "{resource}");
-        assert!(state.starts_with("not calibrated ("), "{resource}: {state}");
+    // The chip's limits: 4 MiB of flash and 520 KiB of RAM; it gives the stack none, so nothing is written of it.
+    for (resource, limit) in [("flash", 4_194_304), ("static ram", 532_480), ("heap", 532_480)] {
+        let (_, of, state) = run.limit(resource);
+        assert_eq!(of, limit, "{resource}");
+        assert!(state.starts_with("host bytes ("), "{resource}: {state}");
     }
-    assert!(run.limit("flash").0 > 0 && run.limit("stack").0 > 0, "the host's numbers are there");
+    assert!(!run.records.iter().any(|record| format!("{record:?}").contains("\"stack\"")), "the stack has no limit");
+    assert!(run.limit("flash").0 > 0, "the host's numbers are there");
     let table = run.table_of_limits();
-    assert!(table.starts_with("Estimates from the host's build"), "{table}");
-    for resource in ["flash", "static ram", "stack", "heap"] {
+    assert!(table.starts_with("Bytes of the host's build"), "{table}");
+    for resource in ["flash", "static ram", "heap"] {
         let row = table.lines().find(|line| line.contains(&format!(" {resource} "))).unwrap_or_else(|| panic!("a row of {resource}: {table}"));
-        assert!(row.contains("not calibrated ("), "{row}");
+        assert!(row.contains("host bytes ("), "{row}");
     }
 }
 
 #[test]
-fn a_constant_of_one_mebibyte_is_in_the_flash_estimate() {
+fn a_constant_of_one_mebibyte_is_in_the_flash_bytes() {
     let run = ConformanceBoard { strap_39: true, ..ConformanceBoard::new() }.run(1e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
     // The library's constant table is 1 MiB = 1048576 bytes; its code is far under 3 MiB.
     let flash = run.limit("flash").0;
@@ -375,7 +311,7 @@ fn over_the_limit_warns_or_fails_as_asked() {
     // The firmware holds 1 MiB of heap, over the chip's 532480 bytes of RAM.
     let held = ConformanceBoard { strap_39: true, strap_36: true, ..ConformanceBoard::new() };
     let run = held.run(3e-3, &[]).unwrap_or_else(|report| panic!("over a limit is a warning: {report}"));
-    let (host, _, limit, _) = run.limit("heap");
+    let (host, limit, _) = run.limit("heap");
     assert!(host >= 1_048_576 && host > limit, "{host} of {limit}");
     let enforced = ConformanceBoard { params: "enforce_limits: bool = true;", ..held };
     let report = match enforced.run(3e-3, &[]) {

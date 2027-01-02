@@ -422,10 +422,10 @@ binário é um bom indicador junto com uma heuristica".
 
 **Acceptance Criteria**:
 
-1. WHEN a run with a firmware ends THEN the host SHALL be able to print a table of flash and RAM: the estimate, the limit of the chip description, the margin, each estimate marked as an estimate.  <!-- LIM-01 -->
-2. The system SHALL estimate flash from the size of the firmware's own code and constant data in the host library (the firmware crate and its drivers, without `std`, the simulator backend and the ABI) times a factor per architecture, and RAM from the firmware's own static data, the deepest stack mark and the peak heap of the run.  <!-- LIM-02 -->
-3. WHEN an estimate exceeds its limit THEN the system SHALL report a warning; WHERE the design asks for enforcement, it SHALL fail the run instead.  <!-- LIM-03 -->
-4. The system SHALL record each architecture's factor with the firmwares it was fitted on and its observed spread, and SHALL print "not calibrated" with the raw host numbers for an architecture with no recorded factor.  <!-- LIM-04 -->
+1. WHEN a run with a firmware ends THEN the host SHALL be able to print a table of the memories the chip limits: the host's bytes, the limit of the chip description and the margin.  <!-- LIM-01 -->
+2. The system SHALL count flash from the size of the firmware's own code and constant data in the host library (the firmware crate and its drivers, without `std`, the simulator backend and the ABI), and RAM from the firmware's own static data, the deepest stack mark and the peak heap of the run.  <!-- LIM-02 -->
+3. WHEN the bytes of a memory exceed its limit THEN the system SHALL report a warning; WHERE the design asks for enforcement, it SHALL fail the run instead.  <!-- LIM-03 -->
+4. The system SHALL make no estimate of the chip from the host's bytes (no factor was fitted; amended 2027-01-02), and SHALL write no record for a memory the chip gives no limit.  <!-- LIM-04 -->
 5. WHERE the user gives the ELF of the real target's build, the system SHALL compare its section sizes with the same limits (the exact path; optional).  <!-- LIM-05 -->
 6. The system SHALL refuse, by the description, a peripheral instance, a channel, a resolution or a sample rate the chip does not have (PIN-04), which is exact and not an estimate.  <!-- LIM-06 -->
 

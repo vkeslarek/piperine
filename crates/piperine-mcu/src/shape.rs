@@ -37,7 +37,7 @@ const SERIAL_CAPACITY: u32 = SERIAL_RECORD_BYTES as u32;
 const LIMIT_CAPACITY: u32 = LIMIT_TEXT_BYTES as u32;
 
 /// The bytes of a `limits` record: three counts and two texts.
-const LIMITS_SIZE: u32 = 24 + 2 * LIMIT_CAPACITY;
+const LIMITS_SIZE: u32 = 16 + 2 * LIMIT_CAPACITY;
 
 /// The bytes of a `reset` record: two texts.
 const RESET_SIZE: u32 = (CAUSE_BYTES + STATICS_BYTES) as u32;
@@ -53,14 +53,13 @@ static SERIAL_FIELDS: [ShapeField; 1] = [ShapeField { name: Str::from_static("te
 static SERIAL: ShapeLayout = ShapeLayout { size: SERIAL_CAPACITY, align: 1, fields: List::from_slice(&SERIAL_FIELDS) };
 
 /// The fields of `LIMITS`.
-static LIMITS_FIELDS: [ShapeField; 5] = [
+static LIMITS_FIELDS: [ShapeField; 4] = [
     ShapeField { name: Str::from_static("host"), leaf: leaf::U64, offset: 0, count: 1 },
-    ShapeField { name: Str::from_static("estimated"), leaf: leaf::U64, offset: 8, count: 1 },
-    ShapeField { name: Str::from_static("limit"), leaf: leaf::U64, offset: 16, count: 1 },
-    ShapeField { name: Str::from_static("resource"), leaf: leaf::TEXT, offset: 24, count: LIMIT_CAPACITY },
-    ShapeField { name: Str::from_static("state"), leaf: leaf::TEXT, offset: 24 + LIMIT_CAPACITY, count: LIMIT_CAPACITY },
+    ShapeField { name: Str::from_static("limit"), leaf: leaf::U64, offset: 8, count: 1 },
+    ShapeField { name: Str::from_static("resource"), leaf: leaf::TEXT, offset: 16, count: LIMIT_CAPACITY },
+    ShapeField { name: Str::from_static("state"), leaf: leaf::TEXT, offset: 16 + LIMIT_CAPACITY, count: LIMIT_CAPACITY },
 ];
-/// `{ host, estimated, limit: U64, resource, state: TEXT × 24 }`: one memory of the chip (`LimitRecord`).
+/// `{ host, limit: U64, resource, state: TEXT × 24 }`: one memory of the chip (`LimitRecord`).
 static LIMITS: ShapeLayout = ShapeLayout { size: LIMITS_SIZE, align: 8, fields: List::from_slice(&LIMITS_FIELDS) };
 
 /// The fields of `RESET`.
