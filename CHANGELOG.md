@@ -29,6 +29,7 @@ Linux no longer needs a C compiler. No change to the language or the command lin
   `where`, a model panic, a stop time too long, a step that keeps being rejected.
 - A `delay` whose time is a `let`, inside an `if` on a simulated value, ended in an internal error; it is now refused by name.
 - A placement with thousands of params is checked many times faster.
+- Two self-heating transients of `Bsim3SoiDd` that stopped by themselves now run to the end and agree with ngspice.
 
 ### Specification
 - The step budget of a transient (`max_steps`) is counted for each piece of a continued run (§16.4, Appendix C.2).
