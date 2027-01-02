@@ -35,6 +35,20 @@ pub enum TranspileError {
         /// The compiler search or invocation that failed.
         looked_for: String,
     },
+    /// A compiler is there and could not be started, for a reason that may pass; nothing stands in for it.
+    CompilerNotStarted {
+        /// Which compiler it is.
+        looked_for: String,
+        /// Why it did not start.
+        cause: String,
+    },
+    /// The compiler on `PATH` could not be used, and the download that was to stand in for it failed.
+    CompilerPassedOver {
+        /// Why the compiler on `PATH` was not used.
+        passed_over: String,
+        /// Why the download failed.
+        cause: Box<TranspileError>,
+    },
     /// The located compiler is older than the minimum supported release.
     CompilerTooOld {
         /// The compiler release found.
@@ -155,6 +169,15 @@ pub enum TranspileError {
 }
 
 impl TranspileError {
+    /// Writes that a compiler that is there did not start, and that nothing stood in for it.
+    fn write_not_started(f: &mut fmt::Formatter<'_>, looked_for: &str, cause: &str) -> fmt::Result {
+        write!(
+            f,
+            "`rustc` is there and could not be started ({looked_for}: {cause}); nothing was downloaded; run again, or set \
+             PIPERINE_RUSTC"
+        )
+    }
+
     /// Writes why nothing can link: what was looked for and the command that installs it, or, with no `hint`, the refusal
     /// alone.
     fn write_no_linker(f: &mut fmt::Formatter<'_>, looked_for: &str, hint: &str) -> fmt::Result {
@@ -212,6 +235,8 @@ impl fmt::Display for TranspileError {
                 "Piperine needs `rustc` and none was found (looked for {looked_for}); install a Rust toolchain or \
                  set PIPERINE_RUSTC"
             ),
+            TranspileError::CompilerNotStarted { looked_for, cause } => TranspileError::write_not_started(f, looked_for, cause),
+            TranspileError::CompilerPassedOver { passed_over, cause } => write!(f, "{cause}\nthe compiler on PATH was not used: {passed_over}"),
             TranspileError::CompilerTooOld { found, required } => {
                 write!(f, "`rustc` {found} is too old: Piperine needs {required} or newer")
             }

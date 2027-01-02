@@ -121,8 +121,8 @@ impl Toolchain {
     /// there. One process provisions at a time (a lock file beside the toolchain); every
     /// archive is checked against its SHA-256 before it is unpacked; the toolchain appears
     /// complete or not at all (one rename), and what a failed or interrupted attempt left is
-    /// removed.
-    pub fn provision(&self, root: &Path, mirror: &Mirror) -> Result<PathBuf, TranspileError> {
+    /// removed. `passed_over` says why a compiler that is there is not used, told with the download.
+    pub fn provision(&self, root: &Path, mirror: &Mirror, passed_over: Option<&str>) -> Result<PathBuf, TranspileError> {
         let home = self.home(root);
         if home.is_dir() {
             return Ok(self.rustc(root));
@@ -136,7 +136,7 @@ impl Toolchain {
         }
         let staging = root.join(format!("{name}.partial"));
         let downloads = root.join(format!("{name}.download"));
-        let attempt = self.assemble(&staging, &downloads, mirror);
+        let attempt = self.assemble(&staging, &downloads, mirror, passed_over);
         let _ = std::fs::remove_dir_all(&downloads);
         match attempt.and_then(|()| std::fs::rename(&staging, &home).map_err(|e| failure(e.to_string()))) {
             Ok(()) => Ok(self.rustc(root)),
@@ -149,7 +149,7 @@ impl Toolchain {
 
     /// Downloads every component into `downloads` and unpacks it into `staging`, both emptied
     /// first, so the caller can move a complete `staging` into place.
-    fn assemble(&self, staging: &Path, downloads: &Path, mirror: &Mirror) -> Result<(), TranspileError> {
+    fn assemble(&self, staging: &Path, downloads: &Path, mirror: &Mirror, passed_over: Option<&str>) -> Result<(), TranspileError> {
         for leftover in [staging, downloads] {
             if leftover.exists() {
                 std::fs::remove_dir_all(leftover)
@@ -160,7 +160,8 @@ impl Toolchain {
             std::fs::create_dir_all(dir).map_err(|e| TranspileError::Toolchain { directory: dir.to_path_buf(), cause: e.to_string() })?;
         }
         eprintln!(
-            "piperine: Piperine needs `rustc` and none is usable; downloading Rust {} for {} once into {}",
+            "piperine: Piperine needs `rustc` and none is usable{}; downloading Rust {} for {} once into {}",
+            passed_over.map_or_else(String::new, |why| format!(" ({why})")),
             self.release,
             self.target,
             staging.parent().unwrap_or(staging).display()

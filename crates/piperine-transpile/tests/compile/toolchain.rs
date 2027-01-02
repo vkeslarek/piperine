@@ -156,3 +156,34 @@ fn the_real_pin_names_the_distribution_server() {
         );
     }
 }
+
+// A compiler on PATH that answers with a failure is passed over for the toolchain, and a download that then fails says why
+// the compiler there was not used.
+#[test]
+fn a_download_that_stands_in_for_a_refused_compiler_says_why_it_was_refused() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let fixture = Fixture::new();
+    let on_path = fixture.path("path-rustc");
+    std::fs::write(&on_path, "#!/bin/sh\necho 'error: no default toolchain is configured' >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&on_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let search = fixture.search(on_path, Some(fixture.mirror(Some(&"ab".repeat(32)))));
+    let error = Rustc::locate_with(&fixture.settings(None), &search).expect_err("neither compiler");
+    let TranspileError::CompilerPassedOver { passed_over, cause } = &error else { panic!("{error:?}") };
+    assert!(passed_over.contains("on PATH") && passed_over.ends_with("error: no default toolchain is configured"), "{passed_over}");
+    assert!(matches!(**cause, TranspileError::HashMismatch { .. }), "{cause:?}");
+    assert!(error.to_string().contains(passed_over.as_str()), "{error}");
+}
+
+// A compiler on PATH that cannot be started for a passing reason (a file still open for writing) is an error of its own,
+// and nothing is downloaded.
+#[test]
+fn a_compiler_that_cannot_be_started_for_now_brings_no_download() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let fixture = Fixture::new();
+    let busy = fixture.script("path-rustc", "1.91.0");
+    let _held = std::fs::OpenOptions::new().append(true).open(&busy).expect("open for writing");
+    let search = fixture.search(busy, Some(fixture.mirror(None)));
+    let error = Rustc::locate_with(&fixture.settings(None), &search).expect_err("busy for good");
+    assert!(matches!(error, TranspileError::CompilerNotStarted { .. }), "{error:?}");
+    assert!(!fixture.toolchain_root().exists(), "nothing is downloaded");
+}

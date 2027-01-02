@@ -33,9 +33,10 @@ impl CompileCache {
     /// The file cargo writes at the root of a target directory.
     const TARGET_TAG: &'static str = "CACHEDIR.TAG";
 
-    /// What a cache directory holds: the cache entries (`piperine_transpile::Cache`) and the stand-ins of the compiler's
-    /// own linker (`piperine_transpile::StandIns`), which another test process may be linking with.
-    const ENTRIES: [&'static str; 2] = ["rust", "linker"];
+    /// What a cache directory holds: the cache entries (`piperine_transpile::Cache`), the stand-ins of the compiler's
+    /// own linker (`piperine_transpile::StandIns`), which another test process may be linking with, and the compiler a
+    /// process with none downloads (`piperine_transpile::Toolchain`), which may be downloading now.
+    const ENTRIES: [&'static str; 3] = ["rust", "linker", "toolchain"];
 
     /// The cache of the tests of this target directory, opened on first use.
     pub fn shared() -> &'static CompileCache {

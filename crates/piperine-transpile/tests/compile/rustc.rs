@@ -94,7 +94,7 @@ fn a_compiler_still_open_for_writing_runs_once_the_writer_closes_it() {
 
     let _held = std::fs::OpenOptions::new().append(true).open(&busy).expect("open for writing");
     let err = Rustc::locate(&CompilerScript::settings(&busy)).expect_err("busy for good");
-    assert!(matches!(&err, TranspileError::NoCompiler { looked_for } if looked_for.contains("busy")), "{err:?}");
+    assert!(matches!(&err, TranspileError::CompilerNotStarted { cause, .. } if cause.contains("busy")), "{err:?}");
 }
 
 // RS-03 AC 1: the compiler named is run, `cargo` is not run, not even one beside it.

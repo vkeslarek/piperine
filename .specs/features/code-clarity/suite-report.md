@@ -57,7 +57,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 122 | 105 | 0 | 3973 | 0 |
 | `piperine-api` | 6 | 1425 | 282 | 0 | 40940 | 172 |
-| `piperine-cli` | 3 | 301 | 83 | 0 | 7469 | 87 |
+| `piperine-cli` | 3 | 301 | 83 | 0 | 7476 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 575 | 0 |
 | `piperine-digital-solver` | 3 | 289 | 30 | 0 | 9333 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 1 | 0 | 0 | 0 |
@@ -70,14 +70,14 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-mcu-fixtures` | 0 | 0 | 7 | 0 | 0 | 0 |
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 1282 | 91 | 0 | 33861 | 472 |
+| `piperine-parity` | 12 | 1282 | 91 | 0 | 33865 | 472 |
 | `piperine-plan` | 2 | 185 | 8 | 0 | 6761 | 0 |
 | `piperine-project` | 1 | 109 | 0 | 0 | 2560 | 0 |
 | `piperine-repository-guards` | 9 | 145 | 93 | 1 | 4563 | 27 |
 | `piperine-solver` | 7 | 465 | 73 | 1 | 15138 | 1 |
-| `piperine-transpile` | 6 | 327 | 105 | 1 | 16693 | 60 |
+| `piperine-transpile` | 6 | 329 | 106 | 1 | 16724 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **86** | **8479** | **1288** | **5** | **253819** | **1377** |
+| **total** | **86** | **8481** | **1289** | **5** | **253861** | **1377** |
 
 ## Difference
 
@@ -110,9 +110,9 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-project` | -4 | +56 | +0 |
 | `piperine-repository-guards` | +9 | +145 | +27 |
 | `piperine-solver` | -49 | +121 | -2 |
-| `piperine-transpile` | -23 | +210 | -85 |
+| `piperine-transpile` | -23 | +212 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-288** | **+4420** | **-825** |
+| **total** | **-288** | **+4422** | **-825** |
 
 The suite is 84 targets, not 374, with 6 756 integration tests, not 4 059, the unit tests rising from 306 to 861 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.
