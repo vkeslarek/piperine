@@ -5,6 +5,45 @@ time, the three styles of waiting and the edge stay; the others are rewritten ar
 firmware kit (b63ed4b70); sources in `/var/tmp/book-part4-work/src32/`, laid out by `mk32.py`, run by `runs32.sh`.
 **All outputs must run again on the final tree.**
 
+## Run again with the toolkit joined (2027-01-02)
+Tree: branch `book-excellence/mcu`, the merge 06d8df7e2 of the new Book (5158187d8) with `origin/v060/mcu-toolkit`
+(fab468b3b). Programs: `piperine` and `piperine-mcu` of that tree, debug build (`cargo build -p piperine-cli`,
+`cargo build -p piperine-mcu --features runner --bin piperine-mcu`). The files that ran are in the repository, under
+`tests/book/fixtures/mcu/`: `ws/` is one Cargo workspace with a crate for each firmware and target of the part (one
+per stage where a chapter changes a file step by step) and the boards; `host/` holds the host programs. Where the
+notes below name `/var/tmp/book-part4-work/ws` or the kit, read `tests/book/fixtures/mcu/ws` and this tree. To run
+them: `cargo build --workspace --exclude bare-target` in `ws/` (`bare-target` must not build); a board that links
+`../firmware/target/debug/lib*.so` needs `<board>/firmware/target` to be the workspace's target directory (a link,
+not kept in the repository); the lone `.msl` files of `ws/` link `target/debug/lib*.so` beside themselves. Every
+output block below is the standard output of its command, byte for byte.
+
+| Block | Where | Command |
+| --- | --- | --- |
+| `spend` | `ws/sup-s4t` (`s4t-firmware`, `s4t-sim`) | `piperine run chip` |
+| `tasks` | `ws/tasks.msl` (`tasks-sim`) | the command of the page |
+| `watchdog` | `ws/watchdog.msl` (`watchdog-sim`) | the command of the page |
+| `spin`, `spin-isolated` | `ws/spin.msl`, `ws/spin_isolated.msl` (`spin-sim`) | the command of the page |
+| `sag` | `ws/sag` | `piperine run sag` |
+| host `sag` | `host/sag.rs`, run in `ws/sag` | a binary built against this tree |
+| `limits` | `ws/sensor-fit-sim` (`fit-sim`: `thermometer-sim` with the page's `limits`) | `piperine run read --records run.jsonl`, `piperine-mcu limits run.jsonl` |
+| `over-limit` | `ws/sensor-tight-sim` (`tight-sim`: flash `32 * 1024`) | `piperine run read`, the line of its standard error |
+| `counter` | `ws/counter.msl` (`counter-sim`) | `--stop 50e-3 --stream serial --stream reset --print vdd --print-step 25e-3` |
+
+What changed on the page:
+- The `limits` lines left `tasks` and `watchdog`, with the two sentences about them.
+- `spin` and `spin-isolated`: the message no longer opens with `Digital:` and says `t = 1 ms`.
+- **"Will it fit?" is rewritten**, because the code gives no estimate and the generic chip writes no record: the
+  thermometer's target states a memory (one constant and one `use`, a new block), the table has the columns instance,
+  memory, host, limit, margin, state, and the three bullets say what host bytes are. The sentences on the factor per
+  processor family, on `not calibrated` and on the empty columns are gone. New: the warning over a limit (a new block,
+  `over-limit`). `enforce_limits: bool = true;` was run too (`ws/sensor-enforce`): the run ends with
+  `error: the transient analysis failed: fault 5 in `Board.mcu.chip.core` at tick 0: the firmware takes more memory
+  than its chip has, at t = 0 s: flash: 38400 bytes on this host over the chip's 32768`; the page says it in words.
+- `piperine-mcu size` is named in one sentence and was not run: it reads a program built for a chip.
+- The Rust host program passes `HostValue::Real(volts)`; two sentences say "a second chip" for "a real module".
+- The host bytes of the table (38400 flash, 896 stack here) are of this machine's compiler; a test must mask them.
+**Not run again:** `host/sag.py`; the watchdog with `isolated` printed the watchdog's output line for line (checked).
+
 ## Blocks (32 `pre`), in order
 1. **New**: the regulator's loop of chapter 30 with `chip.spend_us(1)` (three lines changed in the final firmware of
    chapter 30). 2. command. 3. output `spend`: seven margins negative (`low.tracking` 3.763338e-2 the only positive).
