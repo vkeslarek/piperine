@@ -145,3 +145,10 @@ analysis = "transient"
 stop = 2e-6
 params = { x = 0.9 }
 optimize = { vary = ["x"], objectives = ["reach"], constraints = ["room"], max_iterations = 1 }
+
+[run.level]
+bench = "benches/level.msl"
+top = "Level"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["x"], objectives = ["rise"], method = "gradient" }

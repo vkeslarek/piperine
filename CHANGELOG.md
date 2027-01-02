@@ -2,6 +2,12 @@
 
 What each version of Piperine means for the people who use it, newest first. Open problems are listed in `GAPS.md`.
 
+## 0.6.0 — unreleased
+
+### Fixed
+- `method = "gradient"` that starts where the objective has no slope, as on a least of the margin it maximizes, says
+  `flat` instead of `converged`.
+
 ## 0.5.1 — 2027-01-02
 
 A repair release: long and continued runs no longer stop or misreport by themselves, output files keep every digit, and

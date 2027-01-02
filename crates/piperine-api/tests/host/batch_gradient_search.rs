@@ -236,3 +236,13 @@ fn a_missing_gradient_halves_the_region() {
     assert!(matches!(report, Err(Failure::Host { code: "E0807" | "E0808", .. })), "{report:?}");
     assert_eq!(seen.0, [[0.5]]);
 }
+
+#[test]
+fn a_start_with_no_slope_is_flat_and_not_converged() {
+    let level = Followed::transient("batch_level.msl", &[]);
+    let asked = Followed::asked(&["x"], &["rise"], &[]);
+    let (report, _) = level.run(&asked);
+    let report = report.unwrap_or_else(|f| panic!("{f}"));
+    // `x = 0` is the least of the margin, the one place the search may not call an optimum
+    assert_eq!((report.stopped, report.candidates), (OptimizeStop::Flat, 1), "{report:?}");
+}

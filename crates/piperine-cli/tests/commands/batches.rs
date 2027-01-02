@@ -110,6 +110,12 @@ fn a_search_on_a_flat_plateau_does_not_say_converged() {
 }
 
 #[test]
+fn a_gradient_search_with_no_slope_at_its_start_says_flat() {
+    let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "level"]));
+    assert_eq!(out.lines().last(), Some("stopped: flat (the objective has no slope at the start) after 1 candidate"), "{out}");
+}
+
+#[test]
 fn a_candidate_whose_margin_is_nan_fails_by_name() {
     // Book claim held here: sizing~692ffb30 (the line of a candidate whose margin is no number)
     // `room` is the root of a negative number past `x = 0.5`

@@ -363,7 +363,8 @@ pub enum OptimizeStop {
     Converged,
     /// The candidates came together on a plateau: every feasible candidate the search tried, two or more, has the combined
     /// objective of the best one, as a margin is written (`RenderNumber`). The search saw nothing that moves the objective, so
-    /// its end says nothing of an optimum.
+    /// its end says nothing of an optimum. A gradient search is also `Flat` when the score has no slope at the start and it
+    /// judged no other candidate: a least looks the same there as a most.
     Flat,
     /// `Optimize::max_iterations` was reached.
     MaxIterations,

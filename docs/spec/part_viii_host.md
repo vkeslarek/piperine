@@ -454,7 +454,9 @@ The language already states an optimization problem; the host solves it.
    candidate that is no better halves the region. The first region is 0.25 of each coordinate.
 9. The search ends when the region is smaller than `1e-6` of each coordinate, or after
    `max_iterations` candidates, the start among them. What it finds may be a local optimum, as
-   with `nelder-mead`. A start that does not run ends the search there.
+   with `nelder-mead`. A start that does not run ends the search there. A search that judged no
+   candidate but its start, where the score has no slope, ends `flat`, not `converged`: the lines
+   cannot tell a least from a most there.
 10. **What `method = "gradient"` refuses.** A param of `vary` that has no gradient is `E0809`
     before any candidate runs. `objective = "yield"`, a count of draws with no derivative, an
     analysis other than `op`, `dc` and `transient`, and a start whose margin or slope is no

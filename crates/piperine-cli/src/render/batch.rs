@@ -133,6 +133,8 @@ impl BatchLines {
                 };
             }
             OptimizeStop::Converged => "converged".to_string(),
+            // only a gradient search ends flat on one candidate
+            OptimizeStop::Flat if report.candidates == 1 => "flat (the objective has no slope at the start)".to_string(),
             OptimizeStop::Flat => "flat (no feasible candidate changed the objective)".to_string(),
             OptimizeStop::MaxIterations => {
                 let plural = if report.iterations == 1 { "" } else { "s" };

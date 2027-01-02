@@ -98,6 +98,21 @@ impl Slopes {
         self.constraints.iter().flat_map(|margin| &margin.lines)
     }
 
+    /// Whether the score has no slope here: the slopes of the worst line of each objective that makes the score add to 0. A
+    /// search that could not leave such a place knows nothing of what is around it, a least as much as a most.
+    fn is_level(&self, combine: Combine) -> bool {
+        let worst = |margin: &AskedMargin| margin.lines.iter().min_by(|one, other| one.value.total_cmp(&other.value)).cloned();
+        let mut scoring: Vec<MarginLine> = self.objectives.iter().filter_map(worst).collect();
+        if combine == Combine::WorstMargin {
+            scoring.sort_by(|one, other| one.value.total_cmp(&other.value));
+            let least = scoring.first().map(|line| line.value);
+            // any of the least margins that does not move holds the score where it is
+            return scoring.iter().take_while(|line| Some(line.value) == least).any(|line| line.steepness() == 0.0);
+        }
+        let coordinates = scoring.first().map_or(0, |line| line.slopes.len());
+        (0..coordinates).all(|coordinate| scoring.iter().map(|line| line.slopes[coordinate]).sum::<f64>() == 0.0)
+    }
+
     /// The rank the lines promise a step away that meets every constraint.
     fn risen(&self, combine: Combine, step: &[f64]) -> CandidateRank {
         let margins: Vec<f64> = self.objectives.iter().map(|margin| margin.at(step)).collect();
@@ -269,6 +284,9 @@ impl Walk<'_> {
 
     /// The end of the search at the best candidate: each candidate is one iteration.
     fn end(self, stopped: OptimizeStop) -> SearchEnd {
+        // nothing but the start was judged, and the score has no slope there: that is no optimum
+        let level = stopped == OptimizeStop::Converged && self.judged == 1 && self.slopes.is_level(self.search.combine);
+        let stopped = if level { OptimizeStop::Flat } else { stopped };
         SearchEnd { best: self.point, rank: self.slopes.rank, stopped, iterations: self.judged }
     }
 

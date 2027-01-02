@@ -106,6 +106,13 @@ def test_an_optimization_along_the_gradients_meets_its_constraint(repository: Pa
     assert best.candidates <= 40  # GRD-15: a gradient search of two params takes tens of runs, not hundreds
 
 
+def test_a_gradient_search_with_no_slope_at_its_start_says_flat(repository: Path) -> None:
+    best = Bench.open(repository, "level").optimize(
+        vary=["x"], objectives=["rise"], method="gradient", top="Level", analysis="transient", stop=2e-6
+    )
+    assert (best.stopped, best.candidates) == ("flat", 1)
+
+
 def test_the_axes_are_linear_listed_and_logarithmic(repository: Path) -> None:
     points: list[tuple[int, dict[str, object], object]] = []
     table = Bench.open(repository, "family").sweep(
