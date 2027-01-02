@@ -1,0 +1,31 @@
+//! A chip whose firmware hangs.
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+#[link("target/debug/libspin_sim.so")]
+extern "cosim" module Hanging(io: McuIo) {
+    watchdog: f64 = 2.0;
+}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +> volts;
+}
+
+module Board() {
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    let supply = Supply(vdd, gnd);
+    let mcu = GenericPackage(chip, vdd, gnd) { firmware: Hanging };
+    let load = Resistor(chip.gpio0, gnd) { r: 1k };
+}

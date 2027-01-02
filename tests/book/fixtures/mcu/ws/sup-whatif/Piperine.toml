@@ -1,0 +1,115 @@
+[package]
+name = "supply"
+version = "0.1.0"
+
+[run.start]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+print = ["low.vout", "high.vout"]
+print_step = 10e-6
+
+[run.slow]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+optimize = { vary = ["kp", "ki", "kd"], objectives = ["low.tracking"], constraints = ["low.overshoot", "low.inrush", "low.settled"], max_iterations = 250 }
+
+[run.check]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292 }
+
+[run.tune]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292, vpeak = 3.36, ipeak = 5.0 }
+optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints = ["overshoot", "inrush", "settled"], max_iterations = 250 }
+
+[run.final]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+params = { kp = 0.1972, ki = 9.597e-3, kd = 1.942 }
+
+[run.boards]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.1972, ki = 9.597e-3, kd = 1.942 }
+mc = { draws = 200, seed = 1, constraints = ["overshoot", "inrush", "settled"] }
+vary = [
+    { param = "PowerStage::l", dist = "uniform", rel = 0.2, per = "global" },
+    { param = "PowerStage::c", dist = "uniform", rel = 0.2, per = "global" },
+]
+
+[run.quick]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292, vpeak = 3.36, ipeak = 5.0 }
+optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints = ["overshoot", "inrush", "settled"], max_iterations = 250, method = "gradient" }
+
+[run.quick_boards]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.1476, ki = 12.32e-3, kd = 0.9947 }
+mc = { draws = 200, seed = 1, constraints = ["overshoot", "inrush", "settled"] }
+vary = [
+    { param = "PowerStage::l", dist = "uniform", rel = 0.2, per = "global" },
+    { param = "PowerStage::c", dist = "uniform", rel = 0.2, per = "global" },
+]
+
+[run.wide]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292, vpeak = 3.36, ipeak = 4.7 }
+optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints = ["overshoot", "inrush", "settled"], max_iterations = 250, method = "gradient" }
+
+[run.wide_boards]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.1401, ki = 11.58e-3, kd = 1.009 }
+mc = { draws = 200, seed = 1, constraints = ["overshoot", "inrush", "settled"] }
+vary = [
+    { param = "PowerStage::l", dist = "uniform", rel = 0.2, per = "global" },
+    { param = "PowerStage::c", dist = "uniform", rel = 0.2, per = "global" },
+]
+
+[run.ideal]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+params = { kp = 0.1401, ki = 11.58e-3, kd = 1.009 }
+print = ["low.vout", "high.vout"]
+print_step = 50e-6
+
+[run.chip]
+bench = "benches/chip.msl"
+top = "Board"
+analysis = "transient"
+stop = 200e-6
+streams = ["checks"]
+print = ["low.vout", "high.vout"]
+print_step = 50e-6
+
+[run.wren]
+bench = "benches/wren.msl"
+top = "Board"
+analysis = "transient"
+stop = 200e-6
+streams = ["checks"]
+print = ["low.vout", "high.vout"]
+print_step = 50e-6

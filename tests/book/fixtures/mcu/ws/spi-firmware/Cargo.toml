@@ -1,0 +1,8 @@
+[package]
+name = "spi-firmware"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+piperine-embedded = { path = "../../../../../../crates/piperine-embedded" }
+embedded-hal-bus = "=0.3.0"

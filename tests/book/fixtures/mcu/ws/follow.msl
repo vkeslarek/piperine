@@ -1,0 +1,45 @@
+//! A button on pin 1 and the resistor of a LED on pin 0.
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+#[link("target/debug/libfollow_sim.so")]
+extern "cosim" module Follow(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +> volts;
+}
+
+/// A push button, pressed from 1 ms to 2 ms: 100 ohms while closed, a gigaohm while open.
+module Button(p: Electrical, n: Electrical) {
+    signal closed: Bit = false;
+    let g = transition(if closed { 10m } else { 1n }, 0.0, 1u, 1u);
+}
+
+analog for Button {
+    i(p, n) +> g * v(p, n);
+}
+
+digital for Button {
+    on at(1m) { closed <- true; }
+    on at(2m) { closed <- false; }
+}
+
+module Board() {
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    let supply = Supply(vdd, gnd);
+    let mcu = GenericPackage(chip, vdd, gnd) { firmware: Follow };
+    let press = Button(chip.gpio1, gnd);
+    let led = Resistor(chip.gpio0, gnd) { r: 1k };
+}

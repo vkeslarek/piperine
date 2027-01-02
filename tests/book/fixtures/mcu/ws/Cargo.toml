@@ -1,0 +1,3 @@
+[workspace]
+resolver = "2"
+members = ["blink-firmware", "blink-sim", "follow-firmware", "follow-sim", "s1-firmware", "s1-sim", "s1p-firmware", "s1p-sim", "s2-firmware", "s2-sim", "s3-firmware", "s3-sim", "s3p-firmware", "s3p-sim", "s3s-firmware", "s3s-sim", "s3f-firmware", "s3f-sim", "s3g-firmware", "s3g-sim", "regulator-firmware", "regulator-sim", "meter-firmware", "meter-sim", "trip-firmware", "trip-sim", "thermometer-firmware", "thermometer-sim", "hasty-firmware", "hasty-sim", "spi-firmware", "tasks-sim", "watchdog-sim", "counter-sim", "spin-sim", "s4t-firmware", "s4t-sim", "fit-sim", "tight-sim", "regulator-wren", "bare-target", "whatif-wren", "s5-firmware", "s5-sim", "s5-wren", "s5-whatif"]

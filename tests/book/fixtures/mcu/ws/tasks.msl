@@ -1,0 +1,43 @@
+//! Two tasks and a terminal: the bench sends the letter H, and the chip sends it back.
+use std::bus::UartEnd;
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+#[link("target/debug/libtasks_sim.so")]
+extern "cosim" module Tasks(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +> volts;
+}
+
+module Board() {
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    signal typed: Bit<u8> = 0;
+    signal keys: Bit<u32> = 0;
+    signal received: Bit<u8>;
+    signal count: Bit<u32>;
+    let supply = Supply(vdd, gnd);
+    let mcu = GenericPackage(chip, vdd, gnd) { firmware: Tasks };
+    let led = Resistor(chip.gpio0, gnd) { r: 1k };
+    let pull_rx = Resistor(vdd, chip.gpio5) { r: 10k };
+    let terminal = UartEnd(chip.gpio4, chip.gpio5, vdd, gnd, typed, keys, received, count);
+}
+
+digital for Board {
+    on at(120u) {
+        typed <- 72;
+        keys <- 1;
+    }
+}

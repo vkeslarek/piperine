@@ -1,0 +1,47 @@
+//! The blink on a supply that sags.
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+#[link("../../target/debug/libblink_sim.so")]
+extern "cosim" module Blink(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +> volts;
+}
+
+/// A 3.3 V supply that sags to `low` from 20 ms to 30 ms.
+module SaggingSupply(p: Electrical, n: Electrical) {
+    low: f64 = 2.3;
+    signal sagging: Bit = false;
+    let volts = transition(if sagging { low } else { 3.3 }, 0.0, 100u, 100u);
+}
+
+analog for SaggingSupply {
+    v(p, n) +> volts;
+}
+
+digital for SaggingSupply {
+    on at(20m) { sagging <- true; }
+    on at(30m) { sagging <- false; }
+}
+
+module Board() {
+    /// The level the supply sags to.
+    low: f64 = 2.3;
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    let supply = SaggingSupply(vdd, gnd) { low };
+    let mcu = GenericPackage(chip, vdd, gnd) { firmware: Blink };
+    let load = Resistor(chip.gpio0, gnd) { r: 1k };
+}

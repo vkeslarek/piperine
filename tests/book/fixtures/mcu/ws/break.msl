@@ -1,0 +1,47 @@
+//! A leg of a power PWM and the comparator that trips it.
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+#[link("target/debug/libtrip_sim.so")]
+extern "cosim" module Trip(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +> volts;
+}
+
+/// The comparator of the board, as a switch to the supply: it says "too much current" from 30 µs to 60 µs.
+module Comparator(p: Electrical, n: Electrical) {
+    signal closed: Bit = false;
+    let g = transition(if closed { 10m } else { 1n }, 0.0, 1u, 1u);
+}
+
+analog for Comparator {
+    i(p, n) +> g * v(p, n);
+}
+
+digital for Comparator {
+    on at(30u) { closed <- true; }
+    on at(60u) { closed <- false; }
+}
+
+module Board() {
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    let supply = Supply(vdd, gnd);
+    let mcu = GenericPackage(chip, vdd, gnd) { firmware: Trip };
+    let comparator = Comparator(vdd, chip.gpio4);
+    let pull_down = Resistor(chip.gpio4, gnd) { r: 10k };
+    let high_gate = Resistor(chip.gpio18, gnd) { r: 10k };
+    let low_gate = Resistor(chip.gpio19, gnd) { r: 10k };
+}

@@ -1,0 +1,68 @@
+//! The supply of chapter 18 with its controller in a chip.
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+use supply::{FastStage, Resistor, Vdc};
+
+#[link("../firmware/target/debug/libs3_sim.so")]
+extern "cosim" module Regulator(io: McuIo) {}
+
+/// A gate driver: `hs` is high while the pin is above half of the 3.3 V of the chip.
+module GateDriver(pin: Electrical, out hs: Bit = false) {
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+
+analog for GateDriver {
+    potential(rising) +> v(pin) - 1.65;
+    potential(falling) +> 1.65 - v(pin);
+}
+
+digital for GateDriver {
+    on above(rising) { hs <- true; }
+    on above(falling) { hs <- false; }
+}
+
+/// The supply at one input voltage and one load, with a chip for a controller, judging its own start.
+module ChipConverter() {
+    vin: f64 = 12.0;
+    rload: f64 = 1.65;
+    vpeak: f64 = 3.4;
+    ipeak: f64 = 6.0;
+    signal chip: GenericPins;
+    signal v3: Electrical;
+    signal input: Electrical;
+    pub signal vout: Electrical;
+    signal hs: Bit;
+    signal ise: Bit<f64> = 0.0;
+    signal peak: Bit<f64> = 0.0;
+    signal surge: Bit<f64> = 0.0;
+    let logic = Vdc(v3) { dc: 3.3 };
+    let source = Vdc(input) { dc: vin };
+    pub let mcu = GenericPackage(chip, v3, gnd) { firmware: Regulator };
+    let driver = GateDriver(chip.gpio20, hs);
+    pub let power = FastStage(input, vout, hs);
+    let load = Resistor(vout, gnd) { r: rload };
+    let upper = Resistor(vout, chip.gpio2) { r: 10k };
+    let lower = Resistor(chip.gpio2, gnd) { r: 10k };
+    let sample = every(2u, 2u);
+}
+
+digital for ChipConverter {
+    on sample {
+        let err = 3.3 - v(vout);
+        ise <- ise + err * err * 2u;
+        peak <- peak.max(v(vout));
+        surge <- surge.max(flux(power.ind.phi) / 4.7u);
+    }
+    on at(199u) {
+        target("tracking", 1.0 - ise / 400u);
+        target("overshoot", 1.0 - peak / vpeak);
+        target("inrush", 1.0 - surge / ipeak);
+        target("settled", 1.0 - (3.3 - v(vout)).abs() / 33m);
+    }
+}
+
+/// The two corners of chapter 18, each with a chip of its own.
+module Board() {
+    pub let low = ChipConverter() { vin: 9.0, rload: 1.1 };
+    pub let high = ChipConverter() { vin: 15.0, rload: 3.3 };
+}

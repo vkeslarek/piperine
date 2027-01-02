@@ -1,0 +1,11 @@
+[package]
+name = "sensor"
+version = "0.1.0"
+
+[run.read]
+bench = "benches/i2c.msl"
+top = "Board"
+analysis = "transient"
+stop = 25e-3
+print = ["chip.gpio22"]
+print_step = 5e-3

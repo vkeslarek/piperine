@@ -1,0 +1,97 @@
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+pub module Inductor(p: Electrical, n: Electrical) { l: f64 where l > 0.0; pub signal phi: Flux; }
+analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi); }
+
+pub module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+/// A switch: `ron` while `ctl` is high, `roff` otherwise.
+pub module RSwitch(a: Electrical, b: Electrical, in ctl: Bit) { ron: f64 = 50m; roff: f64 = 1M; }
+analog for RSwitch { i(a, b) +> v(a, b) / if ctl { ron } else { roff }; }
+
+/// Half bridge and LC filter. `hs` high connects the switch node to `vin`, low to ground.
+pub module PowerStage(vin: Electrical, vout: Electrical, in hs: Bit) {
+    l: f64 where l > 0.0;
+    c: f64 where c > 0.0;
+    pub signal sw: Electrical;
+    let high = RSwitch(vin, sw, hs);
+    let low = RSwitch(sw, gnd, !hs);
+    pub let ind = Inductor(sw, vout) { l };
+    let cap = Capacitor(vout, gnd) { c };
+}
+
+/// The slow set: a 3.4 kHz filter for a 100 kHz switch. A first loop.
+pub alias SlowStage = PowerStage { l: 22u, c: 100u };
+/// The fast set: a 15.7 kHz filter for a 500 kHz switch. The design.
+pub alias FastStage = PowerStage { l: 4.7u, c: 22u };
+
+/// A PID controller. Once per switching period it samples `vout`, computes the
+/// duty cycle and starts a high-side pulse of that width.
+pub module PidControl(vout: Electrical, out hs: Bit = false) {
+    vref: f64 = 3.3;
+    fsw: f64 = 500k where fsw > 0.0;
+    /// Duty per volt of error.
+    kp: f64 = 0.0;
+    /// Duty per volt of error, added every period.
+    ki: f64 = 1m;
+    /// Duty per volt that the output rose since the last period, taken away.
+    kd: f64 = 0.0;
+    signal sum: Bit<f64> = 0.0;
+    signal last: Bit<f64> = 0.0;
+    let tick = every(1.0 / fsw, 1.0 / fsw);
+}
+digital for PidControl {
+    on tick {
+        let err = vref - v(vout);
+        let s = (sum + ki * err).clamp(0.0, 0.9);
+        let d = (kp * err + s - kd * (v(vout) - last)).clamp(0.0, 0.9);
+        sum <- s;
+        last <- v(vout);
+        hs <- true;
+        hs <- false after d / fsw;
+    }
+}
+
+/// The supply at one input voltage and one load, judging its own start.
+pub module Converter() {
+    vin: f64 = 12.0;
+    rload: f64 = 1.65;
+    kp: f64 = 0.0;
+    ki: f64 = 1m;
+    kd: f64 = 0.0;
+    /// The highest output voltage allowed, in volts.
+    vpeak: f64 = 3.4;
+    /// The highest inductor current allowed, in amperes.
+    ipeak: f64 = 6.0;
+    signal input: Electrical;
+    pub signal vout: Electrical;
+    signal hs: Bit;
+    signal ise: Bit<f64> = 0.0;
+    signal peak: Bit<f64> = 0.0;
+    signal surge: Bit<f64> = 0.0;
+    let source = Vdc(input) { dc: vin };
+    pub let power = FastStage(input, vout, hs);
+    let load = Resistor(vout, gnd) { r: rload };
+    let ctl = PidControl(vout, hs) { kp, ki, kd };
+    let sample = every(2u, 2u);
+}
+
+digital for Converter {
+    on sample {
+        let err = 3.3 - v(vout);
+        ise <- ise + err * err * 2u;
+        peak <- peak.max(v(vout));
+        surge <- surge.max(flux(power.ind.phi) / 4.7u);
+    }
+    on at(199u) {
+        target("tracking", 1.0 - ise / 400u);
+        target("overshoot", 1.0 - peak / vpeak);
+        target("inrush", 1.0 - surge / ipeak);
+        target("settled", 1.0 - (3.3 - v(vout)).abs() / 33m);
+    }
+}

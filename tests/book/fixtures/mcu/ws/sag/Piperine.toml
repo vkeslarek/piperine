@@ -1,0 +1,12 @@
+[package]
+name = "sag"
+version = "0.1.0"
+
+[run.sag]
+bench = "benches/brownout.msl"
+top = "Board"
+analysis = "transient"
+stop = 40e-3
+streams = ["reset"]
+print = ["vdd"]
+print_step = 5e-3

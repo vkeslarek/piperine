@@ -1,0 +1,12 @@
+[package]
+name = "s4t-sim"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+piperine-embedded = { path = "../../../../../../crates/piperine-embedded" }
+piperine-mcu = { path = "../../../../../../crates/piperine-mcu" }
+s4t-firmware = { path = "../s4t-firmware" }

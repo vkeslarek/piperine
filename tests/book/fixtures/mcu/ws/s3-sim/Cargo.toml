@@ -1,0 +1,12 @@
+[package]
+name = "s3-sim"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+piperine-embedded = { path = "../../../../../../crates/piperine-embedded" }
+piperine-mcu = { path = "../../../../../../crates/piperine-mcu" }
+s3-firmware = { path = "../s3-firmware" }

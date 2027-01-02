@@ -1,0 +1,9 @@
+[package]
+name = "blink_board"
+version = "0.1.0"
+
+[run.blink]
+bench = "benches/blink.msl"
+top = "Board"
+analysis = "transient"
+stop = 5e-3

@@ -1,0 +1,8 @@
+[package]
+name = "thermometer-firmware"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+piperine-embedded = { path = "../../../../../../crates/piperine-embedded" }
+sht4x = "=0.2.0"

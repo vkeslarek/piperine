@@ -1,0 +1,12 @@
+use supply::Converter;
+
+/// Two corners of the supply under one controller setting.
+module Startup() {
+    kp: f64 = 0.0 where kp >= 0.0 && kp <= 0.5;
+    ki: f64 = 1m where ki >= 0.0 && ki <= 50m;
+    kd: f64 = 0.0 where kd >= 0.0 && kd <= 2.0;
+    vpeak: f64 = 3.4;
+    ipeak: f64 = 6.0;
+    pub let low = Converter() { vin: 9.0, rload: 1.1, kp, ki, kd, vpeak, ipeak };
+    pub let high = Converter() { vin: 15.0, rload: 3.3, kp, ki, kd, vpeak, ipeak };
+}

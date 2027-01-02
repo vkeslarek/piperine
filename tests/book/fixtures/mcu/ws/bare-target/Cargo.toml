@@ -1,0 +1,8 @@
+[package]
+name = "bare-target"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+piperine-embedded = { path = "../../../../../../crates/piperine-embedded" }
+regulator-firmware = { path = "../regulator-firmware" }

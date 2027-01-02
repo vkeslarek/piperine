@@ -1,0 +1,30 @@
+//! Two chips with one firmware that counts its starts.
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+#[link("target/debug/libcounter_sim.so")]
+extern "cosim" module Counting(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +> volts;
+}
+
+module Board() {
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    signal other: GenericPins;
+    let supply = Supply(vdd, gnd);
+    let first = GenericPackage(chip, vdd, gnd) { firmware: Counting };
+    let second = GenericPackage(other, vdd, gnd) { firmware: Counting };
+}
