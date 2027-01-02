@@ -50,7 +50,9 @@ impl Fetcher {
 
     /// Copies `reader` into a new `file` and returns the SHA-256 of what was copied, in lowercase hex.
     fn copy_hashing(reader: &mut dyn Read, file: &Path) -> std::io::Result<String> {
-        let mut writer = BufWriter::new(File::create(file)?);
+        // a failure of the local file names the file: the caller reports it beside the URL
+        let local = |e: std::io::Error| std::io::Error::new(e.kind(), format!("cannot write {}: {e}", file.display()));
+        let mut writer = BufWriter::new(File::create(file).map_err(local)?);
         let mut hasher = Sha256::new();
         let mut buffer = vec![0u8; 1 << 16];
         loop {
@@ -59,9 +61,9 @@ impl Fetcher {
                 break;
             }
             hasher.update(&buffer[..read]);
-            writer.write_all(&buffer[..read])?;
+            writer.write_all(&buffer[..read]).map_err(local)?;
         }
-        writer.flush()?;
+        writer.flush().map_err(local)?;
         Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
     }
 }
@@ -70,6 +72,17 @@ impl Fetcher {
 mod tests {
     use super::Fetcher;
     use crate::error::TranspileError;
+
+    #[test]
+    fn a_download_that_cannot_be_written_names_the_local_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("archive");
+        std::fs::write(&source, b"bytes").unwrap();
+        let file = dir.path().join("removed").join("archive.download");
+        let url = format!("file://{}", source.display());
+        let error = Fetcher::new().fetch(&url, &file, &"0".repeat(64)).expect_err("no directory to write in");
+        assert!(matches!(&error, TranspileError::Download { cause, .. } if cause.contains("removed")), "{error:?}");
+    }
 
     #[test]
     fn a_file_of_another_hash_is_a_named_error_and_is_removed() {
