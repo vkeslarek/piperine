@@ -5776,7 +5776,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("draw 0: {path} = {value:.1}");
         }
         let passed = report.draws.iter().filter(|draw| draw.passed(&[])).count();
-        println!("{passed} of {} draws pass: yield {:.1} %", report.draws.len(), 100.0 * report.yield_share);
+        let share = report.yield_share.ok_or("nothing was judged")?;
+        println!("{passed} of {} draws pass: yield {:.1} %", report.draws.len(), 100.0 * share);
     }
     Ok(())
 }</pre>
@@ -5786,7 +5787,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 draw 0: Divider.r2.r = 4036.4
 935 of 1000 draws pass: yield 93.5 %</pre>
 
-<p>The <em>yield</em> is the share of the draws that pass: here 93.5&nbsp;%, so about one divider in fifteen misses the window. The <code>seed</code> is what makes this a result you can keep. The same seed gives the same draws, value for value, on one core or on eight, and the four rows the command printed are the first four of the thousand.</p>
+<p>The <em>yield</em> is the share of the draws that pass: here 93.5&nbsp;%, so about one divider in fifteen misses the window. A design that holds nothing that can fail has no yield, and <code>yield_share</code> is then <code>None</code>. The <code>seed</code> is what makes this a result you can keep. The same seed gives the same draws, value for value, on one core or on eight, and the four rows the command printed are the first four of the thousand.</p>
 
 <h4>Let the search choose the values</h4>
 
