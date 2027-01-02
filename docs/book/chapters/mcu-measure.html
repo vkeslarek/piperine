@@ -87,11 +87,6 @@ module Board() {
 piperine run adc.msl --top Board --analysis transient --stop 5e-3 --print chip.gpio2 --print-step 1e-3</pre>
 
 <pre data-lang="text" data-mcu-output="adc">run adc: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=14032 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=896 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@1.500000e-6 Board.mcu.chip.core limits host=1056 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @1.500000e-6 Board.mcu.chip.core serial text="code=2047"
 @1.004000e-3 Board.mcu.chip.core serial text="code=2047"
 @2.006500e-3 Board.mcu.chip.core serial text="code=2047"
@@ -108,7 +103,7 @@ time         Board.chip.gpio2
 
 <p>The pin is at 1.650&nbsp;V and every line says <code>code=2047</code>: the converter rounds down. Seen from the output, one code is 3.3&nbsp;V&nbsp;/&nbsp;4095 at the pin and twice that before the divider, <strong>1.61&nbsp;mV</strong>. That is the finest change of the output this chip can notice.</p>
 
-<p>Look at the times of the lines too: 1.5&nbsp;µs, then 1.004&nbsp;ms, 2.0065&nbsp;ms. Each turn of the loop is the 1&nbsp;ms of the delay plus 2.5&nbsp;µs for the conversion and the line, so the readings slowly drift later. A firmware that must sample on a fixed grid uses a timer, not a delay. (The extra <code>limits</code> line at 1.5&nbsp;µs is the stack: it grew when the firmware first printed. <a class="ch" href="#mcu-time">Chapter 32</a> reads those lines.)</p>
+<p>Look at the times of the lines too: 1.5&nbsp;µs, then 1.004&nbsp;ms, 2.0065&nbsp;ms. Each turn of the loop is the 1&nbsp;ms of the delay plus 2.5&nbsp;µs for the conversion and the line, so the readings slowly drift later. A firmware that must sample on a fixed grid uses a timer, not a delay.</p>
 
 <p>Because the reference is the supply, the reading is <strong>ratiometric</strong>: the code says what fraction of the chip's supply the pin is at, not how many volts. In the simulation that holds by itself, since the reference is a node of the circuit.</p>
 
@@ -168,18 +163,18 @@ print_step = 50e-6</pre>
 @1.990000e-4 Startup.high checks kind="target" name="tracking" margin=7.831017e-1
 @1.990000e-4 Startup.high checks kind="target" name="overshoot" margin=1.167753e-2
 @1.990000e-4 Startup.high checks kind="target" name="inrush" margin=2.166486e-1
-@1.990000e-4 Startup.high checks kind="target" name="settled" margin=7.223322e-1
+@1.990000e-4 Startup.high checks kind="target" name="settled" margin=7.229353e-1
 @1.990000e-4 Startup.low checks kind="target" name="tracking" margin=7.108674e-1
-@1.990000e-4 Startup.low checks kind="target" name="overshoot" margin=3.021145e-2
+@1.990000e-4 Startup.low checks kind="target" name="overshoot" margin=3.021561e-2
 @1.990000e-4 Startup.low checks kind="target" name="inrush" margin=3.031874e-1
-@1.990000e-4 Startup.low checks kind="target" name="settled" margin=9.570523e-1
+@1.990000e-4 Startup.low checks kind="target" name="settled" margin=9.573620e-1
 
 time         Startup.low.vout  Startup.high.vout
 0.000000e0   4.304348e-7       7.388059e-7
 5.000000e-5  3.040246e0        3.352236e0
 1.000000e-4  3.244402e0        3.317599e0
 1.500000e-4  3.288150e0        3.301819e0
-2.000000e-4  3.297431e0        3.300117e0</pre>
+2.000000e-4  3.297428e0        3.300102e0</pre>
 
 <p>Eight margins, all positive. The tightest are the two <code>overshoot</code>, at 0.012 and 0.030. The <code>inrush</code> of the high corner is 0.22: the surge of current into the empty capacitor stays 22&nbsp;% under its limit. This is what an ideal controller gets from this stage. Everything the chip does differently will show as a change of these numbers.</p>
 
@@ -764,7 +759,7 @@ fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
 high.tracking    0.783   0.576  -0.207
 high.overshoot   0.012   0.011  -0.000
 high.inrush      0.217   0.404  +0.187
-high.settled     0.722   0.937  +0.215
+high.settled     0.723   0.937  +0.214
 low.tracking     0.711   0.496  -0.215
 low.overshoot    0.030   0.030  +0.000
 low.inrush       0.303   0.343  +0.040
@@ -929,10 +924,6 @@ module Board() {
 piperine run break.msl --top Board --analysis transient --stop 70e-6 --print chip.gpio4 --print chip.gpio18 --print chip.gpio19 --print-step 2.5e-6</pre>
 
 <pre data-lang="text" data-mcu-output="break">run break: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=15041 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=2176 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @3.700000e-5 Board.mcu.chip.core serial text="tripped"
 @5.000000e-5 Board.mcu.chip.core serial text="tripped"
 @6.300000e-5 Board.mcu.chip.core serial text="tripped"

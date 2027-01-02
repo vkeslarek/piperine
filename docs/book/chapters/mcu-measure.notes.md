@@ -10,6 +10,39 @@ the stages are laid out by `mk30.py` (each stage is the first listing with the p
 `runs30.sh`, outputs in `out/30-*.out`. **All outputs must run again on the final tree**, and the supply's project must
 then be the one chapter 18 ends with (here: the copy of the first kit plus `[run.ideal]`, `[run.chip]`, `benches/chip.msl`).
 
+## Run again with the toolkit joined (2027-01-02)
+Tree: branch `book-excellence/mcu`, the merge 06d8df7e2 of the new Book (5158187d8) with `origin/v060/mcu-toolkit`
+(fab468b3b). Programs: `piperine` and `piperine-mcu` of that tree, debug build (`cargo build -p piperine-cli`,
+`cargo build -p piperine-mcu --features runner --bin piperine-mcu`). The files that ran are in the repository, under
+`tests/book/fixtures/mcu/`: `ws/` is one Cargo workspace with a crate for each firmware and target of the part (one
+per stage where a chapter changes a file step by step) and the boards; `host/` holds the host programs. Where the
+notes below name `/var/tmp/book-part4-work/ws` or the kit, read `tests/book/fixtures/mcu/ws` and this tree. To run
+them: `cargo build --workspace --exclude bare-target` in `ws/` (`bare-target` must not build); a board that links
+`../firmware/target/debug/lib*.so` needs `<board>/firmware/target` to be the workspace's target directory (a link,
+not kept in the repository); the lone `.msl` files of `ws/` link `target/debug/lib*.so` beside themselves. Every
+output block below is the standard output of its command, byte for byte.
+
+| Block | Where | Command |
+| --- | --- | --- |
+| `adc` | `ws/adc.msl` (`meter-firmware`, `meter-sim`) | the command of the page |
+| `ideal` | `ws/supply` | `piperine run ideal` |
+| `chip-first` | `ws/sup-s1` (`s1-firmware`, `s1-sim`) | `piperine run chip` |
+| `chip-probe` | `ws/sup-s1p` | `piperine run chip --stop 24e-6 --stream serial --print-step 12e-6` |
+| `chip-two` | `ws/sup-s2` | `piperine run chip` |
+| `chip-quick-probe` | `ws/sup-s3p` | as `chip-probe` |
+| `chip-quick` | `ws/sup-s3` | `piperine run chip` |
+| `chip-short` | `ws/sup-s3s` | `piperine run chip` |
+| `chip-float` | `ws/sup-s3f` | `piperine run chip` |
+| `chip-tail` | `ws/sup-s3` | `piperine run chip --print-step 2e-6 \| tail -6` |
+| `chip-final` | `ws/supply` (`regulator-firmware`, `regulator-sim`) | `piperine run chip` |
+| host `compare` | `host/compare.rs`, run in `ws/supply` | a binary built against this tree |
+| `break` | `ws/break.msl` (`trip-firmware`, `trip-sim`) | the command of the page |
+
+What changed on the page: the `limits` lines left `adc` and `break`, with the sentence in brackets about the stack's
+line; `ideal` moved in its last digits with the solver of 0.5.1 (`high.settled` 7.229353e-1, `low.overshoot`
+3.021561e-2, `low.settled` 9.573620e-1, the last row 3.297428e0 and 3.300102e0), and so one row of the host table
+(`high.settled 0.723 0.937 +0.214`). Every other block printed the page's text. **Not run again:** `host/compare.py`.
+
 ## Blocks, in order, and what a test must hold
 
 (The page has 44 `pre` blocks; the numbers below follow the page's order and group some of them. The listing of
