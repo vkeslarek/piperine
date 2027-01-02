@@ -72,17 +72,22 @@ impl BatchLines {
     }
 
     /// `yield: <share> % (<passed> of <draws> draws)`, the share with one decimal, or none when it is a whole number; the draws
-    /// that judged nothing, which are no pass, are counted after them.
-    pub fn yield_line(passed: usize, draws: usize, judged_nothing: usize) -> String {
+    /// that reached no check are counted after them.
+    pub fn yield_line(passed: usize, draws: usize, with_no_check: usize) -> String {
         let share = format!("{:.1}", 100.0 * passed as f64 / draws.max(1) as f64);
-        let unjudged = match judged_nothing {
-            0 => String::new(),
-            count => format!("; {count} judged nothing"),
-        };
         format!(
-            "yield: {} % ({passed} of {draws} draws{unjudged})",
-            share.strip_suffix(".0").unwrap_or(&share)
+            "yield: {} % ({passed} of {draws} draws{})",
+            share.strip_suffix(".0").unwrap_or(&share),
+            BatchLines::unreached(with_no_check)
         )
+    }
+
+    /// `; no check was reached in <count> of them`, after a count of draws; nothing when every one reached one.
+    pub fn unreached(count: usize) -> String {
+        match count {
+            0 => String::new(),
+            count => format!("; no check was reached in {count} of them"),
+        }
     }
 
     /// `candidate <index>: <values> | <margins> | <state>`; a candidate that did not run has no margins.
@@ -257,7 +262,7 @@ mod tests {
         );
         assert_eq!(
             BatchLines::yield_line(3, 8, 5),
-            "yield: 37.5 % (3 of 8 draws; 5 judged nothing)"
+            "yield: 37.5 % (3 of 8 draws; no check was reached in 5 of them)"
         );
     }
 

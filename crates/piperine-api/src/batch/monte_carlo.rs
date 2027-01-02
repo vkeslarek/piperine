@@ -25,12 +25,15 @@ impl MonteCarlo {
     /// The `draws` points of `spec` on `design`, each with every param of `vary` drawn anew, handed to `sink` in order.
     ///
     /// `P0010` for no draw, for more than the limit and for no `vary` entry, `E0801` for an entry that names no param and for a name of `constraints`
-    /// the first draw that ran writes no target of. A draw that fails is its own outcome, and the run goes on. A run of which
-    /// draws ran and none judged anything ([`DrawResult::judged`]) has no yield: [`Failure::nothing_judged`], after the sink
-    /// has had every draw.
+    /// the first draw that ran writes no target of. A draw that fails is its own outcome, and the run goes on. A design that
+    /// holds no check, under no `constraints`, can judge nothing and has no yield: [`Failure::nothing_to_judge`], before any
+    /// draw.
     pub fn run(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<MonteCarloReport, Failure> {
         self.refuse_draws()?;
         let targets = self.targets(design, spec)?;
+        if self.constraints.is_empty() && !design.holds_checks() {
+            return Err(Failure::nothing_to_judge());
+        }
         let generator = DrawGenerator::new(self.seed);
         let stopped = Cell::new(false);
         let mut draws = DrawList::of(&self.constraints);
@@ -55,13 +58,9 @@ impl MonteCarlo {
             return Err(Failure::Cancelled);
         }
         ran?;
-        if let Some(failure) = fault {
-            return Err(failure);
-        }
-        let report = draws.report(self.draws);
-        match report.judged_nothing() {
-            true => Err(Failure::nothing_judged()),
-            false => Ok(report),
+        match fault {
+            Some(failure) => Err(failure),
+            None => Ok(draws.report(self.draws)),
         }
     }
 
@@ -143,11 +142,7 @@ impl<'a> DrawList<'a> {
                 _ => None,
             })
             .collect();
-        let constrained = !self.constraints.is_empty();
-        let result = outcome.result.map(|run| {
-            let result = DrawResult::of(&run.verdict);
-            DrawResult { judged: result.judged || constrained, ..result }
-        });
+        let result = outcome.result.map(|run| DrawResult::of(&run.verdict));
         if let Ok(judged) = &result
             && !self.judged
         {
@@ -164,21 +159,22 @@ impl<'a> DrawList<'a> {
     /// The report of a run of `asked` draws.
     fn report(self, asked: u32) -> MonteCarloReport {
         let passing = self.draws.iter().filter(|draw| draw.passed(self.constraints)).count();
-        MonteCarloReport { yield_share: passing as f64 / f64::from(asked), draws: self.draws }
+        let draws_with_no_check = self.draws.iter().filter(|draw| draw.reached_no_check()).count();
+        MonteCarloReport { yield_share: passing as f64 / f64::from(asked), draws_with_no_check, draws: self.draws }
     }
 }
 
 impl DrawOutcome {
-    /// Whether the draw ran and judged nothing: it wrote no `require` and no `target`, called no `fatal` and its run names no
-    /// constraint.
-    pub fn judged_nothing(&self) -> bool {
-        self.result.as_ref().is_ok_and(|result| !result.judged)
+    /// Whether the draw ran and reached no check: it wrote no `require` and no `target` and called no `fatal`, as one that
+    /// stops before them does.
+    pub fn reached_no_check(&self) -> bool {
+        self.result.as_ref().is_ok_and(|result| result.requires.is_empty() && result.targets.is_empty() && !result.fatal)
     }
 
-    /// Whether the draw ran, judged something, every `require` passed, no `fatal` was called and every name of `constraints` has a margin that
+    /// Whether the draw ran, every `require` passed, no `fatal` was called and every name of `constraints` has a margin that
     /// meets it ([`TargetMargin::is_met`]). A bare name that several instances write is the worst of theirs, and a path names one ([`TargetMargin::worst`]).
     pub fn passed(&self, constraints: &[String]) -> bool {
-        self.result.as_ref().is_ok_and(|result| (result.judged || !constraints.is_empty()) && result.passed(constraints))
+        self.result.as_ref().is_ok_and(|result| result.passed(constraints))
     }
 }
 
@@ -189,7 +185,6 @@ impl DrawResult {
             targets: verdict.targets().to_vec(),
             requires: verdict.requires().iter().map(|(name, passed)| (name.clone(), if *passed { CheckVerdict::Pass } else { CheckVerdict::Fail })).collect(),
             fatal: verdict.fatal().is_some(),
-            judged: !verdict.requires().is_empty() || !verdict.targets().is_empty() || verdict.fatal().is_some(),
         }
     }
 
@@ -242,13 +237,7 @@ impl MonteCarloReport {
         Table::new(columns, rows)
     }
 
-    /// Whether draws ran and none of them judged anything, so that there is no share of them to give.
-    fn judged_nothing(&self) -> bool {
-        let mut ran = self.draws.iter().filter_map(|draw| draw.result.as_ref().ok()).peekable();
-        ran.peek().is_some() && ran.all(|result| !result.judged)
-    }
-
-    /// Whether every draw ran and judged something, with no failing `require` and no `fatal`. A target only reports (X3).
+    /// Whether every draw ran, with no failing `require` and no `fatal`. A target only reports (X3).
     pub fn passed(&self) -> bool {
         self.draws.iter().all(|draw| draw.passed(&[]))
     }

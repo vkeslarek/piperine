@@ -7,10 +7,9 @@ What each version of Piperine means for the people who use it, newest first. Ope
 ### Fixed
 - `method = "gradient"` that starts where the objective has no slope, as on a least of the margin it maximizes, says
   `flat` instead of `converged`.
-- A Monte Carlo run whose draws never judged anything (no `require`, `target` or `fatal`), as one that stops before
-  its `require`, no longer says a yield of 100 % and passes: it is refused, with the likely cause. A draw that judged nothing beside others that did is no
-  pass, and the yield line counts it. If a design checks only when something is wrong (as `std::monitor::Stable`
-  does), add a `require` or a `target` that every run reaches.
+- A Monte Carlo run or a judged sweep of a design with no check at all (no `require`, `target` or `fatal`, and no
+  `constraints`) no longer says a yield of 100 % and passes: it is refused. Draws that reach none of a design's checks
+  still count as passing, and the yield line, `test`, a warning and `draws_with_no_check` say how many they were.
 - A Monte Carlo spread given as `rel` around a param whose value is 0 drew 0 every time and said a yield of 100 %: it
   is refused, and `sigma` says a spread there.
 - `fourier` of a `pss` run with a frequency that is no whole multiple of the orbit's printed the harmonics of a cut

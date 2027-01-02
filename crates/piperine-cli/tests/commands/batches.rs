@@ -116,14 +116,32 @@ fn a_gradient_search_with_no_slope_at_its_start_says_flat() {
 }
 
 #[test]
-fn a_monte_carlo_that_judged_nothing_does_not_pass() {
-    let early = BatchProject::piperine(&["test", "early"]);
-    let said = PiperineProcess::text(&early.stdout);
-    assert!(said.lines().any(|line| line == "FAIL early (nothing was judged)"), "{said}");
-    assert!(PiperineProcess::text(&early.stderr).contains("never reaches the `require`"), "{early:?}");
-    // some draws of `gated` reach the check and pass it; the others are no pass
-    let gated = PiperineProcess::text(&BatchProject::piperine(&["test", "gated"]).stdout).to_string();
-    assert!(gated.lines().any(|line| line.starts_with("FAIL gated (")) && gated.contains(" of them judged nothing)") && gated.contains(" judged nothing)\n"), "{gated}");
+fn a_batch_of_a_design_with_no_check_does_not_pass() {
+    for run in ["blind", "blind_sweep"] {
+        let out = BatchProject::piperine(&["test", run]);
+        let said = PiperineProcess::text(&out.stdout);
+        assert!(said.lines().any(|line| line == format!("FAIL {run} (nothing can be judged)")), "{said}");
+        assert!(PiperineProcess::text(&out.stderr).contains("nothing can be judged"), "{out:?}");
+    }
+}
+
+#[test]
+fn the_draws_that_reached_no_check_are_told_with_the_yield() {
+    // `early` stops before the instant of the check: every draw passes, and says it reached none
+    let out = BatchProject::piperine(&["test", "early"]);
+    let said = PiperineProcess::text(&out.stdout);
+    assert!(said.lines().any(|line| line == "PASS early (8 draws; no check was reached in 8 of them)"), "{said}");
+    assert!(said.lines().any(|line| line == "yield: 100 % (8 of 8 draws; no check was reached in 8 of them)"), "{said}");
+    let warned = PiperineProcess::text(&out.stderr);
+    assert_eq!(warned.matches("warning: run `early`: no check was reached in 8 draws").count(), 1, "{warned}");
+
+    // a yield search fails no candidate for being quiet: each line says its count, and the warning counts them all
+    let out = BatchProject::piperine(&["run", "quiet_search"]);
+    let said = PiperineProcess::text(&out.stdout);
+    let candidates: Vec<&str> = said.lines().filter(|line| line.starts_with("candidate ")).collect();
+    assert!(!candidates.is_empty() && candidates.iter().all(|line| line.ends_with("| feasible; no check was reached in 4 of them")), "{said}");
+    let warned = PiperineProcess::text(&out.stderr);
+    assert!(warned.contains(&format!("no check was reached in {} draws", 4 * candidates.len())), "{warned}");
 }
 
 #[test]

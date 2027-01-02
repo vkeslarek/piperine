@@ -13,6 +13,7 @@ use piperine_plan::GradientReads;
 use piperine_language::pom::Design;
 use piperine_transpile::{BuildStep, Compiled, OwnLinkerReason, Settings, Transpiler};
 
+use crate::batch::declared_checks::DeclaredChecks;
 use crate::compile_timing::CompileTiming;
 use crate::failure::{Failure, SourceTexts};
 use crate::gradients::DesignCasts;
@@ -161,6 +162,12 @@ impl CompiledDesign {
     /// none (ABI §12.2).
     pub fn shares_state_between_sessions(&self) -> bool {
         self.ir().instances().any(|instance| instance.body().external().is_some_and(|external| matches!(external.abi, ExternalAbi::Cosim)))
+    }
+
+    /// Whether a run of this design can be judged at all: an instance of it writes a `require` or a `target`, calls `fatal`,
+    /// or is an extern device, whose records the design does not say.
+    pub fn holds_checks(&self) -> bool {
+        DeclaredChecks::any(self.ir())
     }
 
     /// The elaborated design.

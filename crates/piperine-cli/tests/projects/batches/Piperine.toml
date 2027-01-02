@@ -168,3 +168,27 @@ analysis = "transient"
 stop = 2e-6
 mc = { draws = 8, seed = 7 }
 vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+
+[run.blind]
+bench = "benches/blind.msl"
+top = "Blind"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 8, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+
+[run.blind_sweep]
+bench = "benches/blind.msl"
+top = "Blind"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "x", values = [0.0, 1.0] }]
+
+[run.quiet_search]
+bench = "benches/gated.msl"
+top = "Gated"
+analysis = "transient"
+stop = 5e-7
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "x", dist = "uniform", lo = 0.0, hi = 1.0 }]
+optimize = { vary = ["y"], objective = "yield", max_iterations = 1 }

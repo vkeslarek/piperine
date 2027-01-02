@@ -113,14 +113,17 @@ def test_a_gradient_search_with_no_slope_at_its_start_says_flat(repository: Path
     assert (best.stopped, best.candidates) == ("flat", 1)
 
 
-def test_a_monte_carlo_that_judged_nothing_has_no_yield(repository: Path) -> None:
-    vary = {"x": piperine.uniform(lo=0.0, hi=1.0)}
-    asked = {"draws": 8, "seed": 7, "vary": vary, "top": "Gated", "analysis": "transient"}
-    with pytest.raises(piperine.HostError, match="never reaches the `require`"):
-        Bench.open(repository, "gated").monte_carlo(stop=5e-7, **asked)
-    report = Bench.open(repository, "gated").monte_carlo(stop=2e-6, **asked)
-    reached = [draw for draw in report.draws if draw.requires]
-    assert 0 < len(reached) < 8 and report.yield_share == len(reached) / 8 and not report.passed
+def test_a_monte_carlo_of_a_design_with_no_check_has_no_yield(repository: Path) -> None:
+    asked = {"draws": 8, "seed": 7, "vary": {"x": piperine.uniform(lo=0.0, hi=1.0)}, "top": "Blind"}
+    with pytest.raises(piperine.HostError, match="nothing can be judged"):
+        Bench.open(repository, "blind").monte_carlo(analysis="transient", stop=2e-6, **asked)
+
+
+def test_the_draws_that_reached_no_check_are_counted(repository: Path) -> None:
+    asked = {"draws": 8, "seed": 7, "vary": {"x": piperine.uniform(lo=0.0, hi=1.0)}, "top": "Gated"}
+    with pytest.warns(UserWarning, match="no check was reached in 8 draws"):
+        report = Bench.open(repository, "gated").monte_carlo(analysis="transient", stop=5e-7, **asked)
+    assert (report.draws_with_no_check, report.yield_share, report.passed) == (8, 1.0, True)
 
 
 def test_a_share_of_a_value_of_zero_is_refused(repository: Path) -> None:

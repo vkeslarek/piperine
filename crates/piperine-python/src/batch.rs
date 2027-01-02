@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
 use piperine_api::{
-    Batch, BatchOptions, BatchReport, BatchSink, CancelToken, CheckVerdict, Combine, CompiledDesign, Distribution, DrawOutcome, DrawScope, Failure, FastPoints,
+    Batch, BatchOptions, BatchReport, BatchSink, CancelToken, CheckVerdict, Combine, CompiledDesign, Distribution, DrawOutcome, DrawScope, Failure, FastPoints, UncheckedDraws,
     HostValue, Method, MonteCarlo, MonteCarloReport, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Project, RunSpec, Settings,
     Spread, Sweep, SweepAxis, SweptReport, Table, Vary,
 };
@@ -384,6 +384,7 @@ impl<'py> PyBatch<'py> {
         let options = &options;
         let mut wait = SignalWait::new(self.token.clone());
         let mut fast = FastPoints::default();
+        let mut unchecked = UncheckedDraws::of(batch);
         let ran = thread::scope(|scope| -> Result<BatchReport, Failure> {
             let (messages, mut received) = mpsc::channel();
             let (answer, answers) = mpsc::channel();
@@ -406,6 +407,7 @@ impl<'py> PyBatch<'py> {
                     Some(BatchMessage::Point { index, values, result }) => {
                         if let Ok(point) = &result {
                             fast.take(index, &point.outcome);
+                            unchecked.take(point);
                         }
                         self.deliver(py, &mut wait, index, &values, result);
                         // the thread is gone only when it panicked, which the join below reports
@@ -422,7 +424,7 @@ impl<'py> PyBatch<'py> {
         });
         wait.finish()?;
         let report = ran.map_err(|failure| FailureMap::raised(py, &failure))?;
-        if let Some(warning) = fast.warning() {
+        for warning in [fast.warning(), unchecked.warning()].into_iter().flatten() {
             py.import("warnings")?.call_method1("warn", (warning, py.None(), 2))?;
         }
         Ok(report)
@@ -507,6 +509,12 @@ impl NativePointResult {
     #[getter]
     fn yield_share(&self) -> Option<f64> {
         self.point.yield_share
+    }
+
+    /// How many draws of that yield reached no check; 0 for a point that is one run.
+    #[getter]
+    fn draws_with_no_check(&self) -> usize {
+        self.point.draws_with_no_check
     }
 }
 
@@ -602,6 +610,8 @@ pub(crate) struct NativeMonteCarloReport {
     draws: Vec<NativeDraw>,
     /// The share of the draws that passed.
     yield_share: f64,
+    /// How many draws ran and reached no check.
+    draws_with_no_check: usize,
     /// Whether every draw ran with no failing `require` and no `fatal`.
     passed: bool,
     /// The report as a table.
@@ -619,6 +629,7 @@ impl NativeMonteCarloReport {
         NativeMonteCarloReport {
             draws: report.draws.iter().map(NativeDraw::of).collect(),
             yield_share: report.yield_share,
+            draws_with_no_check: report.draws_with_no_check,
             passed: report.passed(),
             table: report.table(),
         }
@@ -637,6 +648,12 @@ impl NativeMonteCarloReport {
     #[getter]
     fn yield_share(&self) -> f64 {
         self.yield_share
+    }
+
+    /// How many draws ran and reached no check; they count as passing.
+    #[getter]
+    fn draws_with_no_check(&self) -> usize {
+        self.draws_with_no_check
     }
 
     /// Whether every draw ran with no failing `require` and no `fatal`.

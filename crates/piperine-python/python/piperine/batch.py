@@ -95,12 +95,13 @@ class PointResult:
     verdict: Verdict
     records: tuple[Record, ...]
     yield_share: float | None
+    draws_with_no_check: int
 
     @classmethod
     def _from_native(cls, native: _piperine._PointResult) -> PointResult:
         """Wrap the native mirror of one point."""
         records = tuple(Record._from_native(record) for record in native.records)
-        return cls(Table(native.table), Outcome._from_native(native.outcome), Verdict._from_native(native.verdict), records, native.yield_share)
+        return cls(Table(native.table), Outcome._from_native(native.outcome), Verdict._from_native(native.verdict), records, native.yield_share, native.draws_with_no_check)
 
 
 class _PointCallback:
@@ -150,6 +151,11 @@ class MonteCarloReport:
     def yield_share(self) -> float:
         """The draws that passed over all of them, from 0 to 1."""
         return self._native.yield_share
+
+    @property
+    def draws_with_no_check(self) -> int:
+        """How many draws ran and reached no check. They count as passing."""
+        return self._native.draws_with_no_check
 
     @property
     def passed(self) -> bool:

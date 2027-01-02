@@ -649,5 +649,13 @@ RunStatus::linked_by	-	exception	the command line's status line says the linker;
 RunSummary	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
 RunSummary::line	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
 RunSummary::of	-	exception	the closing line of the command on a terminal; a Python host reads `Outcome`
-DrawOutcome::judged_nothing	-	exception	`Draw.requires`, `Draw.targets` empty and `Draw.fatal` false, on a run with no `constraints`, say it
-Failure::is_nothing_judged	-	exception	Python raises the failure with its message
+MonteCarloReport	MonteCarloReport.draws_with_no_check	bound	a field of the report
+PointResult	PointResult.draws_with_no_check	bound	a field of the point
+DrawOutcome::reached_no_check	-	exception	`MonteCarloReport.draws_with_no_check` counts them
+CompiledDesign::holds_checks	-	exception	a run that can judge nothing is refused by the batch itself
+Failure::is_nothing_to_judge	-	exception	Python raises the failure with its message
+Failure::nothing_to_judge	-	exception	Python raises the failure with its message
+UncheckedDraws	-	exception	the one warning of a batch, which Python gives to `warnings`
+UncheckedDraws::of	-	exception	the one warning of a batch, which Python gives to `warnings`
+UncheckedDraws::take	-	exception	the one warning of a batch, which Python gives to `warnings`
+UncheckedDraws::warning	-	exception	the one warning of a batch, which Python gives to `warnings`

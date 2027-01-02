@@ -2,6 +2,7 @@
 
 module Gated() {
     x: f64 = 0.25;
+    y: f64 = 0.25 where y >= 0.0 && y <= 1.0;
 }
 digital for Gated {
     on at(1u) { if x < 0.5 { require("low", true); } }

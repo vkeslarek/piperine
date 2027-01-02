@@ -151,10 +151,12 @@ param path. A **host drive** writes one of the drives the host holds (rule 1).
    does not hold, and a param that is not set (one a placement gives), is an error of the request,
    given before any point runs; so is the param a `Dc` sweep of the same run steps, given again as
    an axis, a draw or a searched param. A judged batch that simulated nothing does not pass.
-   A draw that wrote no `require` and no `target`, called no `fatal` and has no target it must
-   meet **judged nothing**: it is no pass of a yield and of a judged run. A Monte Carlo run in which draws ran
-   and none judged anything has no yield and is refused (`P0010`), with its likely cause; a
-   candidate of a yield search whose run is refused so fails, and the search goes on.
+   A design that holds no check (no `require`, no `target` and no `fatal` in any instance under
+   the top) and is given no constraint can judge nothing: a Monte Carlo run of it has no yield,
+   and it and a judged sweep of it are refused (`P0010`). A draw of a design that holds checks
+   and reaches none of them passes, as one whose checks all hold does, for a check may be
+   written only for a violation; the host **MUST** say how many draws reached no check wherever
+   it says the yield.
    A point is judged on all the records of its run: the streams the request keeps choose what
    else the host is shown, never what a check, a target or a `fatal` says. What fails a verdict, a
    `fatal` and a check that does not pass, is shown whatever streams the request keeps.

@@ -9,7 +9,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use piperine_api::{
-    CancelToken, FastPoints,
+    CancelToken, FastPoints, UncheckedDraws,
     Batch, BatchOptions, BatchReport, BatchSink, CancelledBatch, Code, CompiledDesign, CsvTable, CutPoint, Failure, HostValue, JsonRecord,
     MonteCarloReport, OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweepReport, SweptReport, Table, TargetMargin,
 };
@@ -63,7 +63,7 @@ impl BatchCommand<'_> {
                     let why = match &failure {
                         Failure::Infeasible { .. } => "no feasible candidate".to_string(),
                         Failure::MarginNotFinite { .. } => failure.to_string(),
-                        _ if failure.is_nothing_judged() => "nothing was judged".to_string(),
+                        _ if failure.is_nothing_to_judge() => "nothing can be judged".to_string(),
                         _ => "did not run".to_string(),
                     };
                     let _ = Self::print(out, &self.judged("FAIL", &why));
@@ -84,6 +84,10 @@ impl BatchCommand<'_> {
         if !self.judge {
             let header = self.header(&design)?;
             Self::print(out, &format!("{header}\n"))?;
+        }
+        // `test` of a sweep of a design that can judge nothing would pass whatever the design does
+        if self.judge && matches!(self.batch, Batch::Sweep(_)) && !design.holds_checks() {
+            return Err(CommandRunStop::Failed(Failure::nothing_to_judge()));
         }
         let mut printer = BatchPrinter::of(self.batch, self.judge, out.clone());
         printer.all_checks = self.spec.all_checks;
@@ -109,7 +113,7 @@ impl BatchCommand<'_> {
             // the cause of a structure that did not build, once for all its points
             let _ = err.write_all(cause.as_bytes());
         }
-        if let Some(warning) = printer.fast.warning() {
+        for warning in [printer.fast.warning(), printer.unchecked.warning()].into_iter().flatten() {
             // a closed standard error leaves nothing to tell
             let _ = writeln!(err, "warning: run `{}`: {warning}", self.spec.name);
         }
@@ -343,13 +347,10 @@ impl BatchCommand<'_> {
         let draws: usize = reports.iter().map(|report| report.draws.len()).sum();
         let failed = reports.iter().flat_map(|report| &report.draws).filter(|draw| !draw.passed(&[])).count();
         if failed == 0 {
-            self.judged("PASS", &Self::counted(draws, "draw"))
+            let unreached = BatchLines::unreached(reports.iter().map(|report| report.draws_with_no_check).sum());
+            self.judged("PASS", &format!("{}{unreached}", Self::counted(draws, "draw")))
         } else {
-            let unjudged = reports.iter().flat_map(|report| &report.draws).filter(|draw| draw.judged_nothing()).count();
-            let why = match unjudged {
-                0 => format!("{failed} of {draws} draws failed"),
-                _ => format!("{failed} of {draws} draws failed, {unjudged} of them judged nothing"),
-            };
+            let why = format!("{failed} of {draws} draws failed{}", BatchLines::unreached(reports.iter().map(|report| report.draws_with_no_check).sum()));
             self.judged("FAIL", &why)
         }
     }
@@ -367,8 +368,7 @@ impl BatchCommand<'_> {
     /// The yield line of `report`, the constraints of the run counted.
     fn yield_of(report: &MonteCarloReport, printer: &BatchPrinter) -> String {
         let passed = report.draws.iter().filter(|draw| draw.passed(&printer.constraints)).count();
-        let unjudged = report.draws.iter().filter(|draw| draw.judged_nothing()).count();
-        BatchLines::yield_line(passed, report.draws.len(), unjudged)
+        BatchLines::yield_line(passed, report.draws.len(), report.draws_with_no_check)
     }
 
     /// `table` as `run` prints a table.
@@ -419,6 +419,8 @@ struct BatchPrinter {
     held: Vec<(usize, String)>,
     /// The points of a fast batch with pulses shorter than their fast step.
     fast: FastPoints,
+    /// The draws that reached no check.
+    unchecked: UncheckedDraws,
     /// The report of each structure that did not build.
     causes: Vec<String>,
     /// The values of those structures.
@@ -461,6 +463,7 @@ impl BatchPrinter {
             cancelled: None,
             held: Vec::new(),
             fast: FastPoints::default(),
+            unchecked: UncheckedDraws::of(batch),
             causes: Vec::new(),
             seen: BTreeSet::new(),
             closed: None,
@@ -566,8 +569,10 @@ impl BatchPrinter {
         if self.judge {
             return;
         }
+        let mut unreached = 0;
         let (margins, state) = match result {
             Ok(point) => {
+                unreached = point.draws_with_no_check;
                 let margins = match point.yield_share {
                     Some(share) => vec![("yield".to_string(), share)],
                     None => self.shown.iter().filter_map(|name| Some((name.clone(), TargetMargin::worst(point.verdict.targets(), name)?))).collect(),
@@ -577,7 +582,7 @@ impl BatchPrinter {
             Err(failure) if failure.is_refused_by_where() => (Vec::new(), CandidateState::NotSimulated(Self::code(failure))),
             Err(failure) => (Vec::new(), CandidateState::failed(failure.code().map(Code::as_str), &failure.to_string(), failure.root_cause().as_deref())),
         };
-        self.say(BatchLines::candidate(index, values, &margins, &state));
+        self.say(BatchLines::candidate(index, values, &margins, &state) + &BatchLines::unreached(unreached));
     }
 
     /// The code of `failure`, or the stage that failed when it has none.
@@ -596,6 +601,7 @@ impl BatchSink for BatchPrinter {
         self.finished += 1;
         if let Ok(point) = result {
             self.fast.take(index, &point.outcome);
+            self.unchecked.take(point);
         }
         match (self.kind, result) {
             (PointKind::Candidates, _) => {

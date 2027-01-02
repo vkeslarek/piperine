@@ -502,9 +502,8 @@ impl<'a> Candidates<'a> {
             let given = Candidates::given(&values);
             let (share, result) = match self.drawn(monte_carlo, &given) {
                 Ok((share, point)) => (Some(share), Ok(point)),
-                // a value the param's `where` refuses: the candidate is not simulated, and the search goes on. One whose draws
-                // judged nothing has no yield, and fails
-                Err(refusal) if refusal.is_refused_by_where() || refusal.is_nothing_judged() => (None, Err(refusal)),
+                // a value the param's `where` refuses: the candidate is not simulated, and the search goes on
+                Err(refusal) if refusal.is_refused_by_where() => (None, Err(refusal)),
                 Err(Failure::Cancelled) => {
                     self.cut.push(CutPoint { index: self.judged.len() as u32, values: given });
                     return Err(Failure::Cancelled);
@@ -528,8 +527,8 @@ impl<'a> Candidates<'a> {
         let spec = point.request_on(&design, self.call.spec)?;
         let outcome = monte_carlo.opened(&design, &spec, self.call.options)?;
         let report = monte_carlo.run(&design, &spec, self.call.options, &mut Unwatched)?;
-        let share = report.yield_share;
-        Ok((share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new(), yield_share: Some(share) }))
+        let (share, draws_with_no_check) = (report.yield_share, report.draws_with_no_check);
+        Ok((share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new(), yield_share: Some(share), draws_with_no_check }))
     }
 
     /// Hands the next candidate to the sink, with what the host's request keeps of its records, and counts it when it ran.

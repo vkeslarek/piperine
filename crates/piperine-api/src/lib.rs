@@ -106,7 +106,7 @@ pub use advanced::Advanced;
 pub use piperine_transpile::{BuildStep, OwnLinkerReason};
 pub use batch::{
     Batch, BatchOptions, BatchReport, BatchSink, CancelledBatch, CheckVerdict, Combine, CutPoint, Distribution, DrawOutcome, DrawResult, DrawScope, Method, MonteCarlo, MonteCarloReport, Objective,
-    Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweepReport, SweptReport, Unwatched, Vary,
+    Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweepReport, SweptReport, UncheckedDraws, Unwatched, Vary,
 };
 pub use cancel::CancelToken;
 pub use circuit_report::CircuitFaultText;

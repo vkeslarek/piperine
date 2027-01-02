@@ -413,28 +413,25 @@ fn smo08_edge_every_draw_failing_where_gives_a_yield_of_zero() {
 }
 
 #[test]
-fn a_run_of_which_no_draw_judged_anything_has_no_yield() {
-    // the transient stops before the instant the divider judges itself at: every draw ran and none wrote a check
-    let mut early = Drawing::divider();
-    let project = Project::file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/batch_divider.msl")).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(5e-7), ..RequestOverrides::default() };
-    early.spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    let (report, seen) = early.run(&Ask::run(4, vec![Ask::percent("r1.r")]), 1);
+fn a_design_with_no_check_has_no_yield() {
+    let blind = Drawing::fixture("batch_blind.msl", &[]);
+    let (report, seen) = blind.run(&Ask::run(4, vec![Ask::entry("x", Distribution::Uniform { lo: 0.0, hi: 1.0 })]), 1);
     let failure = report.expect_err("no yield");
-    assert!(failure.is_nothing_judged() && failure.to_string().contains("never reaches the `require`"), "{failure}");
-    assert_eq!(seen.0, [0, 1, 2, 3]);
+    assert!(failure.is_nothing_to_judge() && failure.to_string().contains("no `require`, `target` or `fatal`"), "{failure}");
+    assert!(seen.0.is_empty(), "{:?}", seen.0);
 }
 
 #[test]
-fn a_draw_that_judged_nothing_is_no_pass() {
+fn a_draw_that_reaches_no_check_passes_and_is_counted() {
+    // `low` is reached where `x` is below 0.5 alone: a check may be written only for the draws it concerns
     let gated = Drawing::fixture("batch_gated.msl", &[]);
     let report = gated.report(&Ask::run(8, vec![Ask::entry("x", Distribution::Uniform { lo: 0.0, hi: 1.0 })]));
     for draw in &report.draws {
-        let low = draw.values[0].1 < 0.5;
-        assert_eq!((draw.passed(&[]), draw.judged_nothing()), (low, !low), "draw {}: {:?}", draw.index, draw.values);
+        assert_eq!((draw.passed(&[]), draw.reached_no_check()), (true, draw.values[0].1 >= 0.5), "draw {}: {:?}", draw.index, draw.values);
     }
-    let reached = report.draws.iter().filter(|draw| !draw.judged_nothing()).count();
-    assert!(reached > 0 && reached < 8 && report.yield_share == reached as f64 / 8.0 && !report.passed(), "{report:?}");
+    let quiet = report.draws.iter().filter(|draw| draw.values[0].1 >= 0.5).count();
+    assert!(quiet > 0 && quiet < 8 && report.draws_with_no_check == quiet, "{report:?}");
+    assert!(report.yield_share == 1.0 && report.passed(), "{report:?}");
 }
 
 #[test]

@@ -24,7 +24,10 @@ use crate::verdict::{TargetMargin, Verdict};
 
 mod axis;
 mod bounds;
+pub(crate) mod declared_checks;
 mod declared_targets;
+mod unchecked;
+pub use unchecked::UncheckedDraws;
 mod design_cache;
 mod directions;
 mod generator;
@@ -240,6 +243,8 @@ pub struct PointResult {
     pub records: Vec<Record>,
     /// The yield of a candidate of a yield optimization, whose table is that of its draws; `None` for a point that is one run.
     pub yield_share: Option<f64>,
+    /// How many draws of that yield reached no check; 0 for a point that is one run.
+    pub draws_with_no_check: usize,
 }
 
 impl PointResult {
@@ -298,6 +303,8 @@ pub struct MonteCarloReport {
     pub draws: Vec<DrawOutcome>,
     /// The draws that passed over all of them, from 0 to 1.
     pub yield_share: f64,
+    /// How many draws ran and reached no check ([`DrawOutcome::reached_no_check`]). They count as passing.
+    pub draws_with_no_check: usize,
 }
 
 /// One draw of a Monte Carlo run.
@@ -320,9 +327,6 @@ pub struct DrawResult {
     pub requires: Vec<(String, CheckVerdict)>,
     /// Whether the model called `fatal`.
     pub fatal: bool,
-    /// Whether the draw judged anything: it wrote a `require` or a `target`, called `fatal`, or its run names `constraints`.
-    /// One that judged nothing is no pass.
-    pub judged: bool,
 }
 
 /// Whether every record of a `require` passed.

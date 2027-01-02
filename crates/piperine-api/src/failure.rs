@@ -253,22 +253,18 @@ impl Failure {
         matches!(self, Failure::Host { code: "E0802", .. })
     }
 
-    /// What a Monte Carlo run of which no draw judged anything says: it has no yield (§23.1 rule 5).
-    const NOTHING_JUDGED: &'static str = "no draw judged anything";
+    /// What a batch that is judged on a design with no check says (§23.1 rule 5).
+    const NOTHING_TO_JUDGE: &'static str = "nothing can be judged";
 
-    /// The `P0010` of a Monte Carlo run of which draws ran and none judged anything.
-    pub(crate) fn nothing_judged() -> Failure {
-        let cause = "the likely cause is an analysis that never reaches the `require` (an `op`, or a transient that stops before its instant)";
-        let message = format!(
-            "{}: no draw that ran wrote a `require` or a `target`, so there is no yield; {cause}: give a later `stop`, or judge the design with a `require` or a `target` that every run reaches",
-            Failure::NOTHING_JUDGED
-        );
+    /// The `P0010` of a yield, or of a judged batch, on a design that holds no check.
+    pub fn nothing_to_judge() -> Failure {
+        let message = format!("{}: the design holds no `require`, `target` or `fatal`, and `constraints` names none, so there is no yield and no verdict; add a check to the design", Failure::NOTHING_TO_JUDGE);
         Failure::Host { code: "P0010", message }
     }
 
-    /// Whether this is the refusal of a Monte Carlo run of which no draw judged anything.
-    pub fn is_nothing_judged(&self) -> bool {
-        matches!(self, Failure::Host { code: "P0010", message } if message.starts_with(Failure::NOTHING_JUDGED))
+    /// Whether this is the refusal of a batch judged on a design with no check.
+    pub fn is_nothing_to_judge(&self) -> bool {
+        matches!(self, Failure::Host { code: "P0010", message } if message.starts_with(Failure::NOTHING_TO_JUDGE))
     }
 
     /// What a `where` says of `values`, the structural values a design was elaborated with, when this is why it was not: a
