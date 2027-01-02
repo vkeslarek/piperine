@@ -49,6 +49,7 @@ Divider.b  7.500000e0</pre>
 
 <p>An alias may name another alias. The chain applies from the module outwards: first the module's defaults, then each alias from the innermost one, then the placement's block. A later binding of a param replaces an earlier one, and a param no one binds keeps its default. The next listing continues the same file:</p>
 
+<!-- cli-file: alias.msl -->
 <pre data-lang="msl">/// Four of them in parallel: one more param bound on top of `Kilo`.
 alias KiloQuad = Kilo { m: 4.0 };
 
@@ -283,6 +284,7 @@ analog for Coupled {
 
 <p>Each gets a bench with an answer known in advance. An inverting amplifier with 1&nbsp;kΩ and 4.7&nbsp;kΩ around an ideal amplifier has a gain of −4.7. And two coils of 1&nbsp;mH and 4&nbsp;mH with a coupling of 0.99 make a transformer whose open secondary shows 0.99&nbsp;·&nbsp;√(4&nbsp;/&nbsp;1) = 1.98 times the primary voltage. Add to the file, with <code>use std::spice::source::VoltageSource;</code> as its first line:</p>
 
+<!-- cli-file: shapes.msl -->
 <pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 

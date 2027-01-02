@@ -414,7 +414,22 @@ module Stuck() {
 <pre data-lang="sh">piperine run stuck.msl --analysis op</pre>
 
 <pre data-lang="text" data-cli-output="piperine run stuck.msl --analysis op" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2">compiling run `stuck` (top Stuck) with rustc
-error: the op analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node Stuck.n (Stuck.r1.p, Stuck.c1.p)</pre>
+E0505
+
+  × Newton failed to converge after 500 iterations
+    ╭─[stuck.msl:23:14]
+ 22 │     signal n: Electrical;
+ 23 │     let r1 = Resistor(n, gnd);
+    ·              ────────┬────────
+    ·                      ╰── `Stuck.r1` is placed here
+ 24 │     let c1 = Chatter(n, gnd);
+    ·              ────────┬───────
+    ·                      ╰── `Stuck.c1` is placed here
+ 25 │ }
+    ╰────
+  help: give the solve a starting point with `--nodeset &lt;node&gt;=&lt;value&gt;`, and check that the equations of the named unknowns have a solution; every continuation method was already tried
+
+error: the op analysis failed: E0505: Newton failed to converge after 500 iterations: node Stuck.n (Stuck.r1.p, Stuck.c1.p)</pre>
 
 <p>Read it from the right. <strong>The names at the end are where to look</strong>: the node that <code>r1.p</code> and <code>c1.p</code> share never passed the two tests. The number in the middle is the bound: one solve is allowed 500 iterations. The code says which kind of failure it was. The cure is in the model, almost never in the tolerances: here the step in <code>Chatter</code> has no slope for Newton to follow. The table at the end of this chapter lists the run errors and the usual cause of each.</p>
 

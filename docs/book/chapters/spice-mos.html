@@ -175,11 +175,11 @@ Inverter.vin.dc  Inverter.y   Inverter.mn.id
 5.000000e-1      5.000000e0   5.010000e-12
 1.000000e0       5.000000e0   5.010000e-12
 1.500000e0       4.944500e0   1.373613e-4
-2.000000e0       4.706536e0   5.470654e-4
+2.000000e0       4.706533e0   5.470653e-4
 2.500000e0       2.500000e0   1.181250e-3
 3.000000e0       2.934673e-1  5.470653e-4
 3.500000e0       5.549962e-2  1.373613e-4
-4.000000e0       1.669996e-9  5.009990e-12
+4.000000e0       1.669997e-9  5.009991e-12
 4.500000e0       1.431428e-9  5.009999e-12
 5.000000e0       1.252500e-9  5.010001e-12</pre>
 </div>
@@ -527,7 +527,7 @@ time         Switching.g   Switching.d  Switching.m1.id
 <pre data-lang="sh">piperine run switching.msl --analysis transient --stop 600e-9 --print d --print m1.id --csv edges.csv</pre>
 <pre data-lang="text" data-cli-output="piperine run switching.msl --analysis transient --stop 600e-9 --print d --print m1.id --csv edges.csv">run switching: transient, top Switching
 
-wrote edges.csv (761 rows)</pre>
+wrote edges.csv (650 rows)</pre>
 <pre data-lang="python" data-host-run="edges">import piperine
 
 FREQUENCY = 100e3      # the switching frequency the losses are wanted at, in hertz
@@ -645,16 +645,16 @@ module BuckMos() {
 
 time         BuckMos.load  i(BuckMos.l1)
 0.000000e0   4.402076e-11  2.201038e-11
-2.000000e-4  3.751195e0    8.792377e-1
-4.000000e-4  4.323890e0    1.354069e0
-6.000000e-4  4.479163e0    1.518732e0
-8.000000e-4  4.520387e0    1.573508e0
-1.000000e-3  4.531009e0    1.591118e0
-1.200000e-3  4.533645e0    1.596628e0
-1.400000e-3  4.534290e0    1.598338e0
-1.600000e-3  4.534443e0    1.598856e0
-1.800000e-3  4.534467e0    1.599006e0
-2.000000e-3  4.534482e0    1.599054e0</pre>
+2.000000e-4  3.751212e0    8.792741e-1
+4.000000e-4  4.323886e0    1.354089e0
+6.000000e-4  4.479157e0    1.518724e0
+8.000000e-4  4.520381e0    1.573506e0
+1.000000e-3  4.531012e0    1.591127e0
+1.200000e-3  4.533666e0    1.596662e0
+1.400000e-3  4.534294e0    1.598357e0
+1.600000e-3  4.534441e0    1.598858e0
+1.800000e-3  4.534469e0    1.599008e0
+2.000000e-3  4.534470e0    1.599053e0</pre>
 </div>
 
 <p>The output settles at 4.534&nbsp;V. With the ideal switch it settled at 4.485&nbsp;V: the real transistor gives 49&nbsp;mV more, not less. Its on-resistance is a little lower than the 50&nbsp;m&Omega; of that switch, which is worth 4&nbsp;mV at this current. The rest is time. The clamped load showed it: the drain followed the drive about 30&nbsp;ns late at turn-on and about 70&nbsp;ns late at turn-off, because the gate must first fall from 10&nbsp;V to its plateau. The transistor is on some 40&nbsp;ns longer than it is told to be, which is 0.4&nbsp;% of the period, and 0.4&nbsp;% of the 12.5&nbsp;V between the two states of the switching node is 50&nbsp;mV.</p>
@@ -808,11 +808,11 @@ module Heating() {
 
 time         Heating.d    Heating.junction  Heating.case  Heating.m1.id
 0.000000e0   1.200000e1   5.544000e-9       5.280000e-9   6.212280e-32
-2.500000e-1  4.156894e-1  4.377058e1        4.168627e1    7.722874e0
-5.000000e-1  4.559574e-1  6.308885e1        6.008462e1    7.696028e0
-7.500000e-1  4.751831e-1  7.182831e1        6.840791e1    7.683211e0
-1.000000e0   4.842074e-1  7.583627e1        7.222502e1    7.677195e0
-1.250000e0   4.884118e-1  7.768420e1        7.398495e1    7.674392e0
+2.500000e-1  4.156963e-1  4.377461e1        4.169011e1    7.722869e0
+5.000000e-1  4.559545e-1  6.308745e1        6.008328e1    7.696030e0
+7.500000e-1  4.751833e-1  7.182840e1        6.840800e1    7.683211e0
+1.000000e0   4.842082e-1  7.583663e1        7.222536e1    7.677195e0
+1.250000e0   4.884115e-1  7.768407e1        7.398482e1    7.674392e0
 1.500000e0   4.903652e-1  7.853866e1        7.479872e1    7.673090e0</pre>
 </div>
 

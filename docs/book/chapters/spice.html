@@ -424,8 +424,8 @@ piperine run latch.msl --analysis op --print c1 --print c2 --param q2.off=true</
 <pre data-lang="text" data-cli-output="piperine run latch.msl --analysis op --print c1 --print c2">run latch: op, top Latch
 
 signal    value
-Latch.c1  1.078481e0
-Latch.c2  1.078481e0</pre>
+Latch.c1  1.078474e0
+Latch.c2  1.078474e0</pre>
 <pre data-lang="text" data-cli-output="piperine run latch.msl --analysis op --print c1 --print c2 --param q2.off=true">run latch: op, top Latch
 
 signal    value
@@ -535,7 +535,7 @@ piperine run compare.msl --analysis op --print a --print d1.id</pre>
 
 signal         value
 Compare.a      5.044761e-1
-Compare.d1.id  2.955241e-6</pre>
+Compare.d1.id  2.955239e-6</pre>
 </div>
 
 <p>The two agree in all seven digits printed: 504.4761&nbsp;mV and 2.955241&nbsp;µA. The tolerance would have allowed a difference of 0.5&nbsp;mV. A pencil agrees too: a junction that carries 2.955&nbsp;µA with a saturation current of 10&nbsp;fA drops the thermal voltage, 25.865&nbsp;mV, times the logarithm of their ratio, 19.50, which is 504.5&nbsp;mV.</p>

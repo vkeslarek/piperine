@@ -324,16 +324,16 @@ time         Switch.c     Switch.b
 0.000000e0   1.200000e1   1.200235e-8
 1.000000e-7  1.200000e1   1.200235e-8
 2.000000e-7  2.174813e-1  8.218466e-1
-3.000000e-7  1.976054e-1  8.227678e-1
-4.000000e-7  1.897970e-1  8.233732e-1
-5.000000e-7  1.856359e-1  8.237830e-1
-6.000000e-7  1.831496e-1  8.240637e-1
-7.000000e-7  1.939393e-1  7.721564e-1
-8.000000e-7  2.158017e-1  7.710330e-1
-9.000000e-7  3.800034e-1  7.698361e-1
-1.000000e-6  1.182006e1   6.481282e-1
-1.100000e-6  1.199978e1   1.982497e-2
-1.200000e-6  1.200000e1   3.696644e-4</pre>
+3.000000e-7  1.976051e-1  8.227679e-1
+4.000000e-7  1.897968e-1  8.233732e-1
+5.000000e-7  1.856358e-1  8.237830e-1
+6.000000e-7  1.831495e-1  8.240637e-1
+7.000000e-7  1.939390e-1  7.721564e-1
+8.000000e-7  2.158019e-1  7.710330e-1
+9.000000e-7  3.797631e-1  7.698365e-1
+1.000000e-6  1.181891e1   6.480303e-1
+1.100000e-6  1.199978e1   1.982867e-2
+1.200000e-6  1.200000e1   3.697318e-4</pre>
 </div>
 
 <figure class="fig" id="fig-bipolar-gp-switch">
@@ -393,17 +393,17 @@ storage time = tau · ln((i_on + i_off) / (i_needed + i_off))</pre>
 <pre data-lang="text" data-cli-output="piperine run gp_switch.msl --analysis transient --stop 1e-6 --from 800e-9 --print-step 20e-9 --print c --print q1.ic">run gp_switch: transient, top Switch
 
 time         Switch.c     Switch.q1.ic
-8.000000e-7  2.158182e-1  1.178418e-1
-8.200000e-7  2.224203e-1  1.177758e-1
-8.400000e-7  2.307271e-1  1.176927e-1
-8.600000e-7  2.421813e-1  1.175782e-1
-8.800000e-7  2.613601e-1  1.173864e-1
-9.000000e-7  3.820024e-1  1.161800e-1
-9.200000e-7  2.494985e0   9.505015e-2
-9.400000e-7  5.206904e0   6.793098e-2
-9.600000e-7  7.818292e0   4.181716e-2
-9.800000e-7  1.009892e1   1.901077e-2
-1.000000e-6  1.182318e1   1.768194e-3</pre>
+8.000000e-7  2.158178e-1  1.178418e-1
+8.200000e-7  2.224195e-1  1.177758e-1
+8.400000e-7  2.307262e-1  1.176927e-1
+8.600000e-7  2.421771e-1  1.175782e-1
+8.800000e-7  2.613592e-1  1.173864e-1
+9.000000e-7  3.818121e-1  1.161819e-1
+9.200000e-7  2.494507e0   9.505493e-2
+9.400000e-7  5.206375e0   6.793627e-2
+9.600000e-7  7.817828e0   4.182180e-2
+9.800000e-7  1.009846e1   1.901545e-2
+1.000000e-6  1.182298e1   1.770198e-3</pre>
 </div>
 
 <p>The collector creeps from 0.22&nbsp;V to 0.38&nbsp;V by 900&nbsp;ns and is at 2.49&nbsp;V in the next row: the transistor leaves saturation at about 910&nbsp;ns, 300&nbsp;ns after the drive fell. The pencil said 340&nbsp;ns. Its formula holds the gains and the transit times fixed, and the card lets both move with the current, so one part in eight is what the estimate is worth. From there the collector current falls from 116&nbsp;mA to 1.8&nbsp;mA in 100&nbsp;ns.</p>

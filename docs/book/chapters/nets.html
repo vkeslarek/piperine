@@ -79,6 +79,7 @@ time         WiredAnd.a  WiredAnd.b  WiredAnd.irq_n
 
 <p>The library also has parts written for any net of that kind. <code>Tribuf(line, d, oe)</code> drives <code>d</code> at <code>Strong</code> while <code>oe</code> is high and releases otherwise. <code>Keeper(line)</code> remembers the last level that was driven and holds it at <code>Weak</code>, so a released bus does not float. Add a bus to the file:</p>
 
+<!-- cli-file: nets.msl -->
 <pre data-lang="msl">pub nature TriBus; impl Discrete<Driven> for TriBus {}
 
 impl Resolve<Driven> for TriBus {

@@ -13,7 +13,7 @@
 
 <p>The file has three levels of hierarchy: a section, a ladder of <code>N</code> sections, and a top with a source. The <code>Resistor</code> and the <code>Capacitor</code> are those of <a class="ch" href="#welcome">chapter 1</a>, written on one line each.</p>
 
-<!-- cli-file: ladder.msl -->
+<!-- cli-file: ladder.msl ladderstep.msl -->
 <pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
@@ -99,6 +99,7 @@ LadderTop.lad.sec[1].c1.q  1.000000e-9</pre>
 
 <p>To measure it, the top watches the taps. Save a copy of the file as <code>ladderstep.msl</code>. Replace <code>Vdc</code> with the source of <a class="ch" href="#welcome">chapter 1</a> that steps, here in one piece:</p>
 
+<!-- cli-file: ladderstep.msl slow.msl -->
 <pre data-lang="msl">/// A voltage step on `p`, referred to ground: 0 V until `t0`, then `v1`.
 module StepSource(p: Electrical) {
     v1: f64 = 1.0;
@@ -110,6 +111,7 @@ analog for StepSource { v(p) +> if fired { v1 } else { 0.0 }; }</pre>
 
 <p>Then give the top the new source and four signals to watch with, and add two blocks of behavior to it:</p>
 
+<!-- cli-file: ladderstep.msl -->
 <pre data-lang="msl">module LadderTop() {
     signal vin: Electrical;
     pub signal vout: Electrical;
@@ -118,6 +120,7 @@ analog for StepSource { v(p) +> if fired { v1 } else { 0.0 }; }</pre>
     pub let lad = Ladder::<3>(vin, vout) { r: 1k, c: 1n };
 }</pre>
 
+<!-- cli-file: ladderstep.msl -->
 <pre data-lang="msl">// in LadderTop: signal over: [Tracked; 4];
 analog for LadderTop {
     for k in 0..4 { potential(over[k]) +> v(lad.tap[k]) - 0.5; }
@@ -175,6 +178,7 @@ time         LadderTop.vout
 
 <p>Here is a first-order low-pass you can apply to any expression:</p>
 
+<!-- cli-file: slow.msl -->
 <pre data-lang="msl">/// `x` smoothed with time constant `tau`. A module, because it remembers.
 module lowpass(x: f64, tau: f64) -> f64 {
     let y = idt((x - y) / tau);
@@ -197,6 +201,7 @@ analog for SlowBuffer { v(b) +> lowpass(v(a), 1u); }</pre>
 
 <p>The equation of <code>lowpass</code> is the equation of the RC filter of <a class="ch" href="#welcome">chapter 1</a>, with <code>tau</code> in the place of <code>r · c</code>. So a step through <code>SlowBuffer</code> should pass half ln&nbsp;2 time constants later, the 693&nbsp;ns of <a class="ch" href="#welcome">chapter 1</a>, with no resistor and no capacitor in the file. Put the listing in <code>slow.msl</code> with the <code>StepSource</code> above and this bench:</p>
 
+<!-- cli-file: slow.msl -->
 <pre data-lang="msl">/// The bench: a step into the buffer, and a record when the output passes half.
 module SlowTop() {
     signal vin: Electrical;
@@ -233,6 +238,7 @@ time         SlowTop.vout
 
 <p>Many useful modules have no behavior block at all. This one is a switched-capacitor integrator, a circuit that adds a fixed share of its input to its output at every clock period. It is a netlist of smaller parts and nothing else:</p>
 
+<!-- cli-file: sc.msl -->
 <pre data-lang="msl">module RSwitch(a: Electrical, b: Electrical, in ctl: Bit) { ron: f64 = 100.0; roff: f64 = 1G; }
 analog for RSwitch { i(a, b) +> v(a, b) / if ctl { ron } else { roff }; }
 
@@ -270,6 +276,7 @@ module ScIntegrator(vin: Electrical, vout: Electrical, in clk: Bit) {
 
 <p>Put the listing in <code>sc.msl</code> with the <code>Capacitor</code> of the ladder, the <code>Vdc</code> of the ladder, the <code>Osc</code> of <a class="ch" href="#values">chapter 3</a> and this bench, which writes the output at every rising edge of the clock:</p>
 
+<!-- cli-file: sc.msl -->
 <pre data-lang="msl">/// The bench: 0.1 V into the integrator, clocked at 1 MHz.
 module ScTop() {
     signal clk: Bit;

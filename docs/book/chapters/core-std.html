@@ -397,6 +397,7 @@ time         Shaping.vin  Shaping.slewed  Shaping.filtered  Shaping.area  Shapin
 
 <p>Here is the first-order low-pass written as a convolution. Its kernel <code>exp(−t/tau)/tau</code> integrates twice to <code>t − tau·(1 − exp(−t/tau))</code>, its steady gain is 1, and its response is <code>1/(1 + jω·tau)</code>:</p>
 
+<!-- cli-file: kernel.msl -->
 <pre data-lang="msl">module Lowpass(a: Electrical, b: Electrical) {
     tau: f64 = 1u;
     let y = convolve(a, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
@@ -405,6 +406,7 @@ analog for Lowpass { v(b) +> y; }</pre>
 
 <p>To see it work, save it as <code>kernel.msl</code> with a source under it that ramps at 1000&nbsp;V/s, and a bench that sets <code>tau</code> to 1&nbsp;ms:</p>
 
+<!-- cli-file: kernel.msl -->
 <pre data-lang="msl">/// A ramp of `rate` volts per second, and a unit phasor in an AC sweep.
 module Ramp(p: Electrical) {
     rate: f64 = 1k;
@@ -536,6 +538,7 @@ digital for Probe { on clk.rise() { require("ok_at_edge", ok); log(Severity::Inf
 
 <p>Together with your own streams they make a debugging kit. This watchdog uses three of them: a record with the numbers, a message, and an end to a run that is going nowhere. The bench under it has a clock of 1&nbsp;MHz and a <code>busy</code> that rises at 2.5&nbsp;µs and never falls. Save the two blocks as <code>watchdog.msl</code>:</p>
 
+<!-- cli-file: watchdog.msl -->
 <pre data-lang="msl">/// Ends the run when `busy` stays high for more than `limit` clock edges.
 module Watchdog(in clk: Bit, in busy: Bit) {
     limit: u16 = 1000;
@@ -554,6 +557,7 @@ digital for Watchdog {
     }
 }</pre>
 
+<!-- cli-file: watchdog.msl -->
 <pre data-lang="msl">/// A clock of 1 MHz and a `busy` that rises at 2.5 µs and never falls.
 module Stuck() {
     signal clk: Bit = false;

@@ -176,7 +176,22 @@ module Probe() {
   <p class="callout-label">Run it</p>
   <p><code>piperine check probe.msl</code> prints its <code>ok</code> line: every name resolves, every type fits, every port is connected. Ask for the gain:</p>
 <pre data-lang="sh">piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope</pre>
-<pre data-lang="text" data-cli-output="piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope" data-cli-stream="stderr">error: the ac analysis failed: Newton: E0503: the Jacobian is singular, so the circuit has no single solution: Probe.c1.n, Probe.c2.p (node Probe.scope)</pre>
+<pre data-lang="text" data-cli-output="piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope" data-cli-stream="stderr">E0503
+
+  × the Jacobian is singular, so the circuit has no single solution
+    ╭─[probe.msl:15:14]
+ 14 │     let v1 = Vsource(tip, gnd) { dc: 5.0 };
+ 15 │     let c1 = Capacitor(tip, scope) { c: 1n };
+    ·              ────────────────┬───────────────
+    ·                              ╰── `Probe.c1` is placed here
+ 16 │     let c2 = Capacitor(scope, gnd) { c: 9n };
+    ·              ────────────────┬───────────────
+    ·                              ╰── `Probe.c2` is placed here
+ 17 │ }
+    ╰────
+  help: look for a node with no DC path to `gnd` (one held only by capacitors needs a resistor) and for a loop of voltage sources
+
+error: the ac analysis failed: E0503: the Jacobian is singular, so the circuit has no single solution: Probe.c1.n, Probe.c2.p (node Probe.scope)</pre>
 </div>
 
 <p>A run error is one line, and it is read from the right, as <a class="ch" href="#simulation">chapter 10</a> read its first one:</p>
@@ -248,6 +263,7 @@ module Broken() {
    ·                        ╰── wrong number of connections
  7 │ }
    ╰────
+  help: its ports are `p`, `n`
 
 error: typeck failed with 1 diagnostic(s)</pre>
 <pre data-lang="python" data-host-run="diagnostics">import piperine
