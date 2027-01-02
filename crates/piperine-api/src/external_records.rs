@@ -314,7 +314,7 @@ impl ExternalDelivery {
 
     /// The time of the tick `due`, seconds; infinite for one that never comes.
     fn seconds(&self, due: Tick) -> f64 {
-        if due == Tick::MAX { f64::INFINITY } else { TickResolution { seconds_per_tick: self.seconds_per_tick }.seconds_of(due) }
+        if due == Tick::MAX { f64::INFINITY } else { TickResolution { seconds_per_tick: self.seconds_per_tick, discrete_alone: false }.seconds_of(due) }
     }
 
     /// The record `o`, of a stream of `streams`, stamped at the tick `due`.

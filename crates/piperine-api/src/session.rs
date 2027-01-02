@@ -584,7 +584,7 @@ impl ParamTarget {
 impl Session {
     /// The tick of the runs of this session: the request's `resolution`, else 1 fs.
     pub(crate) fn tick_resolution(&self) -> TickResolution {
-        self.spec.options.resolution.map_or_else(TickResolution::default, |seconds_per_tick| TickResolution { seconds_per_tick })
+        self.spec.options.resolution.map_or_else(TickResolution::default, |seconds_per_tick| TickResolution { seconds_per_tick, discrete_alone: false })
     }
 
     /// Gives `input` to `leaf` of the composite param `path` names, exactly at any width.

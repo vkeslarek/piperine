@@ -201,7 +201,7 @@ impl CircuitBuilder {
             return Err(AnalogError::simple(SolverDomain::Device, refusal.clone()));
         }
         for spec in &mut self.devices {
-            spec.limit_passes(self.microsteps, piperine_digital_solver::tick::TickResolution { seconds_per_tick: self.resolution });
+            spec.limit_passes(self.microsteps, piperine_digital_solver::tick::TickResolution { seconds_per_tick: self.resolution, discrete_alone: false });
         }
         let temperature = piperine_analog_solver::tolerances::Tolerances::default().temperature;
         let recipe = crate::circuit::bind::Recipe {

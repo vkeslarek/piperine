@@ -1,6 +1,8 @@
 //! Integer time (ABI §8.6). Every scheduled time is a signed 64-bit count
 //! of ticks; the tick length is a session option.
 
+use piperine_abi::seconds::Seconds;
+
 use crate::error::DigitalError;
 
 /// A point in time: a count of ticks.
@@ -12,12 +14,16 @@ pub struct DigitalTick(pub i64);
 pub struct TickResolution {
     /// The duration of one tick in seconds.
     pub seconds_per_tick: f64,
+    /// Whether the times counted are those of a design the discrete side holds alone (`DigitalPlan::analog` false): each
+    /// becomes the tick nearest the number it is (`Seconds::nearest_tick`), as the design's timers count it. With a device
+    /// the analog side computes with, the count is the quotient's, which its runs are made of (GAPS V46).
+    pub discrete_alone: bool,
 }
 
 impl Default for TickResolution {
     /// One femtosecond.
     fn default() -> Self {
-        TickResolution { seconds_per_tick: 1e-15 }
+        TickResolution { seconds_per_tick: 1e-15, discrete_alone: false }
     }
 }
 
@@ -67,6 +73,9 @@ impl TickResolution {
         // `i64::MAX as f64` is 2^63, which is itself out of range.
         if !count.is_finite() || count >= i64::MAX as f64 || count < i64::MIN as f64 {
             return Err(DigitalError::TickRange { code: "E0502", seconds, instance: String::new(), statement: 0, tick: 0, arms: false });
+        }
+        if self.discrete_alone {
+            return Ok(DigitalTick(Seconds(seconds).nearest_tick(self.seconds_per_tick)));
         }
         Ok(DigitalTick(count as i64))
     }

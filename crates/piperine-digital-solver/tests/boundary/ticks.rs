@@ -89,7 +89,7 @@ struct TickCounts;
 impl TickCounts {
     /// The ticks helper `ticks`.
     fn ticks(seconds_per_tick: f64) -> TickResolution {
-        TickResolution { seconds_per_tick }
+        TickResolution { seconds_per_tick, discrete_alone: false }
     }
 }
 

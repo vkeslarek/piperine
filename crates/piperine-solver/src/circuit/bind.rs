@@ -1586,7 +1586,7 @@ impl Bind<'_> {
             .collect::<Result<_>>()?;
         let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?.with_forces(forces);
         names.definitions = analog_plan.definitions().map(|(unknown, path, term)| (unknown, NameMap::flow_name(path, term))).collect();
-        let digital_plan = DigitalPlan::bind_fused(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution }, units)
+        let digital_plan = DigitalPlan::bind_fused(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution, discrete_alone: false }, units)
             .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?
             .with_params(Arc::clone(&names.blocks))
             .with_change_measures(&self.measures);

@@ -641,7 +641,7 @@ impl TransientSolver<'_> {
     /// instant due on that tick reads the solution at the stop itself); `to` itself on any other landing; else the
     /// controller's own proposal when it lies within a tick of `to`.
     fn target_time(run: &DeviceRun, to: f64, landing: bool) -> f64 {
-        let last = StopTick::new(run.time_loop.stop_instant, TickResolution { seconds_per_tick: run.sample_point });
+        let last = StopTick::new(run.time_loop.stop_instant, TickResolution { seconds_per_tick: run.sample_point, discrete_alone: !run.analog_devices });
         if last.reaches(to, last.seconds()) {
             run.time_loop.stop
         } else if landing {
@@ -727,7 +727,7 @@ impl TransientSolver<'_> {
             let tick = run.sample_point;
             let time_loop = &mut run.time_loop;
             // decided in ticks: far from t = 0 a length in seconds is off by a good part of one
-            let resolution = TickResolution { seconds_per_tick: tick };
+            let resolution = TickResolution { seconds_per_tick: tick, discrete_alone: false };
             let ticks = |seconds: f64| resolution.count(seconds).round();
             let short = ticks(t_next) - ticks(time_loop.current_time) + 1.0 < ticks(floor);
             time_loop.fast.count(length, short, floor, run.cap, untested);

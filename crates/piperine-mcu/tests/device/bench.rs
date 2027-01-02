@@ -97,7 +97,7 @@ impl Bench {
             placed.push((echo_path.as_str(), echo, wired));
             placed.push((Box::leak(core.path.into_boxed_str()), core.handle, Vec::new()));
         }
-        let plan = PlanBinding::bind_by_name_with(placed, TickResolution { seconds_per_tick: resolution }, |nets| Bench::adjust(nets, &paths, resolution))
+        let plan = PlanBinding::bind_by_name_with(placed, TickResolution { seconds_per_tick: resolution, discrete_alone: false }, |nets| Bench::adjust(nets, &paths, resolution))
             .expect("the bench binds");
         Bench { engine: EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()), observed: Vec::new() }
     }

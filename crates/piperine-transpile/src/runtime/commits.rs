@@ -12,6 +12,7 @@ use std::rc::Rc;
 use piperine_abi::device::{Fault, ReactionOutcome};
 use piperine_abi::lens::ReactionFrameLens;
 use piperine_abi::shape::index::CommitSiteIndex;
+use piperine_abi::seconds::Seconds;
 
 use super::array::ElementIndex;
 use super::pin::Carried;
@@ -125,22 +126,9 @@ pub struct TimerClock {
 }
 
 impl TimerClock {
-    /// The tick nearest the time `at`, a half-tick tie toward the later tick (§15 T2); a time outside the tick range is the
-    /// end of the range. The count is `at / resolution`; past 2^50 ticks, where numbers are a quarter of a tick apart and
-    /// more, it is the exact one of the number `at`, by the whole number of ticks in a second when the tick is such a part.
+    /// The tick nearest the time `at`, by the rule the host's times are counted by (`Seconds::nearest_tick`).
     fn nearest_tick(&self, at: f64) -> i64 {
-        let quotient = at / self.resolution;
-        let per_second = (1.0 / self.resolution).round();
-        let far = quotient.abs() >= (1_i64 << 50) as f64 && 1.0 / per_second == self.resolution;
-        let count = if far { at * per_second } else { quotient };
-        // what the rounding of the product left out of it
-        let rest = if far && count.is_finite() { at.mul_add(per_second, -count) } else { 0.0 };
-        let below = count.floor();
-        // past the tick range the rest says nothing
-        if count.abs() >= i64::MAX as f64 {
-            return below as i64;
-        }
-        (below as i64).saturating_add((count - below + rest + 0.5).floor() as i64)
+        Seconds(at).nearest_tick(self.resolution)
     }
 
     /// Whether `at` is a time of this instant: its tick is the instant's. With an analog side the two are compared as the
@@ -155,7 +143,8 @@ impl TimerClock {
     /// The delay a timer armed for `at` commits with: 0, the next microstep, for a time of this instant; never for a past
     /// one. Where the discrete side is alone it comes due at the tick nearest `at` (§15 T2): it is `at - now` where that
     /// rounds to the ticks between the two, as it does near time 0, and those ticks in seconds where the rounding of `now`
-    /// and of the difference does not. With an analog side it is `at - now`.
+    /// and of the difference does not. Where no number of seconds rounds to them, past 2^53 ticks, it is the one before:
+    /// early by less than the spacing of the numbers, and never after a stop at `at`. With an analog side it is `at - now`.
     fn delay(&self, at: f64) -> f64 {
         if !self.alone || !at.is_finite() {
             return if self.is_now(at) { 0.0 } else if at > self.now { at - self.now } else { f64::INFINITY };
@@ -170,7 +159,8 @@ impl TimerClock {
             _ if self.nearest_tick(difference) == ahead => difference,
             _ => {
                 let per_second = (1.0 / self.resolution).round();
-                if 1.0 / per_second == self.resolution { ahead as f64 / per_second } else { ahead as f64 * self.resolution }
+                let seconds = if 1.0 / per_second == self.resolution { ahead as f64 / per_second } else { ahead as f64 * self.resolution };
+                if self.nearest_tick(seconds) > ahead { seconds.next_down() } else { seconds }
             }
         }
     }
@@ -266,7 +256,9 @@ impl Commits {
     /// statement 1 the pin of the time it fires for, due with the firing. A time of the instant the timer fired for already is not
     /// armed again (§13 rule 4, §22.1.7), whichever value rounds to its tick, so no microstep repeats for it.
     pub fn rearm(&mut self, at: f64, clock: TimerClock, timed: bool) {
-        if timed && clock.is_now(at) && clock.is_now(clock.reached) {
+        // a timer that fired early, before its own time (`TimerClock::delay`), is not armed for that time again
+        let fired_early = clock.alone && clock.reached == at && at >= clock.now;
+        if timed && (fired_early || clock.is_now(at) && clock.is_now(clock.reached)) {
             return;
         }
         let after = self.arming_delay(at, clock, timed);

@@ -816,6 +816,7 @@ impl DigitalPlan {
             instances.iter().map(|i| ShapeInput { path: &i.path, shape: i.handle.shape(), pins: &i.pins }).collect();
         let readings = Self::read_shapes(&inputs)?;
         let analog = readings.iter().any(|reading| !reading.pins.continuous.is_empty());
+        let resolution = TickResolution { discrete_alone: !analog, ..resolution };
         let analysis = Self::analyze_readings(&nets, &inputs, &readings, resolution)?;
         let fused = FusedTable::bind(&nets, &instances, &readings, units)?;
         let dag = Dag::build(analysis.functions(), &nets)?;

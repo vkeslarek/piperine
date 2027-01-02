@@ -120,6 +120,10 @@ impl ProtocolOptions {
     /// under half a tick, so a step never ends a tick or more past the proposal (nor past the `CAP` bound the proposal
     /// honors).
     pub fn floor_tick(&self, t: f64) -> Tick {
+        // the discrete side alone bounds no step by a proposal: a time given is the tick nearest it
+        if !self.analog {
+            return Seconds(t).nearest_tick(self.seconds_per_tick);
+        }
         let ticks = self.count(t);
         (ticks + (1e-9 + ticks.abs() * 1e-13).min(0.5)).floor() as Tick
     }
@@ -325,8 +329,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         self.delivery.buffered()
     }
 
-    /// Rounds a time in seconds to the nearest protocol tick.
+    /// Rounds a time in seconds to the nearest protocol tick: for a design the discrete side holds alone, by the rule of
+    /// its clock (`Seconds::nearest_tick`).
     pub(super) fn tick(&self, t: f64) -> Tick {
+        if !self.options.analog {
+            return Seconds(t).nearest_tick(self.options.seconds_per_tick);
+        }
         self.options.count(t).round() as Tick
     }
 
