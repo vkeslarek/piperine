@@ -23,6 +23,23 @@ Base `release-051/join` (bb6786ca5), feature `live-defaults-join` (0005caec7), m
   by its variant, or that is an initial key, fixes the variant of what it reads, not the whole param.
 - GAPS L126 is not closed (R7 keeps it). ROADMAP item 7 said it was.
 
+## Choices with two readings
+
+- A default of a param that is structural only by its variant fixes only the variant of what it reads (one rule with every
+  other position). The other reading, that it fixes the whole param, refuses more writes.
+- A param read by the default of an initial key is an initial key too, so it stays writable during a run. The other reading
+  keeps it live, which would need the start of the run to move (the rider).
+
+## Measured (development build, loaded machine, 0.5.1 against the join)
+
+| Design | 0.5.1 | join |
+| ------ | ----- | ---- |
+| `check`, a placement writing 40 000 params | 4.8 to 9.2 s | 4.9 to 8.6 s |
+| `check`, 40 000 defaults that read nothing | 3.6 to 5.8 s | 3.9 to 6.6 s |
+| `check`, a chain of 10 000 defaults | 1.1 s | 1.4 s (8.1 s before the scope's params were shared) |
+| `run`, a chain of 2 000 defaults, cold | 9 s, 279 kB of Rust | 22 s, 629 kB: one derive function per default |
+| `run`, `Bsim4`, `Bjt` and `Diode`, cold | same generated size and result | |
+
 ## Proposal for L126 (an amendment of §8.2.8, not built; the user's to approve)
 
 **Rule.** A value of a placement block, or a default, that reads a public param of a placed instance is *derived* from that
