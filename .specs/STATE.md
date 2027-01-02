@@ -2354,6 +2354,21 @@ Rules:
 **Scope:** `CHANGELOG.md`, `.github/workflows/release.yml`, `.github/workflows/docs.yml`.
 **Status:** the user's word of the release and of release notes on every version, past and future.
 
+### MD-105: 0.5.2 releases the repairs of silent answers alone
+
+Release 0.5.2 (2027-01-02).
+
+Rules:
+
+1. A design with no check at all has no yield and no verdict of a batch (`P0010`). A draw that reaches none of the checks of
+   its design passes, and the count of such draws is told wherever the yield is.
+2. The channel law of `Vdmos` stays ngspice's; where an accepted solution has no physical meaning under it the model warns
+   once an instance, in MSL, with no rule of the solver.
+
+**Scope:** `docs/spec/part_viii_host.md` §23, `std/spice/mosfet/vdmos.msl`, `CHANGELOG.md`.
+**Status:** the user's word for the release and for the warning; rule 1 ruled by the orchestrator under the user's delegation,
+for the user's review.
+
 ## Handoff Snapshot
 
 ### Feature - `interpreter-removal` (2026-12-10)

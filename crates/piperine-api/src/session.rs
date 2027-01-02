@@ -783,18 +783,18 @@ impl Session {
     }
 
     /// The session as it was before the run whose circuit is `run`'s, which a cancel ended inside its operating point
-    /// ([`Session::unbegun`]). The run is gone before the new circuit is bound, for an extern library may hold what a circuit
+    /// ([`Session::ready_as_never_run`]). The run is gone before the new circuit is bound, for an extern library may hold what a circuit
     /// runs with.
     pub(crate) fn never_ran(&mut self, run: LiveRun) -> Result<(), Failure> {
         let written = Session::written_nets(run.transient.circuit());
         drop(run);
-        self.unbegun(written)
+        self.ready_as_never_run(written)
     }
 
     /// The session as it was before a run a cancel ended with nothing to keep, whose circuit had the host's writes on the nets
     /// `written`: nothing of it happened. The design is bound again, for the solve was left half done, and everything the
     /// host said is kept: the next call begins again.
-    fn unbegun(&mut self, written: Vec<(String, Vec<u8>)>) -> Result<(), Failure> {
+    fn ready_as_never_run(&mut self, written: Vec<(String, Vec<u8>)>) -> Result<(), Failure> {
         let (decision, report) = Session::fusion_of(&self.design, &self.spec);
         self.circuit = Some(self.bound_again(written, decision.choice(&self.spec.options))?);
         self.outcome.fusion = report;
@@ -1251,7 +1251,7 @@ impl Session {
             }
             Err(Failure::Cancelled) => {
                 self.rows = Table::default();
-                self.unbegun(written).map_err(|failure| self.failed(failure))?;
+                self.ready_as_never_run(written).map_err(|failure| self.failed(failure))?;
                 Ok(true)
             }
             Err(failure) => Err(self.failed(failure)),

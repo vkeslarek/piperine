@@ -2,27 +2,48 @@
 
 What each version of Piperine means for the people who use it, newest first. Open problems are listed in `GAPS.md`.
 
-## 0.5.2 — unreleased
+## 0.5.2 — 2027-01-02
+
+A repair release: yields, searches, Fourier analyses and power MOSFETs no longer give a wrong answer without saying so.
+Four requests that were accepted are now refused by name; each says what to write instead.
+
+### Changed
+- A Monte Carlo run, or a `piperine test` of a batch, of a design with no check at all is refused. Add a `require`,
+  `target` or `fatal` to the design, or name `constraints`.
+- A Monte Carlo spread given as `rel` around a value of 0 is refused. Give `sigma`, or `lo` and `hi` of a uniform.
+- `fourier` of a `pss` run with a frequency that is no whole multiple of the orbit's is refused. Give the orbit's
+  frequency, which the refusal states, or a multiple of it.
+- A param named twice in `gradients` (or the `wrt` of `sens`) is refused. Name each param once.
 
 ### Fixed
+- A Monte Carlo run of a design with no check said a yield of 100 % and passed, and a `rel` spread around 0 drew 0 every
+  time and said the same. Draws that reach none of a design's checks still count as passing, and the yield line, `test`,
+  a warning and `draws_with_no_check` now say how many they were.
+- `fourier` of a `pss` run beside the orbit's frequency printed the harmonics of a cut signal (a THD of 21.8 % where it
+  is 12.9 %).
 - `method = "gradient"` that starts where the objective has no slope, as on a least of the margin it maximizes, says
   `flat` instead of `converged`.
-- A Monte Carlo run or a judged sweep of a design with no check at all (no `require`, `target` or `fatal`, and no
-  `constraints`) no longer says a yield of 100 % and passes: it is refused. Draws that reach none of a design's checks
-  still count as passing, and the yield line, `test`, a warning and `draws_with_no_check` say how many they were.
-- A cancelled `op` no longer leaves its session failed: after a reset it runs, as a cancelled transient resumes.
-- A param named twice in `gradients` (or the `wrt` of `sens`) is refused; it gave two columns of one name.
-- `piperine info` no longer pads a column to a `where` of thousands of characters, which made the table unreadable.
-- A Monte Carlo spread given as `rel` around a param whose value is 0 drew 0 every time and said a yield of 100 %: it
-  is refused, and `sigma` says a spread there.
-- `fourier` of a `pss` run with a frequency that is no whole multiple of the orbit's printed the harmonics of a cut
-  signal (a THD of 21.8 % where it is 12.9 %): it is refused, with the orbit's frequency.
-
-- A power MOSFET (`Vdmos`) with a large `lambda` can settle where its channel law has no meaning (far in reverse,
-  with a current that circulates), as the same law in ngspice can: the run now warns, naming the instance, `lambda` and
-  the voltage.
+- A power MOSFET (`Vdmos`) with a large `lambda` can settle where its channel law has no meaning (far in reverse, with a
+  current that circulates), as the same law in ngspice can: the run now warns, naming the instance, `lambda` and the
+  voltage.
+- A cancelled `op` left its session failed: after a reset it now runs, as a cancelled transient resumes.
 - A gradient was lost (`E0808`) after an ordinary crossing when the run located it very near its level, as with some
   switching edges of a BSIM4 output: the derivative is given.
+- `piperine info` no longer pads a column to a `where` of thousands of characters, which made the table unreadable.
+
+### Specification
+- `fourier` on a `pss` run takes a fundamental that is a whole multiple of the orbit's frequency (§23).
+- A param named twice in `gradients` or `wrt` is refused (§23).
+- A design with no check has no yield; draws that reach no check pass and are counted; `rel` around 0 is refused (§23.1
+  rule 5).
+- A gradient search that starts with no slope ends `flat` (§23.2 rule 9).
+- What the first row of a held node shows (§16, H1).
+
+### Known limits
+- A build with many gradient params takes a lot of memory: a BSIM4 design takes about 1.4 GB with 45 and over 4 GB with
+  90. Ask for the params you need.
+- `Option<f64>` params, `vth0`, `toxe` and `u0` of a BSIM4 among them, have no gradient.
+- The limits of 0.5.1 below still hold, except that `Vdmos` now warns.
 
 ## 0.5.1 — 2027-01-02
 
