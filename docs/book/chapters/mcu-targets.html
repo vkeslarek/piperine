@@ -5,7 +5,7 @@
 <div class="callout goal">
   <p class="callout-label">Goal</p>
   <p><strong>You can already</strong> write a firmware against capabilities and bind it to a chip in a target of a few lines (<a class="ch" href="#mcu-first">chapter 29</a>), regulate a converter with it (<a class="ch" href="#mcu-measure">chapter 30</a>), and say what the simulated clock claims (<a class="ch" href="#mcu-time">chapter 32</a>).</p>
-  <p><strong>By the end of this chapter</strong> you have given the regulator a second target, for the description of a real module, without touching the firmware. You have seen what the build refuses and what the run refuses when the wiring, the board or the chip does not fit, each by its own message, and you have read from one run which number of that module you must measure on the bench before you trust the loop.</p>
+  <p><strong>By the end of this chapter</strong> you have described a second chip in a few lines of data and given the regulator a target for it. You have seen what the build refuses and what the run refuses when the wiring, the board or the chip does not fit, each by its own message. You have found the one place where the firmware knew its first chip after all, and you have read from the runs which number of a chip you must measure on the bench before you trust the loop.</p>
   <p><strong>It prepares</strong> the step this book cannot take for you: the build for the chip itself. It also closes the part. <a class="ch" href="#types-depth">Chapter 34</a> goes back to the language.</p>
 </div>
 
@@ -22,44 +22,53 @@
 <pre data-lang="text" data-expected="shown">supply/
 ├── Piperine.toml
 ├── benches/chip.msl             the board with the generic chip
-├── benches/wroom.msl            the board with the module
+├── benches/wren.msl             the board with the second chip
 └── firmware/
     ├── Cargo.toml
     ├── regulator-firmware/      the firmware: the same for every target
     ├── regulator-sim/           a target: the generic chip, simulated
-    └── regulator-wroom/         a target: the module, simulated</pre>
+    └── regulator-wren/          a target: the second chip, simulated</pre>
 
 <p>A target for the chip itself is one more directory of the same kind: a program of a few lines, whose <code>main</code> takes the chip from its support crate and calls <code>Regulator::run</code> with a wiring. It is built with the chip's own toolchain, which is why it lives apart from the workspace: building for the simulator must never ask for the chip's tools. This chapter stays on the simulator's side of that line, where every block can run on your computer.</p>
 
-<h3>A real module, as data</h3>
+<h3>A second chip, as data</h3>
 
-<p>The module is an ESP32-WROOM-32E. Its description is in the crate <code>piperine-embedded-esp32</code>, which is constant data and builds anywhere. The target names it, and chooses pins that the module really has:</p>
+<p>The second chip is the Wren W24. Nobody sells it: it is made up for this chapter, as the generic chip is, and it is small where the generic chip is generous. It has 24 pins. Six of them, pins 0 to 5, can be inputs of its converter, which has 10 bits. It has no DAC. Its timers count at 48&nbsp;MHz, where the generic chip's count at 100. Its memory is 32&nbsp;kB of flash and 4&nbsp;kB of RAM, with 1&nbsp;kB for the stack.</p>
 
-<pre data-lang="rust" data-mcu-run="built">//! The simulator's target for the module: the regulator on an ESP32-WROOM-32E.
+<p>Piperine ships the description of no part. A chip is described where it is used, from its datasheet, and the description is constant data that builds anywhere. Here it is in the target, with pins that the Wren really has:</p>
 
-use piperine_embedded::ChipDescription;
-use piperine_embedded_esp32::description::ESP32_WROOM_32E;
+<pre data-lang="rust" data-mcu-run="built">//! The simulator's target for the second chip: the regulator on a Wren W24.
+
+use piperine_embedded::description::{AdcLimits, ChipLimits, ClockRates};
+use piperine_embedded::{ChipDescription, Hertz};
 use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::piperine_abi::raw::RawLibrary;
 use piperine_mcu::simulated::Simulated;
 use regulator_firmware::{Regulator, Wiring};
 
-/// The regulator bound to the module.
-pub struct RegulatorOnModule;
+/// The regulator bound to the Wren.
+pub struct RegulatorOnWren;
 
-impl RegulatorOnModule {
-    /// The chip of this board.
-    const CHIP: ChipDescription = ESP32_WROOM_32E;
-    /// The wiring of this board: the gate on GPIO18, the divider of the output on GPIO34.
+impl RegulatorOnWren {
+    /// The chip of this board: 24 pins, six ADC inputs of 10 bits, no DAC, timers at 48 MHz, and a small memory.
+    const CHIP: ChipDescription = ChipDescription {
+        name: "Wren W24",
+        package: "W24",
+        clocks: ClockRates { timer: Hertz::mega(48), ..ChipDescription::GENERIC.clocks },
+        adc: AdcLimits { bits: 10, ..ChipDescription::GENERIC.adc },
+        limits: ChipLimits { flash_bytes: Some(32 * 1024), ram_bytes: Some(4 * 1024), stack_bytes: Some(1024) },
+        ..ChipDescription::generic(24, 6, 0)
+    };
+    /// The wiring of this board: the gate on pin 9, the divider of the output on pin 5.
     const WIRING: Wiring = Wiring {
-        gate: Self::CHIP.output_pin(18),
+        gate: Self::CHIP.output_pin(9),
         modulator: Self::CHIP.timer(0),
-        vout: Self::CHIP.adc_pin(34),
+        vout: Self::CHIP.adc_pin(5),
         tick: Self::CHIP.timer(1),
     };
 }
 
-impl SimulatedFirmware for RegulatorOnModule {
+impl SimulatedFirmware for RegulatorOnWren {
     const DESCRIPTION: &amp;'static ChipDescription = &amp;Self::CHIP;
 
     fn run(chip: Simulated) -&gt; ! {
@@ -70,27 +79,35 @@ impl SimulatedFirmware for RegulatorOnModule {
 /// The library's one entry.
 #[unsafe(no_mangle)]
 pub extern "C" fn piperine_abi_1() -&gt; *const RawLibrary {
-    Simulated::export::&lt;RegulatorOnModule&gt;()
+    Simulated::export::&lt;RegulatorOnWren&gt;()
 }</pre>
 
-<p>Beside the generic target, three things changed: the description, the two pin numbers, and nothing else. On the board the package changes to match. <code>benches/wroom.msl</code> is <code>benches/chip.msl</code> with these lines in the place of their counterparts:</p>
+<p>Read <code>CHIP</code> from its last line. <code>ChipDescription::generic(24, 6, 0)</code> is a chip of 24 pins with 6 inputs of the converter, on its first pins, and no DAC, and it has the generic chip's numbers for everything else. The fields above that line say where the Wren differs: its name and package, the clock of its timers, the bits of its converter, its memory. Beside the generic target, the description and the two pin numbers changed, and nothing else.</p>
 
-<pre data-lang="msl">use std::mcu::McuIo;
-use std::mcu::esp32::{Esp32Wroom32E, Esp32Wroom32EPins};
+<p>On the board the chip needs a package: a module with the chip's pads. <code>GenericPackage</code> is one, with 64 pads. Underneath it is <code>std::mcu::Mcu</code>, the chip with as many pads as you give it (<a class="ch" href="#mcu-first">chapter 29</a>), and a package for the Wren is a few lines over that. <code>benches/wren.msl</code> is <code>benches/chip.msl</code> with these lines in the place of their counterparts:</p>
 
-#[link("../firmware/target/debug/libregulator_wroom.so")]
+<pre data-lang="msl">use std::mcu::{Mcu, McuIo};
+
+#[link("../firmware/target/debug/libregulator_wren.so")]
 extern "cosim" module Regulator(io: McuIo) {}
 
-    signal chip: Esp32Wroom32EPins;
-    pub let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: Regulator };
-    let driver = GateDriver(chip.gpio18, hs);
-    let upper = Resistor(vout, chip.gpio34) { r: 10k };
-    let lower = Resistor(chip.gpio34, gnd) { r: 10k };</pre>
+/// The Wren W24 in its package: 24 pads, ADC input `k` on pad `k` for the first six, 10 bits against the supply, no DAC.
+module WrenW24&lt;F: Fn(McuIo)&gt;(pad: [Electrical; 24], vdd: Electrical, vss: Electrical) {
+    /// The firmware.
+    firmware: F;
+    pub let chip = Mcu(pad, [pad[0], pad[1], pad[2], pad[3], pad[4], pad[5]], [], vdd, vdd, vss) { firmware: firmware, adc_bits: 10 };
+}
 
-<p><code>Esp32Wroom32E</code> is the generic chip with this module's numbers and the names of its pins: there is a <code>gpio34</code> and no <code>gpio20</code>, as on the part. The source of <code>std::mcu::esp32</code> says, number by number, which come from the module's datasheets and which are placeholders. A run of its own goes in <code>Piperine.toml</code>:</p>
+    signal pad: [Electrical; 24];
+    pub let mcu = WrenW24(pad, v3, gnd) { firmware: Regulator };
+    let driver = GateDriver(pad[9], hs);
+    let upper = Resistor(vout, pad[5]) { r: 10k };
+    let lower = Resistor(pad[5], gnd) { r: 10k };</pre>
 
-<pre data-lang="toml">[run.wroom]
-bench = "benches/wroom.msl"
+<p><code>Mcu</code> takes the pads, then the pads that are inputs of the converter, then those that are outputs of the DAC, here none, then the converter's reference, here the supply, then supply and ground. <code>adc_bits: 10</code> is the Wren's converter. These pads have no names of their own, so the board says <code>pad[9]</code> where it said <code>chip.gpio20</code>. A run of its own goes in <code>Piperine.toml</code>:</p>
+
+<pre data-lang="toml">[run.wren]
+bench = "benches/wren.msl"
 top = "Board"
 analysis = "transient"
 stop = 200e-6
@@ -100,29 +117,29 @@ print_step = 50e-6</pre>
 
 <h3>What if the wiring is wrong?</h3>
 
-<p>Before the run, make a mistake on purpose. GPIO18 is a fine output and no input of the converter. Ask for it as one:</p>
+<p>Before the run, make a mistake on purpose. Pin 9 is a fine output and no input of the converter. Ask for it as one:</p>
 
-<pre data-lang="rust" data-mcu-run="built">        vout: Self::CHIP.adc_pin(18),</pre>
+<pre data-lang="rust" data-mcu-run="built">        vout: Self::CHIP.adc_pin(9),</pre>
 
-<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml -p regulator-wroom 2&gt;&amp;1 | head -5</pre>
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml -p regulator-wren 2&gt;&amp;1 | head -5</pre>
 
-<pre data-lang="text" data-mcu-output="wrong-pin">error[E0080]: evaluation panicked: pin 18 cannot be an ADC input
-   --&gt; regulator-wroom/src/lib.rs:20:15
+<pre data-lang="text" data-mcu-output="wrong-pin">error[E0080]: evaluation panicked: pin 9 cannot be an ADC input
+   --&gt; regulator-wren/src/lib.rs:27:15
     |
- 20 |         vout: Self::CHIP.adc_pin(18),
-    |               ^^^^^^^^^^^^^^^^^^^^^^ evaluation of `RegulatorOnModule::WIRING` failed inside this call</pre>
+ 27 |         vout: Self::CHIP.adc_pin(9),
+    |               ^^^^^^^^^^^^^^^^^^^^^ evaluation of `RegulatorOnWren::WIRING` failed inside this call</pre>
 
-<p>The build stops, at the line, with the reason. <code>WIRING</code> is a constant, <code>adc_pin</code> is evaluated by the compiler against the description, and a pin that cannot do the job is an error before any program exists. No run is needed to find it, and no board. Put 34 back.</p>
+<p>The build stops, at the line, with the reason. <code>WIRING</code> is a constant, <code>adc_pin</code> is evaluated by the compiler against the description, and a pin that cannot do the job is an error before any program exists. No run is needed to find it, and no board. Put 5 back.</p>
 
 <h3>What if the board has another chip?</h3>
 
-<p>The second mistake is one of the board. Link the module's firmware into the bench of the generic chip, by writing <code>libregulator_wroom.so</code> in the link of <code>benches/chip.msl</code>:</p>
+<p>The second mistake is one of the board. Link the Wren's firmware into the bench of the generic chip, by writing <code>libregulator_wren.so</code> in the link of <code>benches/chip.msl</code>:</p>
 
 <pre data-lang="sh">piperine run chip 2&gt;&amp;1 | grep -o "error: .*"</pre>
 
-<pre data-lang="text" data-mcu-output="mismatch">error: the transient analysis failed: Digital: fault 4 in `Board.low.mcu.chip.core` at tick 0: the chip is not the one the firmware was built for: `pads` is 64 in the design and 40 in the description of `ESP32-WROOM-32E`</pre>
+<pre data-lang="text" data-mcu-output="mismatch">error: the transient analysis failed: fault 4 in `Board.low.mcu.chip.core` at tick 0: the chip is not the one the firmware was built for: `pads` is 64 in the design and 24 in the description of `Wren W24`</pre>
 
-<p>This is the comparison <a class="ch" href="#mcu-first">chapter 29</a> promised: the firmware carries the description it was built for, the package on the board has its own, and the run is refused on the first difference, by name. A firmware built for one chip cannot run unnoticed on the board of another. Put the link back.</p>
+<p>This is the comparison <a class="ch" href="#mcu-first">chapter 29</a> promised: the firmware carries the description it was built for, the package on the board has its own numbers, and the run is refused on the first difference, by name. A firmware built for one chip cannot run unnoticed on the board of another. Put the link back.</p>
 
 <h3>What if a chip lacks something?</h3>
 
@@ -205,78 +222,160 @@ note: required by a bound in `Regulator::run`
 
 <p>And when a chip has something the capabilities do not cover, the door is not closed. <code>chip.native()</code> gives the firmware the chip's own library, for the one line that needs it. That line then builds for that chip only, and the simulator cannot follow it, so keep such lines few and in one place.</p>
 
-<h3>Does the loop hold on the module?</h3>
+<h3>Does the loop hold on the Wren?</h3>
 
 <p>Now the run, with the wiring right:</p>
 
 <pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml
-piperine run wroom</pre>
+piperine run wren</pre>
 
-<pre data-lang="text" data-mcu-output="wroom">run wroom: transient, top Board
-@1.990000e-4 Board.high checks kind="target" name="tracking" margin=-2.301988e-1
-@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=-6.455555e-1
-@1.990000e-4 Board.high checks kind="target" name="inrush" margin=-7.985224e-1
-@1.990000e-4 Board.high checks kind="target" name="settled" margin=-3.670320e1
-@1.990000e-4 Board.low checks kind="target" name="tracking" margin=6.623512e-2
-@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=-1.661722e-1
-@1.990000e-4 Board.low checks kind="target" name="inrush" margin=-1.933254e-1
-@1.990000e-4 Board.low checks kind="target" name="settled" margin=-1.263844e1
+<pre data-lang="text" data-mcu-output="wren">run wren: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=-1.006511e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=1.880128e-1
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=6.026241e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=-1.491999e1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=-7.333063e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=3.270701e-1
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=6.999287e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=-2.938934e1
 
 time         Board.low.vout  Board.high.vout
 0.000000e0   4.304337e-7     7.388041e-7
-5.000000e-5  1.851752e0      2.280478e0
-1.000000e-4  3.355370e0      4.536593e0
-1.500000e-4  3.393988e0      4.713253e0
-2.000000e-4  2.814099e0      4.897781e0</pre>
+5.000000e-5  1.156427e0      1.675361e0
+1.000000e-4  1.661555e0      2.204533e0
+1.500000e-4  2.017723e0      2.550959e0
+2.000000e-4  2.295724e0      2.771550e0</pre>
 
-<p>Seven margins are negative. You have seen this picture twice, in <a class="ch" href="#mcu-measure">chapter 30</a> and in <a class="ch" href="#mcu-time">chapter 32</a>, and both times the cause was a pass longer than a period. It is the cause here too, and it is important to read it correctly. The description of this module has no measured costs: its cost table is the same round microsecond per call that the generic chip had. So this run does <em>not</em> say that the module is too slow for the loop. It says that <em>if</em> a write of the duty takes a microsecond there, the loop will not hold, and that nothing on your computer can settle the "if".</p>
+<p>Four margins are negative, and the table says why: at 200&nbsp;µs the outputs are at 2.30&nbsp;V and 2.77&nbsp;V, still on their way to 3.3&nbsp;V. This loop is not wild. It is slow. Two things differ from the generic target that could do that, and the first you have met.</p>
 
-<p>That is the number to bring back from the bench: the time of one pass of this loop on the module, measured with a pin and an oscilloscope. Everything else the run needed was already in the description. The module clocks its timers at 80&nbsp;MHz, so a period has 160 counts where the generic chip had 200, and <a class="ch" href="#mcu-measure">chapter 30</a> showed how little the counts matter.</p>
+<p>The description of the Wren has no measured costs. <code>generic</code> gave it the cost table of a chip nobody measured, a round microsecond per call, and <a class="ch" href="#mcu-measure">chapter 30</a> and <a class="ch" href="#mcu-time">chapter 32</a> showed what a pass longer than a period does. So this run does <em>not</em> say that the Wren is too slow for the loop. It says that <em>if</em> a write of the duty takes a microsecond there, the loop will not hold, and that nothing on your computer can settle the "if".</p>
 
-<p>One more table comes with the description of a real part. The module has memory limits, so the table of <a class="ch" href="#mcu-time">chapter 32</a> has its last two columns:</p>
+<p>Play the bench's answer through before you have it. Suppose the measurement says a call takes 100&nbsp;ns, the number <a class="ch" href="#mcu-measure">chapter 30</a> gave the generic chip. That is one more field of <code>CHIP</code>, above its last line, with <code>CostTable</code> added to the names of the <code>use</code>:</p>
 
-<pre data-lang="sh">piperine run wroom --stream limits --records run.jsonl
-piperine-mcu limits run.jsonl</pre>
+<pre data-lang="rust" data-mcu-run="built">        costs: CostTable::uniform(100),</pre>
 
-<pre data-lang="text" data-mcu-output="limits">Estimates from the host's build of the firmware, not measurements of the chip. Bytes.
-instance             memory           host   estimate      limit      margin  state
-Board.high.mcu.chip.core flash           15730          -    4194304     4178574  not calibrated (debug)
-Board.high.mcu.chip.core static ram          0          -     532480      532480  not calibrated (debug)
-Board.high.mcu.chip.core heap                0          -     532480      532480  not measured (debug)
-Board.high.mcu.chip.core stack            1232          -          -           -  not calibrated (debug)
-Board.low.mcu.chip.core flash           15730          -    4194304     4178574  not calibrated (debug)
-Board.low.mcu.chip.core static ram          0          -     532480      532480  not calibrated (debug)
-Board.low.mcu.chip.core heap                0          -     532480      532480  not measured (debug)
-Board.low.mcu.chip.core stack            1232          -          -           -  not calibrated (debug)</pre>
+<pre data-lang="text" data-mcu-output="whatif">run wren: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=3.786280e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=6.824380e-2
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=5.671352e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=-2.614729e0
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=-2.750302e-2
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=1.368342e-1
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=6.078625e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=-9.773445e0
 
-<p>4&nbsp;MB of flash and 520&nbsp;kB of RAM, against a firmware of 16&nbsp;kB on your computer. The first line of the table still holds: these are estimates from the host's build. For this firmware no estimate needs to be good.</p>
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  1.680003e0      2.140664e0
+1.000000e-4  2.315486e0      2.772088e0
+1.500000e-4  2.706704e0      3.065189e0
+2.000000e-4  2.944756e0      3.174950e0</pre>
+
+<p>Better, and not good. Three margins are still negative and the outputs are still late, where the generic chip passed all eight with these costs. What is left is the chip itself.</p>
+
+<h3>What did the firmware know after all?</h3>
+
+<p>Two numbers of the Wren reach the loop. Its timers give a period of 96 counts where the generic chip gave 200, and its converter gives codes of 10 bits. The firmware asks the chip for both, with <code>gate.max_duty_cycle()</code> and <code>sense.max_code()</code>, and never writes 200 or 4095. But read the gains in <code>control.rs</code> again: <em>duty per code of error</em>. They were worked out in <a class="ch" href="#mcu-measure">chapter 30</a> for codes of 12 bits. A code of the Wren is four times as coarse. The same error in volts is a quarter of the codes, and the loop has a quarter of its gain.</p>
+
+<p>No type could have said so. The signature was honest: the firmware runs on any chip with a PWM, a converter and a timer. Whether it <em>regulates</em> there is a question for a run, and the run answered it. The repair is to give the loop the codes it was tuned on, whatever the width of the converter. In <code>regulator-firmware</code>, three lines of <code>run</code> say it, two in the place of the line of <code>goal</code> and one in the loop:</p>
+
+<pre data-lang="rust" data-mcu-run="built">        let scale = 4096 / (sense.max_code() + 1);
+        let goal = 2048;
+
+            let code = sense.read().expect("a conversion") * scale;</pre>
+
+<p>On 12 bits <code>scale</code> is 1, and on the Wren it is 4. A converter wider than 12 bits would need a division in its place. Build, and run the board of the Wren:</p>
+
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml
+piperine run wren</pre>
+
+<pre data-lang="text" data-mcu-output="fixed">run wren: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=5.745997e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=1.219373e-2
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=3.971236e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=8.006332e-1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=4.946357e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=2.850909e-2
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=3.398676e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=8.172628e-1
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  2.935195e0      3.282140e0
+1.000000e-4  3.232097e0      3.315865e0
+1.500000e-4  3.291811e0      3.296983e0
+2.000000e-4  3.301765e0      3.297475e0</pre>
+
+<p>All eight pass. <code>tracking</code>, <code>overshoot</code> and <code>inrush</code> are within 0.007 of those of the generic chip: <code>inrush</code> at the high corner is 0.397 against 0.404. Only <code>settled</code>, the one look at an output that wanders, differs more. A period of 96 counts regulates as well as one of 200. And <code>piperine run chip</code> prints what it printed at the end of <a class="ch" href="#mcu-measure">chapter 30</a>, to the last digit: for the generic chip, the firmware did not change.</p>
+
+<p>So one firmware serves both chips, and the answer to "does the loop hold on the Wren" is one measurement away. That is the number to bring back from the bench: the time of one pass of this loop on the chip, measured with a pin and an oscilloscope. Everything else the run needed was in the description.</p>
 
 <div class="callout mistake">
   <p class="callout-label">Common mistake</p>
   <p>Reading a simulated run on a described chip as a measurement of that chip. A description is a set of numbers somebody wrote down. Where they come from a datasheet the run inherits the datasheet's truth, and where they are placeholders the run is a placeholder too. Know which is which for the numbers your result hangs on.</p>
 </div>
 
-<div class="callout try">
-  <p class="callout-label">Try it</p>
-  <p>Play the bench's answer through before you have it. Suppose the measurement says a call takes 100&nbsp;ns on the module. In <code>regulator-wroom</code>, keep the module's description and replace only its cost table, as <a class="ch" href="#mcu-measure">chapter 30</a> did for the generic chip: <code>ChipDescription { costs: CostTable::uniform(100), ..ESP32_WROOM_32E }</code>. Before you run, say which margins you expect to pass, and whether 160 counts in the place of 200 will show.</p>
-  <p>(All eight pass:</p>
-<pre data-lang="text" data-mcu-output="whatif">run wroom: transient, top Board
-@1.990000e-4 Board.high checks kind="target" name="tracking" margin=5.764217e-1
-@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=9.915837e-3
-@1.990000e-4 Board.high checks kind="target" name="inrush" margin=4.019069e-1
-@1.990000e-4 Board.high checks kind="target" name="settled" margin=9.959474e-1
-@1.990000e-4 Board.low checks kind="target" name="tracking" margin=4.953505e-1
-@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=3.187717e-2
-@1.990000e-4 Board.low checks kind="target" name="inrush" margin=3.414167e-1
-@1.990000e-4 Board.low checks kind="target" name="settled" margin=8.850385e-1
+<h3>Does it fit the Wren?</h3>
+
+<p>The Wren states its memory, so every run on it writes the records of <a class="ch" href="#mcu-time">chapter 32</a>, and the table has something to say:</p>
+
+<pre data-lang="sh">piperine run wren --stream limits --records run.jsonl
+piperine-mcu limits run.jsonl</pre>
+
+<pre data-lang="text" data-mcu-output="limits">Bytes of the host's build of the firmware, not measurements of the chip.
+instance             memory           host      limit      margin  state
+Board.high.mcu.chip.core flash           14323      32768       18445  host bytes (debug)
+Board.high.mcu.chip.core static ram          0       4096        4096  host bytes (debug)
+Board.high.mcu.chip.core heap                0       4096        4096  not measured (debug)
+Board.high.mcu.chip.core stack             912       1024         112  host bytes (debug)
+Board.low.mcu.chip.core flash           14323      32768       18445  host bytes (debug)
+Board.low.mcu.chip.core static ram          0       4096        4096  host bytes (debug)
+Board.low.mcu.chip.core heap                0       4096        4096  not measured (debug)
+Board.low.mcu.chip.core stack             912       1024         112  host bytes (debug)</pre>
+
+<p>14&nbsp;kB of a flash of 32&nbsp;kB, in the bytes of a debug build on your computer: no worry there. The stack is another matter, 912 bytes of 1024. These are your computer's bytes, with its wide pointers, and they are of one run, which need not have taken the deepest path. The table cannot say whether the Wren's kilobyte is enough. It says where to look first in the build for the chip.</p>
+
+<h3>How long does a run take?</h3>
+
+<p>The start takes 200&nbsp;µs. A load step or a fault takes milliseconds, and then the wait is a question of its own. Run both boards for 2&nbsp;ms, with the repaired firmware and the same costs:</p>
+
+<pre data-lang="sh">piperine run chip --stop 2e-3 --print-step 0.5e-3
+piperine run wren --stop 2e-3 --print-step 0.5e-3</pre>
+
+<p>On the computer that wrote this chapter the Wren's board took six tenths of the time of the generic board, for the same stage and the same firmware. The difference is the package. Every pad is a piece of circuit: a driver, an input with its thresholds, a leak, a watch on its current (<a class="ch" href="#mcu-first">chapter 29</a>). The solver carries each of them through every step, whether the board wires it or not. <code>GenericPackage</code> has 64 pads, it is on this board twice, and the stage uses two pads of each. So place a chip with the pads it has. A package written for a real part does that by itself, and for a sketch, <code>Mcu</code> with a handful of pads is quicker than the generic package.</p>
+
+<p>For a first look there is also the fast mode of <a class="ch" href="#simulation">chapter 10</a>:</p>
+
+<pre data-lang="sh">piperine run wren --stop 2e-3 --print-step 0.5e-3 --fast</pre>
+
+<pre data-lang="text" data-mcu-output="fast">run wren: transient, top Board, fast (step 2 us)
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=5.740155e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=1.301155e-2
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=4.008806e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=8.675886e-1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=4.931306e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=2.854020e-2
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=3.421283e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=6.452649e-1
 
 time         Board.low.vout  Board.high.vout
 0.000000e0   4.304337e-7     7.388041e-7
-5.000000e-5  2.941993e0      3.279577e0
-1.000000e-4  3.234811e0      3.328860e0
-1.500000e-4  3.282253e0      3.292217e0
-2.000000e-4  3.292607e0      3.289922e0</pre>
-  <p><code>tracking</code>, <code>overshoot</code> and <code>inrush</code> are within 0.002 of those the generic chip gave with the same costs: <code>inrush</code> at the high corner is 0.402 against 0.404. Only <code>settled</code>, the one look at an output that wanders, differs more. A period of 160 counts regulates as well as one of 200. The answer to "does the loop hold on the module" is therefore one measurement away, and you know which.)</p>
+5.000000e-4  3.294261e0      3.278289e0
+1.000000e-3  3.299644e0      3.292232e0
+1.500000e-3  3.304449e0      3.297432e0
+2.000000e-3  3.282512e0      3.287736e0
+fast: 5994 of 8987 steps untested (98.5 % of the time);
+      0 step bounds raised; 8987 time points closer than the step, the closest 10 ns
+warning: 5615 pulses shorter than the fast step, first at 4.1 us on Board.low.pad[5]</pre>
+
+<p>That run took seven tenths of the time of the one without <code>--fast</code>. Its table is within 14&nbsp;mV of the careful one at every row: the supply comes up and stays. The warning says what was given up, pulses narrower than the fast step, and the margins show it: <code>settled</code> at the low corner is 0.65 here and 0.82 in the careful run. A fast run answers "does it come up?". The margins of a verdict come from the run without <code>--fast</code>.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Take <code>adc_bits: 10</code> out of the package in <code>benches/wren.msl</code>, so that the board's converter has the 12 bits that <code>Mcu</code> gives when nobody says otherwise. Before you run, say what you expect: a loop with four times the gain, or something else?</p>
+  <p>(Something else:</p>
+<pre data-lang="text" data-mcu-output="bits">error: the transient analysis failed: fault 4 in `Board.low.mcu.chip.core` at tick 0: the chip is not the one the firmware was built for: `adc_bits` is 12 in the design and 10 in the description of `Wren W24`</pre>
+  <p>The firmware carries a description of 10 bits, the package now has 12, and the run is refused as it was for the pads. The check goes number by number, so a package cannot quietly disagree with the chip the firmware was built for. Put the param back.)</p>
 </div>
 
 <h3>Where this goes</h3>

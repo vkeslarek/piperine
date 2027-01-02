@@ -32,6 +32,16 @@ One line for each chapter whose text or listings changed. A chapter that is not 
 - **23, Bipolar.** The VBIC region record reads the sign of each junction voltage, so a transistor in its forward region is reported `forward biased`; the paragraph that warned about the message is rewritten. The collector is at 2.49 V in the row after 900 ns.
 - **25, MOSFETs; 28, Lines.** Last digits; a zero is no longer printed as `-0`.
 
+## Part 4, Firmware
+
+The firmware toolkit is joined, and the five chapters ran again on it. It ships no real part: the ESP32 left, and a chip other than the generic one is a description in the reader's own crate.
+
+- **29, A first firmware.** The `limits` lines left the three outputs and the paragraph that explained them is gone: the generic chip states no memory, so a run on it writes none. Three sentences that named an ESP32 module now name a second chip that chapter 33 describes, and one says that the library ships no part. The Rust host program passes `HostValue::Real(ohms)`.
+- **30, Measure and act.** The `limits` lines left two outputs, with the sentence in brackets about the stack. Last digits of the ideal run and of one row of the host table.
+- **31, Talk to other parts.** The `limits` lines left three outputs; the run with the timeout and 4.7 kΩ now equals the first run, with no exception; "a second chip" for "a real module" in the goal box; `HostValue::Real(ohms)` in the Rust host program.
+- **32, Time, tasks and faults.** **"Will it fit?" is rewritten.** There are no estimates: the thermometer's target states a memory (a new listing of five lines), the table of `piperine-mcu limits` has the columns instance, memory, host, limit, margin, state, and the text says what host bytes are and are not. New: the warning when a memory is over its limit, and `enforce_limits` in the bench. The hung firmware's message says `t = 1 ms` and no longer opens with `Digital:`. The `limits` lines left two outputs, with two sentences about them; `HostValue::Real(volts)` in the Rust host program.
+- **33, One firmware, two targets.** **Rewritten around a made-up second chip, the Wren W24** (24 pins, six converter inputs of 10 bits, no DAC, timers at 48 MHz, 32 kB of flash and 4 kB of RAM), described in the chapter's own target and packaged in its own bench over `std::mcu::Mcu`. The three refusals are the same with the Wren's numbers. **New in the argument:** the run on the Wren fails for two reasons, the costs nobody measured and the firmware's gains, which were found on 12-bit codes; a new section, "What did the firmware know after all?", repairs the firmware in three lines and shows that the generic chip's run does not move. The memory table has limits, with a tight stack. A new section, "How long does a run take?": a chip placed with the pads it has takes six tenths of the time of the 64-pad package, and the fast mode for a first look. The Try it is now the package without `adc_bits: 10`.
+
 ## Part 5 and the reference chapters
 
 - **36, Templates.** Last digits of one listing.
@@ -48,5 +58,4 @@ One line for each chapter whose text or listings changed. A chapter that is not 
 
 ## Not changed, and waiting
 
-- **29 to 33, firmware.** Nothing of these chapters runs on the program of today: they wait for the firmware toolkit. Chapter 33, and one sentence of chapter 29, still describe an ESP32 module; they are to be rewritten around an invented chip when the toolkit exists without it.
-- **Host boxes (Python and Rust) of every chapter.** Not run again: no host library of this program was built. Where the command prints the same quantity, the box was checked against it. The step counts of chapter 10's box (`rejected`, `instants`) could not be checked.
+- **Host boxes (Python and Rust) of every chapter.** Not run again: no host library of this program was built. Where the command prints the same quantity, the box was checked against it. The step counts of chapter 10's box (`rejected`, `instants`) could not be checked. The Rust boxes of chapters 29 to 32 ran again with the toolkit and print what the chapters hold; their Python twins did not run.

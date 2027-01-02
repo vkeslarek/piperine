@@ -1,53 +1,86 @@
 # mcu-targets (chapter 33, "One firmware, two targets"): notes for the tests
 
-Base: `content.html` of `origin/mcu/join` (b63ed4b70), its chapter 44, with `tests/book/mcu_targets.rs`. **Rewritten.**
-The old chapter was the example `examples/bench_supply` (a synchronous buck of its own at 200 kHz, its `VoltageLoop`,
-the sensor and a serial report) and a chip half that had never been built. The new one gives the regulator of chapter 30
-a second target and shows only what ran. Every output ran with the firmware kit (b63ed4b70); sources in
-`/var/tmp/book-part4-work/src33/`, laid out by `mk33.py`, run by `runs33.sh`. **All outputs must run again on the final
-tree.**
+**Rewritten on 2027-01-02** around a second made-up chip, the Wren W24, because the toolkit ships no part: no ESP32
+crate, package or description (`.specs/features/mcu-toolkit/join.md`). The chapter's frame is the approved one (one
+firmware crate, a target per chip, the three refusals, "does the loop hold", the memory table); what is new is said
+under "What is new". Kept word for word: the opening paragraph, the section "What does the firmware know of its chip?"
+but for two lines of the file tree, the section "What if a chip lacks something?", the box "Common mistake" and "Where
+this goes".
 
-## Decision to review (the coordinator's, then the user's)
-The chip half is off the page: no `esp32/src/main.rs`, no `cargo +esp build`, no `espflash`, no `piperine-mcu size`, no
-conformance suite, no list "What this part does not claim". Reasons: nothing of it can run here, the rules allow no
-block that did not run and no talk about the state of the project, and the support for the ESP32 waits for the user.
-One paragraph says what a target for the chip is and why it lives outside the workspace. When the chip half has run
-on a board, it is a section to add after "A real module, as data". The example `examples/bench_supply` is no longer
-shown by any chapter: its listings were `data-held` to its files, and `tests/book/mcu_targets.rs` holds them.
-The part's lead in `parts.html` now ends "one firmware bound to two chips".
+## The chip
+Made up in name and numbers; it is no maker's part and copies none. 24 pins; ADC inputs on pins 0 to 5, 10 bits
+against the supply; no DAC; timers at 48 MHz (a 500 kHz period has 96 counts, the generic chip's 200); 32 kB of flash,
+4 kB of RAM, 1 kB of stack. Its description is a constant of the reader's own target crate,
+`ChipDescription { name, package, clocks, adc, limits, ..ChipDescription::generic(24, 6, 0) }`; its package is a module
+of the reader's own bench, `WrenW24`, over `std::mcu::Mcu` with 24 pads, six ADC pads, no DAC pad and `adc_bits: 10`.
+The board wires the gate to `pad[9]` and the divider to `pad[5]`.
 
-## Blocks (18 `pre`), in order
-1. One line of `regulator-firmware` (the signature of `run`; it is in chapter 30's listing). 2. The file tree (`shown`).
-3. **New** target `regulator-wroom` (depends on `piperine-embedded-esp32` without its feature `chip`). Built.
-4. The lines of `benches/wroom.msl` that differ from `benches/chip.msl` (the file that ran is `src33/wroom.msl`). Runs.
-5. `[run.wroom]`. 6. The wrong line (`adc_pin(18)`), 7. command, 8. output `wrong-pin`: the first five lines of rustc's
-   `error[E0080]: evaluation panicked: pin 18 cannot be an ADC input`.
-9. command, 10. output `mismatch`: `... the chip is not the one the firmware was built for: `pads` is 64 in the design
-   and 40 in the description of `ESP32-WROOM-32E`` (the bench of the generic chip linked to `libregulator_wroom.so`).
-11. **New** `bare-target` (`data-mcu-run="refused"`: it must not build), 12. command, 13. output `bare`: the first 19
-   lines of rustc's `error[E0277]: the trait bound `Bare: ProvidesPwm` is not satisfied`. The old page's E0277 block
-   was drawn by hand; this one is rustc's text, whose wording follows the compiler's version (1.100 here).
-14. command, 15. output `wroom`: seven margins negative (`low.tracking` 6.623512e-2 the only positive).
-16. commands, 17. output `limits`: flash limit 4194304, RAM 532480 for both chips, host flash 15730, stack 1232 here.
-18. Try it: output `whatif` (the module's description with `costs: CostTable::uniform(100)`): eight margins positive
-   (high: 5.764217e-1, 9.915837e-3, 4.019069e-1, 9.959474e-1; low: 4.953505e-1, 3.187717e-2, 3.414167e-1, 8.850385e-1).
+## What ran, and where its files are
+Tree: branch `book-excellence/mcu`, the merge 06d8df7e2 of the new Book (5158187d8) with `origin/v060/mcu-toolkit`
+(fab468b3b); `piperine` and `piperine-mcu` of that tree, debug build. Files: `tests/book/fixtures/mcu/ws` (see the
+notes of chapter 29 for how to build it and for the link `<board>/firmware/target`). Every output block is the
+standard output of its command, byte for byte, unless the table says otherwise.
 
-No host box: the chapter's work is builds and their messages, and no step of it is a loop that a program should drive.
+| Block (26 `pre`) | File that ran | Command |
+| --- | --- | --- |
+| 1 the signature of `run` | `ws/regulator-firmware/src/lib.rs`, line 31 | built |
+| 2 the file tree | `shown` | |
+| 3 the target `regulator-wren` | `ws/regulator-wren/src/lib.rs`, the whole file | built |
+| 4 the lines of `benches/wren.msl` | `ws/supply/benches/wren.msl`: its `use`, link, declaration, the module `WrenW24`, and the five lines of `Board` that differ from `benches/chip.msl` | runs |
+| 5 `[run.wren]` | `ws/supply/Piperine.toml` | |
+| 6-8 `wrong-pin` | `ws/regulator-wren/src/lib.rs` with `adc_pin(9)` on line 27 (put there, built, put back) | `cargo build -p regulator-wren 2>&1 \| head -5` without its `Compiling` lines |
+| 9-10 `mismatch` | `ws/sup-mismatch` (`benches/chip.msl` linked to `libregulator_wren.so`) | `piperine run chip 2>&1 \| grep -o "error: .*"` |
+| 11-13 `bare` | `ws/bare-target/src/lib.rs` (`data-mcu-run="refused"`: it must not build) | `cargo build -p bare-target 2>&1 \| head -19` without `Compiling` lines; rustc 1.100's text, unchanged |
+| 14-15 `wren` | `ws/supply`, `regulator-wren` with `regulator-firmware` as chapter 30 leaves it | `piperine run wren` |
+| 16-17 `whatif` | `ws/sup-whatif` (`whatif-wren`: the target with `costs: CostTable::uniform(100)`) | `piperine run wren` |
+| 18 the three lines of the firmware | `ws/s5-firmware/src/lib.rs` (`regulator-firmware` with them) | built |
+| 19-20 `fixed` | `ws/sup-s5-whatif` (`s5-whatif`: `whatif-wren` on `s5-firmware`) | `piperine run wren` |
+| 21-22 `limits` | `ws/sup-s5-whatif` | `piperine run wren --stream limits --records run.jsonl`, `piperine-mcu limits run.jsonl` |
+| 26 `bits` (Try it) | `ws/sup-bits` (`benches/wren.msl` without `adc_bits: 10`) | `piperine run wren 2>&1 \| grep -o "error: .*"` |
+| 23 the two long runs | `ws/sup-s5-sim`, `ws/sup-s5-whatif` | `piperine run chip --stop 2e-3 --print-step 0.5e-3`, `piperine run wren ...` |
+| 24-25 `fast` | `ws/sup-s5-whatif` | `piperine run wren --stop 2e-3 --print-step 0.5e-3 --fast`: the standard output, then the three lines of the standard error |
 
-The two rustc boxes were built in crates laid out as the page says: `wrong-pin` by putting `adc_pin(18)` into
-`regulator-wroom/src/lib.rs` itself (line 20), `bare` in `bare-target/src/lib.rs`, whose file is the page's listing; the
-lines of `regulator-firmware/src/lib.rs` it quotes (29 to 31) are those of chapter 30's listing.
+What the outputs say, for a test to hold:
+- `wren`: four margins negative (`tracking` and `settled` of both corners; `high.settled` -1.491999e1).
+- `whatif`: three negative (`high.settled` -2.614729e0, `low.tracking` -2.750302e-2, `low.settled` -9.773445e0).
+- `fixed`: eight positive (high: 5.745997e-1, 1.219373e-2, 3.971236e-1, 8.006332e-1; low: 4.946357e-1, 2.850909e-2,
+  3.398676e-1, 8.172628e-1).
+- "`piperine run chip` prints what it printed at the end of chapter 30, to the last digit": `ws/sup-s5-sim`
+  (`regulator-sim` on `s5-firmware`) printed the block `chip-final` of chapter 30 byte for byte.
+- `limits`: the host bytes (14323 flash, 912 stack here) are of this machine's compiler; a test must mask them. The
+  prose quotes them ("14 kB", "912 bytes of 1024").
 
-## What the text does not settle (open in the specification of mcu/join)
-- **The ESP32.** The page uses the module's description and package as data and says that its cost table is the
-  placeholder; it draws no conclusion about the module ("this run does not say that the module is too slow"). The
-  description's provisional numbers (clocks, converter timing, costs, the ADC's reference) are the library's.
-- **The description check** (`E0373`, mcu-cosim EXT-05; review rows 4 and 6 open): shown by its message. The message
-  carries no code.
-- **`chip.native()`**: named, not run.
-- **Wiring checked at build** (`adc_pin` and its kin as `const fn` that panic): the program's behaviour, shown by a build.
+## What is new, for the owner's reading
+- The second chip is the Wren W24, described in the chapter's own target and packaged in its own bench; the text says
+  that Piperine ships the description of no part.
+- The run on the Wren fails for two reasons, and the chapter takes them one at a time: the cost table nobody measured
+  (as before), and **the firmware's gains, which are per code of a 12-bit converter**. The second is a real finding of
+  the run, not a planned lesson: the regulator of chapter 30 loses three quarters of its gain on 10 bits. The chapter
+  repairs it in three lines of `regulator-firmware` (`scale`, `goal = 2048`, the code times `scale`) and shows that
+  the generic chip's run does not move. So "without touching the firmware" left the goal box. Chapter 30 is untouched:
+  its firmware is the one before the repair.
+- The line of `CostTable::uniform(100)` moved from the Try it into the chapter's path; the Try it is now the package
+  without `adc_bits: 10`, refused by the description check.
+- The memory table has real limits, with a tight stack (112 bytes of margin in host bytes).
+- A new section, "How long does a run take?" (`.specs/features/mcu-toolkit/step-cost.md`): a chip placed with the
+  pads it has, and the fast mode for a first look. Measured here, processor time of one run, debug build of `piperine`,
+  three other lanes on the machine: 2 ms of the generic board 119.9 s, of the Wren's board 70.3 s (0.59); the Wren's
+  board again 59.8 s and with `--fast` 41.0 s (0.69; an earlier pair 70.3 s and 49.4 s, 0.70); with `--fast-step 1e-6`
+  41.8 s. The page gives the proportions ("six tenths", "seven tenths") and no seconds, because a debug build's seconds
+  are not a reader's. The fast table is within 13.7 mV of the careful one at every row; `low.settled` is 6.452649e-1
+  fast and 8.172628e-1 careful.
+
+## Not run, or not claimed
+- No host box, as before: the chapter's work is builds and their messages.
+- `chip.native()`: named, not run. The target for the chip itself: one paragraph, nothing built.
+- The three lines of the repair serve converters of 12 bits or fewer; the page says a wider one needs a division.
+- The proportions of "How long does a run take?" are of one machine under load; a test should hold the fast block's
+  table and report, not a time. The step counts of the `fast:` lines (5994 of 8987) and the count of short pulses
+  (5615) are of this run.
 
 ## Findings
 - The message of the description mismatch names no diagnostic code, where the specification names `E0373`.
 - `piperine-mcu limits` prints its `instance` column unpadded when the path is longer than the header's width
   (`Board.high.mcu.chip.core flash ...`): the columns of the first rows do not line up with the header.
+- A release build of `piperine-cli` of this tree was killed three times at `MemoryMax=5G` (at `piperine-api`, then at
+  `piperine-language` with one job), so every run of the part is of the debug build.
