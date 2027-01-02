@@ -90,11 +90,11 @@ fn the_worked_examples_give_the_values_the_chapter_states() {
     assert!((density / 5.05e-19 - 1.0).abs() < 0.005 && (density.sqrt() * 1.0e9 - 0.71).abs() < 0.005, "5.05e-19 V2/Hz, 0.71 nV: {density:e}");
     assert_eq!(sources, [("diode".to_string(), "shot_noise".to_string())], "one source contributes, the diode's shot noise");
 
-    // device-authoring~8de44000 device-authoring#13: the comparator is high while plus is above minus (listings::comparator::)
+    // device-authoring~8de44000 device-authoring#15: the comparator is high while plus is above minus (listings::comparator::)
     assert_eq!(crate::listings::comparator::ComparatorRun::output(1.0, 0.5), 1, "plus above minus: high");
     assert_eq!(crate::listings::comparator::ComparatorRun::output(0.5, 1.0), 0, "plus below minus: low");
 
-    // device-authoring~51700acd device-authoring~48d693a1 device-authoring~ac56c84b device-authoring#14 device-authoring#15 device-authoring#16 device-authoring#17 device-authoring#18: the counter
+    // device-authoring~51700acd device-authoring~48d693a1 device-authoring~ac56c84b device-authoring#16 device-authoring#17 device-authoring#18 device-authoring#19 device-authoring#20: the counter
     // (listings::counter::): out starts low, toggles at 10 us with the first period of ten counts, then every six
     // counts (100 mV a count, 0.5 V: five), whether or not the solver rejects steps beside it
     for with_rejections in [false, true] {
@@ -115,7 +115,7 @@ fn the_worked_examples_give_the_values_the_chapter_states() {
 #[test]
 fn the_resistor_writes_its_current_and_its_three_partials() {
     // device-authoring~8c51fda4 device-authoring#1 device-authoring#2 device-authoring#3 device-authoring#4 device-authoring#5 device-authoring#6
-    // device-authoring#23 (listings::resistor_by_hand::): the function reads p, n and r, writes the current, and
+    // device-authoring#25 (listings::resistor_by_hand::): the function reads p, n and r, writes the current, and
     // hands over the gradient in the order the partials were declared; with 3 V across 1 kOhm and 2 kOhm in series the
     // node between the resistors is at 2 V
     let middle = Divider::middle_node(3.0, 1.0e3, 2.0e3);
@@ -262,13 +262,13 @@ impl AuthoringMessages {
 
 #[test]
 fn the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate() {
-    // device-authoring~84a50083 device-authoring~d77011d1 device-authoring#19 device-authoring#20 device-authoring#21
-    // device-authoring#22: the four blocks are lines of
+    // device-authoring~84a50083 device-authoring~d77011d1 device-authoring#21 device-authoring#22 device-authoring#23
+    // device-authoring#24: the four blocks are lines of
     // one file, and the message of the first is the one the attribute crate gives a parameter with no attribute
     let book = Book::read();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut lines = Vec::new();
-    for id in ["device-authoring#19", "device-authoring#20", "device-authoring#21", "device-authoring#22"] {
+    for id in ["device-authoring#21", "device-authoring#22", "device-authoring#23", "device-authoring#24"] {
         let block = book.blocks().iter().find(|block| block.id().to_string() == id).unwrap_or_else(|| panic!("{id} is a block of the Book"));
         let path = block.attribute("data-held").unwrap_or_else(|| panic!("{id} names its file"));
         assert_eq!(path, "tests/book/listings/compile_errors.txt");

@@ -39,7 +39,7 @@ impl SizingProject {
 
     /// The amplifier's project with every run of the chapter, and `more` added to its manifest.
     fn stage(more: &str) -> Model {
-        SizingProject::written("stage", &["src/lib.msl", "benches/stage.msl"], "tolerances#9", more)
+        SizingProject::written("stage", &["src/lib.msl", "benches/stage.msl"], "tolerances#18", more)
     }
 
     /// The converter's project with every run of the chapter.
@@ -146,7 +146,7 @@ impl Slopes {
 
 #[test]
 fn the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same() {
-    // exploring#1, exploring#2, exploring#3 (run): the parts, the bench and its measurement, run as `look` runs them.
+    // exploring#9, exploring#10, exploring#11 (run): the parts, the bench and its measurement, run as `look` runs them.
     // exploring~d87f30d5 "The values vg = 0.9 V and rd = 5 kΩ are a first guess"; exploring~58ff26bf "it rests at 2.5 V,
     // and the stage draws 160 µA of the 200 µA allowed"; exploring~61e2792c "The run passes, with a wish missed by
     // 60 %."; exploring~637114ec "A target only reports."; exploring~f0d352f0 "It never fails a run"
@@ -164,7 +164,7 @@ fn the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same(
 
 #[test]
 fn the_margins_of_the_stage_cross_zero_where_the_chapter_says() {
-    // exploring#2 (run). exploring~80803cd6 "with rd from 2 kΩ to 18 kΩ and vg left at 0.9 V"; exploring~10ff5622 "Each
+    // exploring#10 (run). exploring~80803cd6 "with rd from 2 kΩ to 18 kΩ and vg left at 0.9 V"; exploring~10ff5622 "Each
     // curve crosses zero where its wish is met exactly."; exploring~7018f1a7 "With vg held at 0.9 V the window is
     // narrow and the gain in it barely passes 10.": gain turns positive between 12 kΩ and 13 kΩ, bias turns
     // negative between 13 kΩ and 13.5 kΩ, and at 13 kΩ every margin is positive
@@ -179,7 +179,7 @@ fn the_margins_of_the_stage_cross_zero_where_the_chapter_says() {
 
 #[test]
 fn the_search_of_the_stage_ends_in_the_corner_the_pencil_finds() {
-    // exploring#1, exploring#2, exploring#3 (run), the run `size` of sizing#2. sizing~09a7fba0 "a gain of 11.9, with
+    // exploring#9, exploring#10, exploring#11 (run), the run `size` of sizing#9. sizing~09a7fba0 "a gain of 11.9, with
     // vg = 0.8547 V and rd = 16.69 kΩ"; sizing~203bf2ae "The drain settles as an exponential with the time
     // constant rd · 1 pF."; sizing~4ce4e041 "the time constant is 16.69 ns, and rd is 16.69 kΩ"; sizing~ab05b928
     // "the current is 2.1 V over 16.69 kΩ, 125.8 µA"; sizing~574d1be7 "an overdrive of 0.3547 V, and vg is
@@ -276,7 +276,7 @@ fn the_divider_gains_less_over_a_large_change_than_its_slope_would_give() {
 
 #[test]
 fn the_slopes_of_the_margins_at_the_first_guess_are_the_ones_the_pencil_gives() {
-    // exploring#2, exploring#3 (run). slopes~61b4bc66 "The formulas of the hand check give what to expect at the first
+    // exploring#10, exploring#11 (run). slopes~61b4bc66 "The formulas of the hand check give what to expect at the first
     // guess, vg = 0.9 V and rd = 5 kΩ, where the overdrive is 0.4 V:" and the table under it: each slope of the
     // table, held by the margins of two runs a small change of the param apart
     let stage = SizingProject::stage("").of_run("look");
@@ -294,7 +294,7 @@ fn the_slopes_of_the_margins_at_the_first_guess_are_the_ones_the_pencil_gives() 
 
 #[test]
 fn the_corners_of_the_transistor_pass_the_stage_only_twice() {
-    // exploring#2, exploring#3 (run), at the design of the run `corners`. exploring~c193fb85 "A transistor with a
+    // exploring#10, exploring#11 (run), at the design of the run `corners`. exploring~c193fb85 "A transistor with a
     // low threshold or a high current factor draws more current, and the drain sinks under 1.2 V: at the strongest
     // corner it rests at 0.58 V and the stage draws more than its 200 µA." and the table over it: of the nine
     // corners two meet the four wishes, the modeled transistor and the one with both params high, and the speed
@@ -322,7 +322,7 @@ fn the_corners_of_the_transistor_pass_the_stage_only_twice() {
 
 #[test]
 fn the_slopes_a_run_prints_predict_the_next_run() {
-    // exploring#2, exploring#3 (run), with the gradients of slopes#3. slopes~672a2fd5 "The slope of the power margin
+    // exploring#10, exploring#11 (run), with the gradients of slopes#5. slopes~672a2fd5 "The slope of the power margin
     // is −4.0 per volt, and the margin is 0.20, so the straight line says that the stage reaches its current limit
     // 50 mV higher, at 0.95 V."; slopes~88d92718 "To raise the gain margin from −0.60 to zero by vg alone would take
     // 0.6 V at this slope"; slopes~83314f5e "One percent of vg is 9 mV and moves the gain margin by 0.009; one
@@ -350,7 +350,7 @@ fn the_slopes_a_run_prints_predict_the_next_run() {
 
 #[test]
 fn the_slopes_times_each_spread_give_the_spread_of_a_margin() {
-    // exploring#2, exploring#3 (run), with the gradients of tolerances#14. tolerances~383eb935 "The spreads are the
+    // exploring#10, exploring#11 (run), with the gradients of tolerances#29. tolerances~383eb935 "The spreads are the
     // ones of vary: 1 % of 15.4 kΩ is 154 Ω, 5 % of 1 pF is 0.05 pF, 5 % of k is 0.1 mA/V², and vt spreads by
     // 10 mV."; tolerances~86232cdf "The gain margin of the centered design is 0.080 and its spread is 0.063, so the
     // limit is 1.3 spreads away": the cells of the table of blame and the square root of the sum of their squares

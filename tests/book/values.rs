@@ -88,7 +88,7 @@ impl CounterWith {
 fn blinky_counts_three_rising_edges_in_three_microseconds() {
     // values#1 (the blinky of the book, `blinky.msl`); values~82576d99 "A let in a module body
     // places hardware. let ctr = Counter(clk, count); is an instance named ctr"; the records of
-    // values#2 and values#4 (values~4938c15f "The first three lines after the header are the
+    // values#2 and values#3 (values~4938c15f "The first three lines after the header are the
     // three records of the table above" is the binary's, held with the listing)
     let ran = Blinky::model().run(Blinky::transient(|_| {})).unwrap_or_else(|failure| panic!("blinky fails: {failure}"));
     let edges = ran.stream("edge");
@@ -151,11 +151,11 @@ fn after_schedules_the_new_value_a_delay_later_and_each_toggle_fires_the_reactio
 
 #[test]
 fn a_message_with_values_is_a_record_with_a_text_field() {
-    // values#7 (run): "A message with values in it is simply a record with a text field":
+    // values#11 (run): "A message with values in it is simply a record with a text field":
     // `emit("log", msg: "overrange", vin: v(inp));` writes `msg` as text and `vin` as the node's voltage
     let chapter = Chapter::read();
     let before = "module Source(p: Electrical, n: Electrical) { dc: f64 = 3.0; }\nanalog for Source { v(p, n) +> dc; }\nmodule Top() {\n    signal inp: Electrical;\n    let s = Source(inp, gnd);\n}\ndigital for Top { on at(1u) {\n";
-    let model = chapter.wrapped("log.msl", before, "values#7", "} }\n");
+    let model = chapter.wrapped("log.msl", before, "values#11", "} }\n");
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() };
     let ran = model.run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let logs = ran.stream("log");
@@ -166,8 +166,8 @@ fn a_message_with_values_is_a_record_with_a_text_field() {
 
 #[test]
 fn e0901_there_is_no_println() {
-    // values~80317c1d: "E0901 println!(\"count = {}\", count);": not a built-in form
-    let faulty = Faulty::elaborating("values~80317c1d", &CounterWith::source("println!(\"count = {}\", count);"), "Top");
+    // cheatsheet~80317c1d: "E0901 println!(\"count = {}\", count);": not a built-in form
+    let faulty = Faulty::elaborating("cheatsheet~80317c1d", &CounterWith::source("println!(\"count = {}\", count);"), "Top");
     assert_eq!(faulty.pointed_at("E0901"), "println!(\"count = {}\", count)");
 }
 
@@ -225,16 +225,16 @@ fn a_function_has_the_class_its_body_gives() {
 
 #[test]
 fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
-    // values#14 (run: the window monitor of monitor.msl), values#13 is the enum of values#14; values~d0e86096
+    // types#1 (run: the window monitor of monitor.msl), values#13 is the enum of types#1; values~d0e86096
     // "This file watches a node and reports, on every clock edge, whether its voltage is under, inside or
     // over a window"; values~8ad56d03 "The source is a ramp of 1 V/µs, so the node walks through all three
     // zones"; values~6ecca079 "The clock rises at 0.5, 1.5 and 2.5 µs, where the ramp is near 0.5, 1.5 and
-    // 2.5 V"; values~a546713b "if z != zone { emit(…) } prints only when the zone changes. zone on the
-    // right still reads the old value"; values~4f830aa0 "The command prints an enum field as the name of
+    // 2.5 V"; types~a546713b "if z != zone { emit(…) } prints only when the zone changes. zone on the
+    // right still reads the old value"; types~4f830aa0 "The command prints an enum field as the name of
     // its variant, so from=Ok to=Under is a move from Ok to Under" (the command's line is held with the
-    // listing). The adder (values#18) runs and the peek that followed it (values#22) is refused, below.
+    // listing). The adder (types#13) runs and the peek that followed it (digital#50) is refused, below.
     let chapter = Chapter::read();
-    let monitor = chapter.marked("monitor.msl", "values#14").run(Transient::of("MonitorTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    let monitor = chapter.marked("monitor.msl", "types#1").run(Transient::of("MonitorTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let zones = monitor.stream("zone");
     assert_eq!(zones.len(), 3, "one record per change of zone: {:?}", monitor.records);
     for (record, (instant, near, from, to)) in zones.iter().zip([("5.000000e-7", 0.5, "Ok", "Under"), ("1.500000e-6", 1.5, "Under", "Ok"), ("2.500000e-6", 2.5, "Ok", "Over")]) {
@@ -243,14 +243,14 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
         assert!(matches!(Fields::of(record, "v"), RecordField::Real(v) if (v - near).abs() < 0.01), "v is near {near}: {:?}", Fields::of(record, "v"));
         assert_eq!((Fields::of(record, "from"), Fields::of(record, "to")), (&RecordField::Variant(from.to_string()), &RecordField::Variant(to.to_string())), "the variants by name");
     }
-    let longer = chapter.marked("monitor.msl", "values#14").run(Transient::of("MonitorTop", 5e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    let longer = chapter.marked("monitor.msl", "types#1").run(Transient::of("MonitorTop", 5e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(longer.stream("zone").len(), 3, "the edges at 3.5 and 4.5 us find the zone unchanged and print nothing");
-    // values#18 (run since `explicit-unknowns` T22): the adder whose `b` is a `Bit<Option<u8>>` that nothing drives,
+    // types#13 (run since `explicit-unknowns` T22): the adder whose `b` is a `Bit<Option<u8>>` that nothing drives,
     // so it starts at `None` and the `match` takes the `None` arm at each of the three rising edges (values~2bbc575e
-    // "b starts at None"; the sum stays at 0 because no commit is made). values#22, the peek over `Bit<Logic<4>>`
+    // "b starts at None"; the sum stays at 0 because no commit is made). digital#50, the peek over `Bit<Logic<4>>`
     // (run since `explicit-unknowns` phase B): `Logic<4>` is the library's four-state value and the host prints its cell as
     // its pattern; values~c30bad4d "The undriven b starts at xxxx ..." is held by that listing
-    let adder = chapter.marked("monitor.msl", "values#18").run(Transient::of("AdderTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    let adder = chapter.marked("monitor.msl", "types#13").run(Transient::of("AdderTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let absent = adder.stream("absent");
     assert_eq!(absent.len(), 3, "one record at each rising edge: {:?}", adder.records);
     for (record, instant) in absent.iter().zip(["5.000000e-7", "1.500000e-6", "2.500000e-6"]) {
@@ -259,7 +259,7 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
         assert_eq!((Fields::of(record, "t"), Fields::of(record, "a")), (&RecordField::Real(record.time.expect("a time")), &RecordField::Integer(3)), "t and a");
     }
     assert!((0..adder.table.rows.len()).all(|row| adder.cell(row, "AdderTop.sum") == &TableCell::Integer(0)), "the sum stays at 0: no commit is made");
-    let peek = chapter.marked("monitor.msl", "values#22").run(Transient::of("PeekTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    let peek = chapter.marked("monitor.msl", "digital#50").run(Transient::of("PeekTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let compare = peek.stream("compare");
     assert_eq!(compare.len(), 3, "one record at each rising edge: {:?}", peek.records);
     for (record, instant) in compare.iter().zip(["5.000000e-7", "1.500000e-6", "2.500000e-6"]) {
@@ -317,11 +317,11 @@ fn e0187_a_signal_with_no_first_value_and_no_default_is_refused() {
 
 #[test]
 fn an_undriven_top_level_in_port_with_no_default_is_refused() {
-    // values~37a548f2: a top-level `in` port that nothing drives starts at its type's default (here `None`); for a type
+    // types~37a548f2: a top-level `in` port that nothing drives starts at its type's default (here `None`); for a type
     // with no default, such as `Bit<u8>`, the run refuses to start (E0187) and names the port
     let none = Transient::ran(&Model::written("undriven_none.msl", "module Top(in b: Bit<Option<u8>>) { }\ndigital for Top { on at(1u) { emit(\"p\", t: now()); } }\n"), "Top", 2e-6);
     assert_eq!(none.stream("p").len(), 1, "an undriven in port of type Option starts at None and runs");
-    let refused = Faulty::running("values~37a548f2", "module Top(in b: Bit<u8>) { }\ndigital for Top { on at(1u) { emit(\"p\", t: now()); } }\n", Faulty::operating_point_of("Top"));
+    let refused = Faulty::running("types~37a548f2", "module Top(in b: Bit<u8>) { }\ndigital for Top { on at(1u) { emit(\"p\", t: now()); } }\n", Faulty::operating_point_of("Top"));
     assert!(refused.first("E0187").message.contains("the `in` port `b` of the top `Top` has no initial value, no `Default`"), "{}", refused.first("E0187").message);
 }
 
@@ -337,8 +337,8 @@ fn e0180_a_logic_is_no_f64_and_no_bool() {
 
 #[test]
 fn e0112_a_carried_type_needs_repr() {
-    // values~399bbd1d: "E0112 out zone: Bit<Zone> with Zone not deriving Repr"
-    let faulty = Faulty::elaborating("values~399bbd1d", "enum Zone { Under, Ok, Over }\nmodule M(out zone: Bit<Zone>) {}\nmodule Top() { signal z: Bit<Zone>; let m = M(z); }\n", "Top");
+    // types~399bbd1d: "E0112 out zone: Bit<Zone> with Zone not deriving Repr"
+    let faulty = Faulty::elaborating("types~399bbd1d", "enum Zone { Under, Ok, Over }\nmodule M(out zone: Bit<Zone>) {}\nmodule Top() { signal z: Bit<Zone>; let m = M(z); }\n", "Top");
     assert!(faulty.first("E0112").message.contains("has no `Repr`: a carrier holds only a type that implements it"), "{}", faulty.first("E0112").message);
 }
 

@@ -60,14 +60,14 @@ struct Clipper;
 impl Clipper {
     /// The clipper as the Book assembles it in `clipper.msl`.
     fn book(chapter: &Chapter) -> Model {
-        chapter.marked("clipper.msl", "analog#3")
+        chapter.marked("clipper.msl", "analog#5")
     }
 
     /// The Book's clipper with `d2` written `second_diode` instead of `Diode(gnd, vout);`.
     fn with_second_diode(chapter: &Chapter, second_diode: &str) -> Model {
-        let device = chapter.text("analog#2").replace("Diode(gnd, vout);", second_diode);
+        let device = chapter.text("analog#4").replace("Diode(gnd, vout);", second_diode);
         assert!(device.contains(second_diode), "the substitute applies to the Book's text");
-        Model::written("clipper.msl", &format!("{device}\n{}\n", chapter.text("analog#3")))
+        Model::written("clipper.msl", &format!("{device}\n{}\n", chapter.text("analog#5")))
     }
 
     /// The least and the greatest value of the column `column` of `ran`.
@@ -91,7 +91,7 @@ fn a_capacitor_is_open_and_an_inductor_is_a_short_at_the_operating_point() {
 
 #[test]
 fn the_clipper_prints_one_clip_record_per_period_near_0_72_volts() {
-    // analog#2 and analog#3 (run since unknown-semantics-events T17 and T5): the Book's clipper with
+    // analog#4 and analog#5 (run since unknown-semantics-events T17 and T5): the Book's clipper with
     // `limexp` and its `settle` reaction (analog~750ad45d "The command runs: it prints the two clip records,
     // then the table of the rows, and writes the plot"). UE-06 AC 1: one `clip` record per period of the 1 kHz sine over
     // 2 ms, `vin` within 50 mV of 0.72 V (analog~8f90421c, analog~9e74b878), and one `wave` record per time
@@ -114,7 +114,7 @@ fn the_clipper_prints_one_clip_record_per_period_near_0_72_volts() {
 
 #[test]
 fn the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation() {
-    // On the Book's clipper (analog#2 and analog#3): analog~53c7822c "A 2 V sine drives a resistor into two
+    // On the Book's clipper (analog#4 and analog#5): analog~53c7822c "A 2 V sine drives a resistor into two
     // diodes back to back"; analog~a6eeb69c "The output follows the input while it is small and is clipped
     // near +-0.65 V"; analog~72e8923f "In an operating-point solve now() is 0 and the source sits at 0 V";
     // analog~8f90421c "The clip stream answers a sharper question ... when does the clipping start, and how
@@ -204,12 +204,12 @@ fn the_switch_shorts_its_nodes_while_its_control_is_high() {
 
 #[test]
 fn the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple() {
-    // analog#14 (run): the Servo nature, the Nullor and the Coupled inductors. As a non-inverting amplifier of
+    // templates#18 (run): the Servo nature, the Nullor and the Coupled inductors. As a non-inverting amplifier of
     // gain 2 the Nullor holds v(inp, inn) at zero: a 0.5 V input gives 1 V at the output. Two inductors
     // with k = 0.5 pass a small signal to the secondary, and with k = 0 none
     let chapter = Chapter::read();
     let top = |k: &str| format!("module Top() {{\n    signal vin: Electrical; signal fb: Electrical; signal vout: Electrical;\n    signal src2: Electrical; signal p1: Electrical; signal p2: Electrical;\n    let s = Vdc(vin) {{ dc: 0.5 }};\n    let amp = Nullor(vin, fb, vout);\n    let r1 = R(vout, fb) {{ r: 1k }};\n    let r2 = R(fb, gnd) {{ r: 1k }};\n    let v2 = Vdc(src2) {{ dc: 1.0 }};\n    let r3 = R(src2, p1) {{ r: 1k }};\n    let l = Coupled(p1, gnd, p2, gnd) {{ l1: 1m, l2: 1m, k: {k} }};\n    let r4 = R(p2, gnd) {{ r: 1k }};\n}}\n");
-    let coupled = chapter.wrapped("nullor.msl", Bench::PARTS, "analog#14", &top("0.5"));
+    let coupled = chapter.wrapped("nullor.msl", Bench::PARTS, "templates#18", &top("0.5"));
     let ran = coupled.run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((ran.signal("Top.vout") - 1.0).abs() < 1e-9, "the Nullor's gain of 2 on 0.5 V: {:e}", ran.signal("Top.vout"));
     assert!((ran.signal("Top.fb") - 0.5).abs() < 1e-9, "the nullor holds v(inp, inn) at zero");
@@ -222,11 +222,11 @@ fn the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple(
         }
     };
     assert!(secondary(&coupled) > 0.1, "k = 0.5 couples the secondary");
-    let uncoupled = chapter.wrapped("nullor.msl", Bench::PARTS, "analog#14", &top("0.0"));
+    let uncoupled = chapter.wrapped("nullor.msl", Bench::PARTS, "templates#18", &top("0.0"));
     assert_eq!(secondary(&uncoupled), 0.0, "k = 0 couples nothing");
 }
 
-/// The run of the two sources of analog#15, a law and a waveform.
+/// The run of the two sources of templates#15, a law and a waveform.
 struct ShapedStage;
 
 impl ShapedStage {
@@ -238,12 +238,12 @@ impl ShapedStage {
 
 #[test]
 fn a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template() {
-    // analog#15 (run): analog~bccb0f78 "pulse { … } is a template"; analog~89fe4a05 "The call waveform() places it inside the
+    // templates#15 (run): templates~bccb0f78 "pulse { … } is a template"; templates~89fe4a05 "The call waveform() places it inside the
     // source, so the pulse keeps the state it needs there and the solver lands on its corners": the rise starts at 1 us and
     // ends at 1.01 us, each a time point; analog~11b129c4 "With 1 V at its input it gives 2·tanh(3), 1.99 V". The run stops at
     // 2 us, inside the 2 us the pulse stays at 1 V
     let chapter = Chapter::read();
-    let ran = chapter.wrapped("stage.msl", "", "analog#15", "").run(ShapedStage::transient()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("stage.msl", "", "templates#15", "").run(ShapedStage::transient()).unwrap_or_else(|failure| panic!("{failure}"));
     let last = ran.table.rows.len() - 1;
     assert!(ran.real(0, "Stage.x").abs() < 1e-9 && ran.real(0, "Stage.y").abs() < 1e-9, "before the pulse");
     assert!((ran.real(last, "Stage.x") - 1.0).abs() < 1e-6, "the pulse at its top: {}", ran.real(last, "Stage.x"));
@@ -255,7 +255,7 @@ fn a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template() {
     // 2·tanh(3u) is 6, and the source's phasor is 1
     let small = format!("{}module Top() {{ signal a: Electrical; signal b: Electrical; let s = Vdc(a) {{ dc: 0.0 }}; let amp = ShapedVoltage(b, gnd, a) {{ shape: |a, b| 2.0 * (3.0 * v(a, b)).tanh() }}; }}\n", Bench::PARTS);
     let sweep = RequestOverrides { print: vec!["b".to_string()], ..Commands::small_signal() };
-    let swept = chapter.wrapped("stage.msl", "", "analog#15", &small).run(sweep).unwrap_or_else(|failure| panic!("{failure}"));
+    let swept = chapter.wrapped("stage.msl", "", "templates#15", &small).run(sweep).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((swept.real(0, "mag(Top.b)") - 6.0).abs() < 1e-6, "the slope at 0 V: {}", swept.real(0, "mag(Top.b)"));
 }
 
@@ -326,7 +326,7 @@ fn the_sampling_time_constant_of_a_switch_is_a_tenth_of_a_nanosecond() {
     let chapter = Chapter::read();
     let capacitor = "module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
     let after = "module Top(in clk: Bit = false) { signal a: Electrical; signal b: Electrical; let s = ScIntegrator(a, b, clk); }\n";
-    let ran = chapter.wrapped("sc.msl", capacitor, "modules#9", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("sc.msl", capacitor, "modules#19", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     let param = |path: &str| match ran.metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}")).value {
         TableCell::Real(value) => value,
         ref other => panic!("{path}: a real number, found {other:?}"),
@@ -408,10 +408,10 @@ fn e0503_a_node_only_capacitors_touch_is_singular_at_dc() {
 
 #[test]
 fn e0507_a_non_finite_contribution_is_a_run_error_naming_it() {
-    // analog~5c44ee1d: "E0507 a run error naming a contribution": a division by a voltage that is zero. `b` has a
+    // simulation~5c44ee1d: "E0507 a run error naming a contribution": a division by a voltage that is zero. `b` has a
     // DC path of its own, so the circuit is not singular (§15.2) and the division is its only fault
     let source = "module Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { v(a) +> 1.0; i(b, gnd) +> v(b) + 1.0 / (v(a) - 1.0); }\n";
-    let given = Refusal::of(Model::written("nan.msl", source).run(Commands::operating_point()), "analog~5c44ee1d");
+    let given = Refusal::of(Model::written("nan.msl", source).run(Commands::operating_point()), "simulation~5c44ee1d");
     assert_eq!(given.len(), 1, "{given:?}");
     assert_eq!(given[0].0, "E0507");
     assert!(given[0].1.contains("term `b1.flow`") && given[0].1.contains("is not finite"), "the error names the contribution: {}", given[0].1);
@@ -419,9 +419,9 @@ fn e0507_a_non_finite_contribution_is_a_run_error_naming_it() {
 
 #[test]
 fn e0180_a_logic_read_in_analog_is_a_mismatch() {
-    // analog~39ba351d (E0180): the mistakes table's "E0180 if flags { … } in analog, flags a Bit<Logic>": a `Logic` where a
+    // language~39ba351d (E0180): the mistakes table's "E0180 if flags { … } in analog, flags a Bit<Logic>": a `Logic` where a
     // `bool` is required is E0180. The library struct `Logic` is a type since composite-values CV-09 (it was `P0001`
     // before), so the code is raised and names both types.
-    let faulty = Faulty::running("analog~39ba351d", "module Top(in flags: Bit<Logic>) { signal a: Electrical; }\nanalog for Top { if flags { v(a) +> 1.0; } }\n", Faulty::operating_point_of("Top"));
+    let faulty = Faulty::running("language~39ba351d", "module Top(in flags: Bit<Logic>) { signal a: Electrical; }\nanalog for Top { if flags { v(a) +> 1.0; } }\n", Faulty::operating_point_of("Top"));
     assert_eq!(faulty.first("E0180").message, "mismatched types: expected `bool`, found `struct `Logic<1>``");
 }

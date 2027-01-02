@@ -46,20 +46,20 @@ block	language#7	db173b834afbff8a	run	piperine/book::language::blocks_ifs_and_ma
 block	language#8	ff9303698de552bc	shown	-	-	-
 block	language#9	edecaf444ae71375	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run flow.msl --analysis transient --stop 2e-6
 block	language#10	66ad85508e7b4eba	run	piperine/book::language::constants_and_functions_compute_before_and_during_the_run	-	-
-block	language#11	cdc1363cea7a473b	shown	-	-	-
+block	language#12	cdc1363cea7a473b	shown	-	-	-
 block	language#12	2be8708eef5d8c85	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run functions.msl --analysis transient --stop 2e-6
-block	language#13	54a4e9d6a8d354cb	run	piperine/book::language::the_sum_below_listing_runs_with_the_literal_typed_by_its_use	-	-
+block	language#10	54a4e9d6a8d354cb	run	piperine/book::language::the_sum_below_listing_runs_with_the_literal_typed_by_its_use	-	-
 block	types#1	81f2ed812fc501a9	run	piperine/book::types::an_option_is_read_with_its_methods_a_match_and_an_if_let	-	-
 block	types#2	882c7bee6c3834b3	shown	-	-	-
 block	types#3	2eeb43648cc9792a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run option.msl --analysis transient --stop 2e-6
-block	types#4	12b765caa91c5cbd	run	piperine/book::types::optional_arguments_may_be_left_out_or_named	-	-
-block	types#5	2bbe7594bd207d1e	fragment	types#4	-	-
+block	types-depth#10	12b765caa91c5cbd	run	piperine/book::types::optional_arguments_may_be_left_out_or_named	-	-
+block	types-depth#11	2bbe7594bd207d1e	fragment	types-depth#10	-	-
 block	types#6	752d2a198d304f5c	run	piperine/book::types::tuples_and_structs_run_where_a_top_reaches_them	-	-
 block	types#7	3b9b74b50cece325	run	piperine/book::types::the_listings_still_on_the_way_are_refused_where_a_top_reaches_them	-	-
 block	types#8	0e297b7c820bb978	run	piperine/book::types::an_enum_is_matched_compared_and_printed_by_the_name_of_its_variant	-	-
 block	types#9	0a7d56d69e848349	shown	-	-	-
 block	types#10	862d56cc8e8ec9f0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run levels.msl --analysis transient --stop 2e-6
-block	types#11	febab19eac3f694a	run	piperine/book::types::an_enum_without_repr_runs_as_a_value	-	-
+block	types-depth#12	febab19eac3f694a	run	piperine/book::types::an_enum_without_repr_runs_as_a_value	-	-
 block	types#12	6d450490ba2c8973	run	piperine/book::types::tuples_and_structs_run_where_a_top_reaches_them	-	-
 block	types#13	bb416ba260188dac	run	piperine/book::types::an_impl_gives_a_type_its_constants_and_functions	-	-
 block	types#14	ab640fdf8ec97154	shown	-	-	-
@@ -77,72 +77,72 @@ block	generics#8	19943f2a2aafd6fe	held	piperine-cli/book::every_cli_listing_of_t
 block	generics#9	319d042885819d10	run	piperine/book::generics::the_generic_listings_run_where_a_top_reaches_them	-	-
 block	values#1	96e9ffa84992ffbb	run	piperine/book::values::blinky_counts_three_rising_edges_in_three_microseconds	-	-
 block	values#2	d5c3517b769d4b0a	shown	-	-	-
-block	values#3	e719e6647aab42d6	shown	-	-	-
-block	values#4	2196edeb82095a6f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run blinky.msl --analysis transient --stop 3e-6
-block	values#5	cef4b6240f4d6713	shown	-	-	-
-block	values#6	2510252d7b6c6ec4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run blinky.msl --analysis transient --stop 3e-6 --print-step 1e-6 --print count
-block	values#7	6472b527470b66fd	run	piperine/book::values::a_message_with_values_is_a_record_with_a_text_field	-	-
-block	values#8	e719e6647aab42d6	shown	-	-	-
-block	values#9	50314448f58636f7	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	values#10	5669b077facd77b7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	values#11	e7a809eeb73443df	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	values#2	e719e6647aab42d6	shown	-	-	-
+block	values#3	2196edeb82095a6f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run blinky.msl --analysis transient --stop 3e-6
+block	values#4	cef4b6240f4d6713	shown	-	-	-
+block	values#5	2510252d7b6c6ec4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run blinky.msl --analysis transient --stop 3e-6 --print-step 1e-6 --print count
+block	values#11	6472b527470b66fd	run	piperine/book::values::a_message_with_values_is_a_record_with_a_text_field	-	-
+block	values#12	e719e6647aab42d6	shown	-	-	-
+block	values#13	50314448f58636f7	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	values#14	5669b077facd77b7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	values#15	e7a809eeb73443df	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	values#12	775ff75685a16476	run	piperine/book::values::a_function_has_the_class_its_body_gives	-	-
-block	values#13	d9806c64bb24943b	fragment	values#14	-	-
-block	values#14	d6b97a99ce0d742e	run	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	-
+block	values#13	d9806c64bb24943b	fragment	types#1	-	-
+block	types#1	d6b97a99ce0d742e	run	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	-
 block	values#15	7393ee473def917d	shown	-	-	-
-block	values#16	6801c85357a0db7b	shown	-	-	-
-block	values#17	325360f5c8151baa	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run monitor.msl --analysis transient --stop 3e-6 --stream zone
-block	values#18	ca1c8b3113299ab4	run	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	-
+block	types#2	6801c85357a0db7b	shown	-	-	-
+block	types#3	325360f5c8151baa	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run monitor.msl --analysis transient --stop 3e-6 --stream zone
+block	types#13	ca1c8b3113299ab4	run	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	-
 block	values#19	349544889d94ef70	shown	-	-	-
-block	values#20	d022fb86cf9de984	shown	-	-	-
-block	values#21	385d2a7df54334c1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run monitor.msl --top AdderTop --analysis transient --stop 3e-6 --stream absent
-block	values#22	c38b9093c10370c5	run	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	-
+block	types#14	d022fb86cf9de984	shown	-	-	-
+block	types#15	385d2a7df54334c1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run monitor.msl --top AdderTop --analysis transient --stop 3e-6 --stream absent
+block	digital#50	c38b9093c10370c5	run	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	-
 block	values#23	4bcc7aec0a6efc87	shown	-	-	-
 block	values#24	e7f5c16326f364ab	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run monitor.msl --top PeekTop --analysis transient --stop 3e-6 --stream compare
 block	values#25	1c36af9fee8a108e	run	piperine/book::values::analog_reads_a_digital_carrier_directly	-	-
-block	natures#1	c73bbca035c04343	run	piperine/book::natures::the_book_shows_the_natures_the_standard_library_gives	-	-
-block	natures#2	3d0da9268a0e2cbc	run	piperine/book::natures::signals_of_every_family_run	-	-
-block	natures#3	a53f6d04e0db96bf	run	piperine/book::natures::the_alarm_prints_three_records_of_the_line	-	-
+block	natures#7	c73bbca035c04343	run	piperine/book::natures::the_book_shows_the_natures_the_standard_library_gives	-	-
+block	natures#24	3d0da9268a0e2cbc	run	piperine/book::natures::signals_of_every_family_run	-	-
+block	natures#21	a53f6d04e0db96bf	run	piperine/book::natures::the_alarm_prints_three_records_of_the_line	-	-
 block	natures#4	6600d720bc09955d	shown	-	-	-
-block	natures#5	c62d8033ca3aff49	shown	-	-	-
-block	natures#6	27e497f3bf3daeb7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run alarm.msl --analysis transient --stop 4e-6 --stream line
-block	natures#7	954b1af85cb67042	run	piperine/book::natures::a_resistor_that_heats_itself_finds_the_temperature_where_power_in_equals_power_out	-	-
-block	natures#8	23d9546dd7eeb1b1	run	piperine/book::natures::a_nature_of_the_author_s_own_has_probes_of_its_own	-	-
-block	natures#9	2873c252462bda40	run	piperine/book::natures::the_stream_bundle_and_its_slice_run	-	-
+block	natures#22	c62d8033ca3aff49	shown	-	-	-
+block	natures#23	27e497f3bf3daeb7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run alarm.msl --analysis transient --stop 4e-6 --stream line
+block	natures#1	954b1af85cb67042	run	piperine/book::natures::a_resistor_that_heats_itself_finds_the_temperature_where_power_in_equals_power_out	-	-
+block	natures#14	23d9546dd7eeb1b1	run	piperine/book::natures::a_nature_of_the_author_s_own_has_probes_of_its_own	-	-
+block	digital#55	2873c252462bda40	run	piperine/book::natures::the_stream_bundle_and_its_slice_run	-	-
 block	modules#1	d1f065bb555cde29	run	piperine/book::modules::the_ladder_runs_for_an_operating_point_and_a_sweep	-	-
-block	modules#2	91f89ceb11bb121f	run	piperine/book::modules::the_half_reactions_report_each_stage_in_time_order	-	-
+block	modules#8	91f89ceb11bb121f	run	piperine/book::modules::the_half_reactions_report_each_stage_in_time_order	-	-
 block	modules#3	093d7d1ceff0ba5c	shown	-	-	-
-block	modules#4	d7b4e96dd3da2949	shown	-	-	-
-block	modules#5	05b6df933dfe08ff	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run ladder.msl --analysis op
-block	modules#6	7c3db491e9d50314	run	piperine/book::modules::the_lowpass_module_runs_over_the_generic_integrator	-	-
+block	modules#2	d7b4e96dd3da2949	shown	-	-	-
+block	modules#3	05b6df933dfe08ff	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run ladder.msl --analysis op
+block	modules#15	7c3db491e9d50314	run	piperine/book::modules::the_lowpass_module_runs_over_the_generic_integrator	-	-
 block	modules#7	885293fff120b460	run	piperine/book::modules::the_book_shows_the_integrator_the_standard_library_gives	-	-
 block	modules#8	f26832ff2564dcd3	run	piperine/book::modules::the_pi_controller_runs_with_its_generic_idt	-	-
-block	modules#9	76ab743eefe57ede	run	piperine/book::modules::the_switched_capacitor_integrator_is_a_netlist_that_runs	-	-
+block	modules#19	76ab743eefe57ede	run	piperine/book::modules::the_switched_capacitor_integrator_is_a_netlist_that_runs	-	-
 block	modules#10	6d51419f2d5b4317	run	piperine/book::modules::the_memory_bank_of_bundle_cells_runs	-	-
 block	modules#11	6a4250f9fc568cc7	fragment	modules#10	-	-
 block	modules#12	7d514f590b39e281	run	piperine/book::modules::a_function_that_returns_a_template_places_its_result	-	-
 block	modules#13	306ed28d3083ab43	fragment	modules#12	-	-
 block	modules#14	bf8415c910606f11	run	piperine/book::modules::the_swappable_mosfet_listing_runs	-	-
 block	modules#15	2ca276483c741b1f	fragment	modules#14	-	-
-block	modules#16	6fbbf195102d235a	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
-block	modules#17	0ae405dd59f76a75	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
-block	modules#18	6587a22a347f413f	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
+block	templates#1	6fbbf195102d235a	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
+block	templates#4	0ae405dd59f76a75	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
+block	templates#8	6587a22a347f413f	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
 block	modules#19	69998321defee0de	run	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	-
 block	analog#1	e7959c5ad22bef5d	run	piperine/book::analog::a_capacitor_is_open_and_an_inductor_is_a_short_at_the_operating_point	-	-
-block	analog#2	9bf78518e1068493	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
-block	analog#3	d1831a2d7464af45	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
+block	analog#4	9bf78518e1068493	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
+block	analog#5	d1831a2d7464af45	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
 block	analog#4	44326cd17ed441b5	shown	-	-	-
-block	analog#5	f0d9aa24342fc413	shown	-	-	-
-block	analog#6	d0429ba9ec737f0c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg
-block	analog#7	b0698644e4961055	shown	-	-	-
-block	analog#8	51e465ec19cbd8b9	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	analog#9	f94c61eb90c372cf	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	analog#10	82b9491519066366	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	analog#6	f0d9aa24342fc413	shown	-	-	-
+block	analog#7	d0429ba9ec737f0c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg
+block	analog#10	b0698644e4961055	shown	-	-	-
+block	analog#11	51e465ec19cbd8b9	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	analog#12	f94c61eb90c372cf	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	analog#13	82b9491519066366	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	analog#11	51530cf1da928ac0	run	piperine/book::analog::the_diode_with_a_trace_runs	-	-
 block	analog#12	fd9d50cc2cfadf46	shown	-	-	-
 block	analog#13	ad5153ed8a776aa7	run	piperine/book::analog::the_switch_shorts_its_nodes_while_its_control_is_high	-	-
-block	analog#14	773ad5360d4b103b	run	piperine/book::analog::the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple	-	-
-block	analog#15	ccdeff09b7ed61ef	run	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	-
+block	templates#18	773ad5360d4b103b	run	piperine/book::analog::the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple	-	-
+block	templates#15	ccdeff09b7ed61ef	run	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	-
 block	analog#16	af0fdbeffda59fd3	run	piperine/book::analog::a_limited_junction_has_a_charge_and_ddt_of_an_expression_is_refused	-	-
 block	analog#17	4b1f81c0a888724e	run	piperine/book::analog::the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep	-	-
 block	digital#1	6ce56412bdca3ba2	run	piperine/book::digital::the_counter_raises_full_exactly_while_the_count_is_255	-	-
@@ -153,18 +153,18 @@ block	digital#5	8edf6a5eb1554578	run	piperine/book::digital::the_set_reset_latch
 block	digital#6	6d5e2bb1132e7374	run	piperine/book::digital::the_phase_detector_runs_assignment_and_events_read_as_bools	-	-
 block	digital#7	5f930bbf287b4c03	run	piperine/book::digital::the_debouncer_pwm_and_pwm_check_print_their_records	-	-
 block	digital#8	fdcb8a3e6fed80e8	shown	-	-	-
-block	digital#9	21242d386fccfbe6	shown	-	-	-
-block	digital#10	8758459adab22019	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run debounce.msl --analysis transient --stop 7e-3 --stream flip
+block	digital#27	21242d386fccfbe6	shown	-	-	-
+block	digital#28	8758459adab22019	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run debounce.msl --analysis transient --stop 7e-3 --stream flip
 block	digital#11	b0724a7b0b1b4a59	run	piperine/book::digital::the_debouncer_pwm_and_pwm_check_print_their_records	-	-
-block	digital#12	876ecd1fe59ada97	shown	-	-	-
-block	digital#13	7c503de510e8f417	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pwm.msl --analysis transient --stop 450e-6 --stream cycle
+block	digital#30	876ecd1fe59ada97	shown	-	-	-
+block	digital#31	7c503de510e8f417	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pwm.msl --analysis transient --stop 450e-6 --stream cycle
 block	digital#14	1211c7f06efc588a	run	piperine/book::digital::the_debouncer_pwm_and_pwm_check_print_their_records	-	-
-block	digital#15	2525e0948e3c847b	shown	-	-	-
-block	digital#16	f929c52ad80d6d4b	shown	-	-	-
-block	digital#17	cceced58fa3372fa	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test step
-block	digital#18	ab0e70dcd765a75c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	digital#43	2525e0948e3c847b	shown	-	-	-
+block	digital#45	f929c52ad80d6d4b	shown	-	-	-
+block	digital#46	cceced58fa3372fa	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test step
+block	digital#47	ab0e70dcd765a75c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	digital#19	f805fad5fb01c1fd	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	digital#20	87ab7ac380664580	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	digital#49	87ab7ac380664580	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	digital#21	fbca85032cf9a9dd	run	piperine/book::digital::the_irq_line_runs_on_its_resolved_nature	-	-
 block	digital#22	1851cef344c21845	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
 block	digital#23	1eaedad4775b0749	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
@@ -172,21 +172,21 @@ block	digital#24	ffdcef534e1f9f51	run	piperine/book::digital::the_four_worked_ne
 block	digital#25	75e5cf12d7398b1d	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
 block	digital#26	d7e1731297196c91	run	piperine/book::digital::the_flip_flop_runs_for_a_type_with_a_default	-	-
 block	digital#27	5857ae3c7d886c0f	run	piperine/book::digital::a_pipeline_in_one_reaction_reads_every_register_before_the_edge	-	-
-block	mixed#1	32472dafd3b66dbb	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
-block	mixed#2	7cf5caf26b7f1a09	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
+block	mixed#4	32472dafd3b66dbb	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
+block	mixed#5	7cf5caf26b7f1a09	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
 block	mixed#3	11cfd91fc485d91a	shown	-	-	-
-block	mixed#4	deaaff1240929f70	shown	-	-	-
-block	mixed#5	cb23d9d451509546	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse
-block	mixed#6	d5fcfa7d5b798fce	shown	-	-	-
-block	mixed#7	a334a98afb3c2f43	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	mixed#8	9e3a96cd46e06afe	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	mixed#9	61742df1ebe0ae25	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	mixed#6	deaaff1240929f70	shown	-	-	-
+block	mixed#7	cb23d9d451509546	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse
+block	mixed#8	d5fcfa7d5b798fce	shown	-	-	-
+block	mixed#9	a334a98afb3c2f43	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	mixed#10	9e3a96cd46e06afe	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	mixed#11	61742df1ebe0ae25	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	mixed#10	e8146b5088b19693	run	piperine/book::mixed_design::the_comparator_without_hysteresis_reads_its_event_as_a_bool	-	-
-block	mixed#11	0caceac69ff3d1c2	run	piperine/book::mixed_design::the_digital_to_analog_converter_drives_the_supply_or_ground	-	-
+block	mixed#16	0caceac69ff3d1c2	run	piperine/book::mixed_design::the_digital_to_analog_converter_drives_the_supply_or_ground	-	-
 block	mixed#12	a69f8bcb5a14b6dd	run	piperine/book::mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
 block	mixed#13	980060254175ea29	shown	-	-	-
-block	mixed#14	e79ac838f3352810	run	piperine/book::mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
-block	mixed#15	d9f0417b5399de0c	shown	-	-	-
+block	mixed#26	e79ac838f3352810	run	piperine/book::mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
+block	mixed#24	d9f0417b5399de0c	shown	-	-	-
 block	mixed#16	063828848af5ddc2	shown	-	-	-
 block	mixed#17	682c8f31c9b8e0a7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop
 block	mixed#18	72329292b56d5645	run	piperine/book::mixed_design::the_delta_sigma_modulator_averages_its_input_and_starts_held_at_zero	-	-
@@ -199,43 +199,43 @@ block	simulation#5	f4efa84f41e9ebcd	held	piperine-cli/book::every_cli_listing_of
 block	simulation#6	a1603d260b6d4cec	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	simulation#7	fae1f123c0711bba	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	simulation#8	7fc4278be86675ec	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	simulation#9	6cdfa7fd4e09142a	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
-block	simulation#10	18d1d3556bcc8bf9	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
-block	simulation#11	d40df0bed96503cb	shown	-	-	-
-block	simulation#12	d4823c815395116a	shown	-	-	-
-block	simulation#13	f805f2b244fee4f5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run grid --jobs 4
-block	simulation#14	bc24f6fc61d89b61	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	exploring#1	6cdfa7fd4e09142a	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
+block	exploring#2	18d1d3556bcc8bf9	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
+block	exploring#3	d40df0bed96503cb	shown	-	-	-
+block	exploring#4	d4823c815395116a	shown	-	-	-
+block	exploring#5	f805f2b244fee4f5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run grid --jobs 4
+block	exploring#6	bc24f6fc61d89b61	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	simulation#15	4bbdd90d73cf940d	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	simulation#16	bc0a4d48a0996b98	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	simulation#17	62f4bf36c72267ee	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
-block	simulation#18	219201353c57190b	shown	-	-	-
-block	simulation#19	1e7ffd6af1eeafd2	shown	-	-	-
-block	simulation#20	59c4617394c33a37	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run yield --mc draws=4,seed=7 --jobs 4
-block	simulation#21	29fd467d2d8377f7	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	simulation#22	3e0c17f3dbecddb3	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	simulation#23	f66ebb948a6bed7c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	simulation#24	ef22d8de7d5ad78d	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
-block	simulation#25	f1b92de6eae306a3	shown	-	-	-
-block	simulation#26	0a699b7ff6f72b5a	shown	-	-	-
-block	simulation#27	e4a1bf2316f44678	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size_rc
-block	simulation#28	2b7784c6a5f3e557	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	simulation#29	d6ececc44ef3ca50	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	simulation#30	de5d492296aa687c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	simulation#31	46325a63d4934d47	refused	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	-
-block	simulation#32	46c98d81de37db71	shown	-	-	-
+block	exploring#8	bc0a4d48a0996b98	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	tolerances#1	62f4bf36c72267ee	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
+block	tolerances#2	219201353c57190b	shown	-	-	-
+block	tolerances#3	1e7ffd6af1eeafd2	shown	-	-	-
+block	tolerances#4	59c4617394c33a37	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run yield --mc draws=4,seed=7 --jobs 4
+block	tolerances#5	29fd467d2d8377f7	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	tolerances#6	3e0c17f3dbecddb3	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	tolerances#7	f66ebb948a6bed7c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#1	ef22d8de7d5ad78d	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
+block	sizing#2	f1b92de6eae306a3	shown	-	-	-
+block	sizing#3	0a699b7ff6f72b5a	shown	-	-	-
+block	sizing#4	e4a1bf2316f44678	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size_rc
+block	sizing#5	2b7784c6a5f3e557	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	sizing#6	d6ececc44ef3ca50	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#7	de5d492296aa687c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#9	46325a63d4934d47	refused	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	-
+block	simulation#10	46c98d81de37db71	shown	-	-	-
 block	simulation#33	0e568340cc0f47a1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run stuck.msl --analysis op
-block	simulation#34	5068c25da271a189	shown	-	-	-
-block	simulation#35	8a9e5cd263f938e2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis transient --stop 40e-6 --print b --print-step 10e-6
-block	simulation#36	e9f2e26422078619	shown	-	-	-
-block	simulation#37	eccb0882ef4ae8c2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print b
-block	simulation#38	0bb5b86afcfb6faa	run	piperine/book::simulation::a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check	-	-
-block	simulation#39	3efcdbcd26545f3f	shown	-	-	-
-block	simulation#40	077479b790c5bdd5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6
-block	simulation#41	5515d87a32fd7321	shown	-	-	-
-block	simulation#42	5c929992a34538e8	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --fast
-block	simulation#43	ced0a6386e7d63a5	shown	-	-	-
-block	simulation#44	190359bf6f50a18a	shown	-	-	-
-block	simulation#45	09673038aa33949e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -
+block	simulation#12	5068c25da271a189	shown	-	-	-
+block	simulation#13	8a9e5cd263f938e2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis transient --stop 40e-6 --print b --print-step 10e-6
+block	simulation#22	e9f2e26422078619	shown	-	-	-
+block	simulation#23	eccb0882ef4ae8c2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print b
+block	simulation#30	0bb5b86afcfb6faa	run	piperine/book::simulation::a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check	-	-
+block	simulation#31	3efcdbcd26545f3f	shown	-	-	-
+block	simulation#32	077479b790c5bdd5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6
+block	simulation#33	5515d87a32fd7321	shown	-	-	-
+block	simulation#34	5c929992a34538e8	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --fast
+block	simulation#35	ced0a6386e7d63a5	shown	-	-	-
+block	simulation#39	190359bf6f50a18a	shown	-	-	-
+block	simulation#40	09673038aa33949e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run chopper.msl --analysis transient --stop 1e-3 --print load --print-step 250e-6 --csv -
 block	packages#1	4d5e7db8c23bc8e3	shown	-	-	-
 block	packages#2	0a4e81ad3ff27e96	run	piperine/book::packages::the_lowpass_project_runs_as_the_book_assembles_it	-	-
 block	packages#3	57d2aaeee2a2ed05	run	piperine/book::packages::the_lowpass_project_runs_as_the_book_assembles_it	-	-
@@ -243,105 +243,105 @@ block	packages#4	e4df121ca88deb2a	run	piperine/book::packages::the_lowpass_proje
 block	packages#5	3fe3f3c8e69a6052	shown	-	-	-
 block	packages#6	9d9b4ab1f3401f1c	shown	-	-	-
 block	packages#7	66c43846628109a5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run
-block	packages#8	d5a6019038f4e3e3	shown	-	-	-
-block	packages#9	210313dd517e8303	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	packages#10	c9cc300a4b8a1fb4	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	packages#11	32235d99be1b84bc	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	packages#12	6043f7f0841361c7	shown	-	-	-
-block	packages#13	73c3eda598d0bacf	run	piperine/book::packages::the_crate_root_of_the_bigger_project_loads_its_files_and_reaches_its_dependency	-	-
-block	packages#14	a97e75886fee3431	shown	-	-	-
-block	packages#15	f01cdf951bdfcbc8	shown	-	-	-
-block	packages#16	45cf5fe7be8d79d3	shown	-	-	-
-block	packages#17	132b297aba5a8c20	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
-block	packages#18	9f18fc09edd6fdd1	shown	-	-	-
-block	packages#19	c76c0ea4df0a2dea	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --path ../lowpass
-block	packages#20	f9543f0a86254590	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --path ../lowpass
-block	packages#21	2d3635adfe0095a8	shown	-	-	-
-block	packages#22	a5baa9c580028fe5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run
-block	packages#23	e67cfddbbe16bc66	shown	-	-	-
-block	packages#24	0e345d75fa25da7c	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
-block	packages#25	be922b6c809f1ae2	shown	-	-	-
-block	packages#26	76c9808ac529cf13	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --git https://example.com/acme/amps.git --branch main
-block	packages#27	da328807a5c938a1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --git https://example.com/acme/amps.git --branch main
-block	packages#28	a6de2694d7a6fdf3	shown	-	-	-
-block	packages#29	7f65f9abd37fea8c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine tree
-block	packages#30	8856cf5a3734ebd0	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
-block	packages#31	e6a6ea4fe0628e1e	shown	-	-	-
-block	packages#32	7427f38a286c53f0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine update --locked
-block	packages#33	d4ad82338a8af15e	shown	-	-	-
-block	packages#34	5735c24b75303990	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine update
-block	packages#35	17778a75c1a4843a	shown	-	-	-
-block	packages#36	852d52b7f5d918ab	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check --locked --offline
-block	packages#37	8122c9d5ef78aaaf	shown	-	-	-
-block	packages#38	4a5183f67fe58102	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check --offline
-block	packages#39	facdd1f77b98cc7a	shown	-	-	-
-block	packages#40	3740ccbfdd9772e2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine remove amps
-block	packages#41	f9543f0a86254590	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine remove amps
+block	packages#10	d5a6019038f4e3e3	shown	-	-	-
+block	packages#11	210313dd517e8303	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	packages#12	c9cc300a4b8a1fb4	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	packages#13	32235d99be1b84bc	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	packages#14	6043f7f0841361c7	shown	-	-	-
+block	packages#15	73c3eda598d0bacf	run	piperine/book::packages::the_crate_root_of_the_bigger_project_loads_its_files_and_reaches_its_dependency	-	-
+block	packages#16	a97e75886fee3431	shown	-	-	-
+block	packages#17	f01cdf951bdfcbc8	shown	-	-	-
+block	packages#18	45cf5fe7be8d79d3	shown	-	-	-
+block	packages#19	132b297aba5a8c20	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
+block	packages#20	9f18fc09edd6fdd1	shown	-	-	-
+block	packages#21	c76c0ea4df0a2dea	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --path ../lowpass
+block	packages#22	f9543f0a86254590	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --path ../lowpass
+block	packages#23	2d3635adfe0095a8	shown	-	-	-
+block	packages#24	a5baa9c580028fe5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run
+block	packages#27	e67cfddbbe16bc66	shown	-	-	-
+block	packages#28	0e345d75fa25da7c	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
+block	packages#29	be922b6c809f1ae2	shown	-	-	-
+block	packages#30	76c9808ac529cf13	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --git https://example.com/acme/amps.git --branch main
+block	packages#31	da328807a5c938a1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --git https://example.com/acme/amps.git --branch main
+block	packages#32	a6de2694d7a6fdf3	shown	-	-	-
+block	packages#33	7f65f9abd37fea8c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine tree
+block	packages#34	8856cf5a3734ebd0	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
+block	packages#35	e6a6ea4fe0628e1e	shown	-	-	-
+block	packages#36	7427f38a286c53f0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine update --locked
+block	packages#37	d4ad82338a8af15e	shown	-	-	-
+block	packages#38	5735c24b75303990	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine update
+block	packages#39	17778a75c1a4843a	shown	-	-	-
+block	packages#40	852d52b7f5d918ab	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check --locked --offline
+block	packages#41	8122c9d5ef78aaaf	shown	-	-	-
+block	packages#42	4a5183f67fe58102	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check --offline
+block	packages#43	facdd1f77b98cc7a	shown	-	-	-
+block	packages#44	3740ccbfdd9772e2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine remove amps
+block	packages#45	f9543f0a86254590	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine remove amps
 block	packages#42	0b94aa90ff50d3bd	run	piperine/book::packages::the_include_str_table_runs	-	-
 block	packages#43	b2997ca3b9ad5e0a	refused	piperine/book::packages::a_local_namespace_and_a_dependency_of_one_name_make_the_use_ambiguous	-	-
 block	packages#44	022839d3af99d3a3	shown	-	-	-
 block	packages#45	5f60f0eac75c1c77	fragment	packages#43	-	-
 block	core-std#1	a1d7bdf99f45701a	run	piperine/book::core_std::the_tour_module_runs_its_analog_and_digital_blocks	-	-
-block	core-std#2	0fa8e5eb0d8cdafd	run	piperine/book::core_std::a_constant_of_std_constants_is_the_thermal_voltage_at_300_kelvin	-	-
-block	core-std#3	b7334f3861d334f6	run	piperine/book::core_std::the_rc_module_of_the_carriers_part_runs	-	-
-block	core-std#4	1cb038700030c8c4	run	piperine/book::core_std::the_latch_takes_its_input_at_the_rising_edge	-	-
-block	core-std#5	7dfd7bc254fb3c54	run	piperine/book::core_std::the_dac_ramp_scales_its_code_by_the_reference	-	-
+block	core-std#6	0fa8e5eb0d8cdafd	run	piperine/book::core_std::a_constant_of_std_constants_is_the_thermal_voltage_at_300_kelvin	-	-
+block	core-std#10	b7334f3861d334f6	run	piperine/book::core_std::the_rc_module_of_the_carriers_part_runs	-	-
+block	core-std#11	1cb038700030c8c4	run	piperine/book::core_std::the_latch_takes_its_input_at_the_rising_edge	-	-
+block	core-std#15	7dfd7bc254fb3c54	run	piperine/book::core_std::the_dac_ramp_scales_its_code_by_the_reference	-	-
 block	core-std#6	78c64feb6ec9e32e	run	piperine/book::core_std::the_resolved_line_runs_on_its_nature	-	-
-block	core-std#7	73e0cf5006f6d85d	run	piperine/book::core_std::the_pad_drives_its_node_and_reads_it_back	-	-
-block	core-std#8	5c0cb59d0b639a56	run	piperine/book::core_std::the_register_with_a_setup_check_runs	-	-
-block	core-std#9	8df4b148eabfdf77	run	piperine/book::core_std::the_probe_writes_a_check_and_a_log_record	-	-
-block	core-std#10	249dec2fa9339acb	run	piperine/book::core_std::the_watchdog_builds_with_its_u16_param	-	-
-block	core-std#11	66a25d9ba075d18d	run	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	-
-block	core-std#12	7c1cb6112e994119	run	piperine/book::core_std::a_crates_own_vt_replaces_the_library_one	-	-
+block	core-std#24	73e0cf5006f6d85d	run	piperine/book::core_std::the_pad_drives_its_node_and_reads_it_back	-	-
+block	core-std#25	5c0cb59d0b639a56	run	piperine/book::core_std::the_register_with_a_setup_check_runs	-	-
+block	core-std#26	8df4b148eabfdf77	run	piperine/book::core_std::the_probe_writes_a_check_and_a_log_record	-	-
+block	core-std#27	249dec2fa9339acb	run	piperine/book::core_std::the_watchdog_builds_with_its_u16_param	-	-
+block	core-std#19	66a25d9ba075d18d	run	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	-
+block	core-std#40	7c1cb6112e994119	run	piperine/book::core_std::a_crates_own_vt_replaces_the_library_one	-	-
 block	errors#1	1bd5d00e8c8236b6	holds	piperine/book::errors::the_mismatched_type_diagnostic_has_the_parts_the_book_shows	-	-
 block	errors#2	290db49dc81491b3	holds	piperine/book::errors::the_ambiguous_name_diagnostic_has_the_parts_the_book_shows	-	-
 block	errors#3	e4bc76897a516209	refused	piperine/book::errors::the_worked_sample_hold_is_refused_with_its_three_codes	-	-
-block	errors#4	d6f143186449ee41	shown	-	-	-
-block	errors#5	ae082796cb5c52aa	refused	piperine/book::errors::the_broken_file_of_the_program_section_is_refused_with_e0312	-	-
-block	errors#6	8a981b6cc3d545fc	shown	-	-	-
+block	packages#55	d6f143186449ee41	shown	-	-	-
+block	errors#19	ae082796cb5c52aa	refused	piperine/book::errors::the_broken_file_of_the_program_section_is_refused_with_e0312	-	-
+block	errors#20	8a981b6cc3d545fc	shown	-	-	-
 block	errors#7	dbe763b02918b979	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check broken.msl
-block	errors#8	54e9f6b91ce5ccf8	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	errors#9	0b0bab8fcaadf32b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	errors#10	269dbeb01137aab5	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	errors#22	54e9f6b91ce5ccf8	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	errors#23	0b0bab8fcaadf32b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	errors#24	269dbeb01137aab5	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	cli#1	a85641490b6e3b0b	shown	-	-	-
-block	cli#2	eea02ab5185142c6	shown	-	-	-
+block	cli#4	eea02ab5185142c6	shown	-	-	-
 block	cli#3	b347ab042cd7f484	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
 block	cli#4	aa6417caf09b0ca8	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
-block	cli#5	d6f143186449ee41	shown	-	-	-
-block	cli#6	ce2024c93bab4e57	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check
+block	types-depth#13	d6f143186449ee41	shown	-	-	-
+block	cli#3	ce2024c93bab4e57	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check
 block	cli#7	a39de974f2691a35	shown	-	-	-
-block	cli#8	aaeebf79e85e9192	shown	-	-	-
+block	cli#5	aaeebf79e85e9192	shown	-	-	-
 block	cli#9	6453f41a4d8b393f	shown	-	-	-
 block	cli#10	71b5985b17e55e73	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run op
-block	cli#11	07afedaa203e6a9a	shown	-	-	-
-block	cli#12	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
+block	cli#6	07afedaa203e6a9a	shown	-	-	-
+block	cli#7	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
 block	cli#13	bc9c7ce00da78747	shown	-	-	-
 block	cli#14	6c723b49fb6ed033	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --print vout --print i(r1)
 block	cli#15	02c5378b29155959	run	piperine/book::cli::an_instance_with_no_name_is_printed_and_recorded_by_its_place	-	-
 block	cli#16	76bff7c7b7b28c46	fragment	cli#4	-	-
-block	cli#17	7084fe3eeadf26a4	shown	-	-	-
+block	cli#11	7084fe3eeadf26a4	shown	-	-	-
 block	cli#18	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
-block	cli#19	8769e4c74279e487	shown	-	-	-
-block	cli#20	770bfc45a4c119f5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --all-checks
+block	cli#12	8769e4c74279e487	shown	-	-	-
+block	cli#13	770bfc45a4c119f5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --all-checks
 block	cli#21	09a7d97e5c52020f	shown	-	-	-
 block	cli#22	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --stream trip
-block	cli#23	bd23fb43a0c02550	shown	-	-	-
-block	cli#24	a31fe8ad878da930	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --records step.jsonl
-block	cli#25	4b2f8ba871dc6c7b	shown	-	-	-
-block	cli#26	afc74d50c541f87c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --plot step.svg
-block	cli#27	6da8414154f6b0ec	shown	-	-	-
-block	cli#28	cf35104039985c43	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --plot -
-block	cli#29	a3bb061d2d49aa48	shown	-	-	-
+block	cli#14	bd23fb43a0c02550	shown	-	-	-
+block	cli#15	a31fe8ad878da930	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --records step.jsonl
+block	cli#16	4b2f8ba871dc6c7b	shown	-	-	-
+block	cli#17	afc74d50c541f87c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --plot step.svg
+block	cli#18	6da8414154f6b0ec	shown	-	-	-
+block	cli#19	cf35104039985c43	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --plot -
+block	cli#20	a3bb061d2d49aa48	shown	-	-	-
 block	cli#30	007fcf916ee45301	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --csv step.csv
-block	cli#31	289674467257656e	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	cli#32	be5d140d64debc3a	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#33	70cb623521c01f04	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#34	96317d1f7d69f3bb	shown	-	-	-
-block	cli#35	b07ab040d4cece3d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --raw step.raw --raw-format ascii
-block	cli#36	cf121cf7610bfc0b	shown	-	-	-
-block	cli#37	a0170eddc720572a	held	piperine-cli/book::the_raw_file_of_the_chapter_loads_in_ngspice	-	ngspice -p
-block	cli#38	679a171ff3c48353	shown	-	-	-
-block	cli#39	3fb009369163879a	run	piperine/book::cli::the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider	-	-
+block	cli#22	289674467257656e	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	cli#23	be5d140d64debc3a	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#24	70cb623521c01f04	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#25	96317d1f7d69f3bb	shown	-	-	-
+block	cli#26	b07ab040d4cece3d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --raw step.raw --raw-format ascii
+block	cli#27	cf121cf7610bfc0b	shown	-	-	-
+block	cli#28	a0170eddc720572a	held	piperine-cli/book::the_raw_file_of_the_chapter_loads_in_ngspice	-	ngspice -p
+block	cli#29	679a171ff3c48353	shown	-	-	-
+block	cli#32	3fb009369163879a	run	piperine/book::cli::the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider	-	-
 block	cli#40	df2c9313b8e7ca36	shown	-	-	-
 block	cli#41	ab936bbc1f16860d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis op --reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout
 block	cli#42	dc009e0043efaa59	shown	-	-	-
@@ -350,7 +350,7 @@ block	cli#44	58babde9a43db329	shown	-	-	-
 block	cli#45	cabf9accf1258ef4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis pz --input v1 --output vout
 block	cli#46	e354bb98bbeafcb8	shown	-	-	-
 block	cli#47	799d84db25958cea	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis sens --wrt r1.r --wrt r2.r --print vout
-block	cli#48	79358a45238dae09	run	piperine/book::cli::the_square_wave_rc_closes_its_orbit_over_one_period	-	-
+block	host#5	79358a45238dae09	run	piperine/book::cli::the_square_wave_rc_closes_its_orbit_over_one_period	-	-
 block	cli#49	1fd702085fa6cc7d	shown	-	-	-
 block	cli#50	9e0d82225b5718a4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout
 block	cli#51	615b045111a6369d	shown	-	-	-
@@ -358,36 +358,36 @@ block	cli#52	f9c1d11d12d100fa	held	piperine-cli/book::every_cli_listing_of_the_b
 block	cli#53	6efeae12cbda8791	run	piperine/book::cli::the_sp_run_of_the_chapter_prints_its_s_matrix	-	-
 block	cli#54	cbb817f0ebdb130f	shown	-	-	-
 block	cli#55	ebf1abf63b5d07d1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run twoport.msl --analysis sp --ports near,far --from 1e5 --to 1e7 --per-decade 1
-block	cli#56	e8e019a529e3ef4a	shown	-	-	-
+block	cli#33	e8e019a529e3ef4a	shown	-	-	-
 block	cli#57	bf39fec8df9a3fac	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
 block	cli#58	e5d067b48dd6f379	shown	-	-	-
 block	cli#59	6898027b369c52cb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis op --print r1.power --print r2.power
 block	cli#60	e8e019a529e3ef4a	shown	-	-	-
-block	cli#61	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	cli#62	260e4e2a975a052f	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#63	0eba9ec395f9f312	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#34	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	cli#35	260e4e2a975a052f	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#36	0eba9ec395f9f312	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	cli#64	d33cdd3e7bd19ce0	shown	-	-	-
-block	cli#65	00774e3a8eaf4965	shown	-	-	-
-block	cli#66	f9036105c777939d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine build
-block	cli#67	2525e0948e3c847b	shown	-	-	-
-block	cli#68	10b7a1389fbd7646	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test
-block	cli#69	c6672a5d870df1cd	shown	-	-	-
-block	cli#70	452ca0d60e1735d2	shown	-	-	-
-block	cli#71	43da6397d49cde82	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine repl step
-block	cli#72	0af6755aa525f7eb	shown	-	-	-
-block	cli#73	41b9fab853db09a4	shown	-	-	-
+block	cli#37	00774e3a8eaf4965	shown	-	-	-
+block	cli#38	f9036105c777939d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine build
+block	cli#39	2525e0948e3c847b	shown	-	-	-
+block	cli#40	10b7a1389fbd7646	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test
+block	cli#41	c6672a5d870df1cd	shown	-	-	-
+block	cli#42	452ca0d60e1735d2	shown	-	-	-
+block	cli#43	43da6397d49cde82	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine repl step
+block	cli#44	0af6755aa525f7eb	shown	-	-	-
+block	cli#45	41b9fab853db09a4	shown	-	-	-
 block	cli#74	85a2d61c317ba7c1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine count
 block	cli#75	fbf50aecd70ef960	run	piperine/book_buck::the_buck_bench_starts_with_the_supervisor_off	-	-
 block	cli#76	1c66b4b4d5d7a1e2	shown	-	-	-
 block	cli#77	47b905ff64d8b849	shown	-	-	-
 block	cli#78	3a0c0d6805173671	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run startup
-block	cli#79	0d76250cc10f06b4	shown	-	-	-
+block	cli#47	0d76250cc10f06b4	shown	-	-	-
 block	cheatsheet#1	3e637f2a12dec223	run	piperine/book::cheat_sheet::the_nature_card_is_the_standard_librarys	-	-
 block	cheatsheet#2	7efaffdcd3353ec5	run	piperine/book::cheat_sheet::the_module_card_runs_with_its_param_and_its_out_carrier	-	-
 block	cheatsheet#3	46efd56252751d3d	run	piperine/book::cheat_sheet::the_body_items_card_runs_with_its_generation	-	-
 block	cheatsheet#4	2c8fccdba47a270f	run	piperine/book::cheat_sheet::the_analog_card_runs	-	-
 block	cheatsheet#5	b1ff2c0593e9992e	run	piperine/book::cheat_sheet::the_digital_card_runs	-	-
-block	cheatsheet#6	45370c2851c9ebad	fragment	mixed#11	-	-
+block	cheatsheet#6	45370c2851c9ebad	fragment	mixed#16	-	-
 block	cheatsheet#7	7d8c1d548b1cd737	run	piperine/book::cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace	-	-
 block	cheatsheet#8	c2d75bfd6e731da6	run	piperine/book::cheat_sheet::the_template_card_runs	-	-
 block	cheatsheet#9	52fa452aa1222410	run	piperine/book::cheat_sheet::the_alias_card_runs	-	-
@@ -399,19 +399,19 @@ block	cheatsheet#14	8a42da6d8e9cc4f1	shown	-	-	-
 block	cheatsheet#15	86f3afeb81f41d11	shown	-	-	-
 block	pom#1	e6a2cd05f83340b4	shown	-	-	-
 block	pom#2	35e4fe6a452e7bea	run	piperine/book::pom::front_runs_with_its_analog_and_digital_events	-	-
-block	pom#3	d2606ede4074325d	shown	-	-	-
+block	pom#7	d2606ede4074325d	shown	-	-	-
 block	abi#1	30c3504b382a7487	run	piperine/book::abi::two_resistors_of_one_shape_divide_a_source_by_their_values	-	-
 block	abi#2	b5b4dc3f29a0829c	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
 block	abi#3	7f56c990874e7013	run	piperine/book::abi::the_flip_flop_starts_low_and_takes_its_input_at_the_rising_edge	-	-
 block	abi#4	38512091ef50417b	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
 block	abi#5	bbdd5675dbebc1c6	held	piperine/book::abi::a_refused_host_write_is_shown_with_its_message	-	-
 block	abi#6	f919ff9a7d0ae926	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
-block	abi#7	7c0e5e4a52fc8e31	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
+block	abi#15	7c0e5e4a52fc8e31	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#8	52d88434e9aadf8a	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#9	ae95e6905061a8a7	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#10	c075168d403bea28	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
-block	abi#11	19172d335f7ad511	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
-block	abi#12	eb5a62edd1d2f682	held	piperine/book::abi_reference::each_of_the_nine_rules_refuses_the_example_under_the_table	-	-
+block	abi#16	19172d335f7ad511	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
+block	abi#17	eb5a62edd1d2f682	held	piperine/book::abi_reference::each_of_the_nine_rules_refuses_the_example_under_the_table	-	-
 block	device-authoring#1	f4a359b81df0514f	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
 block	device-authoring#2	ccf646acc770211d	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
 block	device-authoring#3	7e801e61ac0a9b63	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
@@ -424,52 +424,52 @@ block	device-authoring#9	bfbe9b94dee6de18	run	piperine/book::device_authoring::t
 block	device-authoring#10	acd82ee5f44587bf	run	piperine/book::device_authoring::the_two_forms_of_a_device_are_one_device	-	-
 block	device-authoring#11	781b500508a9f690	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
 block	device-authoring#12	3d89dc5143684cf9	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
-block	device-authoring#13	98b46d01783b8239	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
-block	device-authoring#14	a90ca4bf24b133f9	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
-block	device-authoring#15	ecd1d28430497e5c	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
-block	device-authoring#16	0c5284a4e6036100	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
-block	device-authoring#17	b7b16bda558a3527	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
-block	device-authoring#18	acf6cda0e1dec14d	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
-block	device-authoring#19	df172988c3c1b839	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
-block	device-authoring#20	da5358e5fe90e106	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
-block	device-authoring#21	969ff1c55b1aae71	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
-block	device-authoring#22	0860209d51f09cd3	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
-block	device-authoring#23	6cc0cff950863f6f	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
-block	device-authoring#24	c429b8ed00f091f1	held	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	-
-block	device-authoring#25	8b006e13b7441012	held	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	-
+block	device-authoring#15	98b46d01783b8239	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#16	a90ca4bf24b133f9	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#17	ecd1d28430497e5c	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#18	0c5284a4e6036100	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#19	b7b16bda558a3527	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#20	acf6cda0e1dec14d	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#21	df172988c3c1b839	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
+block	device-authoring#22	da5358e5fe90e106	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
+block	device-authoring#23	969ff1c55b1aae71	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
+block	device-authoring#24	0860209d51f09cd3	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
+block	device-authoring#25	6cc0cff950863f6f	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
+block	device-authoring#26	c429b8ed00f091f1	held	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	-
+block	device-authoring#27	8b006e13b7441012	held	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	-
 block	solver#1	9be9e23368de27a3	run	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	-
-block	solver#2	d031dd18f89b18af	shown	-	-	-
-block	solver#3	70d39bfbb0c3f342	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis op
-block	solver#4	ee965119812fd5dd	shown	-	-	-
-block	solver#5	c17bfa82f57a440c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis dc --sweep v1.dc --from 0 --to 5 --step 2.5 --print vout
-block	solver#6	a3a12f1ecd0de618	shown	-	-	-
-block	solver#7	a023f0dd97dc7286	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis ac --from 10 --to 1e4 --per-decade 1 --print vout
-block	solver#8	a75700b0b360994b	shown	-	-	-
-block	solver#9	13f783b1d46f0ce7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis transient --stop 5e-3 --print-step 1e-3 --print vout
-block	solver#10	e4c8ac0c508bcfb6	shown	-	-	-
-block	solver#11	7018913f2b56370a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis tf --input v1 --output vout
-block	solver#12	fef80f23f68a3276	shown	-	-	-
-block	solver#13	b343a66514d5c572	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis pz --input v1 --output vout
-block	solver#14	08d4bb8ee0696a6d	shown	-	-	-
-block	solver#15	c211d7640710f7f2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis sens --wrt v1.dc --wrt r1.r --print vout
+block	solver#4	d031dd18f89b18af	shown	-	-	-
+block	solver#5	70d39bfbb0c3f342	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis op
+block	solver#6	ee965119812fd5dd	shown	-	-	-
+block	solver#7	c17bfa82f57a440c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis dc --sweep v1.dc --from 0 --to 5 --step 2.5 --print vout
+block	solver#8	a3a12f1ecd0de618	shown	-	-	-
+block	solver#9	a023f0dd97dc7286	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis ac --from 10 --to 1e4 --per-decade 1 --print vout
+block	solver#10	a75700b0b360994b	shown	-	-	-
+block	solver#11	13f783b1d46f0ce7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis transient --stop 5e-3 --print-step 1e-3 --print vout
+block	solver#12	e4c8ac0c508bcfb6	shown	-	-	-
+block	solver#13	7018913f2b56370a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis tf --input v1 --output vout
+block	solver#14	fef80f23f68a3276	shown	-	-	-
+block	solver#15	b343a66514d5c572	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis pz --input v1 --output vout
+block	solver#16	08d4bb8ee0696a6d	shown	-	-	-
+block	solver#17	c211d7640710f7f2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis sens --wrt v1.dc --wrt r1.r --print vout
 block	solver#16	2a2e15ff5442e5a4	run	piperine/book::solver::the_noise_model_runs_and_its_density_is_the_resistors_shaped_by_the_filter	-	-
 block	solver#17	cdcd861b458be80e	shown	-	-	-
 block	solver#18	564bfb8cf5036e94	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run hiss.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1
-block	solver#19	6f7e18a9dd9c3243	shown	-	-	-
-block	solver#20	c2057ebbb7378f77	shown	-	-	-
+block	solver#22	6f7e18a9dd9c3243	shown	-	-	-
+block	solver#23	c2057ebbb7378f77	shown	-	-	-
 block	solver#21	a3ed066b9373de18	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
-block	compiler#2	36b2b88bf27f91af	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
+block	compiler#7	36b2b88bf27f91af	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
 block	compiler#3	3874eaf8a72899f6	shown	-	-	-
-block	host#1	1689a9b92180750b	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	host#2	5c30c42fd120b5af	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	host#3	a7f815bf84d80891	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	host#4	434a328eb1fd1753	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	host#5	cee9e841dcea7052	held	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	-
-block	host#6	7151aa0332c15e3b	held	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	-
-block	host#7	e89fc1ef5a800a1e	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	host#8	bcaff49356f6e1bc	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	host#9	4b11588ea310067c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#16	1689a9b92180750b	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	simulation#17	5c30c42fd120b5af	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#18	a7f815bf84d80891	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#19	434a328eb1fd1753	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	simulation#20	cee9e841dcea7052	held	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	-
+block	simulation#21	7151aa0332c15e3b	held	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	-
+block	host#6	e89fc1ef5a800a1e	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	host#7	bcaff49356f6e1bc	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	host#8	4b11588ea310067c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	spice#1	ef23811a301a8c53	shown	-	-	-
 block	spice#2	12b8aa6bbf024d0c	run	piperine/book::spice_library::the_buck_deck_settles_below_the_ideal_output_by_the_diode_drop	-	-
 block	spice#3	d0766f75a4449323	shown	-	-	-
@@ -493,30 +493,30 @@ block	spice-passive#3	f7d171557d6b4559	shown	-	-	-
 block	spice-passive#4	24260210e1c35926	shown	-	-	-
 block	spice-passive#5	e11929763bfbe684	shown	-	-	-
 block	spice-passive#6	24dfc86663ce7c24	shown	-	-	-
-block	spice-passive#7	7f97ad14d4bba7aa	run	piperine/book::spice_passive::a_capacitor_starts_at_its_initial_voltage_and_a_plate_is_its_area_over_its_oxide	-	-
-block	spice-passive#8	00ae14a0a32dec18	shown	-	-	-
-block	spice-passive#9	1d4dc3205a8fcda2	shown	-	-	-
-block	spice-passive#10	f03da314db9d7aef	run	piperine/book::spice_passive::an_inductor_current_rises_with_l_over_r_and_a_coil_is_its_turns_and_size	-	-
-block	spice-passive#11	50fa8c473972e335	shown	-	-	-
-block	spice-passive#12	443e11173935ee4f	shown	-	-	-
-block	spice-passive#13	7c993c531d5da37e	run	piperine/book::spice_passive::a_transformer_passes_its_turns_ratio_between_its_two_corners	-	-
-block	spice-passive#14	db53c6eba946887a	shown	-	-	-
-block	spice-passive#15	fa02bb7f3544d2f2	shown	-	-	-
+block	spice-passive#15	7f97ad14d4bba7aa	run	piperine/book::spice_passive::a_capacitor_starts_at_its_initial_voltage_and_a_plate_is_its_area_over_its_oxide	-	-
+block	spice-passive#16	00ae14a0a32dec18	shown	-	-	-
+block	spice-passive#17	1d4dc3205a8fcda2	shown	-	-	-
+block	spice-passive#18	f03da314db9d7aef	run	piperine/book::spice_passive::an_inductor_current_rises_with_l_over_r_and_a_coil_is_its_turns_and_size	-	-
+block	spice-passive#19	50fa8c473972e335	shown	-	-	-
+block	spice-passive#20	443e11173935ee4f	shown	-	-	-
+block	spice-passive#24	7c993c531d5da37e	run	piperine/book::spice_passive::a_transformer_passes_its_turns_ratio_between_its_two_corners	-	-
+block	spice-passive#25	db53c6eba946887a	shown	-	-	-
+block	spice-passive#26	fa02bb7f3544d2f2	shown	-	-	-
 block	spice-sources#1	f86c62fc173309a3	run	piperine/book::spice_sources::the_waveforms_take_the_values_their_parameters_say	-	-
 block	spice-sources#2	983b4ba2595a2180	shown	-	-	-
 block	spice-sources#3	43618d0bbfcd0c30	shown	-	-	-
-block	spice-sources#4	fa709ce32a1a360a	run	piperine/book::spice_sources::a_constant_power_load_draws_more_current_from_a_lower_voltage	-	-
-block	spice-sources#5	45ec516fa4fdfbab	shown	-	-	-
-block	spice-sources#6	250a063b1afc96c6	shown	-	-	-
-block	spice-sources#7	4aec1a8bf6d06f65	run	piperine/book::spice_sources::a_transresistance_and_an_ideal_amplifier_scale_the_load_current	-	-
-block	spice-sources#8	3704fe3121e14d47	shown	-	-	-
-block	spice-sources#9	a4a7ffa4b92c3b7c	shown	-	-	-
-block	spice-sources#10	dc13f805eb16d29b	run	piperine/book::spice_sources::a_switch_with_hysteresis_makes_a_relaxation_oscillator	-	-
-block	spice-sources#11	3e4d08564ffa587c	shown	-	-	-
-block	spice-sources#12	806af49d7e1f92e8	shown	-	-	-
+block	spice-sources#6	fa709ce32a1a360a	run	piperine/book::spice_sources::a_constant_power_load_draws_more_current_from_a_lower_voltage	-	-
+block	spice-sources#7	45ec516fa4fdfbab	shown	-	-	-
+block	spice-sources#8	250a063b1afc96c6	shown	-	-	-
+block	spice-sources#15	4aec1a8bf6d06f65	run	piperine/book::spice_sources::a_transresistance_and_an_ideal_amplifier_scale_the_load_current	-	-
+block	spice-sources#16	3704fe3121e14d47	shown	-	-	-
+block	spice-sources#17	a4a7ffa4b92c3b7c	shown	-	-	-
+block	spice-sources#18	dc13f805eb16d29b	run	piperine/book::spice_sources::a_switch_with_hysteresis_makes_a_relaxation_oscillator	-	-
+block	spice-sources#19	3e4d08564ffa587c	shown	-	-	-
+block	spice-sources#20	806af49d7e1f92e8	shown	-	-	-
 block	spice-sources#13	e83ca4b3e580e737	run	piperine/book::spice_sources::a_current_switch_flags_an_over_current	-	-
-block	spice-sources#14	ba36acc901cf10d3	shown	-	-	-
-block	spice-sources#15	0e0527678ed7e488	shown	-	-	-
+block	spice-sources#26	ba36acc901cf10d3	shown	-	-	-
+block	spice-sources#27	0e0527678ed7e488	shown	-	-	-
 block	spice-diode#1	ac253eb7584ea49c	run	piperine/book::spice_diode::a_junction_carries_more_current_at_the_same_voltage_when_hot	-	-
 block	spice-diode#2	6c1935600019f0a3	shown	-	-	-
 block	spice-diode#3	913708a735389e59	shown	-	-	-
@@ -529,17 +529,17 @@ block	spice-diode#9	f9bb16fabdfdec36	shown	-	-	-
 block	spice-diode#10	67c4e0a613d641c1	run	piperine/book::spice_diode::a_stored_charge_keeps_a_diode_conducting_in_reverse	-	-
 block	spice-diode#11	9e7c215d4147c6bd	shown	-	-	-
 block	spice-diode#12	179dda174f4a61c0	shown	-	-	-
-block	spice-diode#13	c8182ec936f710bd	run	piperine/book::spice_diode::a_diode_warms_by_its_power_times_its_thermal_resistance	-	-
-block	spice-diode#14	b27e61b72bb3567f	shown	-	-	-
-block	spice-diode#15	45db9eb632f99805	shown	-	-	-
-block	bipolar#1	082cdcccb53695ff	run	piperine/book::spice_gummel_poon::the_gummel_poon_parameters_bend_the_ebers_moll_curves	-	-
-block	bipolar#2	f4d5f1be0d9594a5	shown	-	-	-
-block	bipolar#3	af2e1d6030945da7	shown	-	-	-
-block	bipolar#4	8ee73c192ad3a1b5	run	piperine/book::spice_gummel_poon::the_2n2222_output_curves_rise_with_the_early_voltage	-	-
-block	bipolar#5	5ccb446f55baa8c1	shown	-	-	-
-block	bipolar#6	f35a38befdb1e3ec	shown	-	-	-
-block	bipolar#7	1817a1fe8e32874a	run	piperine/book::spice_gummel_poon::a_saturated_switch_turns_off_after_its_storage_time	-	-
-block	bipolar#8	35ac4e1ae6563fbe	shown	-	-	-
+block	spice-diode#20	c8182ec936f710bd	run	piperine/book::spice_diode::a_diode_warms_by_its_power_times_its_thermal_resistance	-	-
+block	spice-diode#21	b27e61b72bb3567f	shown	-	-	-
+block	spice-diode#22	45db9eb632f99805	shown	-	-	-
+block	bipolar#2	082cdcccb53695ff	run	piperine/book::spice_gummel_poon::the_gummel_poon_parameters_bend_the_ebers_moll_curves	-	-
+block	bipolar#3	f4d5f1be0d9594a5	shown	-	-	-
+block	bipolar#4	af2e1d6030945da7	shown	-	-	-
+block	bipolar#7	8ee73c192ad3a1b5	run	piperine/book::spice_gummel_poon::the_2n2222_output_curves_rise_with_the_early_voltage	-	-
+block	bipolar#8	5ccb446f55baa8c1	shown	-	-	-
+block	bipolar#9	f35a38befdb1e3ec	shown	-	-	-
+block	bipolar#17	1817a1fe8e32874a	run	piperine/book::spice_gummel_poon::a_saturated_switch_turns_off_after_its_storage_time	-	-
+block	bipolar#18	35ac4e1ae6563fbe	shown	-	-	-
 block	bipolar#9	f979f18bc64556af	shown	-	-	-
 block	bipolar#10	3b4ff09e4bf07a9f	run	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	-
 block	bipolar#11	a417ad4aad894d21	shown	-	-	-
@@ -550,191 +550,191 @@ block	bipolar#15	68c3295b108af28e	shown	-	-	-
 block	bipolar#16	8515418b4c3d949a	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
 block	bipolar#17	f55d04f8b1b5f29f	shown	-	-	-
 block	bipolar#18	00850989cd1743ea	shown	-	-	-
-block	bipolar#19	23b6f349171da004	shown	-	-	-
+block	bipolar#34	23b6f349171da004	shown	-	-	-
 block	bipolar#20	745b7161e0e8fc9c	run	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	-
-block	bipolar#21	1af4c0506da8726f	shown	-	-	-
+block	bipolar#36	1af4c0506da8726f	shown	-	-	-
 block	bipolar#22	3d674c8f4dc70e44	run	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	-
 block	bipolar#23	471632b9da65a00c	shown	-	-	-
 block	bipolar#24	f67408bc28c9a99e	shown	-	-	-
-block	bipolar#25	3bd180a8df255af4	shown	-	-	-
+block	bipolar#43	3bd180a8df255af4	shown	-	-	-
 block	bipolar#26	632d67bd4b9194fb	run	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	-
 block	bipolar#27	04a8bed173c31a93	shown	-	-	-
-block	spice-jfet#1	c23e282d14f23699	run	piperine/book::spice_jfet::a_jfet_saturates_at_beta_times_the_square_of_its_overdrive	-	-
-block	spice-jfet#2	46e17768e3b3a04f	shown	-	-	-
-block	spice-jfet#3	f9f6782adceea31d	shown	-	-	-
-block	spice-jfet#4	51d09d50ccf56d44	run	piperine/book::spice_jfet::a_jfet_with_a_source_resistor_regulates_its_current	-	-
-block	spice-jfet#5	4da5daa1eb636f74	shown	-	-	-
-block	spice-jfet#6	40a95d3e9b9dbb07	shown	-	-	-
-block	spice-jfet#7	040a98e7aafdd341	run	piperine/book::spice_jfet::every_model_of_the_family_conducts_at_its_defaults	-	-
-block	spice-jfet#8	c25156c609315b18	shown	-	-	-
-block	spice-jfet#9	c4afa726ed1f39d6	shown	-	-	-
-block	spice-mos#1	7834a88d1cfcd49b	run	piperine/book::spice_mos::a_level_1_transistor_follows_the_square_law	-	-
-block	spice-mos#2	c144287e1a600809	shown	-	-	-
-block	spice-mos#3	d702198efd719d47	shown	-	-	-
-block	spice-mos#4	4b41310e1914c4d3	run	piperine/book::spice_mos::a_cmos_inverter_switches_at_half_the_supply	-	-
-block	spice-mos#5	b0e88e39ac2f10d8	shown	-	-	-
-block	spice-mos#6	cb952b8689b42114	shown	-	-	-
-block	spice-mos#7	3fe15b854d9a1d3f	run	piperine/book::spice_mos::the_later_levels_carry_less_current_in_a_short_channel	-	-
-block	spice-mos#8	e773a772aaa6ac09	shown	-	-	-
-block	spice-mos#9	31aeca60d9bbaeea	shown	-	-	-
-block	spice-mos#10	64bad8bb93fd304a	run	piperine/book::spice_mos::a_power_mosfet_card_gives_its_datasheet_curves	-	-
-block	spice-mos#11	a5ac026364312bd3	shown	-	-	-
-block	spice-mos#12	379b320d28ab60ae	shown	-	-	-
-block	spice-mos#13	25cdf3f07a648154	shown	-	-	-
-block	spice-mos#14	47db9e62dbfd7e7a	shown	-	-	-
-block	spice-mos#15	ad38e0568a779dab	shown	-	-	-
-block	spice-mos#16	2bed6876ceb4ac85	shown	-	-	-
-block	spice-mos#17	e1096c5387a1bcab	run	piperine/book::spice_mos::a_gate_waits_on_its_plateau_while_the_drain_swings	-	-
-block	spice-mos#18	632b638306be4d16	shown	-	-	-
-block	spice-mos#19	f8cb43ef45b49351	shown	-	-	-
-block	spice-mos#20	317cf17c406943e3	shown	-	-	-
-block	spice-mos#21	1782f8864056c608	run	piperine/book::spice_mos::a_body_diode_adds_its_recovery_to_the_turn_on_current	-	-
-block	spice-mos#22	6e07256ca8e328d3	shown	-	-	-
+block	spice-jfet#2	c23e282d14f23699	run	piperine/book::spice_jfet::a_jfet_saturates_at_beta_times_the_square_of_its_overdrive	-	-
+block	spice-jfet#3	46e17768e3b3a04f	shown	-	-	-
+block	spice-jfet#4	f9f6782adceea31d	shown	-	-	-
+block	spice-jfet#5	51d09d50ccf56d44	run	piperine/book::spice_jfet::a_jfet_with_a_source_resistor_regulates_its_current	-	-
+block	spice-jfet#6	4da5daa1eb636f74	shown	-	-	-
+block	spice-jfet#7	40a95d3e9b9dbb07	shown	-	-	-
+block	spice-jfet#22	040a98e7aafdd341	run	piperine/book::spice_jfet::every_model_of_the_family_conducts_at_its_defaults	-	-
+block	spice-jfet#23	c25156c609315b18	shown	-	-	-
+block	spice-jfet#24	c4afa726ed1f39d6	shown	-	-	-
+block	spice-mos#2	7834a88d1cfcd49b	run	piperine/book::spice_mos::a_level_1_transistor_follows_the_square_law	-	-
+block	spice-mos#3	c144287e1a600809	shown	-	-	-
+block	spice-mos#4	d702198efd719d47	shown	-	-	-
+block	spice-mos#5	4b41310e1914c4d3	run	piperine/book::spice_mos::a_cmos_inverter_switches_at_half_the_supply	-	-
+block	spice-mos#6	b0e88e39ac2f10d8	shown	-	-	-
+block	spice-mos#7	cb952b8689b42114	shown	-	-	-
+block	spice-mos#8	3fe15b854d9a1d3f	run	piperine/book::spice_mos::the_later_levels_carry_less_current_in_a_short_channel	-	-
+block	spice-mos#9	e773a772aaa6ac09	shown	-	-	-
+block	spice-mos#10	31aeca60d9bbaeea	shown	-	-	-
+block	spice-mos#12	64bad8bb93fd304a	run	piperine/book::spice_mos::a_power_mosfet_card_gives_its_datasheet_curves	-	-
+block	spice-mos#13	a5ac026364312bd3	shown	-	-	-
+block	spice-mos#14	379b320d28ab60ae	shown	-	-	-
+block	spice-mos#15	25cdf3f07a648154	shown	-	-	-
+block	spice-mos#16	47db9e62dbfd7e7a	shown	-	-	-
+block	spice-mos#17	ad38e0568a779dab	shown	-	-	-
+block	spice-mos#18	2bed6876ceb4ac85	shown	-	-	-
+block	spice-mos#19	e1096c5387a1bcab	run	piperine/book::spice_mos::a_gate_waits_on_its_plateau_while_the_drain_swings	-	-
+block	spice-mos#20	632b638306be4d16	shown	-	-	-
+block	spice-mos#21	f8cb43ef45b49351	shown	-	-	-
+block	spice-mos#22	317cf17c406943e3	shown	-	-	-
+block	spice-mos#31	1782f8864056c608	run	piperine/book::spice_mos::a_body_diode_adds_its_recovery_to_the_turn_on_current	-	-
+block	spice-mos#32	6e07256ca8e328d3	shown	-	-	-
 block	spice-mos#23	68a6da2e9a088e27	shown	-	-	-
-block	spice-mos#24	fdf649b678e2404c	run	piperine/book::spice_mos::a_power_mosfet_on_resistance_climbs_as_it_heats	-	-
-block	spice-mos#25	d751a02b0ac7cee4	shown	-	-	-
+block	spice-mos#34	fdf649b678e2404c	run	piperine/book::spice_mos::a_power_mosfet_on_resistance_climbs_as_it_heats	-	-
+block	spice-mos#35	d751a02b0ac7cee4	shown	-	-	-
 block	spice-mos#26	c8979e1ca69abfc2	shown	-	-	-
-block	spice-bsim#1	0cf7981ce2d30815	run	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	-
-block	spice-bsim#2	6f6c92a5562571ed	shown	-	-	-
-block	spice-bsim#3	7397f924ef557584	fragment	spice-bsim#4	-	-
-block	spice-bsim#4	6a796116df1df2f8	run	piperine/book::spice_bsim::the_card_places_through_its_alias_and_a_placement_replaces_its_threshold	-	-
-block	spice-bsim#5	751fbe9e32916f94	shown	-	-	-
-block	spice-bsim#6	874042a6dcf3aa9b	run	piperine/book::spice_bsim::the_binning_function_places_the_short_and_the_long_bin	-	-
-block	spice-bsim#7	547fe45bf3a69eff	run	piperine/book::spice_bsim::the_slow_corner_carries_least_and_the_fast_corner_most	-	-
-block	spice-bsim#8	20714e88e8481167	run	piperine/book::spice_bsim::a_threshold_offset_and_a_lower_mobility_lower_the_current	-	-
+block	spice-bsim#2	0cf7981ce2d30815	run	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	-
+block	spice-bsim#3	6f6c92a5562571ed	shown	-	-	-
+block	spice-bsim#5	7397f924ef557584	fragment	spice-bsim#6	-	-
+block	spice-bsim#6	6a796116df1df2f8	run	piperine/book::spice_bsim::the_card_places_through_its_alias_and_a_placement_replaces_its_threshold	-	-
+block	spice-bsim#7	751fbe9e32916f94	shown	-	-	-
+block	spice-bsim#9	874042a6dcf3aa9b	run	piperine/book::spice_bsim::the_binning_function_places_the_short_and_the_long_bin	-	-
+block	spice-bsim#12	547fe45bf3a69eff	run	piperine/book::spice_bsim::the_slow_corner_carries_least_and_the_fast_corner_most	-	-
+block	spice-bsim#15	20714e88e8481167	run	piperine/book::spice_bsim::a_threshold_offset_and_a_lower_mobility_lower_the_current	-	-
 block	spice-bsim#9	93924a2411ebb7e3	run	piperine/book::spice_bsim::the_selectors_choose_their_equations	-	-
-block	spice-bsim#10	ef5de326879e9142	refused	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	-
-block	spice-bsim#11	5edc7683ae1cff90	run	piperine/book::spice_bsim::each_earlier_release_places_with_its_defaults	-	-
-block	spice-bsim#12	67ddb00aa5d947ac	run	piperine/book::spice_bsim::the_ring_oscillates_with_a_steady_period	-	-
+block	spice-bsim#34	ef5de326879e9142	refused	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	-
+block	spice-bsim#37	5edc7683ae1cff90	run	piperine/book::spice_bsim::each_earlier_release_places_with_its_defaults	-	-
+block	spice-bsim#40	67ddb00aa5d947ac	run	piperine/book::spice_bsim::the_ring_oscillates_with_a_steady_period	-	-
 block	spice-bsim#13	9e5dc172a9a902df	shown	-	-	-
-block	spice-bsim#14	3a1762bc209fb26e	run	piperine/book::spice_bsim::the_gm_over_id_ratio_is_highest_in_weak_inversion	-	-
+block	spice-bsim#43	3a1762bc209fb26e	run	piperine/book::spice_bsim::the_gm_over_id_ratio_is_highest_in_weak_inversion	-	-
 block	spice-bsim#15	368ce1feaa3ff95e	shown	-	-	-
-block	spice-bsim#16	e98a9a88750b9991	shown	-	-	-
-block	spice-bsim#17	634ee524dca68f02	run	piperine/book::spice_bsim_family::a_bsim4_transistor_runs_from_its_default_process	-	-
-block	spice-bsim#18	0c59130761deddc2	shown	-	-	-
-block	spice-bsim#19	4c1d84a2953ab8b5	shown	-	-	-
-block	spice-bsim#20	05222df206565f4b	shown	-	-	-
-block	spice-bsim#21	2e2cb58db31133fd	shown	-	-	-
-block	spice-bsim#22	4793478fe4535845	run	piperine/book::spice_bsim_family::the_four_bsim4_releases_agree_on_the_default_process	-	-
-block	spice-bsim#23	3936aaae1aeb1218	shown	-	-	-
-block	spice-bsim#24	02501b5d42fdd6d8	shown	-	-	-
-block	spice-bsim#25	86c82b1c9b5737fb	run	piperine/book::spice_bsim_family::a_bsim1_card_gives_its_transfer_curve	-	-
-block	spice-bsim#26	f9d8e7d0e9bbcd15	shown	-	-	-
-block	spice-bsim#27	beaf024d41676236	shown	-	-	-
-block	spice-bsim#28	2d283b6300abceee	run	piperine/book::spice_bsim_family::a_bsim2_card_gives_its_transfer_curve	-	-
-block	spice-bsim#29	f7492e29321fd61e	shown	-	-	-
-block	spice-bsim#30	afb4daaef9f66c89	shown	-	-	-
+block	spice-bsim#58	e98a9a88750b9991	shown	-	-	-
+block	spice-bsim#60	634ee524dca68f02	run	piperine/book::spice_bsim_family::a_bsim4_transistor_runs_from_its_default_process	-	-
+block	spice-bsim#61	0c59130761deddc2	shown	-	-	-
+block	spice-bsim#62	4c1d84a2953ab8b5	shown	-	-	-
+block	spice-bsim#63	05222df206565f4b	shown	-	-	-
+block	spice-bsim#64	2e2cb58db31133fd	shown	-	-	-
+block	spice-bsim#65	4793478fe4535845	run	piperine/book::spice_bsim_family::the_four_bsim4_releases_agree_on_the_default_process	-	-
+block	spice-bsim#66	3936aaae1aeb1218	shown	-	-	-
+block	spice-bsim#67	02501b5d42fdd6d8	shown	-	-	-
+block	spice-bsim#68	86c82b1c9b5737fb	run	piperine/book::spice_bsim_family::a_bsim1_card_gives_its_transfer_curve	-	-
+block	spice-bsim#69	f9d8e7d0e9bbcd15	shown	-	-	-
+block	spice-bsim#70	beaf024d41676236	shown	-	-	-
+block	spice-bsim#71	2d283b6300abceee	run	piperine/book::spice_bsim_family::a_bsim2_card_gives_its_transfer_curve	-	-
+block	spice-bsim#72	f7492e29321fd61e	shown	-	-	-
+block	spice-bsim#73	afb4daaef9f66c89	shown	-	-	-
 block	spice-soi#1	afd3e7346f555715	run	piperine/book::spice_soi::a_floating_body_carries_more_current_than_a_tied_one	-	-
 block	spice-soi#2	d4a04b97f748819e	shown	-	-	-
 block	spice-soi#3	8db5e897f1187e2d	shown	-	-	-
-block	spice-soi#4	054b5de9644a1cca	run	piperine/book::spice_soi::an_soi_transistor_heats_itself_and_loses_current	-	-
-block	spice-soi#5	1adb38405e40acac	shown	-	-	-
-block	spice-soi#6	6e9f466202d2f406	shown	-	-	-
-block	spice-soi#7	83475a5c1f4fa5ec	shown	-	-	-
-block	spice-soi#8	e7c8f612c7c7009a	shown	-	-	-
-block	spice-soi#9	7a79b4fbd8d871e2	run	piperine/book::spice_soi::a_bsimsoi4_transistor_runs_from_its_default_process	-	-
-block	spice-soi#10	3f4aefd9a0e3c3c4	shown	-	-	-
-block	spice-soi#11	431dc05182da6b1e	shown	-	-	-
-block	spice-soi#12	4c1d19c875f13f40	run	piperine/book::spice_soi::a_hisim2_transistor_runs_from_its_default_process	-	-
-block	spice-soi#13	e4d58e4f05aedd8d	shown	-	-	-
-block	spice-soi#14	64d8bdc256a6cd89	shown	-	-	-
-block	spice-soi#15	885a44f47629af09	run	piperine/book::spice_soi::a_high_voltage_transistor_holds_its_current_to_forty_volts	-	-
-block	spice-soi#16	f280bcfc78464063	shown	-	-	-
-block	spice-soi#17	b40b2b9fe776056d	shown	-	-	-
-block	spice-soi#18	d1376d6d44c8496a	shown	-	-	-
-block	spice-soi#19	dd60d7f0f4afb460	shown	-	-	-
-block	spice-lines#1	8ae274c887927101	run	piperine/book::spice_lines::a_mismatched_line_rings_and_a_matched_one_does_not	-	-
-block	spice-lines#2	b8a7ca10b2cd25db	shown	-	-	-
+block	spice-soi#10	054b5de9644a1cca	run	piperine/book::spice_soi::an_soi_transistor_heats_itself_and_loses_current	-	-
+block	spice-soi#13	1adb38405e40acac	shown	-	-	-
+block	spice-soi#14	6e9f466202d2f406	shown	-	-	-
+block	spice-soi#15	83475a5c1f4fa5ec	shown	-	-	-
+block	spice-soi#16	e7c8f612c7c7009a	shown	-	-	-
+block	spice-soi#17	7a79b4fbd8d871e2	run	piperine/book::spice_soi::a_bsimsoi4_transistor_runs_from_its_default_process	-	-
+block	spice-soi#18	3f4aefd9a0e3c3c4	shown	-	-	-
+block	spice-soi#19	431dc05182da6b1e	shown	-	-	-
+block	spice-soi#20	4c1d19c875f13f40	run	piperine/book::spice_soi::a_hisim2_transistor_runs_from_its_default_process	-	-
+block	spice-soi#21	e4d58e4f05aedd8d	shown	-	-	-
+block	spice-soi#22	64d8bdc256a6cd89	shown	-	-	-
+block	spice-soi#23	885a44f47629af09	run	piperine/book::spice_soi::a_high_voltage_transistor_holds_its_current_to_forty_volts	-	-
+block	spice-soi#24	f280bcfc78464063	shown	-	-	-
+block	spice-soi#25	b40b2b9fe776056d	shown	-	-	-
+block	spice-soi#26	d1376d6d44c8496a	shown	-	-	-
+block	spice-soi#27	dd60d7f0f4afb460	shown	-	-	-
+block	spice-lines#2	8ae274c887927101	run	piperine/book::spice_lines::a_mismatched_line_rings_and_a_matched_one_does_not	-	-
+block	spice-lines#3	b8a7ca10b2cd25db	shown	-	-	-
 block	spice-lines#3	ea3bafc38da4d483	shown	-	-	-
-block	spice-lines#4	8e96c2e3620b83d0	run	piperine/book::spice_lines::a_long_motor_cable_nearly_doubles_the_voltage_at_the_motor	-	-
-block	spice-lines#5	d9e89ea932ccb231	shown	-	-	-
+block	spice-lines#9	8e96c2e3620b83d0	run	piperine/book::spice_lines::a_long_motor_cable_nearly_doubles_the_voltage_at_the_motor	-	-
+block	spice-lines#10	d9e89ea932ccb231	shown	-	-	-
 block	spice-lines#6	9bd54d58f82f16b2	shown	-	-	-
-block	spice-lines#7	8752e701f94c8a68	run	piperine/book::spice_lines::a_lossy_trace_delays_and_attenuates_an_edge	-	-
-block	spice-lines#8	98fc1513a4c41dc7	shown	-	-	-
+block	spice-lines#17	8752e701f94c8a68	run	piperine/book::spice_lines::a_lossy_trace_delays_and_attenuates_an_edge	-	-
+block	spice-lines#18	98fc1513a4c41dc7	shown	-	-	-
 block	spice-lines#9	ded4c4ebe9cd4b03	shown	-	-	-
-block	spice-lines#10	67e10de8199335f1	run	piperine/book::spice_lines::a_distributed_rc_line_is_faster_than_its_lumped_equivalent	-	-
-block	spice-lines#11	a9705cb2df753f91	shown	-	-	-
+block	spice-lines#23	67e10de8199335f1	run	piperine/book::spice_lines::a_distributed_rc_line_is_faster_than_its_lumped_equivalent	-	-
+block	spice-lines#24	a9705cb2df753f91	shown	-	-	-
 block	spice-lines#12	d2e9844e172fe7b2	shown	-	-	-
-block	exploring#1	a16a123b77aecfe2	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
-block	exploring#2	a856e13ae3250d47	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
-block	exploring#3	968df3b7a32ff551	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
-block	exploring#4	ed0fff762e30df24	shown	-	-	-
-block	exploring#5	900c650190c8370a	shown	-	-	-
-block	exploring#6	637dfacf7c536723	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test look
+block	exploring#9	a16a123b77aecfe2	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
+block	exploring#10	a856e13ae3250d47	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
+block	exploring#11	968df3b7a32ff551	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
+block	exploring#12	ed0fff762e30df24	shown	-	-	-
+block	exploring#13	900c650190c8370a	shown	-	-	-
+block	exploring#14	637dfacf7c536723	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test look
 block	exploring#7	4d61a84ed4a6b06b	shown	-	-	-
 block	exploring#8	c89fa6c1ba375b57	shown	-	-	-
-block	exploring#9	d3d6cd80d1f8070b	shown	-	-	-
-block	exploring#10	8a8d83981c273ecc	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:4e3 --print rest --from 950e-9 --print-step 100e-9 --jobs 4
-block	exploring#11	d5fae6da9110c2d8	shown	-	-	-
-block	exploring#12	7fa6faca1ad9ab50	shown	-	-	-
-block	exploring#13	bd84770281eee11b	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run corners --jobs 4
+block	exploring#22	d3d6cd80d1f8070b	shown	-	-	-
+block	exploring#23	8a8d83981c273ecc	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:4e3 --print rest --from 950e-9 --print-step 100e-9 --jobs 4
+block	exploring#29	d5fae6da9110c2d8	shown	-	-	-
+block	exploring#30	7fa6faca1ad9ab50	shown	-	-	-
+block	exploring#31	bd84770281eee11b	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run corners --jobs 4
 block	exploring#14	6b2fec650fe8ea64	shown	-	-	-
 block	slopes#1	08e99f050e043321	shown	-	-	-
 block	slopes#2	6f0eb3415be1d6ea	shown	-	-	-
-block	slopes#3	b5c6f22b4bf848ef	shown	-	-	-
-block	slopes#4	b613e103edfcaf1f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run look --reltol 1e-6 --gradients vg --gradients rd --print rest --from 950e-9 --print-step 100e-9
-block	slopes#5	31a1a935072853d1	run	piperine/book::host::the_gradient_of_an_edge_is_listed_and_runs	-	-
-block	slopes#6	11fdae8b20498bf1	run	piperine/book::host::the_gradient_of_an_edge_is_listed_and_runs	-	-
-block	slopes#7	ecf642d25d5adaa0	shown	-	-	-
-block	slopes#8	846caa1ae0786745	shown	-	-	-
-block	slopes#9	5764c8a338764b49	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run fire --gradients vth.dc --gradients r
-block	slopes#10	d9a5f0a0b886cf28	shown	-	-	-
-block	slopes#11	2ff8f2d92a3626e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run fire --gradients cmp.ttol
-block	slopes#12	f7723336fb3a1485	shown	-	-	-
-block	slopes#13	e23f03268003b9fb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info fire
-block	sizing#1	adac17518403bed6	fragment	exploring#2	-	-
-block	sizing#2	557a1e5375c117db	shown	-	-	-
-block	sizing#3	ad4ff5aa7e597129	shown	-	-	-
-block	sizing#4	0acf8a20b3974316	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run size
-block	sizing#5	a752bda619e2b1a5	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	slopes#5	b5c6f22b4bf848ef	shown	-	-	-
+block	slopes#6	b613e103edfcaf1f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run look --reltol 1e-6 --gradients vg --gradients rd --print rest --from 950e-9 --print-step 100e-9
+block	slopes#10	31a1a935072853d1	run	piperine/book::host::the_gradient_of_an_edge_is_listed_and_runs	-	-
+block	slopes#11	11fdae8b20498bf1	run	piperine/book::host::the_gradient_of_an_edge_is_listed_and_runs	-	-
+block	slopes#12	ecf642d25d5adaa0	shown	-	-	-
+block	slopes#13	846caa1ae0786745	shown	-	-	-
+block	slopes#14	5764c8a338764b49	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run fire --gradients vth.dc --gradients r
+block	slopes#15	d9a5f0a0b886cf28	shown	-	-	-
+block	slopes#16	2ff8f2d92a3626e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run fire --gradients cmp.ttol
+block	slopes#17	f7723336fb3a1485	shown	-	-	-
+block	slopes#18	e23f03268003b9fb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info fire
+block	sizing#8	adac17518403bed6	fragment	exploring#10	-	-
+block	sizing#9	557a1e5375c117db	shown	-	-	-
+block	sizing#10	ad4ff5aa7e597129	shown	-	-	-
+block	sizing#11	0acf8a20b3974316	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run size
+block	sizing#12	a752bda619e2b1a5	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	sizing#6	d19166ab7775b3f6	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	sizing#7	f63c6d2b67ed5070	shown	-	-	-
-block	sizing#8	a06cbd81da8d6109	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size
-block	sizing#9	c49be832b0554c91	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	sizing#10	1bf607c2e44d8b02	shown	-	-	-
-block	sizing#11	8d6200a9044cde25	shown	-	-	-
-block	sizing#12	c0a26a4a99ea5120	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test loose
-block	sizing#13	cf21498c62bd7918	shown	-	-	-
-block	sizing#14	59ca77ff6f4ab15b	shown	-	-	-
+block	sizing#14	f63c6d2b67ed5070	shown	-	-	-
+block	sizing#15	a06cbd81da8d6109	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size
+block	sizing#16	c49be832b0554c91	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#17	1bf607c2e44d8b02	shown	-	-	-
+block	sizing#18	8d6200a9044cde25	shown	-	-	-
+block	sizing#19	c0a26a4a99ea5120	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test loose
+block	sizing#22	cf21498c62bd7918	shown	-	-	-
+block	sizing#23	59ca77ff6f4ab15b	shown	-	-	-
 block	sizing#15	c46219fad0d8bf65	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run starved
-block	sizing#16	10ed5c86a0bfbbd1	shown	-	-	-
-block	sizing#17	36d07ab370df22e0	shown	-	-	-
-block	sizing#18	524084af6ed59d2f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test frugal
-block	sizing#19	7a88980c48938c12	shown	-	-	-
-block	sizing#20	2a4e920006f0096e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run frugal --param goal=15
-block	sizing#21	111ba554335d4fcc	shown	-	-	-
-block	sizing#22	80ce73bbf159b042	shown	-	-	-
-block	sizing#23	14fb6e3fd7984213	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test forgot
-block	sizing#24	35f26fc77a74e0c0	shown	-	-	-
-block	sizing#25	2d095dae1e92485e	shown	-	-	-
-block	sizing#26	1fc92f4d2a9cba76	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test both
-block	sizing#27	ca5d2e6fea249d7c	shown	-	-	-
-block	sizing#28	83d5907e6dcd39f2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test sum
+block	sizing#28	10ed5c86a0bfbbd1	shown	-	-	-
+block	sizing#29	36d07ab370df22e0	shown	-	-	-
+block	sizing#30	524084af6ed59d2f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test frugal
+block	sizing#31	7a88980c48938c12	shown	-	-	-
+block	sizing#32	2a4e920006f0096e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run frugal --param goal=15
+block	sizing#33	111ba554335d4fcc	shown	-	-	-
+block	sizing#34	80ce73bbf159b042	shown	-	-	-
+block	sizing#35	14fb6e3fd7984213	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test forgot
+block	sizing#36	35f26fc77a74e0c0	shown	-	-	-
+block	sizing#37	2d095dae1e92485e	shown	-	-	-
+block	sizing#38	1fc92f4d2a9cba76	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test both
+block	sizing#39	ca5d2e6fea249d7c	shown	-	-	-
+block	sizing#40	83d5907e6dcd39f2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test sum
 block	sizing#29	9cf27b5983b3058a	shown	-	-	-
-block	sizing#30	97d58e3d42872dfb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	sizing#41	97d58e3d42872dfb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	sizing#31	7a961b02d24a1304	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	sizing#32	8281a5052cb5249e	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	sizing#33	7f0ed7c1df2b3ab5	shown	-	-	-
-block	sizing#34	6fa834cd1f081a6c	shown	-	-	-
-block	sizing#35	034c36b8fb27864b	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test steep
-block	sizing#36	3846687b2c986029	shown	-	-	-
-block	sizing#37	b0c64a35f6667b14	shown	-	-	-
-block	sizing#38	a03fd6bb8410bb24	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test delay
-block	tolerances#1	f535fe015b90ccc8	shown	-	-	-
-block	tolerances#2	9faf29fade2d4c26	shown	-	-	-
-block	tolerances#3	cf9e8bb529c07677	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run spread --mc draws=4,seed=1 --jobs 4
-block	tolerances#4	f8b7b4e63afce03a	shown	-	-	-
-block	tolerances#5	b1b3d06374f24ae0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test spread
-block	tolerances#6	9058f42a3e8912b7	shown	-	-	-
-block	tolerances#7	d503a0d666a56670	shown	-	-	-
-block	tolerances#8	7e826c12ffa06cb9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test center
-block	tolerances#9	3913d76d3085da42	shown	-	-	-
-block	tolerances#10	34ff9ed518a67a95	shown	-	-	-
-block	tolerances#11	f86cfaffd06a75e6	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test proof
-block	tolerances#12	1a44ad54dff71fae	shown	-	-	-
-block	tolerances#13	f6f4c420fa3e3e45	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run proof --mc draws=100,seed=14 --jobs 4
-block	tolerances#14	800fb1a4a5bf683c	shown	-	-	-
-block	tolerances#15	bd9f39d24652a24e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print early --from 950e-9 --print-step 100e-9
+block	sizing#43	8281a5052cb5249e	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#48	7f0ed7c1df2b3ab5	shown	-	-	-
+block	sizing#49	6fa834cd1f081a6c	shown	-	-	-
+block	sizing#50	034c36b8fb27864b	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test steep
+block	sizing#51	3846687b2c986029	shown	-	-	-
+block	sizing#52	b0c64a35f6667b14	shown	-	-	-
+block	sizing#53	a03fd6bb8410bb24	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test delay
+block	tolerances#8	f535fe015b90ccc8	shown	-	-	-
+block	tolerances#11	9faf29fade2d4c26	shown	-	-	-
+block	tolerances#12	cf9e8bb529c07677	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run spread --mc draws=4,seed=1 --jobs 4
+block	tolerances#13	f8b7b4e63afce03a	shown	-	-	-
+block	tolerances#14	b1b3d06374f24ae0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test spread
+block	tolerances#15	9058f42a3e8912b7	shown	-	-	-
+block	tolerances#16	d503a0d666a56670	shown	-	-	-
+block	tolerances#17	7e826c12ffa06cb9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test center
+block	tolerances#18	3913d76d3085da42	shown	-	-	-
+block	tolerances#19	34ff9ed518a67a95	shown	-	-	-
+block	tolerances#20	f86cfaffd06a75e6	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test proof
+block	tolerances#21	1a44ad54dff71fae	shown	-	-	-
+block	tolerances#22	f6f4c420fa3e3e45	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run proof --mc draws=100,seed=14 --jobs 4
+block	tolerances#29	800fb1a4a5bf683c	shown	-	-	-
+block	tolerances#30	bd9f39d24652a24e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print early --from 950e-9 --print-step 100e-9
 block	tolerances#16	203b569c0b8e2578	shown	-	-	-
 block	converter#1	e5daf83ff1de2c2b	run	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	-
 block	converter#2	9a5cf17d52079a40	run	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	-
@@ -768,7 +768,7 @@ block	converter#29	5b5c6039d178b3b1	held	piperine-cli/book::every_cli_listing_of
 block	converter#30	d3d7d62c669ce38e	shown	-	-	-
 block	converter#31	1c20309b3d7ed127	shown	-	-	-
 block	converter#32	3d0447bde3acd068	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test wide wide_boards
-block	converter#33	cebd7549d01b6781	shown	-	-	-
+block	converter#36	cebd7549d01b6781	shown	-	-	-
 block	converter#34	9b6952685612d3d4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run quick --param ipeak=2.8
 claim	welcome~58ff8428	58ff8428acc3b471	holds	piperine/book::welcome::si_suffixes_are_f64_and_a_plain_number_is_an_integer	-	1k is 103 and 1n is 10−9.
 claim	welcome~bc2a836b	bc2a836b135b01f9	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	Step has no ports and no behavior of its own. signal vin: Electrical; declares a node. let r1 = Resistor(vin, vout) { r: 1k }; places a resistor: the call connects the ports in order, and the braces bind params by name. gnd is the reference node, available everywhere.
@@ -786,7 +786,7 @@ claim	welcome~0808ef8f	0808ef8f1e6f4968	holds	piperine/book::welcome::the_rc_pro
 claim	welcome~4bc8171d	4bc8171dc680e23e	holds	piperine/book::welcome::e0312_a_port_must_be_connected	-	E0312
 claim	welcome~81d65119	81d6511923b86767	holds	piperine/book::welcome::e0312_a_port_must_be_connected	-	let c1 = Capacitor(vout) { c: 1n };
 claim	welcome~4bc81c1d	4bc81c1dc680eabd	holds	piperine/book::welcome::e0317_a_where_that_is_false_is_refused	-	E0317
-claim	welcome~80317c1d	80317c1de450c090	holds	piperine/book::welcome::e0901_there_is_no_println	-	E0901
+claim	cheatsheet~80317c1d	80317c1de450c090	holds	piperine/book::welcome::e0901_there_is_no_println	-	E0901
 claim	welcome~54e1b21d	54e1b21dcbc81f00	holds	piperine/book::welcome::e0404_a_commit_belongs_in_a_reaction	-	E0404
 claim	welcome~37aa8247	37aa824721bf86c4	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	At rest no current flows, so the output sits at the source's 1 V.
 claim	welcome~937d7801	937d7801efa02527	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	The second run is a transient of 5 µs, printed every microsecond:
@@ -831,17 +831,17 @@ claim	types~d5d7690f	d5d7690f043a99ce	holds	piperine/book::types::an_option_is_r
 claim	types~4b156a2d	4b156a2da44bc9e4	holds	piperine/book::types::optional_arguments_may_be_left_out_or_named	-	Passing a plain T wraps it in Some, the one implicit conversion in the language:
 claim	types~a1ff299b	a1ff299b2ebb3e21	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command prints an enum field as the name of its variant, so seen=High is High.
 claim	types~545f1643	545f1643d584ba9b	holds	piperine/book::types::a_match_that_misses_a_variant_stops_the_build	-	Add a fourth variant later and this match stops the build until it has an arm for it, so a new case cannot be forgotten silently.
-claim	types~61763362	6176336202534a2d	prose	-	-	A function that should accept a table of any length gives the length a name of its own, <const N: usize>, and takes [f64; N].
+claim	types-depth~61763362	6176336202534a2d	prose	-	-	A function that should accept a table of any length gives the length a name of its own, <const N: usize>, and takes [f64; N].
 claim	types~10cb5d87	10cb5d87fc98b669	holds	piperine/book::types::an_enum_is_matched_compared_and_printed_by_the_name_of_its_variant	-	The line above the enum is an attribute. #[derive(…)] asks the compiler to write standard behavior for the type that follows: PartialEq gives it == and !=, PartialOrd gives it < and > in the order of the declaration, and Repr gives it a layout in bits, which a signal needs to carry it.
-claim	types~e26b60ff	e26b60ff8c87e786	prose	-	-	It fits a value or it does not, and when it fits it gives names to the parts you want.
+claim	types-depth~e26b60ff	e26b60ff8c87e786	prose	-	-	It fits a value or it does not, and when it fits it gives names to the parts you want.
 claim	types~1c8de7ec	1c8de7ecca03f031	holds	piperine/book::types::an_impl_gives_a_type_its_constants_and_functions	-	The same notation reaches into a namespace, as in std::constants::PI. use path; gives the last name of a path a short name in the file that writes it.
 claim	types~e23ea6a6	e23ea6a6b34e071c	holds	piperine/book::types::no_built_in_bang_form_exists	-	Output is the function emit and a file's text is the function include_str (E0901).
 claim	types~5628120b	5628120bc0d03e21	holds	piperine/book::types::a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it	-	A model that uses one of them is stopped before the run with the code P0001 and a message that names the form, so nothing is ever computed by a rule other than the ones above.
 claim	types~39ba351d	39ba351dbc1213b3	holds	piperine/book::types::a_match_that_misses_a_variant_stops_the_build	-	E0180
-claim	types~39acbe1d	39acbe1dbc06bf22	holds	piperine/book::types::e0143_there_are_no_default_arguments	-	E0143
-claim	types~39acbd1d	39acbd1dbc06bd6f	holds	piperine/book::types::e0140_a_named_argument_must_name_an_optional_parameter	-	E0140
-claim	types~39acbf1d	39acbf1dbc06c0d5	holds	piperine/book::types::e0142_a_positional_argument_cannot_follow_a_named_one	-	E0142
-claim	types~399f441d	399f441dbbfb6578	holds	piperine/book::types::e0101_nothing_is_lent	-	E0101
+claim	types-depth~39acbe1d	39acbe1dbc06bf22	holds	piperine/book::types::e0143_there_are_no_default_arguments	-	E0143
+claim	types-depth~39acbd1d	39acbd1dbc06bd6f	holds	piperine/book::types::e0140_a_named_argument_must_name_an_optional_parameter	-	E0140
+claim	types-depth~39acbf1d	39acbf1dbc06c0d5	holds	piperine/book::types::e0142_a_positional_argument_cannot_follow_a_named_one	-	E0142
+claim	cheatsheet~399f441d	399f441dbbfb6578	holds	piperine/book::types::e0101_nothing_is_lent	-	E0101
 claim	types~39a5d01d	39a5d01dbc00bf0a	holds	piperine/book::types::e0161_there_are_no_heap_types	-	E0161
 claim	types~39ba391d	39ba391dbc121a7f	holds	piperine/book::types::a_match_that_misses_a_variant_stops_the_build	-	E0184
 claim	generics~90d26ff4	90d26ff435a1e2de	prose	-	-	Hardware repeats itself with small differences: a register is the same circuit for 8 bits or for an enum, a filter is the same loop for 3 taps or for 64, a comparison is the same test for volts or for codes.
@@ -855,9 +855,9 @@ claim	generics~e60a0a07	e60a0a0748ede288	holds	piperine/book::generics::a_form_n
 claim	generics~a6fd5a57	a6fd5a57da31a3f5	holds	piperine/book::generics::the_generic_listings_run_where_a_top_reaches_them	-	Every listing of this chapter runs where a top reaches it.
 claim	generics~76d9eeda	76d9eedaf1be706f	holds	piperine/book::generics::an_impl_is_compared_with_its_trait	-	An impl is compared with the trait it provides: a missing or an extra item, a signature that differs and a supertrait the type does not implement are E0187, found where the impl is written.
 claim	generics~80317d1d	80317d1de450c243	holds	piperine/book::generics::e0900_a_bound_is_not_a_where_an_impl_type_or_a_qualified_path	-	E0900
-claim	generics~399f441d	399f441dbbfb6578	holds	piperine/book::generics::e0101_e0905_and_e0903_no_dyn_no_lifetime_and_no_type_alias	-	E0101
-claim	generics~8031801d	8031801de450c75c	holds	piperine/book::generics::e0101_e0905_and_e0903_no_dyn_no_lifetime_and_no_type_alias	-	E0905
-claim	generics~80317e1d	80317e1de450c3f6	holds	piperine/book::generics::e0101_e0905_and_e0903_no_dyn_no_lifetime_and_no_type_alias	-	E0903
+claim	cheatsheet~399f441d	399f441dbbfb6578	holds	piperine/book::generics::e0101_e0905_and_e0903_no_dyn_no_lifetime_and_no_type_alias	-	E0101
+claim	language~8031801d	8031801de450c75c	holds	piperine/book::generics::e0101_e0905_and_e0903_no_dyn_no_lifetime_and_no_type_alias	-	E0905
+claim	language~80317e1d	80317e1de450c3f6	holds	piperine/book::generics::e0101_e0905_and_e0903_no_dyn_no_lifetime_and_no_type_alias	-	E0903
 claim	generics~8faad162	8faad162d3b6c3df	prose	-	-	Each trait names the type of its result, so an operator need not give back what it took: Logic is a library struct whose impl BitAnd for Logic<N> follows the four-state table, and its == gives a Logic because its PartialEq says so.
 claim	values~a0e60609	a0e6060993c287fa	holds	piperine/book::values::a_param_has_a_default_a_check_and_a_binding_but_no_assignment	-	A param is declared like a field. f: f64 = 1M where f > 0.0; has a default and a check.
 claim	values~9703ccd2	9703ccd2c0b1ee43	holds	piperine/book::values::a_param_has_a_default_a_check_and_a_binding_but_no_assignment	-	There is no assignment to it anywhere: the placement Osc(clk) { f: 1M } binds it by name.
@@ -868,14 +868,14 @@ claim	values~4938c15f	4938c15f88e053f2	binary	piperine-cli/book::every_cli_listi
 claim	values~a84ec54b	a84ec54b0c34b77e	holds	piperine/book::values::a_function_has_the_class_its_body_gives	-	The compiler infers a class from the body: a pure function, like diode_current, works anywhere; one that probes a voltage or reads now() works where the solver is running; one that returns Event, like handshake, works where events go; and one that calls emit works where emit does.
 claim	values~d0e86096	d0e860965d39c65b	holds	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	This file watches a node and reports, on every clock edge, whether its voltage is under, inside or over a window.
 claim	values~8ad56d03	8ad56d032086a4c3	holds	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	The source is a ramp of 1 V/µs, so the node walks through all three zones.
-claim	values~a546713b	a546713be2ac9805	holds	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	if z != zone { emit(…) } prints only when the zone changes. zone on the right still reads the old value (the commit one line up has not applied yet), which is exactly what makes from: zone, to: z correct.
+claim	types~a546713b	a546713be2ac9805	holds	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	if z != zone { emit(…) } prints only when the zone changes. zone on the right still reads the old value (the commit one line up has not applied yet), which is exactly what makes from: zone, to: z correct.
 claim	values~6ecca079	6ecca0792312a11d	holds	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	The clock rises at 0.5, 1.5 and 2.5 µs, where the ramp is near 0.5, 1.5 and 2.5 V:
-claim	values~4f830aa0	4f830aa06efa0a25	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command prints an enum field as the name of its variant, so from=Ok to=Under is a move from Ok to Under.
-claim	values~80317c1d	80317c1de450c090	holds	piperine/book::values::e0901_there_is_no_println	-	E0901
+claim	types~4f830aa0	4f830aa06efa0a25	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command prints an enum field as the name of its variant, so from=Ok to=Under is a move from Ok to Under.
+claim	cheatsheet~80317c1d	80317c1de450c090	holds	piperine/book::values::e0901_there_is_no_println	-	E0901
 claim	values~39acb81d	39acb81dbc06b4f0	holds	piperine/book::values::e0145_a_field_of_emit_needs_a_name	-	E0145
 claim	values~64ee881d	64ee881dd4832356	holds	piperine/book::values::e0604_a_field_name_is_used_twice	-	E0604
 claim	values~64ee8d1d	64ee8d1dd4832bd5	holds	piperine/book::values::e0601_an_emit_in_a_module_body_is_misplaced_output	-	E0601
-claim	values~399bbd1d	399bbd1dbbf84a3c	holds	piperine/book::values::e0112_a_carried_type_needs_repr	-	E0112
+claim	types~399bbd1d	399bbd1dbbf84a3c	holds	piperine/book::values::e0112_a_carried_type_needs_repr	-	E0112
 claim	values~2648fe25	2648fe25559ad3bb	prose	-	-	Since that is the only sharing there is, it has a strict rule for change: what a signal holds changes only when a block drives it, with <- in a reaction or +> in an analog block, at the moment the simulator gives that statement.
 claim	values~ef061060	ef0610606942e208	prose	-	-	Reading a signal gives a value, a copy of what it holds at that moment.
 claim	values~4171063a	4171063a6f98bd5a	prose	-	-	By the end of this chapter you can say where a computation stops and hardware begins, report what a model does with emit, make a type of your own travel on a signal, and say what a type may hold: a plain value, an Option for absence, a Logic for the x and z of digital logic.
@@ -883,12 +883,12 @@ claim	values~9edb5fd7	9edb5fd7ebd39b64	prose	-	-	The field is None or the value,
 claim	values~896984e6	896984e621f34222	prose	-	-	There are two such types, and each answers one question.
 claim	values~8bf2170e	8bf2170e867f9351	prose	-	-	Option<T> answers "is there a value at all?" It is None or Some(x).
 claim	values~35ba1385	35ba1385b5066fa0	prose	-	-	Logic answers "what does the wire carry?" Each level of a Logic is 0, 1, x (not determined) or z (not driven), as in a Verilog waveform.
-claim	values~c57e558e	c57e558eee862c51	prose	-	-	The way back can fail, so it returns an Option: a.to_bits() is Some(n) when every level is 0 or 1 and None otherwise.
+claim	digital~c57e558e	c57e558eee862c51	prose	-	-	The way back can fail, so it returns an Option: a.to_bits() is Some(n) when every level is 0 or 1 and None otherwise.
 claim	values~23c03fc8	23c03fc80dc74c12	holds	piperine/book::values::e0187_a_signal_with_no_first_value_and_no_default_is_refused	-	So signal en: Bit; is error E0187, naming the signal and the trait Default, and the fix is to write the first value.
 claim	values~2bbc575e	2bbc575ea3dba421	holds	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	It is placed in a top that gives a the constant 3 and takes b from an in port of its own, which nothing drives, so b starts at None. (Osc is the clock from the file above.)
-claim	values~37a548f2	37a548f2bb778e5f	holds	piperine/book::values::an_undriven_top_level_in_port_with_no_default_is_refused	-	A top-level in port that nothing drives starts at its type's default, here None; for a type with no default, such as Bit<u8>, the run refuses to start and names the port.
-claim	values~a662dfff	a662dffff606a1d9	prose	-	-	x.is_high(), x.is_low(), x.is_x() and x.is_z() are true exactly when every level is 1, 0, x or z.
-claim	values~18ae081b	18ae081bedfe4678	prose	-	-	logic("1010") writes a four-state value one character per level, highest level first, from 0, 1, x and z.
+claim	types~37a548f2	37a548f2bb778e5f	holds	piperine/book::values::an_undriven_top_level_in_port_with_no_default_is_refused	-	A top-level in port that nothing drives starts at its type's default, here None; for a type with no default, such as Bit<u8>, the run refuses to start and names the port.
+claim	digital~a662dfff	a662dffff606a1d9	prose	-	-	x.is_high(), x.is_low(), x.is_x() and x.is_z() are true exactly when every level is 1, 0, x or z.
+claim	digital~18ae081b	18ae081bedfe4678	prose	-	-	logic("1010") writes a four-state value one character per level, highest level first, from 0, 1, x and z.
 claim	values~c30bad4d	c30bad4d9436167c	holds	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	The undriven b starts at xxxx, so each edge compares 1010 with xxxx: a == b prints x, same(a, b) is false and sure is false.
 claim	values~14a2d197	14a2d197a5fc8548	prose	-	-	A host prints a four-state cell as its characters, 0, 1, x, z, highest level first.
 claim	values~34ab1b88	34ab1b88caa53266	prose	-	-	A Logic is not a number, so it reaches an analog block through a function that returns one: x.to_volts(vdd) gives vdd for 1, 0 for 0 and half of vdd for x and z, and x.is_high() gives a bool.
@@ -902,7 +902,7 @@ claim	natures~c82d9d81	c82d9d814a2989c0	prose	-	-	A circuit node has no "driver"
 claim	natures~eb8db94c	eb8db94ced8b3207	holds	piperine/book::natures::an_out_port_gives_the_initial_value	-	That module also gives the initial value.
 claim	natures~8ebfe866	8ebfe866aadcea4e	holds	piperine/book::natures::a_module_reaches_other_nodes_only_through_its_ports_and_gnd_is_everywhere	-	It is not a global net you can abuse: a module reaches any other node only through its ports.
 claim	natures~1197ebef	1197ebefd74c762b	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command prints them:
-claim	natures~52790298	5279029848b66589	holds	piperine/book::natures::the_stream_bundle_and_its_slice_run	-	Directions are written once, from the producer's side, and flip gives the consumer's view.
+claim	digital~52790298	5279029848b66589	holds	piperine/book::natures::the_stream_bundle_and_its_slice_run	-	Directions are written once, from the producer's side, and flip gives the consumer's view.
 claim	natures~5c7f5269	5c7f5269612c5fc2	holds	piperine/book::natures::behavior_crosses_freely_inside_one_module	-	Inside one module, behavior crosses freely: analog reads digital carriers, and reactions probe voltages, as Step and WindowMonitor already did.
 claim	natures~42ae741d	42ae741dc13997e4	holds	piperine/book::natures::e0220_a_bit_has_one_driver	-	E0220
 claim	natures~42ae761d	42ae761dc1399b4a	holds	piperine/book::natures::e0222_a_module_cannot_drive_its_own_input	-	E0222
@@ -935,7 +935,7 @@ claim	modules~4bc8171d	4bc8171dc680e23e	holds	piperine/book::modules::e0312_a_po
 claim	modules~0d5cece8	0d5cece8da26ecc3	holds	piperine/book::modules::e0312_a_port_is_left_unconnected	-	RcSection(a) { r: 1k }
 claim	modules~4bd9101d	4bd9101dc68f498c	holds	piperine/book::modules::e0343_a_parent_sees_only_what_the_child_publishes	-	E0343
 claim	modules~4bcf201d	4bcf201dc6871037	holds	piperine/book::modules::e0333_an_instance_used_as_a_value_names_the_instance	-	E0333
-claim	modules~80317e1d	80317e1de450c3f6	holds	piperine/book::modules::e0903_a_body_holds_no_variables	-	E0903
+claim	language~80317e1d	80317e1de450c3f6	holds	piperine/book::modules::e0903_a_body_holds_no_variables	-	E0903
 claim	modules~4bd9131d	4bd9131dc68f4ea5	holds	piperine/book::modules::e0340_a_generation_range_read_from_a_signal	-	E0340
 claim	modules~4bcf211d	4bcf211dc68711ea	holds	piperine/book::modules::e0330_one_name_is_declared_once_in_a_module	-	E0330
 claim	modules~54e1b71d	54e1b71dcbc8277f	holds	piperine/book::modules::e0401_a_module_and_its_behavior_live_in_one_file	-	E0401
@@ -943,14 +943,14 @@ claim	modules~4bc81c1d	4bc81c1dc680eabd	holds	piperine/book::modules::e0304_a_ge
 claim	modules~d3ff187c	d3ff187cb9877521	prose	-	-	For the ladder with a 1 V step, estimate when each tap passes 0.5 V before you look at the half stream.
 claim	modules~1a89f2ad	1a89f2adc283d8ec	holds	piperine/book::modules::the_rule_of_thumb_for_the_ladder_gives_the_three_times_the_book_lists	-	A rough rule for an RC ladder is 0.69 times the Elmore delay, which here is 3, 5 and 6 times r · c for the three taps: about 2.1, 3.5 and 4.1 µs after the step.
 claim	modules~ffc45e3f	ffc45e3fa45cb714	prose	-	-	A design places the same module with the same params many times: every resistor of a bank is 1 k&Omega;, every capacitor of a process has one cj.
-claim	modules~93b75231	93b75231c3188722	prose	-	-	An alias gives a name, once, to a module with some of its params bound.
-claim	modules~7f3a2810	7f3a2810a98cbc11	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(a, b) places a Resistor whose r is 1 k&Omega;: the alias supplies what it binds and the placement supplies the connections.
-claim	modules~604243b3	604243b32507a55b	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(b, gnd) { r: 3k } binds r again, and the placement wins over the alias.
-claim	modules~f388a41b	f388a41b782acf01	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	With 1 k&Omega; above 3 k&Omega; under 10 V, the node b settles at 7.5 V.
-claim	modules~2ac8d9a4	2ac8d9a46e8f56de	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	KiloQuad keeps the 1 k&Omega; of Kilo and adds m, so top conducts like 250 &Omega;.
-claim	modules~e7bd7c48	e7bd7c48b2b61e17	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Hundred starts from Kilo and replaces r, so bottom is 100 &Omega;, and b settles at 10 &middot; 100 / 350, about 2.857 V.
+claim	templates~93b75231	93b75231c3188722	prose	-	-	An alias gives a name, once, to a module with some of its params bound.
+claim	templates~7f3a2810	7f3a2810a98cbc11	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(a, b) places a Resistor whose r is 1 k&Omega;: the alias supplies what it binds and the placement supplies the connections.
+claim	templates~604243b3	604243b32507a55b	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(b, gnd) { r: 3k } binds r again, and the placement wins over the alias.
+claim	templates~f388a41b	f388a41b782acf01	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	With 1 k&Omega; above 3 k&Omega; under 10 V, the node b settles at 7.5 V.
+claim	templates~2ac8d9a4	2ac8d9a46e8f56de	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	KiloQuad keeps the 1 k&Omega; of Kilo and adds m, so top conducts like 250 &Omega;.
+claim	templates~e7bd7c48	e7bd7c48b2b61e17	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Hundred starts from Kilo and replaces r, so bottom is 100 &Omega;, and b settles at 10 &middot; 100 / 350, about 2.857 V.
 claim	modules~679d2d12	679d2d12d5b8d801	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	Placing it without the missing value is the error E0319, and the message names the param, the module and the alias.
-claim	modules~e6180adf	e6180adfd172134d	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The name alone, or the name with a block, is a value of the module's type, so it can be passed as a param and returned from a function, exactly as Resistor { r: 1k } can.
+claim	templates~e6180adf	e6180adfd172134d	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The name alone, or the name with a block, is a value of the module's type, so it can be passed as a param and returned from a function, exactly as Resistor { r: 1k } can.
 claim	modules~06c45cc0	06c45cc02175e125	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The node b settles at 10 &middot; 20 / 520, about 0.385 V.
 claim	modules~2d8de0b9	2d8de0b9f8575619	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	When an alias takes the place of a module in a type position, the error is E0382: an alias names a configured placement, not a type.
 claim	modules~99aef071	99aef071fb3d861e	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	When its target is neither a module nor an alias, the error is E0380, and an alias that depends on itself is E0381.
@@ -966,7 +966,7 @@ claim	analog~54e5381d	54e5381dcbcb3889	holds	piperine/book::analog::e0414_a_bran
 claim	analog~42a7e91d	42a7e91dc1344005	holds	piperine/book::analog::e0241_a_branch_joins_two_different_nodes	-	E0241
 claim	analog~64ee8b1d	64ee8b1dd483286f	holds	piperine/book::analog::e0603_checks_are_decided_by_reactions	-	E0603
 claim	analog~5c44f21d	5c44f21dcf9af6ca	holds	piperine/book::analog::e0503_a_node_only_capacitors_touch_is_singular_at_dc	-	E0503
-claim	analog~5c44ee1d	5c44ee1dcf9aeffe	holds	piperine/book::analog::e0507_a_non_finite_contribution_is_a_run_error_naming_it	-	E0507
+claim	simulation~5c44ee1d	5c44ee1dcf9aeffe	holds	piperine/book::analog::e0507_a_non_finite_contribution_is_a_run_error_naming_it	-	E0507
 claim	analog~53c7822c	53c7822caf5c0ae7	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	A 2 V sine drives a resistor into two diodes back to back.
 claim	analog~a6eeb69c	a6eeb69ccb6689d9	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	The output follows the input while it is small and is clipped near ±0.65 V.
 claim	analog~72e8923f	72e8923fe9f980b4	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	In an operating-point solve now() is 0 and the source sits at 0 V.
@@ -974,7 +974,7 @@ claim	analog~1466dc01	1466dc01f1f4f07e	holds	piperine/book::analog::the_thermal_
 claim	analog~9e74b878	9e74b8782d40c6b2	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	At 0.6 V the diode carries about 0.12 mA, which drops 0.12 V over the resistor, so the input is at 0.72 V: the record confirms the hand calculation.
 claim	analog~239192ff	239192ff7bf8d964	holds	piperine/book::analog::a_source_with_ac_stim_is_its_dc_value_and_a_one_volt_phasor_in_the_sweep	-	To drive an AC sweep, a source adds ac_stim to its contribution: v(p, n) + dc + ac_stim(1.0, 0.0); is a DC source that becomes a 1 V phasor in the sweep and stays at dc everywhere else.
 claim	analog~7b3efc50	7b3efc5053dd56d6	holds	piperine/book::analog::the_sampling_time_constant_of_a_switch_is_a_tenth_of_a_nanosecond	-	Sampling, phi1 high. x follows vin and y is grounded, so cs charges to v(vin), with a time constant of ron · cs = 0.1 ns per switch.
-claim	analog~39ba351d	39ba351dbc1213b3	holds	piperine/book::analog::e0180_a_logic_read_in_analog_is_a_mismatch	-	E0180
+claim	language~39ba351d	39ba351dbc1213b3	holds	piperine/book::analog::e0180_a_logic_read_in_analog_is_a_mismatch	-	E0180
 claim	analog~f8d4880c	f8d4880c2eb68bd6	prose	-	-	Decide with a function that returns one: if flags.is_high() { … }
 claim	analog~a8e493ee	a8e493eee5c35c20	prose	-	-	The piperine command prints the records of reactions, and a trace from analog when --stream names its stream, with the Newton iteration that wrote it.
 claim	analog~06069558	060695585fbe12e1	prose	-	-	A picture answers "what does it look like".
@@ -1101,48 +1101,48 @@ claim	errors~3a745a24	3a745a2447904edf	prose	-	-	It cannot tell you that your co
 claim	errors~a1c70149	a1c7014935bd251b	prose	-	-	The solver fails to converge, or crawls.
 claim	errors~aa280b8e	aa280b8e1a6fe182	prose	-	-	When the surprise is gone, keep the useful prints and turn the expectation into a require, so the next change that breaks it is caught without anyone reading a stream.
 claim	errors~80317d1d	80317d1de450c243	holds	piperine/book::errors::e0900_is_a_syntax_error_that_names_the_token	-	E0900
-claim	errors~80317c1d	80317c1de450c090	holds	piperine/book::errors::e0901_is_a_macro_other_than_emit	-	E0901
+claim	cheatsheet~80317c1d	80317c1de450c090	holds	piperine/book::errors::e0901_is_a_macro_other_than_emit	-	E0901
 claim	errors~39a5d01d	39a5d01dbc00bf0a	holds	piperine/book::errors::e0161_is_a_name_that_does_not_resolve	-	E0161
-claim	errors~39a5cf1d	39a5cf1dbc00bd57	holds	piperine/book::errors::e0162_is_a_name_declared_twice	-	E0162
-claim	errors~39a5ce1d	39a5ce1dbc00bba4	holds	piperine/book::errors::e0163_is_a_name_that_is_a_dependency_and_a_local_item	-	E0163
-claim	errors~39acbe1d	39acbe1dbc06bf22	holds	piperine/book::errors::e0143_is_a_default_in_a_signature_or_an_overload	-	E0143
+claim	packages~39a5cf1d	39a5cf1dbc00bd57	holds	piperine/book::errors::e0162_is_a_name_declared_twice	-	E0162
+claim	packages~39a5ce1d	39a5ce1dbc00bba4	holds	piperine/book::errors::e0163_is_a_name_that_is_a_dependency_and_a_local_item	-	E0163
+claim	types-depth~39acbe1d	39acbe1dbc06bf22	holds	piperine/book::errors::e0143_is_a_default_in_a_signature_or_an_overload	-	E0143
 claim	errors~42ae741d	42ae741dc13997e4	holds	piperine/book::errors::e0220_is_a_second_drive_of_a_one_driver_carrier	-	E0220
-claim	errors~42ae751d	42ae751dc1399997	holds	piperine/book::errors::e0221_is_a_definition_and_a_commit_to_one_carrier	-	E0221
-claim	errors~42ae761d	42ae761dc1399b4a	holds	piperine/book::errors::e0222_is_a_write_to_what_the_module_may_not_drive	-	E0222
+claim	digital~42ae751d	42ae751dc1399997	holds	piperine/book::errors::e0221_is_a_definition_and_a_commit_to_one_carrier	-	E0221
+claim	natures~42ae761d	42ae761dc1399b4a	holds	piperine/book::errors::e0222_is_a_write_to_what_the_module_may_not_drive	-	E0222
 claim	errors~4bc8171d	4bc8171dc680e23e	holds	piperine/book::errors::e0312_is_a_port_left_unconnected_or_too_many_connections	-	E0312
 claim	errors~4bc80e1d	4bc80e1dc680d2f3	holds	piperine/book::errors::e0319_is_a_required_param_not_bound	-	E0319
-claim	errors~4bcf1b1d	4bcf1b1dc68707b8	holds	piperine/book::errors::e0336_is_a_definition_that_reads_a_probe	-	E0336
-claim	errors~4bcf1a1d	4bcf1a1dc6870605	holds	piperine/book::errors::e0339_is_a_combinational_loop_through_one_driver_carriers	-	E0339
-claim	errors~4bd60d1d	4bd60d1dc68d0e9c	holds	piperine/book::errors::e0350_is_an_instance_placed_where_none_is_placed	-	E0350
+claim	natures~4bcf1b1d	4bcf1b1dc68707b8	holds	piperine/book::errors::e0336_is_a_definition_that_reads_a_probe	-	E0336
+claim	digital~4bcf1a1d	4bcf1a1dc6870605	holds	piperine/book::errors::e0339_is_a_combinational_loop_through_one_driver_carriers	-	E0339
+claim	digital~4bd60d1d	4bd60d1dc68d0e9c	holds	piperine/book::errors::e0350_is_an_instance_placed_where_none_is_placed	-	E0350
 claim	errors~54e1b21d	54e1b21dcbc81f00	holds	piperine/book::errors::e0404_is_a_statement_in_the_wrong_kind_of_block	-	E0404
-claim	errors~54e5381d	54e5381dcbcb3889	holds	piperine/book::errors::e0414_a_branch_that_switches_kind_on_a_probe_is_refused	-	E0414
+claim	analog~54e5381d	54e5381dcbcb3889	holds	piperine/book::errors::e0414_a_branch_that_switches_kind_on_a_probe_is_refused	-	E0414
 claim	errors~54ec481d	54ec481dcbd17267	holds	piperine/book::errors::e0430_is_a_head_of_on_that_is_not_an_event	-	E0430
-claim	errors~39a2cc1d	39a2cc1dbbfe8267	holds	piperine/book::errors::e0171_is_a_manifest_key_the_format_does_not_allow	-	E0171
-claim	errors~39a2c81d	39a2c81dbbfe7b9b	holds	piperine/book::errors::e0175_is_a_package_without_a_crate_root	-	E0175
+claim	packages~39a2cc1d	39a2cc1dbbfe8267	holds	piperine/book::errors::e0171_is_a_manifest_key_the_format_does_not_allow	-	E0171
+claim	packages~39a2c81d	39a2c81dbbfe7b9b	holds	piperine/book::errors::e0175_is_a_package_without_a_crate_root	-	E0175
 claim	errors~42ab6e1d	42ab6e1dc13757db	holds	piperine/book::errors::e0250_is_a_carrier_at_a_node_port_or_the_reverse	-	E0250
 claim	errors~4bc8151d	4bc8151dc680ded8	holds	piperine/book::errors::e0310_is_a_bit_port_with_no_direction_or_a_direction_where_none_belongs	-	E0310
-claim	errors~4bc81c1d	4bc81c1dc680eabd	holds	piperine/book::errors::e0317_is_a_param_value_that_fails_its_where	-	E0317
+claim	welcome~4bc81c1d	4bc81c1dc680eabd	holds	piperine/book::errors::e0317_is_a_param_value_that_fails_its_where	-	E0317
 claim	errors~4263fe89	4263fe894ba90969	holds	piperine/book::errors::e0317_is_a_param_value_that_fails_its_where	-	A param value that fails its where.
-claim	errors~4bcf191d	4bcf191dc6870452	holds	piperine/book::errors::e0338_is_an_initial_value_under_an_undelayed_definition	-	E0338
-claim	errors~4bd9101d	4bd9101dc68f498c	holds	piperine/book::errors::e0343_is_an_item_of_a_child_that_is_not_pub	-	E0343
+claim	digital~4bcf191d	4bcf191dc6870452	holds	piperine/book::errors::e0338_is_an_initial_value_under_an_undelayed_definition	-	E0338
+claim	modules~4bd9101d	4bd9101dc68f498c	holds	piperine/book::errors::e0343_is_an_item_of_a_child_that_is_not_pub	-	E0343
 claim	errors~e692f0c1	e692f0c139004c64	holds	piperine/book::errors::e0343_is_an_item_of_a_child_that_is_not_pub	-	inst.name reaches an item that is not pub.
-claim	errors~54e53c1d	54e53c1dcbcb3f55	holds	piperine/book::errors::e0410_is_a_left_side_of_a_contribution_that_is_not_a_probe	-	E0410
-claim	errors~54ec4a1d	54ec4a1dcbd175cd	holds	piperine/book::errors::e0432_is_a_commit_of_the_wrong_type	-	E0432
-claim	errors~64ee8d1d	64ee8d1dd4832bd5	holds	piperine/book::errors::e0601_is_an_emit_outside_a_reaction_analog_or_fn	-	E0601
-claim	errors~39ba3d1d	39ba3d1dbc12214b	holds	piperine/book::errors::e0188_is_an_emit_whose_stream_is_no_text_known_at_elaboration	-	E0188
-claim	errors~64ee8b1d	64ee8b1dd483286f	holds	piperine/book::errors::e0603_is_a_check_reached_from_analog	-	E0603
-claim	errors~5c44f01d	5c44f01dcf9af364	holds	piperine/book::errors::e0501_is_microsteps_that_never_go_quiet	-	E0501
-claim	errors~5c44f21d	5c44f21dcf9af6ca	holds	piperine/book::errors::e0503_is_a_singular_solve_that_names_the_node_or_the_branches	-	E0503
+claim	analog~54e53c1d	54e53c1dcbcb3f55	holds	piperine/book::errors::e0410_is_a_left_side_of_a_contribution_that_is_not_a_probe	-	E0410
+claim	digital~54ec4a1d	54ec4a1dcbd175cd	holds	piperine/book::errors::e0432_is_a_commit_of_the_wrong_type	-	E0432
+claim	values~64ee8d1d	64ee8d1dd4832bd5	holds	piperine/book::errors::e0601_is_an_emit_outside_a_reaction_analog_or_fn	-	E0601
+claim	mixed~39ba3d1d	39ba3d1dbc12214b	holds	piperine/book::errors::e0188_is_an_emit_whose_stream_is_no_text_known_at_elaboration	-	E0188
+claim	analog~64ee8b1d	64ee8b1dd483286f	holds	piperine/book::errors::e0603_is_a_check_reached_from_analog	-	E0603
+claim	digital~5c44f01d	5c44f01dcf9af364	holds	piperine/book::errors::e0501_is_microsteps_that_never_go_quiet	-	E0501
+claim	analog~5c44f21d	5c44f21dcf9af6ca	holds	piperine/book::errors::e0503_is_a_singular_solve_that_names_the_node_or_the_branches	-	E0503
 claim	errors~7c62ab8c	7c62ab8c5a32ef55	holds	piperine/book::errors::e0503_is_a_singular_solve_that_names_the_node_or_the_branches	-	A node with no DC path, or a loop of voltage sources. piperine check reports a certain loop as an error, and a circuit with no path to gnd as a warning.
-claim	errors~5c44ed1d	5c44ed1dcf9aee4b	holds	piperine/book::errors::e0504_is_a_step_after_a_digital_change_that_does_not_converge	-	E0504
-claim	errors~5c44ec1d	5c44ec1dcf9aec98	holds	piperine/book::errors::e0505_is_an_operating_point_that_does_not_converge	-	E0505
-claim	errors~5c44ee1d	5c44ee1dcf9aeffe	holds	piperine/book::errors::e0507_is_a_non_finite_value_in_a_solve	-	E0507
-claim	errors~5c44e91d	5c44e91dcf9ae77f	holds	piperine/book::errors::e0508_is_a_transient_step_that_cannot_be_completed_at_the_smallest_step	-	E0508
+claim	mixed~5c44ed1d	5c44ed1dcf9aee4b	holds	piperine/book::errors::e0504_is_a_step_after_a_digital_change_that_does_not_converge	-	E0504
+claim	simulation~5c44ec1d	5c44ec1dcf9aec98	holds	piperine/book::errors::e0505_is_an_operating_point_that_does_not_converge	-	E0505
+claim	simulation~5c44ee1d	5c44ee1dcf9aeffe	holds	piperine/book::errors::e0507_is_a_non_finite_value_in_a_solve	-	E0507
+claim	simulation~5c44e91d	5c44e91dcf9ae77f	holds	piperine/book::errors::e0508_is_a_transient_step_that_cannot_be_completed_at_the_smallest_step	-	E0508
 claim	errors~cc8e3f8d	cc8e3f8daf5d3ebb	holds	piperine/book::errors::e0210_is_found_on_the_initial_value_of_the_worked_example	-	E0210 on = 0.
 claim	errors~4a35ef2c	4a35ef2c052036a9	prose	-	-	A reaction on q.changed() that emits the inputs of q.
 claim	errors~39ba3a1d	39ba3a1dbc121c32	holds	piperine/book::errors::e0187_names_the_signal_and_default_when_a_real_has_no_first_value	-	E0187
 claim	errors~385c354c	385c354c6a15974a	holds	piperine/book::errors::e0187_names_the_signal_and_default_when_a_real_has_no_first_value	-	Which error do you expect, and what does it name? (E0187, naming held and the trait Default: a real number has no default value, so the first value must be written.)
-claim	errors~39ba351d	39ba351dbc1213b3	holds	piperine/book::errors::e0180_is_an_emit_without_a_string_stream	-	E0180
+claim	language~39ba351d	39ba351dbc1213b3	holds	piperine/book::errors::e0180_is_an_emit_without_a_string_stream	-	E0180
 claim	errors~272e5a91	272e5a9182287a3b	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command prints the diagnostic on the error output and exits with status 1.
 claim	errors~da9a4a2a	da9a4a2ad1973127	prose	-	-	A DiagnosticsError is the kind this chapter is about: it carries the stage that found the mistakes and the diagnostics in the order the command prints them, each with its code, its message and its place (file, line, column). str(error) is the whole text of the shell tab, for the day you only want to show it.
 claim	pom~d65bb809	d65bb809f4a91366	holds	piperine/book::pom::building_always_gives_a_design_and_a_syntax_error_goes_to_its_diagnostics	-	Always builds. build() returns a Design however broken the input.
@@ -1353,7 +1353,7 @@ claim	cli~eb7d875e	eb7d875ed080bf13	prose	-	-	What info prints, a program reads 
 claim	cli~02df5422	02df54226a9869eb	holds	piperine/book::cli::the_current_of_the_resistor_dies_away_as_the_capacitor_fills	-	At time 0 the capacitor is empty, all of the 1 V stands across the 1 kΩ resistor, and 1 mA flows.
 claim	cli~9aef9134	9aef9134384ddd1f	holds	piperine/book::cli::the_fourier_run_of_the_chapter_prints_its_harmonics	-	The fundamental, in hertz, of a Fourier table of every printed signal.
 claim	cli~174c5d51	174c5d51ce8236e7	holds	piperine/book::cli::the_fourier_run_of_the_chapter_prints_its_harmonics	-	Give it the frequency of the first harmonic, the fundamental: the period here is 4 µs, so 250 kHz. harmonics says how many to list; left out, it is 9.
-claim	cli~1038f101	1038f101af1319ec	holds	piperine/book::cli::the_fourier_run_of_the_chapter_prints_its_harmonics	-	The Fourier table comes after it, one for each printed signal.
+claim	analyses~1038f101	1038f101af1319ec	holds	piperine/book::cli::the_fourier_run_of_the_chapter_prints_its_harmonics	-	The Fourier table comes after it, one for each printed signal.
 claim	cli~58465614	58465614b8781117	holds	piperine/book::cli::the_fourier_run_of_the_chapter_prints_its_harmonics	-	Row 0 is the mean: the drive is high half of the time, so the mean is 0.5 V.
 claim	cli~5eca54dd	5eca54ddf2dd5c2f	prose	-	-	Those are the scattering parameters: S11 is the share that returns from port 1, and S21 is the share that went into port 1 and came out of port 2.
 claim	cli~90f29435	90f29435d1d4a6a1	holds	piperine/book::cli::the_sp_run_of_the_chapter_prints_its_s_matrix	-	At 100 kHz the capacitor hardly counts, and half of the wave gets through the 100 Ω; at 10 MHz only 0.195 of it does.
@@ -1428,16 +1428,16 @@ claim	simulation~72aa1cfc	72aa1cfcbb676de0	prose	-	-	It is the jump of step 5, w
 claim	simulation~ae949aba	ae949aba372a4557	prose	-	-	One operating point answers one question.
 claim	simulation~ebd92b3f	ebd92b3f8e22e5ce	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	The divider rule again, 5 V times r2 over r1 + r2: a half, four fifths, sixteen seventeenths.
 claim	simulation~417bb2f8	417bb2f8bf5a31dc	holds	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	Now ask for the sweep you wrote, and for a second thing at the same time: each value of r2 with the source at 5 V and at 10 V.
-claim	simulation~c90e5e1b	c90e5e1bb0b9a365	holds	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	The answer is one table, with a column for each axis, named by the param's full path, in front of the columns the analysis always gives.
+claim	exploring~c90e5e1b	c90e5e1bb0b9a365	holds	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	The answer is one table, with a column for each axis, named by the param's full path, in front of the columns the analysis always gives.
 claim	simulation~e434c548	e434c548591974b9	prose	-	-	Suppose each of the two is off by about 1 %, and the node b has to stay within 20 mV of 4 V.
-claim	simulation~0aa2a0b3	0aa2a0b33120fccd	prose	-	-	vary names what is not exact: the r of every Resistor, drawn from a normal distribution around the value the design gives it, with a standard deviation of 1 % of that value. per = "instance" draws r1 and r2 apart, as two parts from a drawer are; per = "global" would move both by the same deviate, as two parts of one wafer move.
+claim	tolerances~0aa2a0b3	0aa2a0b33120fccd	prose	-	-	vary names what is not exact: the r of every Resistor, drawn from a normal distribution around the value the design gives it, with a standard deviation of 1 % of that value. per = "instance" draws r1 and r2 apart, as two parts from a drawer are; per = "global" would move both by the same deviate, as two parts of one wafer move.
 claim	simulation~f1352d4d	f1352d4d2ec51105	holds	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	The yield is the share of the draws that pass: here 93.5 %, so about one divider in fifteen misses the window.
-claim	simulation~5495a5fc	5495a5fc568dcb9f	holds	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	The same seed gives the same draws, value for value, on one core or on eight, and the four rows the command printed are the first four of the thousand.
-claim	simulation~358165c7	358165c7e09428a5	prose	-	-	Its corner frequency, 1 / (2π r c), should be as low as you can get it, and at most 20 kHz.
-claim	simulation~706651f0	706651f0e2b70307	prose	-	-	Large parts cost board area: say r / 20k + c / 2n must not exceed 1.
-claim	simulation~ff2fb7ce	ff2fb7ceb796cd82	prose	-	-	Each wish is a margin again. bw_margin is zero when the corner is at 20 kHz and grows as the corner falls; area_margin is zero when the area is used up.
-claim	simulation~1cf5a0d5	1cf5a0d5301be49a	prose	-	-	It looks for r and c only inside their where clauses, which is why those are there. piperine run size_rc prints a line for every candidate it tries, some hundreds of them. piperine test prints only the end:
-claim	simulation~e3b7cc18	e3b7cc1873333cc9	prose	-	-	A lower corner needs a larger product r · c, and the area allows the two shares r / 20k and c / 2n a sum of 1.
+claim	tolerances~5495a5fc	5495a5fc568dcb9f	holds	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	The same seed gives the same draws, value for value, on one core or on eight, and the four rows the command printed are the first four of the thousand.
+claim	sizing~358165c7	358165c7e09428a5	prose	-	-	Its corner frequency, 1 / (2π r c), should be as low as you can get it, and at most 20 kHz.
+claim	sizing~706651f0	706651f0e2b70307	prose	-	-	Large parts cost board area: say r / 20k + c / 2n must not exceed 1.
+claim	sizing~ff2fb7ce	ff2fb7ceb796cd82	prose	-	-	Each wish is a margin again. bw_margin is zero when the corner is at 20 kHz and grows as the corner falls; area_margin is zero when the area is used up.
+claim	sizing~1cf5a0d5	1cf5a0d5301be49a	prose	-	-	It looks for r and c only inside their where clauses, which is why those are there. piperine run size_rc prints a line for every candidate it tries, some hundreds of them. piperine test prints only the end:
+claim	sizing~e3b7cc18	e3b7cc1873333cc9	prose	-	-	A lower corner needs a larger product r · c, and the area allows the two shares r / 20k and c / 2n a sum of 1.
 claim	cheatsheet~948f1c3c	948f1c3c9c96606b	holds	piperine/book::cheat_sheet::a_name_of_yours_hides_the_library_but_not_the_core	-	Yours hides both; nothing of yours takes gnd (E0903).
 claim	host~2c50fa3c	2c50fa3c506c46a5	prose	-	-	By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and how a program stops a transient in the middle, acts on it and goes on.
 claim	simulation~ecfcd3ac	ecfcd3ac16f92381	prose	-	-	A reaction on settle() could tell, since it runs once per time point, and so could a host program that waits or probes at that time: with one of those the solver lands on every time point the rule gives.
@@ -1464,14 +1464,14 @@ claim	welcome~556d80ab	556d80abdc5e3cec	prose	-	-	Chapter 5 gives every rule of 
 claim	modules~d3ff187c	d3ff187cb9877521	prose	-	-	For the ladder with a 1 V step, estimate when each tap passes 0.5 V before you look at the half stream.
 claim	modules~1a89f2ad	1a89f2adc283d8ec	holds	piperine/book::modules::the_rule_of_thumb_for_the_ladder_gives_the_three_times_the_book_lists	-	A rough rule for an RC ladder is 0.69 times the Elmore delay, which here is 3, 5 and 6 times r · c for the three taps: about 2.1, 3.5 and 4.1 µs after the step.
 claim	modules~ffc45e3f	ffc45e3fa45cb714	prose	-	-	A design places the same module with the same params many times: every resistor of a bank is 1 k&Omega;, every capacitor of a process has one cj.
-claim	modules~93b75231	93b75231c3188722	prose	-	-	An alias gives a name, once, to a module with some of its params bound.
-claim	modules~7f3a2810	7f3a2810a98cbc11	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(a, b) places a Resistor whose r is 1 k&Omega;: the alias supplies what it binds and the placement supplies the connections.
-claim	modules~604243b3	604243b32507a55b	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(b, gnd) { r: 3k } binds r again, and the placement wins over the alias.
-claim	modules~f388a41b	f388a41b782acf01	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	With 1 k&Omega; above 3 k&Omega; under 10 V, the node b settles at 7.5 V.
-claim	modules~2ac8d9a4	2ac8d9a46e8f56de	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	KiloQuad keeps the 1 k&Omega; of Kilo and adds m, so top conducts like 250 &Omega;.
-claim	modules~e7bd7c48	e7bd7c48b2b61e17	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Hundred starts from Kilo and replaces r, so bottom is 100 &Omega;, and b settles at 10 &middot; 100 / 350, about 2.857 V.
+claim	templates~93b75231	93b75231c3188722	prose	-	-	An alias gives a name, once, to a module with some of its params bound.
+claim	templates~7f3a2810	7f3a2810a98cbc11	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(a, b) places a Resistor whose r is 1 k&Omega;: the alias supplies what it binds and the placement supplies the connections.
+claim	templates~604243b3	604243b32507a55b	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(b, gnd) { r: 3k } binds r again, and the placement wins over the alias.
+claim	templates~f388a41b	f388a41b782acf01	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	With 1 k&Omega; above 3 k&Omega; under 10 V, the node b settles at 7.5 V.
+claim	templates~2ac8d9a4	2ac8d9a46e8f56de	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	KiloQuad keeps the 1 k&Omega; of Kilo and adds m, so top conducts like 250 &Omega;.
+claim	templates~e7bd7c48	e7bd7c48b2b61e17	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Hundred starts from Kilo and replaces r, so bottom is 100 &Omega;, and b settles at 10 &middot; 100 / 350, about 2.857 V.
 claim	modules~679d2d12	679d2d12d5b8d801	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	Placing it without the missing value is the error E0319, and the message names the param, the module and the alias.
-claim	modules~e6180adf	e6180adfd172134d	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The name alone, or the name with a block, is a value of the module's type, so it can be passed as a param and returned from a function, exactly as Resistor { r: 1k } can.
+claim	templates~e6180adf	e6180adfd172134d	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The name alone, or the name with a block, is a value of the module's type, so it can be passed as a param and returned from a function, exactly as Resistor { r: 1k } can.
 claim	modules~06c45cc0	06c45cc02175e125	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The node b settles at 10 &middot; 20 / 520, about 0.385 V.
 claim	modules~2d8de0b9	2d8de0b9f8575619	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	When an alias takes the place of a module in a type position, the error is E0382: an alias names a configured placement, not a type.
 claim	modules~99aef071	99aef071fb3d861e	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	When its target is neither a module nor an alias, the error is E0380, and an alias that depends on itself is E0381.
@@ -1512,12 +1512,12 @@ claim	values~9edb5fd7	9edb5fd7ebd39b64	prose	-	-	The field is None or the value,
 claim	values~896984e6	896984e621f34222	prose	-	-	There are two such types, and each answers one question.
 claim	values~8bf2170e	8bf2170e867f9351	prose	-	-	Option<T> answers "is there a value at all?" It is None or Some(x).
 claim	values~35ba1385	35ba1385b5066fa0	prose	-	-	Logic answers "what does the wire carry?" Each level of a Logic is 0, 1, x (not determined) or z (not driven), as in a Verilog waveform.
-claim	values~c57e558e	c57e558eee862c51	prose	-	-	The way back can fail, so it returns an Option: a.to_bits() is Some(n) when every level is 0 or 1 and None otherwise.
+claim	digital~c57e558e	c57e558eee862c51	prose	-	-	The way back can fail, so it returns an Option: a.to_bits() is Some(n) when every level is 0 or 1 and None otherwise.
 claim	values~23c03fc8	23c03fc80dc74c12	holds	piperine/book::values::e0187_a_signal_with_no_first_value_and_no_default_is_refused	-	So signal en: Bit; is error E0187, naming the signal and the trait Default, and the fix is to write the first value.
 claim	values~2bbc575e	2bbc575ea3dba421	holds	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	It is placed in a top that gives a the constant 3 and takes b from an in port of its own, which nothing drives, so b starts at None. (Osc is the clock from the file above.)
-claim	values~37a548f2	37a548f2bb778e5f	holds	piperine/book::values::an_undriven_top_level_in_port_with_no_default_is_refused	-	A top-level in port that nothing drives starts at its type's default, here None; for a type with no default, such as Bit<u8>, the run refuses to start and names the port.
-claim	values~a662dfff	a662dffff606a1d9	prose	-	-	x.is_high(), x.is_low(), x.is_x() and x.is_z() are true exactly when every level is 1, 0, x or z.
-claim	values~18ae081b	18ae081bedfe4678	prose	-	-	logic("1010") writes a four-state value one character per level, highest level first, from 0, 1, x and z.
+claim	types~37a548f2	37a548f2bb778e5f	holds	piperine/book::values::an_undriven_top_level_in_port_with_no_default_is_refused	-	A top-level in port that nothing drives starts at its type's default, here None; for a type with no default, such as Bit<u8>, the run refuses to start and names the port.
+claim	digital~a662dfff	a662dffff606a1d9	prose	-	-	x.is_high(), x.is_low(), x.is_x() and x.is_z() are true exactly when every level is 1, 0, x or z.
+claim	digital~18ae081b	18ae081bedfe4678	prose	-	-	logic("1010") writes a four-state value one character per level, highest level first, from 0, 1, x and z.
 claim	values~c30bad4d	c30bad4d9436167c	holds	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	The undriven b starts at xxxx, so each edge compares 1010 with xxxx: a == b prints x, same(a, b) is false and sure is false.
 claim	values~14a2d197	14a2d197a5fc8548	prose	-	-	A host prints a four-state cell as its characters, 0, 1, x, z, highest level first.
 claim	values~34ab1b88	34ab1b88caa53266	prose	-	-	A Logic is not a number, so it reaches an analog block through a function that returns one: x.to_volts(vdd) gives vdd for 1, 0 for 0 and half of vdd for x and z, and x.is_high() gives a bool.
@@ -1546,7 +1546,7 @@ claim	natures~91c3bffe	91c3bffedec5bb6f	holds	piperine/book::natures::the_pulldo
 claim	natures~262000c3	262000c30eee58bb	prose	-	-	operand, after the others, of a module that returns a value (chapter 7)
 claim	natures~058686a3	058686a3d896146b	holds	piperine/book::natures::a_nature_of_the_author_s_own_has_probes_of_its_own	-	Put 12 V across the motor and give its shaft the load.
 claim	natures~bed9fa40	bed9fa40b77fbc57	holds	piperine/book::natures::a_nature_of_the_author_s_own_has_probes_of_its_own	-	The torque balance gives i = friction · speed / k, and the winding gives 12 = r · i + k · speed: the shaft settles at 133.3 rad/s, and the motor draws 2.67 A.
-claim	analog~39ba351d	39ba351dbc1213b3	holds	piperine/book::analog::e0180_a_logic_read_in_analog_is_a_mismatch	-	E0180
+claim	language~39ba351d	39ba351dbc1213b3	holds	piperine/book::analog::e0180_a_logic_read_in_analog_is_a_mismatch	-	E0180
 claim	analog~f8d4880c	f8d4880c2eb68bd6	prose	-	-	Decide with a function that returns one: if flags.is_high() { … }
 claim	mixed~9d92e73f	9d92e73f5af1700c	prose	-	-	A converter for a Logic input makes the other choice in its own text, d.to_volts(1.0), which gives half the supply for x and z: the model says what "not determined" means electrically, and the language does not guess. transition turns the stepped level into a ramp of duration tr, so the output has a real edge.
 claim	mixed~39ba351d	39ba351dbc1213b3	holds	piperine/book::mixed_design::e0180_a_logic_read_in_analog_is_a_mismatch	-	E0180
@@ -1570,7 +1570,7 @@ claim	errors~cc8e3f8d	cc8e3f8daf5d3ebb	holds	piperine/book::errors::e0210_is_fou
 claim	errors~4a35ef2c	4a35ef2c052036a9	prose	-	-	A reaction on q.changed() that emits the inputs of q.
 claim	errors~39ba3a1d	39ba3a1dbc121c32	holds	piperine/book::errors::e0187_names_the_signal_and_default_when_a_real_has_no_first_value	-	E0187
 claim	errors~385c354c	385c354c6a15974a	holds	piperine/book::errors::e0187_names_the_signal_and_default_when_a_real_has_no_first_value	-	Which error do you expect, and what does it name? (E0187, naming held and the trait Default: a real number has no default value, so the first value must be written.)
-claim	errors~39ba351d	39ba351dbc1213b3	holds	piperine/book::errors::e0180_is_an_emit_without_a_string_stream	-	E0180
+claim	language~39ba351d	39ba351dbc1213b3	holds	piperine/book::errors::e0180_is_an_emit_without_a_string_stream	-	E0180
 claim	errors~272e5a91	272e5a9182287a3b	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command prints the diagnostic on the error output and exits with status 1.
 claim	errors~da9a4a2a	da9a4a2ad1973127	prose	-	-	A DiagnosticsError is the kind this chapter is about: it carries the stage that found the mistakes and the diagnostics in the order the command prints them, each with its code, its message and its place (file, line, column). str(error) is the whole text of the shell tab, for the day you only want to show it.
 claim	cli~d8ef198c	d8ef198c3a5817c1	prose	-	-	A real has six decimals and an exponent, 7.500000e0; a bool is true or false; an integer is decimal; a four-state Logic is its characters, 0, 1, x and z, highest level first, as in 10xz; an absent Option is None; a text field is in double quotes.
@@ -1589,8 +1589,8 @@ claim	analog~3599e11c	3599e11cc16bf136	prose	-	-	A program answers "how high doe
 claim	analog~1f1038bd	1f1038bde9d5646f	prose	-	-	A flag that may be given several times, --print or --stream, is a list in a program. table.to_pandas() keeps the columns, their names and their order; from there on it is ordinary pandas. table.plot() draws every numeric column against the first one and gives back the Matplotlib axes, so the last line saves the picture next to the script.
 claim	analog~1e48cd2a	1e48cd2a5a1eae02	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	The source swings 2 V and the output stops at 0.66 V, one diode drop: the clipper clips.
 claim	analog~5b38ab39	5b38ab39de63d95f	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	With no print_step the table has one row per step the solver accepted, 113 of them here, which is the table the command printed.
-claim	analog~bccb0f78	bccb0f7894250527	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	pulse { … } is a template: a module that returns a value, with its params bound and not placed yet.
-claim	analog~89fe4a05	89fe4a0592db5d3b	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	The call waveform() places it inside the source, so the pulse keeps the state it needs there and the solver lands on its corners. shape is given a closure, which has no state: the device calls it with its own nets, and the closure probes them.
+claim	templates~bccb0f78	bccb0f7894250527	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	pulse { … } is a template: a module that returns a value, with its params bound and not placed yet.
+claim	templates~89fe4a05	89fe4a0592db5d3b	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	The call waveform() places it inside the source, so the pulse keeps the state it needs there and the solver lands on its corners. shape is given a closure, which has no state: the device calls it with its own nets, and the closure probes them.
 claim	analog~11b129c4	11b129c4cca31a85	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	With 1 V at its input it gives 2·tanh(3), 1.99 V.
 claim	analog~79b9858a	79b9858abe9d050a	holds	piperine/book::analog::a_limited_junction_has_a_charge_and_ddt_of_an_expression_is_refused	-	So ddt(cj * v(a, k)) is error E0187, and the message tells you the cure: give the expression a carrier of its own, a signal, and differentiate that.
 claim	host~7cfd2eb2	7cfd2eb2a86dcf9c	prose	-	-	It repeats none of them; it gives the whole of each part, and the differences between the two languages.
@@ -1602,7 +1602,7 @@ claim	host~57e4b360	57e4b3607c75ed68	holds	piperine/book::host::the_python_outco
 claim	host~a88812e8	a88812e81ca65c25	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	Gives a node port of the top a source to ground before the run: a NodeSource with a DC value, optionally an AC magnitude and phase (with_ac) and the corners of a piecewise-linear waveform (with_corners).
 claim	host~57ed94f5	57ed94f5dbed34a2	holds	piperine/book::host::the_library_refuses_and_fails_as_the_chapter_says	-	A name that is no port, no param or no stream of the design is E0801, and a value the design refuses is E0802; a refused action changes nothing.
 claim	host~47fbff4c	47fbff4c041c41b7	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	Up to 20 µs the node charges toward the 4 V of chapter 11.
-claim	host~d7e0cbf7	d7e0cbf74f9be08e	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	From there it heads for 2.5 V, the divider of two equal resistors.
+claim	simulation~d7e0cbf7	d7e0cbf74f9be08e	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	From there it heads for 2.5 V, the divider of two equal resistors.
 claim	host~cf031d09	cf031d09aa240f9a	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	Which columns an analysis gives is the subject of chapters 15 and 20; a transient has time and one column per printed signal, an operating point the two columns signal and value.
 claim	host~2e9b18dd	2e9b18dd78442b87	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	The rows; Python gives their number.
 claim	host~e526b25f	e526b25f5ca41635	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	A Matplotlib plot of every numeric column against the first; it gives back the axes.
@@ -1617,15 +1617,15 @@ claim	host~44f20c77	44f20c77f6d34b02	holds	piperine/book::host::the_python_outco
 claim	host~4ae24398	4ae24398a2d342bc	holds	piperine/book::host::the_outcome_of_the_chapter_holds_its_fourier_tables	-	The distortion comes out a little above the 13.7 % of chapter 15: with no harmonics in the request the table goes up to the ninth, and the seventh and the ninth add their share.
 claim	host~27e38eb8	27e38eb818654920	holds	piperine/book::host::the_outcome_of_the_chapter_holds_its_fourier_tables	-	A table for each printed signal: harmonics, with the mean at index 0, and thd, hd2 and hd3 in percent.
 claim	host~c5526d8a	c5526d8a6f0e7d05	holds	piperine/book::host::a_session_takes_what_its_state_allows	-	What has run does not run again: a second run is refused with P0012, a HostError.
-claim	host~950db861	950db8612f0b66b2	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	Look. read gives the value of any signal at that instant, whether the run prints it or not.
-claim	host~1cbc3fc9	1cbc3fc9e5650db7	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The program waits until b has climbed to 3 V, holds it at 0.5 V until 20 µs, as a heavy load would, lets go, and waits for 3 V again:
-claim	host~21de2f0f	21de2f0f1dce7573	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The solver found the instant at which v(b) passed 3 V, the way it locates a cross of the model.
-claim	host~34f5710a	34f5710aa9d080c6	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The divider pulls toward 4 V, and the node stays at 0.5 V.
-claim	host~4913d29d	4913d29d7a22b341	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The output needed 10 µs to come back to 3 V.
-claim	host~0e8fe412	0e8fe41291bd975a	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The first climb took 11.1 µs, because it began at 0 V and not at 0.5 V.
-claim	host~829664ec	829664ec24b3471c	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	A node you did not name is refused with P0013.
-claim	host~a8c9379c	a8c9379c2345bd5e	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	Read b right after force, and it is still 3 V: time has not moved, and nothing was solved.
-claim	host~256baabf	256baabf3fed788c	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	It is one run. session.table() gives the rows from 0 s to where the run is now, in one table, with no gap at the stops.
+claim	simulation~950db861	950db8612f0b66b2	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	Look. read gives the value of any signal at that instant, whether the run prints it or not.
+claim	simulation~1cbc3fc9	1cbc3fc9e5650db7	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The program waits until b has climbed to 3 V, holds it at 0.5 V until 20 µs, as a heavy load would, lets go, and waits for 3 V again:
+claim	simulation~21de2f0f	21de2f0f1dce7573	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The solver found the instant at which v(b) passed 3 V, the way it locates a cross of the model.
+claim	simulation~34f5710a	34f5710aa9d080c6	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The divider pulls toward 4 V, and the node stays at 0.5 V.
+claim	simulation~4913d29d	4913d29d7a22b341	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The output needed 10 µs to come back to 3 V.
+claim	simulation~0e8fe412	0e8fe41291bd975a	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The first climb took 11.1 µs, because it began at 0 V and not at 0.5 V.
+claim	simulation~829664ec	829664ec24b3471c	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	A node you did not name is refused with P0013.
+claim	simulation~a8c9379c	a8c9379c2345bd5e	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	Read b right after force, and it is still 3 V: time has not moved, and nothing was solved.
+claim	simulation~256baabf	256baabf3fed788c	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	It is one run. session.table() gives the rows from 0 s to where the run is now, in one table, with no gap at the stops.
 claim	host~2940309f	2940309fb33896ae	holds	piperine/book::host::a_session_takes_what_its_state_allows	-	Give several waits in a list, and the run stops at the first that happens.
 claim	host~cff1c530	cff1c530c675f3a3	holds	piperine/book::host::a_session_takes_what_its_state_allows	-	After a transient, continue_to(t) gives it a later end and the next run_until goes on. analyze_here runs an operating point, a DC sweep, an AC sweep or a noise run on the circuit as the transient left it, and changes nothing in the transient.
 claim	host~1e8d98ff	1e8d98ff32605770	holds	piperine/book::host::a_session_takes_what_its_state_allows	-	A call the state does not take is refused with P0012, and the session stays as it was.
@@ -3302,7 +3302,7 @@ claim	cli~e4019ab8	e4019ab8cd7aa7e7	prose	-	-	Such a float has 53 bits for the d
 claim	cli~f0e6d15e	f0e6d15e17cbd588	prose	-	-	And a signal that holds text cannot be written at all: the run is refused (P0010) and names the signal.
 claim	cli~0d193c21	0d193c219a5a4a5d	prose	-	-	Their results are not columns over one scale, and raw on such a run is refused with P0010. raw_format without raw is refused too.
 claim	cli~0fdc5ced	0fdc5cedaa41ebd0	prose	-	-	ngspice answers the second one with the vector:
-claim	cli~ae28d5e2	ae28d5e25259b026	prose	-	-	The word is old: a REPL is a read, evaluate, print loop, a shell that answers one line at a time.
+claim	analyses~ae28d5e2	ae28d5e25259b026	prose	-	-	The word is old: a REPL is a read, evaluate, print loop, a shell that answers one line at a time.
 claim	cli~8c1c814a	8c1c814ae1816aef	prose	-	-	Only the new rows are printed.
 claim	cli~c3b58268	c3b582685d5b9980	prose	-	-	The first line of the output is the answer to opening step. set prints nothing. run prints the record and the table: with 2 kΩ the time constant is 2 µs, so the output crosses 0.5 V at 1.386 µs, twice as late as before, and has reached 0.918 V at the stop. print vout reads that last value. continue 10e-6 does not start again: it prints only the five new rows, and the design was compiled once for the whole session.
 claim	cli~15b545c2	15b545c27ad7e7e0	prose	-	-	A line that fails is reported on the error output, and the shell goes on to the next line.

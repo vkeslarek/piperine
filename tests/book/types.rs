@@ -111,7 +111,7 @@ fn an_impl_gives_a_type_its_constants_and_functions() {
 fn the_listings_still_on_the_way_are_refused_where_a_top_reaches_them() {
     // types#7 (run): `mean`, generic over the length; types#16 (run): the method `switches_at`.
     // (types#6, the tuple `ordered`, and types#12, the structs `Reading` and `Volts`, run since composite-values
-    // T48 to T51, the table `TAPS` with `smoothed` of types#7 since T55, and types#11, the enum `Shape` with
+    // T48 to T51, the table `TAPS` with `smoothed` of types#7 since T55, and types-depth#12, the enum `Shape` with
     // fields and no `Repr`, since composite-values finding 3: see `tuples_and_structs_run_where_a_top_reaches_them`,
     // `a_table_const_runs_where_a_top_reaches_it` and `an_enum_without_repr_runs_as_a_value`.)
     // When one of them runs this test fails and its row moves to `run`
@@ -136,10 +136,10 @@ fn tuples_and_structs_run_where_a_top_reaches_them() {
 
 #[test]
 fn an_enum_without_repr_runs_as_a_value() {
-    // types#11 (run, composite-values CV-11 AC 1, part I section 1.3 and 2: every enum is a value type): `area` of the
+    // types-depth#12 (run, composite-values CV-11 AC 1, part I section 1.3 and 2: every enum is a value type): `area` of the
     // chapter takes an enum with fields and no `Repr` apart by `match`; a signal needs `Repr`, a value does not
     let areas = "let c = area(Shape::Circle(1.0)); let r = area(Shape::Rect { w: 2.0, h: 3.0 }); let d = area(Shape::Dot); emit(\"r\", circle: c, rect: r, dot: d);";
-    let record = ValueFile::only(Chapter::read().wrapped("reached.msl", "", "types#11", &Reached::top(areas)).run(Reached::overrides()), "r");
+    let record = ValueFile::only(Chapter::read().wrapped("reached.msl", "", "types-depth#12", &Reached::top(areas)).run(Reached::overrides()), "r");
     Printed::holds("3.141593e0", Fields::real(&record, "circle"), "circle");
     Printed::holds("6.000000e0", Fields::real(&record, "rect"), "rect");
     Printed::holds("0.000000e0", Fields::real(&record, "dot"), "dot");
@@ -201,16 +201,16 @@ fn no_built_in_bang_form_exists() {
 
 #[test]
 fn e0101_nothing_is_lent() {
-    // types~399f441d "E0101 fn mean(xs: &[f64])": a reference is no form of the language; the table is taken itself (a function with a const length is not run yet, so only the refusal is held)
-    let faulty = Faulty::elaborating("types~399f441d", "fn mean(xs: &[f64]) -> f64 { 0.0 }\nmodule Top() { }\n", "Top");
+    // cheatsheet~399f441d "E0101 fn mean(xs: &[f64])": a reference is no form of the language; the table is taken itself (a function with a const length is not run yet, so only the refusal is held)
+    let faulty = Faulty::elaborating("cheatsheet~399f441d", "fn mean(xs: &[f64]) -> f64 { 0.0 }\nmodule Top() { }\n", "Top");
     assert_eq!(faulty.first("E0101").message, "references and borrows are not part of the language");
     assert_eq!(faulty.first("E0101").help.as_deref(), Some("pass the value itself: every value is copied where it is used"));
 }
 
 #[test]
 fn e0143_there_are_no_default_arguments() {
-    // types~39acbe1d: "E0143 fn scale(x: f64, k: f64 = 2.0)": no default arguments
-    let faulty = Faulty::elaborating("types~39acbe1d", "fn scale(x: f64, k: f64 = 2.0) -> f64 { x * k }\nmodule Top() { }\n", "Top");
+    // types-depth~39acbe1d: "E0143 fn scale(x: f64, k: f64 = 2.0)": no default arguments
+    let faulty = Faulty::elaborating("types-depth~39acbe1d", "fn scale(x: f64, k: f64 = 2.0) -> f64 { x * k }\nmodule Top() { }\n", "Top");
     assert_eq!(faulty.pointed_at("E0143"), "= 2.0");
 }
 
@@ -224,15 +224,15 @@ fn e0161_there_are_no_heap_types() {
 
 #[test]
 fn optional_arguments_may_be_left_out_or_named() {
-    // types#4 (run) and types#5 (the three calls, a fragment of it); types~4b156a2d: "Passing a plain
+    // types-depth#10 (run) and types-depth#11 (the three calls, a fragment of it); types~4b156a2d: "Passing a plain
     // T wraps it in Some, the one implicit conversion in the language": `scale(v, 3.0)` is `Some(3.0)`,
     // and an integer literal is never an f64
     let chapter = Chapter::read();
     for call in ["scale(v)", "scale(v, 3.0)", "scale(v, limit: 1.0)"] {
-        assert!(chapter.text("types#5").contains(call), "types#5 shows {call}");
+        assert!(chapter.text("types-depth#11").contains(call), "types-depth#11 shows {call}");
     }
     let body = "let v = 5.0; emit(\"s\", left_out: scale(v), positional: scale(v, 3.0), named: scale(v, limit: 1.0));";
-    let model = chapter.wrapped("scale.msl", "", "types#4", &format!("module Top() {{ }}\ndigital for Top {{ on at(1u) {{ {body} }} }}\n"));
+    let model = chapter.wrapped("scale.msl", "", "types-depth#10", &format!("module Top() {{ }}\ndigital for Top {{ on at(1u) {{ {body} }} }}\n"));
     let s = ValueFile::only(model.run(ValueFile::transient()), "s");
     let s = &s;
     assert_eq!(Fields::of(s, "left_out"), &RecordField::Real(10.0), "k = 2.0 unless given");
@@ -244,17 +244,17 @@ fn optional_arguments_may_be_left_out_or_named() {
 
 #[test]
 fn e0140_a_named_argument_must_name_an_optional_parameter() {
-    // types~39acbd1d: "E0140 scale(v, gain: 3.0)": it is called k
+    // types-depth~39acbd1d: "E0140 scale(v, gain: 3.0)": it is called k
     let source = "fn scale(x: f64, k: Option<f64>) -> f64 { x * k.unwrap_or(2.0) }\nmodule Top() { }\n";
-    let faulty = Faulty::elaborating("types~39acbd1d", &format!("{source}digital for Top {{ on at(1u) {{ let v = 5.0; emit(\"s\", a: scale(v, gain: 3.0)); }} }}\n"), "Top");
+    let faulty = Faulty::elaborating("types-depth~39acbd1d", &format!("{source}digital for Top {{ on at(1u) {{ let v = 5.0; emit(\"s\", a: scale(v, gain: 3.0)); }} }}\n"), "Top");
     assert_eq!(faulty.first("E0140").message, "no optional parameter `gain` in `scale`");
 }
 
 #[test]
 fn e0142_a_positional_argument_cannot_follow_a_named_one() {
-    // types~39acbf1d: "E0142 scale(v, limit: 1.0, 3.0)"
+    // types-depth~39acbf1d: "E0142 scale(v, limit: 1.0, 3.0)"
     let source = "fn scale(x: f64, k: Option<f64>, limit: Option<f64>) -> f64 { x * k.unwrap_or(2.0) }\nmodule Top() { }\n";
-    let faulty = Faulty::elaborating("types~39acbf1d", &format!("{source}digital for Top {{ on at(1u) {{ let v = 5.0; emit(\"s\", a: scale(v, limit: 1.0, 3.0)); }} }}\n"), "Top");
+    let faulty = Faulty::elaborating("types-depth~39acbf1d", &format!("{source}digital for Top {{ on at(1u) {{ let v = 5.0; emit(\"s\", a: scale(v, limit: 1.0, 3.0)); }} }}\n"), "Top");
     assert_eq!(faulty.first("E0142").message, "a positional argument after a named one");
 }
 

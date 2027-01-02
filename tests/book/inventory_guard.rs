@@ -300,18 +300,18 @@ struct AmendmentListings;
 impl AmendmentListings {
     /// Each topic of the amendment, the block that teaches it and a text the block holds.
     const TOPICS: [(&'static str, &'static str, &'static str); 12] = [
-        ("a nature and its capabilities", "natures#1", "impl Potential<Voltage> for Electrical"),
-        ("a nature of the author's own, its probes functions", "natures#8", "fn speed<N: Potential<AngularSpeed>>(a: N, b: Option<N>) -> f64 { potential(a, b) }"),
+        ("a nature and its capabilities", "natures#7", "impl Potential<Voltage> for Electrical"),
+        ("a nature of the author's own, its probes functions", "natures#14", "fn speed<N: Potential<AngularSpeed>>(a: N, b: Option<N>) -> f64 { potential(a, b) }"),
         ("a constant by its full name", "analog#17", "BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE)"),
-        ("an operator and its operands", "modules#6", "module lowpass(x: f64, tau: f64) -> f64"),
+        ("an operator and its operands", "modules#15", "module lowpass(x: f64, tau: f64) -> f64"),
         ("a parallel device", "modules#19", "impl InstanceMultiplicity for Resistor"),
-        ("a device that takes an expression", "analog#15", "{ shape: |a, b| 2.0 * (3.0 * v(a, b)).tanh() }"),
-        ("a device that takes a waveform", "analog#15", "{ waveform: pulse { v1: 0.0,"),
+        ("a device that takes an expression", "templates#15", "{ shape: |a, b| 2.0 * (3.0 * v(a, b)).tanh() }"),
+        ("a device that takes a waveform", "templates#15", "{ waveform: pulse { v1: 0.0,"),
         ("a charge is a signal", "analog#1", "ddt(q)"),
-        ("a flux is a signal", "analog#14", "ddt(phi1)"),
+        ("a flux is a signal", "templates#18", "ddt(phi1)"),
         ("a limited junction", "analog#16", "limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k)"),
-        ("an event watches a signal", "analog#3", "on cross(over)"),
-        ("a crossing located on a signal", "spice-bsim#12", "potential(over) +> v(n1) - 0.9;"),
+        ("an event watches a signal", "analog#5", "on cross(over)"),
+        ("a crossing located on a signal", "spice-bsim#40", "potential(over) +> v(n1) - 0.9;"),
     ];
 }
 
@@ -706,7 +706,7 @@ fn every_listing_that_does_not_run_names_its_gap() {
     let tree = Tree::read();
     let mut offences = Vec::new();
     // faulty models the Book teaches are refused by design and have no gap (GAPS.md section 11 says so)
-    const REFUSED_BY_DESIGN: [&str; 5] = ["packages#43", "errors#3", "errors#5", "simulation#31", "spice-bsim#10"];
+    const REFUSED_BY_DESIGN: [&str; 5] = ["packages#43", "errors#3", "errors#19", "simulation#9", "spice-bsim#34"];
     for row in tree.inventory.rows().iter().filter(|row| matches!(row.verdict, Verdict::Refused | Verdict::Unraised) && !REFUSED_BY_DESIGN.contains(&row.id.as_str())) {
         if row.gap == "-" {
             offences.push(format!("{}: a `{}` row names no gap", row.id, row.verdict.word()));

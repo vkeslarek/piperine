@@ -25,9 +25,9 @@ use support::refusal::Refusal;
 struct RcProject;
 
 impl RcProject {
-    /// The project as the Book prints it (`cli#2`, `cli#3`, `cli#4`), with `extra` runs added to the manifest.
+    /// The project as the Book prints it (`cli#4`, `cli#3`, `cli#4`), with `extra` runs added to the manifest.
     fn model(chapter: &Chapter, extra: &str) -> Model {
-        let manifest = format!("{}\n{extra}", chapter.text("cli#2"));
+        let manifest = format!("{}\n{extra}", chapter.text("cli#4"));
         Model::package(&manifest).with_source("src/lib.msl", &chapter.text("cli#3")).with_source("benches/step.msl", &chapter.text("cli#4"))
     }
 
@@ -46,9 +46,9 @@ impl RcProject {
 struct Lowpass;
 
 impl Lowpass {
-    /// The model: the block `cli#39`.
+    /// The model: the block `cli#32`.
     fn model(chapter: &Chapter) -> Model {
-        Model::written("lowpass.msl", &format!("{}\n", chapter.text("cli#39")))
+        Model::written("lowpass.msl", &format!("{}\n", chapter.text("cli#32")))
     }
 
     /// The run of the top `Lowpass` for `analysis`.
@@ -116,7 +116,7 @@ impl Codes {
 #[test]
 fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response() {
     // cli#3 and cli#4 (run): the library and the bench `piperine new rc` writes, with `[run.op]` and
-    // `[run.step]` of cli#2; cli#16 (fragment of cli#4): the monitor's `digital for`; cli~24bdf414 "one per
+    // `[run.step]` of cli#4; cli#16 (fragment of cli#4): the monitor's `digital for`; cli~24bdf414 "one per
     // printed signal": an operating point has one row per printed signal
     let chapter = Chapter::read();
     let op = RcProject::model(&chapter, "").of_run("op").run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
@@ -136,7 +136,7 @@ fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response(
 #[test]
 fn the_records_of_one_instant_come_in_the_order_the_instance_writes_them() {
     // cli~7daa6475 "At one instant the records of one instance come in the order it writes them, whatever their streams:
-    // here the check, written second, prints second." (cli#20's listing; §19 rule 8). The row pinned the order by
+    // here the check, written second, prints second." (cli#13's listing; §19 rule 8). The row pinned the order by
     // stream name until `sc-host-defects` delivered the records of an instant as written
     let chapter = Chapter::read();
     let step = RcProject::ran(&chapter, "step", RequestOverrides::default());
@@ -398,7 +398,7 @@ fn a_nodeset_seeds_the_operating_point_of_ac_and_transient() {
 
 #[test]
 fn the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider() {
-    // cli#39 (run): `lowpass.msl`: `--reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout` gives the
+    // cli#32 (run): `lowpass.msl`: `--reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout` gives the
     // divider's 7.5 V whatever the guess (cli~d3235913's "the iteration converges on the same point")
     let chapter = Chapter::read();
     let seeded = RequestOverrides { reltol: Some(1e-9), vntol: Some(1e-12), nodeset: vec![("vout".to_string(), 5.0)], print: vec!["vout".to_string()], ..Lowpass::overrides("op") };
@@ -444,12 +444,12 @@ fn sensitivity_gives_the_derivative_of_each_printed_signal_with_respect_to_each_
 
 #[test]
 fn the_square_wave_rc_closes_its_orbit_over_one_period() {
-    // cli#48 (run): `pulse.msl`, a square wave over an RC: `pss` with `--period 4e-6 --tstab 8e-6 --max-step
+    // host#5 (run): `pulse.msl`, a square wave over an RC: `pss` with `--period 4e-6 --tstab 8e-6 --max-step
     // 1e-9 --print-step 1e-6`: the chapter, "The first and last rows are equal: the circuit is back where the
     // period began."
     let chapter = Chapter::read();
     let overrides = RequestOverrides { period: Some(4e-6), tstab: Some(8e-6), max_step: Some(1e-9), print_step: Some(1e-6), print: vec!["vout".to_string()], ..Faulty::operating_point_of("Steady") };
-    let ran = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#48"))).run(RequestOverrides { analysis: Some("pss".to_string()), ..overrides }).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Model::written("pulse.msl", &format!("{}\n", chapter.text("host#5"))).run(RequestOverrides { analysis: Some("pss".to_string()), ..overrides }).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.columns, ["time", "Steady.vout"]);
     let last = ran.table.rows.len() - 1;
     assert_eq!(last, 4, "one row per microsecond across the 4 us period, both ends included");
@@ -460,12 +460,12 @@ fn the_square_wave_rc_closes_its_orbit_over_one_period() {
 fn the_fourier_run_of_the_chapter_prints_its_harmonics() {
     // cli~9aef9134 "The fundamental, in hertz, of a Fourier table of every printed signal."; cli~174c5d51 "Give it the
     // frequency of the first harmonic, the fundamental: the period here is 4 µs, so 250 kHz. harmonics says how many to
-    // list; left out, it is 9."; cli~1038f101 "The Fourier table comes after it, one for each printed signal."; cli~58465614
+    // list; left out, it is 9."; analyses~1038f101 "The Fourier table comes after it, one for each printed signal."; cli~58465614
     // "Row 0 is the mean: the drive is high half of the time, so the mean is 0.5 V."; solver~921f6266 "With fourier, here or on
     // a transient, every printed signal also gets the table of its harmonics and its distortion."; the chapter: "the third
     // harmonic is about 0.129 of it and the fifth about 0.047". The expected numbers are the harmonics of the closed-form orbit
     let chapter = Chapter::read();
-    let model = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#48")));
+    let model = Model::written("pulse.msl", &format!("{}\n", chapter.text("host#5")));
     let mut session = model.opened(SquareWaveOrbit::overrides()).unwrap_or_else(|failure| panic!("{failure}"));
     let printed = session.run(&mut Unobserved).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(printed.rows.len(), 5, "the table of the run keeps its five rows");
@@ -558,7 +558,7 @@ fn the_bode_exercise_reads_0_707_and_minus_45_degrees_at_159_kilohertz() {
     let library = chapter.text("cli#3");
     let stimulus = library.replace("v(p, n) +> dc;", "v(p, n) +> dc + ac_stim(1.0, 0.0);");
     assert_ne!(stimulus, library, "the Book's source has the contribution the exercise changes");
-    let model = Model::package(&format!("{}\n{bode}", chapter.text("cli#2"))).with_source("src/lib.msl", &stimulus).with_source("benches/step.msl", &chapter.text("cli#4"));
+    let model = Model::package(&format!("{}\n{bode}", chapter.text("cli#4"))).with_source("src/lib.msl", &stimulus).with_source("benches/step.msl", &chapter.text("cli#4"));
     let ran = model.of_run("bode").run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.columns, ["freq", "mag(Step.vout)", "phase(Step.vout)"]);
     assert_eq!(ran.table.rows.len(), 41, "4 decades at 10 points, both ends");

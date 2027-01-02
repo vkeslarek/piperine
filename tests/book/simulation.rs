@@ -76,7 +76,7 @@ impl SquareWave {
 
     /// The same circuit with the source of `FORMULA_SOURCE` in place of the library's pulse source.
     fn with_a_formula_source(chapter: &Chapter) -> Model {
-        let text = chapter.text("simulation#38");
+        let text = chapter.text("simulation#30");
         let placed = text.lines().find(|line| line.contains("let src = ")).expect("the line that places the source");
         Model::written("chopper.msl", &format!("{}{}", Self::FORMULA_SOURCE, text.replace(placed, "    let src = Formula(vin);")))
     }
@@ -204,12 +204,12 @@ fn the_small_signal_of_the_source_is_read_by_an_ac_run_alone() {
 
 #[test]
 fn a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns() {
-    // simulation#31; simulation~69743e37 "... the run stops with E0505 and names the unknowns that would
+    // simulation#9; simulation~69743e37 "... the run stops with E0505 and names the unknowns that would
     // not settle."; simulation~d3db4907 "This circuit has no operating point at all: ..."; simulation~c00d7d3c
     // "The number in the middle is the bound: one solve is allowed 500 iterations."; simulation~5c44ec1d
     // "E0505"
-    let model = Chapter::read().marked("stuck.msl", "simulation#31");
-    Refusal::expect(model.run(Faulty::operating_point_of("Stuck")), "simulation#31", "E0505", "the op analysis failed: E0505: Newton failed to converge after 500 iterations: node Stuck.n (Stuck.r1.p, Stuck.c1.p)");
+    let model = Chapter::read().marked("stuck.msl", "simulation#9");
+    Refusal::expect(model.run(Faulty::operating_point_of("Stuck")), "simulation#9", "E0505", "the op analysis failed: E0505: Newton failed to converge after 500 iterations: node Stuck.n (Stuck.r1.p, Stuck.c1.p)");
 }
 
 #[test]
@@ -229,19 +229,19 @@ fn a_transient_out_of_attempts_says_where_it_was_and_how_small_its_step_had_beco
 
 #[test]
 fn a_fast_run_takes_far_fewer_steps_and_says_what_it_did_not_check() {
-    // simulation#38, simulation#43; simulation~c33a13f7 "That run took 18 708 steps."; simulation~f68668c1 "This run took
+    // simulation#30, simulation#35; simulation~c33a13f7 "That run took 18 708 steps."; simulation~f68668c1 "This run took
     // 1 200 steps, and its rows agree with the rows above to three digits."; simulation~88c56eaa "... --fast takes a
     // thousandth of stop, here 1 us ..."; simulation~a6389e28 "... with --fast-step 5e-6, longer than the 4 us pulse, it
     // ends with warning: 300 pulses shorter than the fast step, first at 4.01 us on Chopper.vin."
     let chapter = Chapter::read();
-    let model = chapter.marked("chopper.msl", "simulation#38");
+    let model = chapter.marked("chopper.msl", "simulation#30");
     let normal = model.run(SquareWave::asked(None, None)).unwrap_or_else(|failure| panic!("{failure}")).table;
     let (fast, report) = SquareWave::run(&model, SquareWave::asked(Some(true), None));
     let report = report.expect("the report of a fast run");
     assert_eq!((normal.rows.len() - 1, fast.rows.len() - 1), (18_708, 1_200), "the steps of the two runs");
     assert!((SquareWave::end(&fast) / SquareWave::end(&normal) - 1.0).abs() < 1e-3, "three digits: {} and {}", SquareWave::end(&fast), SquareWave::end(&normal));
     Printed::holds("1.000000e-6", report.step, "a thousandth of the stop");
-    assert_eq!(report.closing_lines(), chapter.text("simulation#43"), "what the run says at its end");
+    assert_eq!(report.closing_lines(), chapter.text("simulation#35"), "what the run says at its end");
     assert_eq!(report.warning(), None, "no pulse is shorter than 1 us");
 
     let (_, longer) = SquareWave::run(&model, SquareWave::asked(None, Some(5e-6)));

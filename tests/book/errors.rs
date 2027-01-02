@@ -59,11 +59,11 @@ fn the_worked_sample_hold_is_refused_with_its_three_codes() {
 
 #[test]
 fn the_broken_file_of_the_program_section_is_refused_with_e0312() {
-    // errors#5: the Book's `broken.msl`, "a file with one mistake from the table of chapter 1, a port left
+    // errors#19: the Book's `broken.msl`, "a file with one mistake from the table of chapter 1, a port left
     // unconnected": the type check refuses it with E0312 and the message the two host listings print
     let chapter = Chapter::read();
-    let model = chapter.marked("broken.msl", "errors#5");
-    Refusal::expect(model.run(Faulty::operating_point_of("Broken")), "errors#5", "E0312", "`Resistor` has 2 port(s), found 1 connection(s)");
+    let model = chapter.marked("broken.msl", "errors#19");
+    Refusal::expect(model.run(Faulty::operating_point_of("Broken")), "errors#19", "E0312", "`Resistor` has 2 port(s), found 1 connection(s)");
 }
 
 #[test]
@@ -168,8 +168,8 @@ fn e0900_is_a_syntax_error_that_names_the_token() {
 
 #[test]
 fn e0901_is_a_macro_other_than_emit() {
-    // errors~80317c1d: "E0901: A macro other than `include_str!`, `emit!` included"
-    let faulty = Faulty::elaborating("errors~80317c1d", "fn f() { println!(\"x\"); }\nmodule Top() {}\n", "Top");
+    // cheatsheet~80317c1d: "E0901: A macro other than `include_str!`, `emit!` included"
+    let faulty = Faulty::elaborating("cheatsheet~80317c1d", "fn f() { println!(\"x\"); }\nmodule Top() {}\n", "Top");
     assert_eq!(faulty.pointed_at("E0901"), "println!(\"x\")");
 }
 
@@ -183,26 +183,26 @@ fn e0161_is_a_name_that_does_not_resolve() {
 
 #[test]
 fn e0162_is_a_name_declared_twice() {
-    // errors~39a5cf1d: "E0162: A name declared twice in one namespace"
-    let faulty = Faulty::elaborating("errors~39a5cf1d", "module A() {}\nmodule A() {}\nmodule Top() {}\n", "Top");
+    // packages~39a5cf1d: "E0162: A name declared twice in one namespace"
+    let faulty = Faulty::elaborating("packages~39a5cf1d", "module A() {}\nmodule A() {}\nmodule Top() {}\n", "Top");
     assert_eq!(faulty.pointed_at("E0162"), "A");
     assert_eq!(faulty.first("E0162").message, "`A` is defined more than once in this namespace");
 }
 
 #[test]
 fn e0163_is_a_name_that_is_a_dependency_and_a_local_item() {
-    // errors~39a5ce1d: "E0163: A `use` whose first segment is both a dependency and a local item"
+    // packages~39a5ce1d: "E0163: A `use` whose first segment is both a dependency and a local item"
     let model = AmbiguousPackage::model();
-    let given = Refusal::of(model.of_run("op").run(RequestOverrides::default()), "errors~39a5ce1d");
+    let given = Refusal::of(model.of_run("op").run(RequestOverrides::default()), "packages~39a5ce1d");
     assert!(given.iter().any(|(code, message)| code == "E0163" && message.contains("`util` names both a dependency and an item")), "{given:?}");
 }
 
 #[test]
 fn e0143_is_a_default_in_a_signature_or_an_overload() {
-    // errors~39acbe1d: "E0143: A default value in a `fn` signature, or an overload"
-    let default = Faulty::elaborating("errors~39acbe1d", "fn f(x: f64 = 1.0) -> f64 { x }\nmodule Top() {}\n", "Top");
+    // types-depth~39acbe1d: "E0143: A default value in a `fn` signature, or an overload"
+    let default = Faulty::elaborating("types-depth~39acbe1d", "fn f(x: f64 = 1.0) -> f64 { x }\nmodule Top() {}\n", "Top");
     assert_eq!(default.pointed_at("E0143"), "= 1.0");
-    let overload = Faulty::elaborating("errors~39acbe1d", "fn f() {}\nfn f(x: u8) {}\nmodule Top() {}\n", "Top");
+    let overload = Faulty::elaborating("types-depth~39acbe1d", "fn f() {}\nfn f(x: u8) {}\nmodule Top() {}\n", "Top");
     assert_eq!(overload.first("E0143").message, "an overload of `f` in a function signature");
 }
 
@@ -224,17 +224,17 @@ fn e0220_is_a_second_drive_of_a_one_driver_carrier() {
 
 #[test]
 fn e0221_is_a_definition_and_a_commit_to_one_carrier() {
-    // errors~42ae751d: "E0221: A definition and a commit to the same carrier in one module"
+    // digital~42ae751d: "E0221: A definition and a commit to the same carrier in one module"
     let source = "module Top(in x: Bit, in y: Bit) { signal s: Bit; s = x; }\ndigital for Top { on at(1u) { s <- y; } }\n";
-    let faulty = Faulty::elaborating("errors~42ae751d", source, "Top");
+    let faulty = Faulty::elaborating("digital~42ae751d", source, "Top");
     assert_eq!(faulty.pointed_at("E0221"), "s");
     assert!(faulty.first("E0221").message.contains("has a definition and a commit in one module"), "{}", faulty.first("E0221").message);
 }
 
 #[test]
 fn e0222_is_a_write_to_what_the_module_may_not_drive() {
-    // errors~42ae761d: "E0222: Writing something this module may not drive, such as an `in` port"
-    let faulty = Faulty::elaborating("errors~42ae761d", "module Top(in a: Bit, out q: Bit) { a = q; }\n", "Top");
+    // natures~42ae761d: "E0222: Writing something this module may not drive, such as an `in` port"
+    let faulty = Faulty::elaborating("natures~42ae761d", "module Top(in a: Bit, out q: Bit) { a = q; }\n", "Top");
     assert_eq!(faulty.pointed_at("E0222"), "a");
     assert!(faulty.first("E0222").message.contains("the target of a definition is an `in` port"), "{}", faulty.first("E0222").message);
 }
@@ -258,26 +258,26 @@ fn e0319_is_a_required_param_not_bound() {
 
 #[test]
 fn e0336_is_a_definition_that_reads_a_probe() {
-    // errors~4bcf1b1d: "E0336: A definition reads a probe or `now()`"
-    let probe = Faulty::elaborating("errors~4bcf1b1d", "module Top(p: Electrical, out s: Bit) { s = v(p) > 0.5; }\n", "Top");
+    // natures~4bcf1b1d: "E0336: A definition reads a probe or `now()`"
+    let probe = Faulty::elaborating("natures~4bcf1b1d", "module Top(p: Electrical, out s: Bit) { s = v(p) > 0.5; }\n", "Top");
     assert_eq!(probe.pointed_at("E0336"), "v(p) > 0.5");
-    let clock = Faulty::elaborating("errors~4bcf1b1d", "module Top(out f: Bit<f64>) { f = now(); }\n", "Top");
+    let clock = Faulty::elaborating("natures~4bcf1b1d", "module Top(out f: Bit<f64>) { f = now(); }\n", "Top");
     assert_eq!(clock.pointed_at("E0336"), "now()");
 }
 
 #[test]
 fn e0339_is_a_combinational_loop_through_one_driver_carriers() {
-    // errors~4bcf1a1d: "E0339: A combinational loop through one-driver carriers"
-    let faulty = Faulty::elaborating("errors~4bcf1a1d", "module Top() { signal a: Bit; signal b: Bit; a = !b; b = !a; }\n", "Top");
+    // digital~4bcf1a1d: "E0339: A combinational loop through one-driver carriers"
+    let faulty = Faulty::elaborating("digital~4bcf1a1d", "module Top() { signal a: Bit; signal b: Bit; a = !b; b = !a; }\n", "Top");
     assert!(faulty.first("E0339").message.contains("undelayed definitions of `a`, `b` depend on each other"), "{}", faulty.first("E0339").message);
 }
 
 #[test]
 fn e0350_is_an_instance_placed_where_none_is_placed() {
-    // errors~4bd60d1d: "E0350: An instance placed in a `fn`, closure or reaction body"
-    let reaction = Faulty::elaborating("errors~4bd60d1d", "module R(p: Electrical) { }\nmodule Top() { }\ndigital for Top { on at(1u) { let r = R(gnd); } }\n", "Top");
+    // digital~4bd60d1d: "E0350: An instance placed in a `fn`, closure or reaction body"
+    let reaction = Faulty::elaborating("digital~4bd60d1d", "module R(p: Electrical) { }\nmodule Top() { }\ndigital for Top { on at(1u) { let r = R(gnd); } }\n", "Top");
     assert_eq!(reaction.pointed_at("E0350"), "R(gnd)");
-    let function = Faulty::elaborating("errors~4bd60d1d", "module R(p: Electrical) { }\nmodule Top() { }\nfn f() -> f64 { let r = R(gnd); 1.0 }\ndigital for Top { on at(1u) { let x = f(); } }\n", "Top");
+    let function = Faulty::elaborating("digital~4bd60d1d", "module R(p: Electrical) { }\nmodule Top() { }\nfn f() -> f64 { let r = R(gnd); 1.0 }\ndigital for Top { on at(1u) { let x = f(); } }\n", "Top");
     // re-pinned by T221 and T223 (rows 22 and 24 of T1): the one judge of positions says the placement, in the words of its row
     assert_eq!(function.first("E0350").message, "`R` is placed in the body of a `fn`, a method or a closure, which admits no instance (Appendix B.2.1, row 24)");
 }
@@ -291,10 +291,10 @@ fn e0404_is_a_statement_in_the_wrong_kind_of_block() {
 
 #[test]
 fn e0414_a_branch_that_switches_kind_on_a_probe_is_refused() {
-    // errors~54e5381d: "E0414: A branch switches kind on a probe", raised since `analog-structure`: a
+    // analog~54e5381d: "E0414: A branch switches kind on a probe", raised since `analog-structure`: a
     // contribution to a branch with a potential contribution under an `if` that reads a probe
     let source = "module Top() { signal p: Electrical; }\nanalog for Top { if v(p) > 0.5 { v(p) +> 1.0; } else { i(p) +> 1.0; } }\n";
-    let faulty = Faulty::elaborating("errors~54e5381d", source, "Top");
+    let faulty = Faulty::elaborating("analog~54e5381d", source, "Top");
     let codes: Vec<&str> = faulty.given.iter().map(|reported| reported.code.as_str()).collect();
     assert_eq!(codes, ["E0414", "E0414"], "{codes:?}");
     assert!(faulty.first("E0414").message.contains("reads the probe of (p, gnd)"), "{}", faulty.first("E0414").message);
@@ -309,10 +309,10 @@ fn e0430_is_a_head_of_on_that_is_not_an_event() {
 
 #[test]
 fn e0171_is_a_manifest_key_the_format_does_not_allow() {
-    // errors~39a2cc1d: "E0171: A manifest key the format does not allow"
+    // packages~39a2cc1d: "E0171: A manifest key the format does not allow"
     let model = Model::package("[package]\nname = \"b\"\nversion = \"0.1.0\"\nbogus = 1\n").with_source("src/lib.msl", "module Top() {}\n");
     let manifest = model.text_of("Piperine.toml");
-    let given = Refusal::reported_by(model.run(RequestOverrides::default()), "errors~39a2cc1d");
+    let given = Refusal::reported_by(model.run(RequestOverrides::default()), "packages~39a2cc1d");
     assert_eq!(given[0].code, "E0171");
     assert_eq!(given[0].primary_text(&manifest), "bogus");
     assert_eq!(given[0].message, "unknown key `bogus` in `[package]`");
@@ -320,9 +320,9 @@ fn e0171_is_a_manifest_key_the_format_does_not_allow() {
 
 #[test]
 fn e0175_is_a_package_without_a_crate_root() {
-    // errors~39a2c81d: "E0175: A package without `src/lib.msl`"
+    // packages~39a2c81d: "E0175: A package without `src/lib.msl`"
     let model = Model::package("[package]\nname = \"a\"\nversion = \"0.1.0\"\n");
-    let given = Refusal::reported_by(model.run(RequestOverrides::default()), "errors~39a2c81d");
+    let given = Refusal::reported_by(model.run(RequestOverrides::default()), "packages~39a2c81d");
     assert_eq!(given[0].code, "E0175");
     assert!(given[0].message.starts_with("the package `a` has no crate root") && given[0].message.ends_with("src/lib.msl`"), "{}", given[0].message);
 }
@@ -347,73 +347,73 @@ fn e0310_is_a_bit_port_with_no_direction_or_a_direction_where_none_belongs() {
 
 #[test]
 fn e0317_is_a_param_value_that_fails_its_where() {
-    // errors~4bc81c1d and errors~4263fe89: "E0317: A param value that fails its `where`"
+    // welcome~4bc81c1d and errors~4263fe89: "E0317: A param value that fails its `where`"
     let source = "module R(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nmodule Top() { signal a: Electrical; let r1 = R(a, gnd) { r: -1.0 }; }\n";
-    let faulty = Faulty::elaborating("errors~4bc81c1d", source, "Top");
+    let faulty = Faulty::elaborating("welcome~4bc81c1d", source, "Top");
     assert_eq!(faulty.pointed_at("E0317"), "-1.0");
     assert_eq!(faulty.first("E0317").message, "the `where` of the param `Top.r1.r` is false for the value -1.0");
 }
 
 #[test]
 fn e0338_is_an_initial_value_under_an_undelayed_definition() {
-    // errors~4bcf191d: "E0338: An initial value on a carrier driven by an undelayed definition"
-    let faulty = Faulty::elaborating("errors~4bcf191d", "module Top(in a: Bit, in b: Bit, out y: Bit = false) { y = a & b; }\n", "Top");
+    // digital~4bcf191d: "E0338: An initial value on a carrier driven by an undelayed definition"
+    let faulty = Faulty::elaborating("digital~4bcf191d", "module Top(in a: Bit, in b: Bit, out y: Bit = false) { y = a & b; }\n", "Top");
     assert_eq!(faulty.pointed_at("E0338"), "y");
 }
 
 #[test]
 fn e0343_is_an_item_of_a_child_that_is_not_pub() {
-    // errors~4bd9101d and errors~e692f0c1: "E0343: `inst.name` reaches an item that is not `pub`"
-    let faulty = Faulty::elaborating("errors~4bd9101d", "module Child() { signal q: Bit; }\nmodule Top() { let c = Child(); signal z: Bit; z = c.q; }\n", "Top");
+    // modules~4bd9101d and errors~e692f0c1: "E0343: `inst.name` reaches an item that is not `pub`"
+    let faulty = Faulty::elaborating("modules~4bd9101d", "module Child() { signal q: Bit; }\nmodule Top() { let c = Child(); signal z: Bit; z = c.q; }\n", "Top");
     assert_eq!(faulty.pointed_at("E0343"), "q");
     assert_eq!(faulty.first("E0343").message, "`q` is not `pub` in module `Child`");
 }
 
 #[test]
 fn e0410_is_a_left_side_of_a_contribution_that_is_not_a_probe() {
-    // errors~54e53c1d: "E0410: The left side of `+>` is not a probe"
-    let faulty = Faulty::elaborating("errors~54e53c1d", "module Top() { signal p: Electrical; }\nanalog for Top { 1.0 +> 2.0; }\n", "Top");
+    // analog~54e53c1d: "E0410: The left side of `+>` is not a probe"
+    let faulty = Faulty::elaborating("analog~54e53c1d", "module Top() { signal p: Electrical; }\nanalog for Top { 1.0 +> 2.0; }\n", "Top");
     assert_eq!(faulty.pointed_at("E0410"), "1.0");
 }
 
 #[test]
 fn e0432_is_a_commit_of_the_wrong_type() {
-    // errors~54ec4a1d: "E0432: A commit of the wrong type"
-    let faulty = Faulty::elaborating("errors~54ec4a1d", "module Top(out q: Bit) { }\ndigital for Top { on at(1u) { q <- 1.0; } }\n", "Top");
+    // digital~54ec4a1d: "E0432: A commit of the wrong type"
+    let faulty = Faulty::elaborating("digital~54ec4a1d", "module Top(out q: Bit) { }\ndigital for Top { on at(1u) { q <- 1.0; } }\n", "Top");
     assert_eq!(faulty.pointed_at("E0432"), "1.0");
     assert_eq!(faulty.first("E0432").message, "mismatched types: expected `bool`, found `f64`");
 }
 
 #[test]
 fn e0601_is_an_emit_outside_a_reaction_analog_or_fn() {
-    // errors~64ee8d1d: "E0601: `emit` outside a reaction, `analog` or a `fn`"
-    let faulty = Faulty::elaborating("errors~64ee8d1d", "module Top() { let x = emit(\"s\", f: 1.0); }\n", "Top");
+    // values~64ee8d1d: "E0601: `emit` outside a reaction, `analog` or a `fn`"
+    let faulty = Faulty::elaborating("values~64ee8d1d", "module Top() { let x = emit(\"s\", f: 1.0); }\n", "Top");
     assert_eq!(faulty.pointed_at("E0601"), "emit(\"s\", f: 1.0)");
     // written at the top of a file, among the items, it is no item: a syntax error
-    let top = Faulty::elaborating("errors~64ee8d1d", "emit(\"s\", f: 1.0);\nmodule Top() { }\n", "Top");
+    let top = Faulty::elaborating("values~64ee8d1d", "emit(\"s\", f: 1.0);\nmodule Top() { }\n", "Top");
     assert_eq!(top.first("E0900").message, "unexpected `(`, expected `!`");
 }
 
 #[test]
 fn e0180_is_an_emit_without_a_string_stream() {
-    // errors~39ba351d: "E0180: `emit` whose stream is not a string"
-    let faulty = Faulty::elaborating("errors~39ba351d", "module Top() { }\ndigital for Top { on at(1u) { emit(1, a: 2); } }\n", "Top");
+    // language~39ba351d: "E0180: `emit` whose stream is not a string"
+    let faulty = Faulty::elaborating("language~39ba351d", "module Top() { }\ndigital for Top { on at(1u) { emit(1, a: 2); } }\n", "Top");
     assert_eq!(faulty.pointed_at("E0180"), "1");
     assert_eq!(faulty.first("E0180").message, "mismatched types: expected `str`, found `i32`");
 }
 
 #[test]
 fn e0188_is_an_emit_whose_stream_is_no_text_known_at_elaboration() {
-    // errors~39ba3d1d: "E0188: `emit` whose stream is a string only known when the model runs"
+    // mixed~39ba3d1d: "E0188: `emit` whose stream is a string only known when the model runs"
     let source = "fn pick(b: bool) -> str { if b { \"x\" } else { \"y\" } }\nmodule Top() { signal b: Bit = false; }\ndigital for Top { on at(1u) { emit(pick(b), a: 1.0); } }\n";
-    let faulty = Faulty::elaborating("errors~39ba3d1d", source, "Top");
+    let faulty = Faulty::elaborating("mixed~39ba3d1d", source, "Top");
     assert_eq!(faulty.first("E0188").message, "the argument of the parameter `stream` admits at most `const`, and this expression is `discrete`: it reads `b` (Appendix B.2.1, row 5)");
 }
 
 #[test]
 fn e0603_is_a_check_reached_from_analog() {
-    // errors~64ee8b1d: "E0603: A check or `finish` reached from `analog`"
-    let faulty = Faulty::elaborating("errors~64ee8b1d", "module Top() { signal p: Electrical; }\nanalog for Top { v(p) +> 1.0; require(\"x\", true); }\n", "Top");
+    // analog~64ee8b1d: "E0603: A check or `finish` reached from `analog`"
+    let faulty = Faulty::elaborating("analog~64ee8b1d", "module Top() { signal p: Electrical; }\nanalog for Top { v(p) +> 1.0; require(\"x\", true); }\n", "Top");
     assert_eq!(faulty.pointed_at("E0603"), "require(\"x\", true)");
 }
 
@@ -422,23 +422,23 @@ const CIRCUIT_PARTS: &str = "module R(p: Electrical, n: Electrical) { r: f64 = 1
 
 #[test]
 fn e0501_is_microsteps_that_never_go_quiet() {
-    // errors~5c44f01d and simulation~5c44f01d: "E0501: The microsteps at one time never go quiet" (a feedback loop of commits
+    // digital~5c44f01d and simulation~5c44f01d: "E0501: The microsteps at one time never go quiet" (a feedback loop of commits
     // with no delay); the report names the instance and the instant
     let source = "module Top() { signal a: Bit = false; }\ndigital for Top { on at(1u) { a <- true; } on a.changed() { a <- !a; } }\n";
-    let faulty = Faulty::running("errors~5c44f01d", source, Faulty::transient_of_top(3e-6, None));
+    let faulty = Faulty::running("digital~5c44f01d", source, Faulty::transient_of_top(3e-6, None));
     let run = faulty.first("E0501");
     assert!(run.message.contains("did not go quiet") && run.message.contains("at tick 0") && run.message.contains("Top.a"), "{}", run.message);
 }
 
 #[test]
 fn e0503_is_a_singular_solve_that_names_the_node_or_the_branches() {
-    // errors~5c44f21d and simulation~5c44f21d: "E0503: A solve is singular; the report names the node or branches" (a node
+    // analog~5c44f21d and simulation~5c44f21d: "E0503: A solve is singular; the report names the node or branches" (a node
     // with no DC path, or a loop of voltage sources)
     let floating = format!("{CIRCUIT_PARTS}module Isrc(p: Electrical, n: Electrical) {{ dc: f64 = 1m; }}\nanalog for Isrc {{ i(p, n) +> dc; }}\nmodule Top() {{ signal a: Electrical; let s = Isrc(a, gnd); }}\n");
-    let node = Faulty::elaborating("errors~5c44f21d", &floating, "Top");
+    let node = Faulty::elaborating("analog~5c44f21d", &floating, "Top");
     assert!(node.first("E0503").message.contains("the Jacobian is singular") && node.first("E0503").message.ends_with("Top.s.p (node Top.a)"), "{}", node.first("E0503").message);
     let loop_of_sources = format!("{CIRCUIT_PARTS}module Top() {{ signal a: Electrical; let s1 = V(a, gnd) {{ dc: 1.0 }}; let s2 = V(a, gnd) {{ dc: 2.0 }}; }}\n");
-    let branches = Faulty::elaborating("errors~5c44f21d", &loop_of_sources, "Top");
+    let branches = Faulty::elaborating("analog~5c44f21d", &loop_of_sources, "Top");
     assert!(branches.first("E0503").message.contains("Top.s1, Top.s2 close a loop of voltage sources or shorts"), "{}", branches.first("E0503").message);
     // errors~7c62ab8c and simulation~4dd31a14: `piperine check` reports a certain loop as an error, and a circuit with no
     // path to `gnd` as a warning
@@ -457,43 +457,43 @@ fn e0503_is_a_singular_solve_that_names_the_node_or_the_branches() {
 
 #[test]
 fn e0504_is_a_step_after_a_digital_change_that_does_not_converge() {
-    // errors~5c44ed1d and simulation~5c44ed1d: "E0504: The step after a digital change does not converge" (an ideal edge into
+    // mixed~5c44ed1d and simulation~5c44ed1d: "E0504: The step after a digital change does not converge" (an ideal edge into
     // a circuit with no solution after it): the report names the carrier whose delivery the step reads;
     // simulation~17c534dc "... a Newton failure there ends the run with E0508, or with E0504 when the step
     // is the one right after a digital change, which then names the carrier that changed" (the E0508 half
     // is the test of that code, below)
     let source = format!("{CIRCUIT_PARTS}module Chatter(p: Electrical, n: Electrical, in go: Bit) {{ }}\nanalog for Chatter {{ i(p, n) +> if go {{ if v(p, n) > 0.5 {{ 1e-3 }} else {{ -1e-3 }} }} else {{ 0.0 }}; }}\nmodule Top() {{ signal n: Electrical; signal go: Bit = false; let r1 = R(n, gnd); let c = Chatter(n, gnd, go); }}\ndigital for Top {{ on at(5e-7) {{ go <- true; }} }}\n");
-    let faulty = Faulty::running("errors~5c44ed1d", &source, Faulty::transient_of_top(2e-6, Some(1e-8)));
+    let faulty = Faulty::running("mixed~5c44ed1d", &source, Faulty::transient_of_top(2e-6, Some(1e-8)));
     let run = faulty.first("E0504");
     assert!(run.message.contains("it reads the delivery of Top.go") && run.message.contains("at t = 500 ns"), "{}", run.message);
 }
 
 #[test]
 fn e0505_is_an_operating_point_that_does_not_converge() {
-    // errors~5c44ec1d: "E0505: The operating point does not converge" (a device that is +1 mA above
+    // simulation~5c44ec1d: "E0505: The operating point does not converge" (a device that is +1 mA above
     // 0.5 V and -1 mA below it, behind 1 kOhm, has no equilibrium)
     let source = format!("{CIRCUIT_PARTS}module Chatter(p: Electrical, n: Electrical) {{ }}\nanalog for Chatter {{ i(p, n) +> if v(p, n) > 0.5 {{ 1e-3 }} else {{ -1e-3 }}; }}\nmodule Top() {{ signal n: Electrical; let r1 = R(n, gnd); let c = Chatter(n, gnd); }}\n");
-    let faulty = Faulty::elaborating("errors~5c44ec1d", &source, "Top");
+    let faulty = Faulty::elaborating("simulation~5c44ec1d", &source, "Top");
     assert!(faulty.first("E0505").message.contains("Newton failed to converge after 500 iterations") && faulty.first("E0505").message.ends_with("node Top.n (Top.r1.p, Top.c.p)"), "{}", faulty.first("E0505").message);
 }
 
 #[test]
 fn e0507_is_a_non_finite_value_in_a_solve() {
-    // errors~5c44ee1d and simulation~5c44ee1d: "E0507: A non-finite value in a solve" (a division by a quantity that reached
+    // simulation~5c44ee1d and simulation~5c44ee1d: "E0507: A non-finite value in a solve" (a division by a quantity that reached
     // zero): the report names the instance
     let source = format!("{CIRCUIT_PARTS}module D(p: Electrical, n: Electrical) {{ }}\nanalog for D {{ i(p, n) +> 1.0 / v(p, n); }}\nmodule Top() {{ signal a: Electrical; let s = V(a, gnd) {{ dc: 0.0 }}; let d = D(a, gnd); }}\n");
-    let faulty = Faulty::elaborating("errors~5c44ee1d", &source, "Top");
+    let faulty = Faulty::elaborating("simulation~5c44ee1d", &source, "Top");
     assert!(faulty.first("E0507").message.contains("instance `Top.d`: term `b0.flow`") && faulty.first("E0507").message.contains("is not finite: inf"), "{}", faulty.first("E0507").message);
 }
 
 #[test]
 fn e0508_is_a_transient_step_that_cannot_be_completed_at_the_smallest_step() {
-    // errors~5c44e91d and simulation~5c44e91d: "E0508: A transient step cannot be completed at the smallest step" (a
+    // simulation~5c44e91d and simulation~5c44e91d: "E0508: A transient step cannot be completed at the smallest step" (a
     // discontinuity in an `analog` expression): the report names the instant; solver~e5a88955 "A step that fails at that
     // length ends the run with E0508, or E0504 when the step follows a digital change (chapter 14)." (the E0504 half
     // is `e0504_is_a_step_after_a_digital_change_that_does_not_converge`'s)
     let source = format!("{CIRCUIT_PARTS}module Chatter(p: Electrical, n: Electrical) {{ from_time: f64 = 1e-6; }}\nanalog for Chatter {{ i(p, n) +> if now() > from_time {{ if v(p, n) > 0.5 {{ 1e-3 }} else {{ -1e-3 }} }} else {{ 0.0 }}; }}\nmodule Top() {{ signal n: Electrical; let r1 = R(n, gnd); let c = Chatter(n, gnd); }}\n");
-    let faulty = Faulty::running("errors~5c44e91d", &source, Faulty::transient_of_top(2e-6, Some(1e-8)));
+    let faulty = Faulty::running("simulation~5c44e91d", &source, Faulty::transient_of_top(2e-6, Some(1e-8)));
     let run = faulty.first("E0508");
     assert!(run.message.contains("the step fails at the smallest step") && run.message.contains("at t = 1 us"), "{}", run.message);
 }

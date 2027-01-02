@@ -77,20 +77,20 @@ fn the_lowpass_project_runs_as_the_book_assembles_it() {
 
 #[test]
 fn the_crate_root_of_the_bigger_project_loads_its_files_and_reaches_its_dependency() {
-    // packages#13 (run): the `adc` crate root: `pub mod frontend;` and `pub mod logic;` load `src/frontend.msl` and
+    // packages#15 (run): the `adc` crate root: `pub mod frontend;` and `pub mod logic;` load `src/frontend.msl` and
     // `src/logic/mod.msl`, `use util::filters::Rc;` reaches the dependency named in the manifest and
     // `use crate::logic::sar::SarLogic;` the file below `logic`; "the crate root is always src/lib.msl, and
     // `mod name;` loads name.msl or name/mod.msl". The Book shows only the root: the files below it and the
     // dependency are written by the test
     let chapter = Chapter::read();
-    let root = format!("{}\nmodule Top() {{ let r = Rc(gnd); let s = SarLogic(); }}\n", chapter.text("packages#13"));
+    let root = format!("{}\nmodule Top() {{ let r = Rc(gnd); let s = SarLogic(); }}\n", chapter.text("packages#15"));
     let model = WithDependency::model(&root).with_source("src/frontend.msl", "module Frontend() {}\n").with_source("src/logic/mod.msl", "pub mod sar;\n").with_source("src/logic/sar.msl", "pub module SarLogic() {}\n");
     model.run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
 }
 
 #[test]
 fn the_tuner_runs_on_the_packages_the_commands_add() {
-    // packages#17 (run): the root of `tuner`, two sections of the filter of `lowpass`; packages#24 and packages#30
+    // packages#19 (run): the root of `tuner`, two sections of the filter of `lowpass`; packages#28 and packages#34
     // (run): the root of `amps`, its buffer and the inverter its authors add later. The manifest is the one the
     // commands of the chapter leave, with the two packages in directories of the test, since the repository of
     // `amps` exists only in the session the command line's Book test runs. The top `Chain` is the test's own: the
@@ -103,9 +103,9 @@ fn the_tuner_runs_on_the_packages_the_commands_add() {
         .with_source("deps/lowpass/src/parts.msl", &format!("{}\n", chapter.text("packages#2")))
         .with_source("deps/lowpass/src/filter.msl", &format!("{}\n", chapter.text("packages#3")))
         .with_source("deps/lowpass/src/lib.msl", &format!("{}\n", chapter.text("packages#4")))
-        .with_source("deps/amps/Piperine.toml", &format!("{}\n", chapter.text("packages#23")))
-        .with_source("deps/amps/src/lib.msl", &format!("{}\n\n{}\n", chapter.text("packages#24"), chapter.text("packages#30")))
-        .with_source("src/lib.msl", &format!("{}\n{chain}", chapter.text("packages#17")));
+        .with_source("deps/amps/Piperine.toml", &format!("{}\n", chapter.text("packages#27")))
+        .with_source("deps/amps/src/lib.msl", &format!("{}\n\n{}\n", chapter.text("packages#28"), chapter.text("packages#34")))
+        .with_source("src/lib.msl", &format!("{}\n{chain}", chapter.text("packages#19")));
     let tuner = model.run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(tuner.signal("Tuner.vin"), 1.0, "the source's 1 V");
     assert!((tuner.signal("Tuner.vout") - 1.0).abs() < 1e-9, "at DC two low-pass sections pass the input");

@@ -172,13 +172,13 @@ fn a_fault_ends_the_analysis_or_the_build_and_a_non_finite_value_ends_the_solve(
 
 #[test]
 fn the_sum_below_listing_runs_with_the_literal_typed_by_its_use() {
-    // language#13 (run): the chapter's `sum_below` is a local that is updated, an assignment and a loop (composite-values
+    // language#10 (run): the chapter's `sum_below` is a local that is updated, an assignment and a loop (composite-values
     // T11 to T20, every local a place since value-semantics T2 and T3); `let total = 0` then `total += k` with `k: u32`
     // is a literal whose type the later use fixes (§1.4.4), so `total` is a `u32` and the sum of 0, 1, 2 and 3 is 6.
     let chapter = Chapter::read();
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() };
     let source = "module Top() { }\ndigital for Top { on at(1u) { emit(\"r\", s: sum_below(4)); } }\n";
-    let record = ValueFile::only(chapter.wrapped("sum.msl", "", "language#13", source).run(overrides), "r");
+    let record = ValueFile::only(chapter.wrapped("sum.msl", "", "language#10", source).run(overrides), "r");
     ValueFile::integer(&record, "s", 6);
 }
 

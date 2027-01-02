@@ -317,7 +317,7 @@ fn the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_i
 #[test]
 fn hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic() {
     // bipolar#20 (run): `HicumBias`, a `Hicum2` with every param at its default, biased as `VbicBias`; the commands of
-    // bipolar#21 and bipolar#24.
+    // bipolar#36 and bipolar#24.
     // "The answer is 56.63 µA of collector current and a current gain of 99.87, close to
     // VBIC's at its defaults but not equal to it."; bipolar~4bba2124 "At low current every charge but qp0 is small, so the
     // transfer current is close to c10 / qp0 · exp(vbe / vt), and the defaults c10 of 2·10−30 A²s and qp0 of 2·10−14 C make

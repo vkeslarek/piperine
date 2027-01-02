@@ -212,7 +212,7 @@ const SCENARIOS: [&str; 18] = ["first", "records", "frame", "verdict", "period",
 
 #[test]
 fn the_rust_listings_build_and_print_what_the_book_shows() {
-    // Book claims held here: analog~1e48cd2a, analog~5b38ab39, mixed~c629380c, simulation~ebd92b3f, host~47fbff4c, host~d7e0cbf7, sizing~60b81ce6, sizing~0a3ca6ff
+    // Book claims held here: analog~1e48cd2a, analog~5b38ab39, mixed~c629380c, simulation~ebd92b3f, host~47fbff4c, simulation~d7e0cbf7, sizing~60b81ce6, sizing~0a3ca6ff
     // every `rust` block with `data-host-run` and every `data-host-output` block of the Book, held by building
     // each listing as a user of `piperine` and running it where the Book says
     let book = Book::read();
@@ -273,9 +273,9 @@ impl LoopProject {
 #[test]
 fn smo16_ac1_the_three_loops_are_listed_and_run() {
     // the grid, the tolerance and the sizing of chapter 11: each a command, a Python listing and a Rust listing, the
-    // Rust ones built and run here. The models are the rows simulation#9, simulation#10, simulation#17 and
-    // simulation#24. Book claims held here: simulation~417bb2f8, simulation~c90e5e1b, simulation~f1352d4d,
-    // simulation~5495a5fc
+    // Rust ones built and run here. The models are the rows exploring#1, exploring#2, tolerances#1 and
+    // sizing#1. Book claims held here: simulation~417bb2f8, exploring~c90e5e1b, simulation~f1352d4d,
+    // tolerances~5495a5fc
     let loops = ["grid", "tolerance", "sizing"];
     let book = Book::read();
     let rust = Scenarios::listings_among(&book, "rust", &loops);
@@ -454,9 +454,9 @@ impl DividerInPieces {
 
 #[test]
 fn the_sequence_of_the_chapter_prints_its_output() {
-    // host#4, host#5 and host#6, and the claims of "A transient in pieces" on the same sequence made from here:
-    // host~950db861, host~1cbc3fc9, host~21de2f0f, host~34f5710a, host~4913d29d, host~0e8fe412, host~829664ec,
-    // host~a8c9379c, host~256baabf
+    // simulation#19, simulation#20 and simulation#21, and the claims of "A transient in pieces" on the same sequence made from here:
+    // simulation~950db861, simulation~1cbc3fc9, simulation~21de2f0f, simulation~34f5710a, simulation~4913d29d, simulation~0e8fe412, simulation~829664ec,
+    // simulation~a8c9379c, simulation~256baabf
     let book = Book::read();
     let listings = Scenarios::listings_among(&book, "rust", &["sequence"]);
     let [(name, listing)] = listings.as_slice() else { panic!("one Rust listing of the sequence") };
@@ -581,7 +581,7 @@ fn the_outcome_of_the_chapter_holds_its_fourier_tables() {
     // signal: harmonics, with the mean at index 0, and thd, hd2 and hd3 in percent.": the outcome of the `outcome` listing's
     // request, empty before the run, and the same table computed from the run's rows by `Fourier::of`
     let chapter = Chapter::read();
-    let model = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#48")));
+    let model = Model::written("pulse.msl", &format!("{}\n", chapter.text("host#5")));
     let request = |harmonics| RequestOverrides {
         analysis: Some("pss".to_string()),
         period: Some(4e-6),
@@ -611,16 +611,16 @@ fn the_outcome_of_the_chapter_holds_its_fourier_tables() {
 
 #[test]
 fn the_gradient_of_an_edge_is_listed_and_runs() {
-    // slopes#5, slopes#6 (run): the parts and the bench of `edge`, with the manifest of slopes#7, run as `fire` runs
-    // them with the gradients of the listing slopes#9. slopes~60470a4d "The capacitor follows 1 V · (1 − e−t/RC),
+    // slopes#10, slopes#11 (run): the parts and the bench of `edge`, with the manifest of slopes#12, run as `fire` runs
+    // them with the gradients of the listing slopes#14. slopes~60470a4d "The capacitor follows 1 V · (1 − e−t/RC),
     // with RC = 1 kΩ · 1 µF = 1 ms, and it passes half of its final value at RC · ln 2: 693 µs."; slopes~50dffae4
     // "A higher threshold is reached later, by RC / (1 V − threshold), or 2 ms for each volt.": the time of the
     // comparator's edge and its two slopes are the closed forms, to the bound of a gradient, and the digits the
     // listing prints; the param of the detector has no gradient, and the run that asks for it is refused (E0809)
     let chapter = Chapter::read();
-    let edge = Model::package(&chapter.text("slopes#7"))
-        .with_source("src/lib.msl", &format!("{}\n", chapter.text("slopes#5")))
-        .with_source("benches/edge.msl", &format!("{}\n", chapter.text("slopes#6")))
+    let edge = Model::package(&chapter.text("slopes#12"))
+        .with_source("src/lib.msl", &format!("{}\n", chapter.text("slopes#10")))
+        .with_source("benches/edge.msl", &format!("{}\n", chapter.text("slopes#11")))
         .of_run("fire");
     let asked = |params: &[&str]| RequestOverrides { gradients: params.iter().map(|param| param.to_string()).collect(), ..RequestOverrides::default() };
     let mut session = edge.opened(asked(&["vth.dc", "r"])).unwrap_or_else(|failure| panic!("{failure}"));

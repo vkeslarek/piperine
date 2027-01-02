@@ -47,12 +47,12 @@ impl Runs {
     }
 }
 
-/// The chapter's models: a listing of its own, or a listing beside `cards.msl`, the card listing `spice-bsim#3`.
+/// The chapter's models: a listing of its own, or a listing beside `cards.msl`, the card listing `spice-bsim#5`.
 struct Bench;
 
 impl Bench {
     /// The block holding `cards.msl`.
-    const CARDS: &'static str = "spice-bsim#3";
+    const CARDS: &'static str = "spice-bsim#5";
 
     /// The lone file `file_name` holding the block `id`, with `cards.msl` beside it.
     fn with_cards(chapter: &Chapter, file_name: &str, id: &str) -> Model {
@@ -74,29 +74,29 @@ impl Bench {
 struct Stated;
 
 impl Stated {
-    /// The threshold of the default process, V: `m1.vth` of the operating point of `first.msl` (spice-bsim#1).
+    /// The threshold of the default process, V: `m1.vth` of the operating point of `first.msl` (spice-bsim#2).
     const DEFAULT_THRESHOLD: f64 = 1.814021;
 
-    /// The drain current of the default process at the bias of `first.msl`, A: `m1.id` of its operating point (spice-bsim#1).
+    /// The drain current of the default process at the bias of `first.msl`, A: `m1.id` of its operating point (spice-bsim#2).
     const DEFAULT_DRAIN_CURRENT: f64 = 3.299460e-4;
 
-    /// The drain currents of `m1` and `m2` of `bench.msl` (spice-bsim#4), A, of its operating point.
+    /// The drain currents of `m1` and `m2` of `bench.msl` (spice-bsim#6), A, of its operating point.
     const CARD_CURRENTS: [f64; 2] = [1.009837e-4, 1.470748e-4];
 
-    /// The drain currents of the short `m1` and the long `m2` of `binning.msl` (spice-bsim#6), A, of its operating point.
+    /// The drain currents of the short `m1` and the long `m2` of `binning.msl` (spice-bsim#9), A, of its operating point.
     const BIN_CURRENTS: [f64; 2] = [2.241367e-4, 3.752145e-6];
 
-    /// The drain currents of `slow`, `typical` and `fast` of `corners.msl` (spice-bsim#7), A, of its operating point.
+    /// The drain currents of `slow`, `typical` and `fast` of `corners.msl` (spice-bsim#12), A, of its operating point.
     const CORNER_CURRENTS: [f64; 3] = [1.953690e-4, 2.270342e-4, 2.585422e-4];
 
-    /// The drain currents of `m1` and the offset `m2` of `mismatch.msl` (spice-bsim#8), A, of its operating point.
+    /// The drain currents of `m1` and the offset `m2` of `mismatch.msl` (spice-bsim#15), A, of its operating point.
     const MISMATCH_CURRENTS: [f64; 2] = [1.009837e-4, 9.698187e-5];
 
     /// The ring's period with its 10 fF loads and with 20 fF loads, s: the last spacing of the `rise` records of `ring.msl`
-    /// (spice-bsim#12) and of its 20 fF copy.
+    /// (spice-bsim#40) and of its 20 fF copy.
     const RING_PERIODS: [f64; 2] = [4.25763e-10, 6.18510e-10];
 
-    /// `gm/id` of `gmid.msl` (spice-bsim#14) at a gate of 0 V and of 1.8 V, 1/V: the first and the last row of its sweep.
+    /// `gm/id` of `gmid.msl` (spice-bsim#43) at a gate of 0 V and of 1.8 V, 1/V: the first and the last row of its sweep.
     const GM_OVER_ID_ENDS: [f64; 2] = [24.724, 1.6209];
 
     /// The relative closeness a value read from a run holds to the value the text states: the text prints three or four digits.
@@ -108,16 +108,16 @@ impl Stated {
     }
 }
 
-/// The refusal of `spice-bsim#10`.
+/// The refusal of `spice-bsim#34`.
 struct Refused;
 
 impl Refused {
-    /// The message of the `E0317` that `capmod: 4` raises, as the refusal of `refused.msl` (spice-bsim#10) prints it.
+    /// The message of the `E0317` that `capmod: 4` raises, as the refusal of `refused.msl` (spice-bsim#34) prints it.
     const MESSAGE: Option<&'static str> = Some("the `where` of the param `Top.m1.capmod` is false for the value 4");
 
     /// The message; panics when the constant holds none.
     fn message() -> &'static str {
-        Self::MESSAGE.unwrap_or_else(|| panic!("Refused::MESSAGE holds no value of spice-bsim#10"))
+        Self::MESSAGE.unwrap_or_else(|| panic!("Refused::MESSAGE holds no value of spice-bsim#34"))
     }
 }
 
@@ -125,7 +125,7 @@ impl Refused {
 struct Ring;
 
 impl Ring {
-    /// The fewest periods the ring gives in its 5 ns: the run of `ring.msl` (spice-bsim#12) writes 12 `rise` records.
+    /// The fewest periods the ring gives in its 5 ns: the run of `ring.msl` (spice-bsim#40) writes 12 `rise` records.
     const MINIMUM_PERIODS: Option<usize> = Some(11);
 
     /// The relative difference the last two periods stay within once the ring is steady: the run's last two spacings differ
@@ -134,7 +134,7 @@ impl Ring {
 
     /// The fewest periods the ring gives; panics when the constant holds none.
     fn minimum_periods() -> usize {
-        Self::MINIMUM_PERIODS.unwrap_or_else(|| panic!("Ring::MINIMUM_PERIODS holds no value of spice-bsim#12"))
+        Self::MINIMUM_PERIODS.unwrap_or_else(|| panic!("Ring::MINIMUM_PERIODS holds no value of spice-bsim#40"))
     }
 
     /// The periods between successive `rise` records of `ran`, in order.
@@ -159,7 +159,7 @@ impl GateSweep {
 
     /// The first row of strong inversion; panics when the constant holds none.
     fn strong_inversion_row() -> usize {
-        Self::STRONG_INVERSION_ROW.unwrap_or_else(|| panic!("GateSweep::STRONG_INVERSION_ROW holds no value of spice-bsim#14"))
+        Self::STRONG_INVERSION_ROW.unwrap_or_else(|| panic!("GateSweep::STRONG_INVERSION_ROW holds no value of spice-bsim#43"))
     }
 }
 
@@ -292,15 +292,15 @@ impl LibrarySource {
 
 #[test]
 fn a_transistor_with_the_default_process_is_on_and_in_saturation() {
-    // spice-bsim#1 (run): `first.msl`, one `Bsim3` with every model param at its default; spice-bsim~a29a34ba "the drain is
+    // spice-bsim#2 (run): `first.msl`, one `Bsim3` with every model param at its default; spice-bsim~a29a34ba "the drain is
     // at 3.3 V and the gate at 3 V, above the threshold of the default process, so the transistor is on and in
     // saturation"; spice-bsim~9cbfde1d "The drain current is 329.9 µA, positive, flowing into the drain; the threshold is
-    // below the gate's 3 V" (the values of the Run it box, spice-bsim#2, read by path: SC3); spice-bsim~2741ba80 "the defaults
+    // below the gate's 3 V" (the values of the Run it box, spice-bsim#3, read by path: SC3); spice-bsim~2741ba80 "the defaults
     // describe a generic process with an oxide of 15 nm and a high threshold, its value"
     // (the same box closes with spice-bsim~3d397ae4 "The section on reading it back lists every value a BSIM3 transistor
     // reports", held by its table's own test below)
     let chapter = Chapter::read();
-    let ran = chapter.lone("first.msl", &["spice-bsim#1"]).run(Runs::operating_point(&["m1.id", "m1.vth", "m1.gm", "m1.vdsat"])).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.lone("first.msl", &["spice-bsim#2"]).run(Runs::operating_point(&["m1.id", "m1.vth", "m1.gm", "m1.vdsat"])).unwrap_or_else(|failure| panic!("{failure}"));
     let current = Bench::value(&ran, "m1.id");
     let threshold = Bench::value(&ran, "m1.vth");
     assert!(current > 0.0, "the drain current flows into the drain: {current:e}");
@@ -314,13 +314,13 @@ fn a_transistor_with_the_default_process_is_on_and_in_saturation() {
 
 #[test]
 fn the_operating_point_values_are_read_back_by_the_instance_path() {
-    // spice-bsim#1 (run), the values of spice-bsim#16 read back: spice-bsim~a290fea4 "A BSIM3 transistor reports its
+    // spice-bsim#2 (run), the values of spice-bsim#58 read back: spice-bsim~a290fea4 "A BSIM3 transistor reports its
     // operating point as values of the instance, read by the instance's path: m1.vth for the threshold of m1" (SC3). In
     // saturation the output conductance is positive and small against the transconductance; spice-bsim~060771fe "cgg, the
     // gate's charge against its own voltage, is positive, and cgs, the gate's charge against the source voltage, is
     // negative, ..."
     let chapter = Chapter::read();
-    let ran = chapter.lone("first.msl", &["spice-bsim#1"]).run(Runs::operating_point(&["m1.vth", "m1.vdsat", "m1.gm", "m1.gds", "m1.cgg", "m1.cgs", "m1.cgd"])).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.lone("first.msl", &["spice-bsim#2"]).run(Runs::operating_point(&["m1.vth", "m1.vdsat", "m1.gm", "m1.gds", "m1.cgg", "m1.cgs", "m1.cgd"])).unwrap_or_else(|failure| panic!("{failure}"));
     let output = Bench::value(&ran, "m1.gds");
     assert!(output > 0.0 && output < Bench::value(&ran, "m1.gm"), "gds {output:e} is positive and below gm in saturation");
     assert!(Bench::value(&ran, "m1.cgg") > 0.0, "the gate's own capacitance is positive");
@@ -330,11 +330,11 @@ fn the_operating_point_values_are_read_back_by_the_instance_path() {
 
 #[test]
 fn the_card_places_through_its_alias_and_a_placement_replaces_its_threshold() {
-    // spice-bsim#4 (run) with spice-bsim#3 (fragment: `cards.msl`, the `Nch` and `Pch` aliases of the test-suite card):
+    // spice-bsim#6 (run) with spice-bsim#5 (fragment: `cards.msl`, the `Nch` and `Pch` aliases of the test-suite card):
     // `m1` binds the sizes the card left, `m2` also replaces `vth0` with 0.6; "With the lower threshold,
-    // m2 carries more current than m1 at the same bias: its value" (the Run it box spice-bsim#5)
+    // m2 carries more current than m1 at the same bias: its value" (the Run it box spice-bsim#7)
     let chapter = Chapter::read();
-    let ran = Bench::with_cards(&chapter, "bench.msl", "spice-bsim#4").run(Runs::operating_point(&["m1.id", "m2.id"])).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Bench::with_cards(&chapter, "bench.msl", "spice-bsim#6").run(Runs::operating_point(&["m1.id", "m2.id"])).unwrap_or_else(|failure| panic!("{failure}"));
     let card = Bench::value(&ran, "m1.id");
     let lowered = Bench::value(&ran, "m2.id");
     assert!(card > 0.0, "the card's transistor conducts at 0.9 V of gate: {card:e}");
@@ -344,10 +344,10 @@ fn the_card_places_through_its_alias_and_a_placement_replaces_its_threshold() {
 
 #[test]
 fn the_binning_function_places_the_short_and_the_long_bin() {
-    // spice-bsim#6 (run): `nch(l, w)` returns the alias of the bin that holds `l` with the size bound, and the caller
+    // spice-bsim#9 (run): `nch(l, w)` returns the alias of the bin that holds `l` with the size bound, and the caller
     // places it; "The shorter transistor, m1, carries more current than m2 at the same bias: its value"
     let chapter = Chapter::read();
-    let ran = Bench::with_cards(&chapter, "binning.msl", "spice-bsim#6").run(Runs::operating_point(&["m1.id", "m2.id"])).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Bench::with_cards(&chapter, "binning.msl", "spice-bsim#9").run(Runs::operating_point(&["m1.id", "m2.id"])).unwrap_or_else(|failure| panic!("{failure}"));
     let short = Bench::value(&ran, "m1.id");
     let long = Bench::value(&ran, "m2.id");
     assert!(long > 0.0, "the long bin conducts: {long:e}");
@@ -357,10 +357,10 @@ fn the_binning_function_places_the_short_and_the_long_bin() {
 
 #[test]
 fn the_slow_corner_carries_least_and_the_fast_corner_most() {
-    // spice-bsim#7 (run): two corners, each an alias of the typical alias; "At the same bias the slow
+    // spice-bsim#12 (run): two corners, each an alias of the typical alias; "At the same bias the slow
     // transistor carries the least current and the fast one the most: its value"
     let chapter = Chapter::read();
-    let ran = Bench::with_cards(&chapter, "corners.msl", "spice-bsim#7").run(Runs::operating_point(&["typical.id", "slow.id", "fast.id"])).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Bench::with_cards(&chapter, "corners.msl", "spice-bsim#12").run(Runs::operating_point(&["typical.id", "slow.id", "fast.id"])).unwrap_or_else(|failure| panic!("{failure}"));
     let typical = Bench::value(&ran, "typical.id");
     let slow = Bench::value(&ran, "slow.id");
     let fast = Bench::value(&ran, "fast.id");
@@ -372,9 +372,9 @@ fn the_slow_corner_carries_least_and_the_fast_corner_most() {
 
 #[test]
 fn a_threshold_offset_and_a_lower_mobility_lower_the_current() {
-    // spice-bsim#8 (run): `m2` carries `delvto: 5m` and `mulu0: 0.98`; "... m2 carries less current than m1: its value"
+    // spice-bsim#15 (run): `m2` carries `delvto: 5m` and `mulu0: 0.98`; "... m2 carries less current than m1: its value"
     let chapter = Chapter::read();
-    let ran = Bench::with_cards(&chapter, "mismatch.msl", "spice-bsim#8").run(Runs::operating_point(&["m1.id", "m2.id"])).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Bench::with_cards(&chapter, "mismatch.msl", "spice-bsim#15").run(Runs::operating_point(&["m1.id", "m2.id"])).unwrap_or_else(|failure| panic!("{failure}"));
     let matched = Bench::value(&ran, "m1.id");
     let offset = Bench::value(&ran, "m2.id");
     assert!(offset > 0.0 && offset < matched, "the offset transistor carries less: {offset:e} against {matched:e}");
@@ -391,22 +391,22 @@ fn the_selectors_choose_their_equations() {
 
 #[test]
 fn an_undefined_charge_model_is_refused_by_its_where() {
-    // spice-bsim#10 (refused): `capmod: 4`; spice-bsim~0822492a "Where ngspice has no branch for a value and would compute with
+    // spice-bsim#34 (refused): `capmod: 4`; spice-bsim~0822492a "Where ngspice has no branch for a value and would compute with
     // values it never set, the selector refuses the value by its where." and spice-bsim~aa56a6e6 "The run stops with E0317, the code of a param value that
     // fails its where, and names Top.m1.capmod and the value 4"
     let chapter = Chapter::read();
-    let model = chapter.lone("refused.msl", &["spice-bsim#10"]);
+    let model = chapter.lone("refused.msl", &["spice-bsim#34"]);
     let message = Refused::message();
     assert!(message.contains("Top.m1.capmod") && message.contains('4'), "the message names the param and the value: {message}");
-    Refusal::expect(model.run(Runs::operating_point(&[])), "spice-bsim#10", "E0317", message);
+    Refusal::expect(model.run(Runs::operating_point(&[])), "spice-bsim#34", "E0317", message);
 }
 
 #[test]
 fn each_earlier_release_places_with_its_defaults() {
-    // spice-bsim#11 (run): `Bsim3V32` at its revision 3.2.2, `Bsim3V1` and `Bsim3V0`, each with every model param at its
+    // spice-bsim#37 (run): `Bsim3V32` at its revision 3.2.2, `Bsim3V1` and `Bsim3V0`, each with every model param at its
     // default, at one bias; each conducts
     let chapter = Chapter::read();
-    let ran = chapter.lone("versions.msl", &["spice-bsim#11"]).run(Runs::operating_point(&["m32.id", "m31.id", "m30.id"])).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.lone("versions.msl", &["spice-bsim#37"]).run(Runs::operating_point(&["m32.id", "m31.id", "m30.id"])).unwrap_or_else(|failure| panic!("{failure}"));
     for release in ["m32", "m31", "m30"] {
         let current = Bench::value(&ran, &format!("{release}.id"));
         assert!(current > 0.0, "{release} conducts at 3 V of gate: {current:e}");
@@ -415,11 +415,11 @@ fn each_earlier_release_places_with_its_defaults() {
 
 #[test]
 fn the_ring_oscillates_with_a_steady_period() {
-    // spice-bsim#12 (run): the ring of three inverters of the card (the Run it box spice-bsim#13); "The rise stream writes
+    // spice-bsim#40 (run): the ring of three inverters of the card (the Run it box spice-bsim#13); "The rise stream writes
     // one record each time n1 rises through half the supply" and spice-bsim~a98d5ac2 "After the first cycle the records
     // come at a steady spacing: that spacing is the period, its value"
     let chapter = Chapter::read();
-    let ran = Bench::with_cards(&chapter, "ring.msl", "spice-bsim#12").run(Runs::ring()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Bench::with_cards(&chapter, "ring.msl", "spice-bsim#40").run(Runs::ring()).unwrap_or_else(|failure| panic!("{failure}"));
     let periods = Ring::periods(&ran);
     assert!(periods.len() >= Ring::minimum_periods(), "the ring oscillates over 5 ns: {periods:?}");
     let last = periods[periods.len() - 1];
@@ -430,13 +430,13 @@ fn the_ring_oscillates_with_a_steady_period() {
 
 #[test]
 fn a_heavier_load_lengthens_the_period() {
-    // spice-bsim#12 with its three loads at 20 fF: spice-bsim~0a745432 "Change the three loads to c: 20f and the period
+    // spice-bsim#40 with its three loads at 20 fF: spice-bsim~0a745432 "Change the three loads to c: 20f and the period
     // grows, to its value: each stage has more charge to move"
     let chapter = Chapter::read();
-    let listing = chapter.text("spice-bsim#12");
+    let listing = chapter.text("spice-bsim#40");
     let heavier = listing.replace("{ c: 10f }", "{ c: 20f }");
     assert_eq!(heavier.matches("{ c: 20f }").count(), 3, "the three loads are replaced");
-    let light = Bench::with_cards(&chapter, "ring.msl", "spice-bsim#12").run(Runs::ring()).unwrap_or_else(|failure| panic!("{failure}"));
+    let light = Bench::with_cards(&chapter, "ring.msl", "spice-bsim#40").run(Runs::ring()).unwrap_or_else(|failure| panic!("{failure}"));
     let heavy = Bench::written_with_cards(&chapter, "ring.msl", &heavier).run(Runs::ring()).unwrap_or_else(|failure| panic!("{failure}"));
     assert!(Ring::last_period(&heavy) > Ring::last_period(&light), "20 fF loads oscillate slower than 10 fF ones");
     assert!(Stated::close(Ring::last_period(&heavy), Stated::RING_PERIODS[1]), "the stated period with 20 fF loads");
@@ -444,12 +444,12 @@ fn a_heavier_load_lengthens_the_period() {
 
 #[test]
 fn the_gm_over_id_ratio_is_highest_in_weak_inversion() {
-    // spice-bsim#14 (run), swept as spice-bsim#15 asks: spice-bsim~faa86979 "it is highest in weak inversion, where the
+    // spice-bsim#43 (run), swept as spice-bsim#15 asks: spice-bsim~faa86979 "it is highest in weak inversion, where the
     // current is exponential in the gate voltage and gm/id reaches 1 / (n·Vt). As the gate voltage rises into strong
     // inversion it falls"; and spice-bsim~0bf48cf3 "The ratio is flat and high at the low gate voltages, its value,
     // and falls once the gate passes the threshold". The slope factor n is at least 1, so the ratio never passes 1 / Vt at 27 °C
     let chapter = Chapter::read();
-    let ran = Bench::with_cards(&chapter, "gmid.msl", "spice-bsim#14").run(Runs::gate_sweep()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Bench::with_cards(&chapter, "gmid.msl", "spice-bsim#43").run(Runs::gate_sweep()).unwrap_or_else(|failure| panic!("{failure}"));
     assert!(ran.table.rows.len() >= 36, "one row per 50 mV from 0 to 1.8 V: {} rows", ran.table.rows.len());
     let ratios: Vec<f64> = (0..ran.table.rows.len()).map(|row| ran.real(row, "Top.m1.gm") / ran.real(row, "Top.m1.id")).collect();
     let thermal_voltage = 1.380649e-23 * 300.15 / 1.602176634e-19;

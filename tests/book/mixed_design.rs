@@ -44,7 +44,7 @@ struct CycleCounter;
 impl CycleCounter {
     /// The Book's `cycles.msl`: the comparator block and the complete design.
     fn model(chapter: &Chapter) -> Model {
-        chapter.marked("cycles.msl", "mixed#2")
+        chapter.marked("cycles.msl", "mixed#5")
     }
 
 }
@@ -70,8 +70,8 @@ impl Buck {
 
 #[test]
 fn the_cycle_counter_counts_the_located_crossings_of_the_sine() {
-    // mixed#1 and mixed#2 (run): the comparator block and the complete design, one file (`cycles.msl`);
-    // mixed#5 holds the listing of the command; mixed~ba1dc599 "EdgeCounter's reaction runs, emits the
+    // mixed#4 and mixed#5 (run): the comparator block and the complete design, one file (`cycles.msl`);
+    // mixed#7 holds the listing of the command; mixed~ba1dc599 "EdgeCounter's reaction runs, emits the
     // record and commits count"; mixed~b52d3509 "With a threshold of 0 V and 0.2 V of hysteresis, the
     // comparator goes high when the sine rises through +0.1 V, which first happens 15.9 us into each
     // period"; mixed~306eca43 "It prints three record lines from CycleCounter.ctr, with n=1, n=2 and n=3,
@@ -104,10 +104,10 @@ fn the_cycle_counter_counts_the_located_crossings_of_the_sine() {
 fn the_math_methods_and_the_settle_event_run() {
     // The chapter's introduction no longer lists `settle` among what is refused, and "the math methods of
     // f64 such as sin (the sine sources) run": the sine source runs (the cycle counter above) and so does
-    // the `settle` check (mixed#14), since unknown-semantics-events T5 (L52); the sentence is gone (T22)
+    // the `settle` check (mixed#26), since unknown-semantics-events T5 (L52); the sentence is gone (T22)
     let chapter = Chapter::read();
     CycleCounter::model(&chapter).run(Commands::cycles()).unwrap_or_else(|failure| panic!("`sin` runs: {failure}"));
-    chapter.marked("buck.msl", "mixed#14").run(Commands::buck()).unwrap_or_else(|failure| panic!("the `settle` check runs (mixed#14): {failure}"));
+    chapter.marked("buck.msl", "mixed#26").run(Commands::buck()).unwrap_or_else(|failure| panic!("the `settle` check runs (mixed#26): {failure}"));
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn the_comparator_without_hysteresis_reads_its_event_as_a_bool() {
 
 #[test]
 fn the_digital_to_analog_converter_drives_the_supply_or_ground() {
-    // mixed#11 (run): `D2A`; mixed~e784c042 "d is a bool, so the output goes to the supply or to
+    // mixed#16 (run): `D2A`; mixed~e784c042 "d is a bool, so the output goes to the supply or to
     // ground" (replaces the sentence "d.known() gives three cases, and the model drives half the supply for
     // 'don't know'", whose test `the_digital_to_analog_converter_drives_half_the_supply_for_unknown` ran the
     // unknown input); mixed~f53cc3cb "A converter for a Logic input makes the other choice in its own text,
@@ -137,7 +137,7 @@ fn the_digital_to_analog_converter_drives_the_supply_or_ground() {
     // 3 us ramps back to 0 V. `D2A` reads `d` in a `let` of its body, which the earlier front end accepts: the row stays `run`
     let chapter = Chapter::read();
     let after = format!("{SOURCE}module Top() {{ signal d: Bit = false; signal a: Electrical; signal vdd: Electrical; let s = Vdc(vdd) {{ dc: 2.0 }}; let c = D2A(d, a, vdd) {{ tr: 1u }}; }}\ndigital for Top {{ on at(1u) {{ d <- true; }} on at(3u) {{ d <- false; }} }}\n");
-    let ran = chapter.wrapped("d2a.msl", "", "mixed#11", &after).run(Commands::transient("Top", 5e-6, Some(5e-7))).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("d2a.msl", "", "mixed#16", &after).run(Commands::transient("Top", 5e-6, Some(5e-7))).unwrap_or_else(|failure| panic!("{failure}"));
     let level = |microseconds: f64| {
         let row = ran.table.rows.iter().position(|row| matches!(row[0], TableCell::Real(time) if (time - microseconds * 1e-6).abs() < 1e-9)).unwrap_or_else(|| panic!("no row at {microseconds} us"));
         ran.real(row, "Top.a")
@@ -151,7 +151,7 @@ fn the_digital_to_analog_converter_drives_the_supply_or_ground() {
 #[test]
 fn the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28() {
     // mixed#12 (run): the converter, the controller and the load, without the `digital for Buck` check
-    // ("Leave the `digital for Buck` block out and the converter runs, loop records and all"); mixed#14
+    // ("Leave the `digital for Buck` block out and the converter runs, loop records and all"); mixed#26
     // (run): with it the file runs, the `settle` event is compiled (L52); mixed~9d07c4b9 "It checks, at every
     // time point after start-up, that the output stays within 50 mV of the target" (run with it);
     // mixed~117bf721 "With the check in the file, every time point after 10 ms is tested, and the run completes
@@ -163,7 +163,7 @@ fn the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28() {
     let chapter = Chapter::read();
     let mut with_checks = Commands::buck();
     with_checks.streams.push("checks".to_string());
-    let checked = chapter.marked("buck.msl", "mixed#14").run(with_checks).unwrap_or_else(|failure| panic!("mixed#14, the converter with its `settle` check: {failure}"));
+    let checked = chapter.marked("buck.msl", "mixed#26").run(with_checks).unwrap_or_else(|failure| panic!("mixed#26, the converter with its `settle` check: {failure}"));
     // UE-06 AC 2: every `regulated` check record after 10 ms is a pass (the bound is 50 mV, the Book's own)
     let regulated: Vec<&_> = checked.stream("checks").into_iter().filter(|record| matches!(Fields::of(record, "name"), RecordField::Text(name) if name == "regulated")).collect();
     assert!(!regulated.is_empty(), "the check runs at the time points after 10 ms");

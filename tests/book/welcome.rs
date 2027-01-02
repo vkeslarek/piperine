@@ -194,8 +194,8 @@ fn e0317_a_where_that_is_false_is_refused() {
 
 #[test]
 fn e0901_there_is_no_println() {
-    // welcome~80317c1d: "E0901 println!(\"vout = {}\", v(vout));": there is no println!
-    let given = Mistake::refused("welcome~80317c1d", "welcome#6", "emit(\"trip\", v: v(a));", "println!(\"vout = {}\", v(a));", RequestOverrides::default());
+    // cheatsheet~80317c1d: "E0901 println!(\"vout = {}\", v(vout));": there is no println!
+    let given = Mistake::refused("cheatsheet~80317c1d", "welcome#6", "emit(\"trip\", v: v(a));", "println!(\"vout = {}\", v(a));", RequestOverrides::default());
     assert_eq!(given[0].code, "E0901");
     assert_eq!(given[0].message, "macros are not part of the language");
 }

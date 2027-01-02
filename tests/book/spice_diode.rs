@@ -96,12 +96,12 @@ fn a_stored_charge_keeps_a_diode_conducting_in_reverse() {
 
 #[test]
 fn a_diode_warms_by_its_power_times_its_thermal_resistance() {
-    // spice-diode#13 (run): `heating.msl`, each run as its command boxes run it.
+    // spice-diode#20 (run): `heating.msl`, each run as its command boxes run it.
     // spice-diode~2b44f05e "The diode carries about 4.07 A and drops 0.927 V at the end, so it dissipates 3.77 W, and its..."
     // spice-diode~9803d5ec "It gets there with a time constant of rth0 · cth0, 0.1 s."
     // spice-diode~3becd037 "The forward drop falls as the junction warms, from 0.972 V at 50 ms to 0.927 V, by the same l..."
     let chapter = Chapter::read();
-    let heating = chapter.lone("heating.msl", &["spice-diode#13"]);
+    let heating = chapter.lone("heating.msl", &["spice-diode#20"]);
     let ran = heating.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(0.8), from: Some(0.1), print_step: Some(0.1), print: ["a", "rise", "d1.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 8, &[(0, "Heating.a", 0.9536837), (0, "Heating.rise", 46.13003), (0, "Heating.d1.id", 4.046316), (3, "Heating.a", 0.9277021), (3, "Heating.rise", 74.25983), (3, "Heating.d1.id", 4.072298), (7, "Heating.a", 0.9265751), (7, "Heating.rise", 75.46793), (7, "Heating.d1.id", 4.073425)]);
 }

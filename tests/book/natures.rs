@@ -29,14 +29,14 @@ impl OperatingPoint {
 
 #[test]
 fn the_book_shows_the_natures_the_standard_library_gives() {
-    // natures#1 (run: the declarations, which nothing reaches, are accepted next to the prelude's);
+    // natures#7 (run: the declarations, which nothing reaches, are accepted next to the prelude's);
     // natures~66574051: "These are the ones the standard library gives you": each declaration of the
     // block is a declaration of `std/carriers.msl` or `std/nets.msl`, comments and `pub` aside
     let chapter = Chapter::read();
-    let model = chapter.wrapped("natures.msl", "", "natures#1", "module Top() {}\n");
+    let model = chapter.wrapped("natures.msl", "", "natures#7", "module Top() {}\n");
     model.run(OperatingPoint::of_top()).unwrap_or_else(|failure| panic!("the block is refused: {failure}"));
     let library = StandardLibrary::normalized(&["carriers.msl", "nets.msl"]);
-    let block = StandardLibrary::normalize(&chapter.text("natures#1"));
+    let block = StandardLibrary::normalize(&chapter.text("natures#7"));
     let declarations: Vec<&str> = block.split("nature ").skip(1).collect();
     assert_eq!(declarations.len(), 4, "Bit, Electrical, Thermal and VSignal; the library declares no net nature: {block}");
     for declaration in declarations {
@@ -60,17 +60,17 @@ impl Sda {
 
 #[test]
 fn signals_of_every_family_run() {
-    // natures#2 (run; L21, L24 closed): "signal en: Bit = false; ... signal last: Bit<Option<u8>>; ... signal lines:
+    // natures#24 (run; L21, L24 closed): "signal en: Bit = false; ... signal last: Bit<Option<u8>>; ... signal lines:
     // [Bit; 8] = [false; 8]; ... signal bus: Bit<Logic<4>> ...; signal sda: Sda; ...". `Sda` is the nature of the chapter's own
     // example (digital#23), so the block elaborates with it declared. Its nodes `mid` and `vout` float, which the block does not
     // hide, so the operating point of the block alone is singular (E0503): the row is judged by elaboration, and the test ties each
     // node to ground with a resistor so the design runs and the table holds every carrier's first value
     let chapter = Chapter::read();
-    let alone = chapter.wrapped("signals.msl", &format!("{}module Top() {{\n", Sda::declaration(&chapter)), "natures#2", "}\n");
-    let floating = Refusal::of(alone.run(OperatingPoint::of_top()), "natures#2");
+    let alone = chapter.wrapped("signals.msl", &format!("{}module Top() {{\n", Sda::declaration(&chapter)), "natures#24", "}\n");
+    let floating = Refusal::of(alone.run(OperatingPoint::of_top()), "natures#24");
     assert!(floating.iter().all(|(code, _)| code == "E0503"), "the block alone elaborates and stops at its floating nodes: {floating:?}");
     let before = format!("{}module R(p: Electrical, n: Electrical) {{ r: f64 = 1k; }}\nanalog for R {{ i(p, n) +> v(p, n) / r; }}\nmodule Top() {{\n", Sda::declaration(&chapter));
-    let tied = chapter.wrapped("signals.msl", &before, "natures#2", "let ra = R(mid, gnd);\nlet rb = R(vout, gnd);\n}\n");
+    let tied = chapter.wrapped("signals.msl", &before, "natures#24", "let ra = R(mid, gnd);\nlet rb = R(vout, gnd);\n}\n");
     let ran = tied.run(OperatingPoint::of_top()).unwrap_or_else(|failure| panic!("the block runs once its nodes are tied: {failure}"));
     let first = |signal: &str| -> String {
         let row = ran.table.rows.iter().find(|row| format!("{:?}", row[0]) == format!("Text({signal:?})")).unwrap_or_else(|| panic!("no signal `{signal}` in {:?}", ran.table.rows));
@@ -88,7 +88,7 @@ fn signals_of_every_family_run() {
 
 #[test]
 fn a_nature_of_the_author_s_own_has_probes_of_its_own() {
-    // natures#8 (run): the Shaft, its two probes, the Motor and the Load. natures~058686a3 "Put 12 V across the motor and give
+    // natures#14 (run): the Shaft, its two probes, the Motor and the Load. natures~058686a3 "Put 12 V across the motor and give
     // its shaft the load"; natures~bed9fa40 "The torque balance gives i = friction · speed / k, and the winding gives 12 = r · i
     // + k · speed: the shaft settles at 133.3 rad/s, and the motor draws 2.67 A". With i = friction·speed/k put in the winding,
     // speed = 12 / (r·friction/k + k) = 12 / (2·0.001/0.05 + 0.05) = 12 / 0.09, and i = 0.001·133.3/0.05 = 2.667. The current
@@ -96,12 +96,12 @@ fn a_nature_of_the_author_s_own_has_probes_of_its_own() {
     let chapter = Chapter::read();
     let bench = "module Supply(p: Electrical, copy: Electrical) { signal inner: Electrical; }\nanalog for Supply { v(inner) +> 12.0; v(inner, p) +> 0.0; v(copy) +> i(inner, p); }\n\
                  module Top() { signal a: Electrical; signal current: Electrical; signal s: Shaft; let supply = Supply(a, current); let m = Motor(a, gnd, s); let l = Load(s); }\n";
-    let ran = chapter.wrapped("motor.msl", "", "natures#8", bench).run(OperatingPoint::of_top()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("motor.msl", "", "natures#14", bench).run(OperatingPoint::of_top()).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((ran.signal("Top.s") - 12.0 / 0.09).abs() < 1e-3, "the shaft at 133.3 rad/s: {}", ran.signal("Top.s"));
     assert!((ran.signal("Top.current") - 0.001 * (12.0 / 0.09) / 0.05).abs() < 1e-5, "the motor draws 2.67 A: {}", ran.signal("Top.current"));
     // "speed(p) on the electrical side is an error and not a wrong number"
-    let misread = format!("{}\nmodule Misread(p: Electrical) {{}}\nanalog for Misread {{ i(p) +> speed(p); }}\nmodule Top() {{ signal a: Electrical; let bad = Misread(a); }}\n", chapter.text("natures#8"));
-    let refused = Faulty::elaborating("natures#8", &misread, "Top");
+    let misread = format!("{}\nmodule Misread(p: Electrical) {{}}\nanalog for Misread {{ i(p) +> speed(p); }}\nmodule Top() {{ signal a: Electrical; let bad = Misread(a); }}\n", chapter.text("natures#14"));
+    let refused = Faulty::elaborating("natures#14", &misread, "Top");
     assert!(refused.first("E0187").message.contains("`speed`"), "{}", refused.first("E0187").message);
 }
 
@@ -136,10 +136,10 @@ impl AlarmLine {
 
 #[test]
 fn the_alarm_prints_three_records_of_the_line() {
-    // natures#3: the alarm.msl of the Book, whose nature `AlarmLine` implements `Resolve<Driven>`; natures~e99c1920 "The command
+    // natures#21: the alarm.msl of the Book, whose nature `AlarmLine` implements `Resolve<Driven>`; natures~e99c1920 "The command
     // prints them": the line is a pulled high at 0 and at 3 us and a strong low at 1 us, and the second sensor at 2 us changes
     // nothing, so there are three records and none at 2 us
-    let ran = Chapter::read().marked("alarm.msl", "natures#3").run(AlarmLine::overrides()).unwrap_or_else(|failure| panic!("the alarm is refused: {failure}"));
+    let ran = Chapter::read().marked("alarm.msl", "natures#21").run(AlarmLine::overrides()).unwrap_or_else(|failure| panic!("the alarm is refused: {failure}"));
     AlarmLine::holds(&ran, &[("0.000000e0", "1", "Pull"), ("1.000000e-6", "0", "Strong"), ("3.000000e-6", "1", "Pull")]);
 }
 
@@ -148,7 +148,7 @@ fn the_pulldown_alarm_prints_the_exercise_answer() {
     // natures~91c3bffe: with `Pulldown(alarm_n)` in place of `Pullup(alarm_n)` there is "one record at time zero, level = 0,
     // strength = Pull; then at 1 us the strength becomes Strong with the level still low, and at 3 us it returns to Pull"
     let chapter = Chapter::read();
-    let text = chapter.text("natures#3");
+    let text = chapter.text("natures#21");
     assert!(text.contains("Pullup(alarm_n)"), "the listing places a Pullup");
     let model = Model::written("alarm.msl", &text.replace("Pullup(alarm_n)", "Pulldown(alarm_n)"));
     let ran = model.run(AlarmLine::overrides()).unwrap_or_else(|failure| panic!("the pulldown alarm is refused: {failure}"));
@@ -169,12 +169,12 @@ fn the_book_no_longer_says_the_alarm_is_refused() {
 
 #[test]
 fn a_resistor_that_heats_itself_finds_the_temperature_where_power_in_equals_power_out() {
-    // natures#7 (run): HotResistor and ThermalR of the Book on a 1 V source: "Connect HotResistor and
+    // natures#1 (run): HotResistor and ThermalR of the Book on a 1 V source: "Connect HotResistor and
     // ThermalR to the same thermal node and the solver finds the temperature at which the power in equals the
     // power out": T = rth * V^2 / (r0 (1 + tc T)), that is 0.008 T^2 + 2 T - 1 = 0 for r0 = 100, tc = 4m, rth = 50
     let chapter = Chapter::read();
     let after = "module V(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for V { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    signal t: Thermal;\n    let s = V(a, gnd);\n    let h = HotResistor(a, gnd, t) { r0: 100.0 };\n    let th = ThermalR(t) { rth: 50.0 };\n}\n";
-    let ran = chapter.wrapped("hot.msl", "", "natures#7", after).run(OperatingPoint::of_top()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("hot.msl", "", "natures#1", after).run(OperatingPoint::of_top()).unwrap_or_else(|failure| panic!("{failure}"));
     let temperature = (-2.0 + (4.0f64 + 4.0 * 0.008).sqrt()) / (2.0 * 0.008);
     assert!((ran.signal("Top.t") - temperature).abs() < 1e-6, "the solver's {:e} against the balance {temperature:e}", ran.signal("Top.t"));
     Printed::holds("4.990040e-1", ran.signal("Top.t"), "the temperature rise, in kelvin");
@@ -182,13 +182,13 @@ fn a_resistor_that_heats_itself_finds_the_temperature_where_power_in_equals_powe
 
 #[test]
 fn the_stream_bundle_and_its_slice_run() {
-    // natures#9 (run): the Stream bundle and the Slice of the Book; natures~52790298 "Directions are written once, from the
+    // digital#55 (run): the Stream bundle and the Slice of the Book; digital~52790298 "Directions are written once, from the
     // producer's side, and flip gives the consumer's view" (holds with it). The harness is a producer that drives `valid` and
     // `data` of a `Stream` and reads `ready`, and a consumer (`flip Stream`) that drives `ready`: the slice sits between them
     // and one transfer crosses it on the clock edge `rx.beat(clk)` names
     let chapter = Chapter::read();
     let harness = "module Producer(in clk: Bit, tx: Stream<Logic<4>>) {\n    signal go: Bit = true;\n    signal word: Bit<Logic<4>> = Logic::<4> { binary: 15, value: 5 };\n    tx.valid = go;\n    tx.data = word;\n}\nmodule Consumer(in clk: Bit, rx: flip Stream<Logic<4>>) {\n    signal ok: Bit = true;\n    rx.ready = ok;\n}\ndigital for Consumer { on rx.beat(clk) { emit(\"beat\", level: rx.data.value); } }\nmodule Top() {\n    signal clk: Bit = false;\n    signal b: Stream<Logic<4>>;\n    signal d: Stream<Logic<4>>;\n    let p = Producer(clk, b);\n    let s = Slice::<Logic<4>>(clk, b, d);\n    let c = Consumer(clk, d);\n}\ndigital for Top { on at(1u) { clk <- true; } on at(2u) { clk <- false; } on at(3u) { clk <- true; } on at(4u) { clk <- false; } on at(5u) { clk <- true; } }\n";
-    let ran = chapter.wrapped("bundle.msl", "", "natures#9", harness).run(Faulty::transient_of_top(6e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("bundle.msl", "", "digital#55", harness).run(Faulty::transient_of_top(6e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     // the first edge (1u) loads the slice; the edges at 3u and 5u are the two transfers the consumer sees, the word `0101` each
     let beats: Vec<(f64, Vec<(String, RecordField)>)> = ran.stream("beat").iter().map(|record| (record.time.expect("a time"), record.fields.clone())).collect();
     assert_eq!(beats, [(3e-6, vec![("level".to_string(), RecordField::Integer(5))]), (5e-6, vec![("level".to_string(), RecordField::Integer(5))])], "two transfers cross the slice");
@@ -292,7 +292,7 @@ fn the_book_drives_nets_with_strength() {
     // EU-18 AC 4: the Book teaches nets through natures the reader declares (a trait is a capability,
     // `impl Resolve<X> for` a nature), has the section "Driving with strength" with the four worked nets in
     // order, answers why `resolve` is a function and why the library has no net, and names no library `Wire`.
-    // The four listings are digital#22 to digital#25 (refused, S8); the alarm of natures#3 is the first net.
+    // The four listings are digital#22 to digital#25 (refused, S8); the alarm of natures#21 is the first net.
     let book = Book::source();
     let chapter = |id: &str| {
         let start = book.find(&format!("<section id=\"{id}\"")).unwrap_or_else(|| panic!("chapter {id}"));
@@ -323,9 +323,9 @@ fn the_book_drives_nets_with_strength() {
 
 #[test]
 fn the_slice_listing_bounds_time_by_default_as_gallery_example_6_does() {
-    // natures#9 amended (T116, BA3): `signal buf: Bit<T>` starts at `T::default()` (§3.3.4), so the old
+    // digital#55 amended (T116, BA3): `signal buf: Bit<T>` starts at `T::default()` (§3.3.4), so the old
     // `Slice<T: Repr>` was refused; shown here on a plain module, where `u8` has no `Default`.
     let source = "module Slice(in clk: Bit) { signal buf: Bit<u8>; }\nmodule Top() { signal c: Bit = false; let s = Slice(c); }\n";
-    let faulty = Faulty::elaborating("natures#9", source, "Top");
+    let faulty = Faulty::elaborating("digital#55", source, "Top");
     assert!(faulty.first("E0187").message.starts_with("`buf` has no initial value and its type `u8`"), "{}", faulty.first("E0187").message);
 }

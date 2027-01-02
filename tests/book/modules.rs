@@ -76,7 +76,7 @@ fn the_ladder_runs_for_an_operating_point_and_a_sweep() {
 
 #[test]
 fn the_half_reactions_report_each_stage_in_time_order() {
-    // modules#2 (run): the digital block that reports when each tap passes half of the step; modules~87ce6f6e "Swap the DC source
+    // modules#8 (run): the digital block that reports when each tap passes half of the step; modules~87ce6f6e "Swap the DC source
     // for the Step ... and add a block that reports when each tap passes half of the step" and modules~3f8e84ba "The stream gets
     // one record per stage": three reactions, one per tap, and one record per stage, `stage=1` to `stage=3`, in time order.
     // The top declares `signal over: [Tracked; 4];`, as the block's first line asks. The source is the ladder's own with its
@@ -86,8 +86,8 @@ fn the_half_reactions_report_each_stage_in_time_order() {
     let step = "module StepSource(p: Electrical) { at: f64 = 1u; rise: f64 = 1n; }\nanalog for StepSource { v(p) +> if now() < at { 0.0 } else if now() < at + rise { (now() - at) / rise } else { 1.0 }; }\n";
     let ladder = chapter.text("modules#1").replace("let src = Vdc(vin) { dc: 1.0 };", "signal over: [Tracked; 4];\n    let src = StepSource(vin);");
     assert_ne!(ladder, chapter.text("modules#1"), "the listing places its DC source as written");
-    let model = chapter.wrapped("ladder.msl", &format!("{step}{ladder}\n"), "modules#2", "");
-    let ran = model.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(20e-6), streams: vec!["half".to_string()], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "modules#2")));
+    let model = chapter.wrapped("ladder.msl", &format!("{step}{ladder}\n"), "modules#8", "");
+    let ran = model.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(20e-6), streams: vec!["half".to_string()], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "modules#8")));
     let half = ran.stream("half");
     assert_eq!(half.len(), 3, "one record per tap: {:?}", half.iter().map(|record| &record.fields).collect::<Vec<_>>());
     let stages: Vec<RecordField> = half.iter().map(|record| Fields::of(record, "stage").clone()).collect();
@@ -138,13 +138,13 @@ fn a_module_body_takes_a_param_with_a_where_and_an_instance_with_a_param_block()
 
 #[test]
 fn the_lowpass_module_runs_over_the_generic_integrator() {
-    // modules#6 (run): `lowpass` and `SlowBuffer`; modules~8b927a42 "At each instance they stand for the expressions the
+    // modules#15 (run): `lowpass` and `SlowBuffer`; modules~8b927a42 "At each instance they stand for the expressions the
     // caller wrote, here v(a) and 1u". The `idt` inside `lowpass` is the standard generic module at its default nature
     // `State`, and `y` reads itself through it: `dy/dt = (x - y) / tau`. A 1 V step at the start (`a` is 0 at the operating
     // point) gives `y(t) = 1 - e^{-t/tau}`, which Rust computes at each time of the table
     let chapter = Chapter::read();
     let after = "module Top() { signal a: Electrical; signal b: Electrical; let s = SlowBuffer(a, b); }\nanalog for Top { v(a) +> if now() > 0.0 { 1.0 } else { 0.0 }; }\n";
-    let model = chapter.wrapped("lowpass.msl", "", "modules#6", after);
+    let model = chapter.wrapped("lowpass.msl", "", "modules#15", after);
     let overrides = RequestOverrides { print: vec!["b".to_string()], ..Faulty::transient_of_top(5e-6, Some(1e-8)) };
     let ran = model.run(overrides).unwrap_or_else(|failure| panic!("{failure:#}"));
     let tau = 1e-6_f64;
@@ -198,12 +198,12 @@ fn the_pi_controller_runs_with_its_generic_idt() {
 
 #[test]
 fn the_switched_capacitor_integrator_is_a_netlist_that_runs() {
-    // modules#9 (run): the RSwitch, the ideal op-amp, the two-phase clock and the integrator that is only
+    // modules#19 (run): the RSwitch, the ideal op-amp, the two-phase clock and the integrator that is only
     // structure, placed in a top with the clock as an `in` port. `Capacitor` is chapter 1's, written first
     let chapter = Chapter::read();
     let capacitor = "module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
     let after = "module Top(in clk: Bit = false) { signal a: Electrical; signal b: Electrical; let s = ScIntegrator(a, b, clk); }\n";
-    let ran = chapter.wrapped("sc.msl", capacitor, "modules#9", after).run(Commands::of_top()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("sc.msl", capacitor, "modules#19", after).run(Commands::of_top()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.rows.len(), 3, "the clock and the two analog nodes");
     assert!(ran.signal("Top.b").abs() < 1e-12, "the integrator's output with no input is at rest");
 }
@@ -333,8 +333,8 @@ fn e0333_an_instance_used_as_a_value_names_the_instance() {
 
 #[test]
 fn e0903_a_body_holds_no_variables() {
-    // modules~80317e1d "E0903 let mut acc = 0.0; in a module body": `mut` is a reserved word; a state is a signal
-    let faulty = Faulty::elaborating("modules~80317e1d", &Parts::with_top("    let mut acc = 0.0;\n"), "Top");
+    // language~80317e1d "E0903 let mut acc = 0.0; in a module body": `mut` is a reserved word; a state is a signal
+    let faulty = Faulty::elaborating("language~80317e1d", &Parts::with_top("    let mut acc = 0.0;\n"), "Top");
     assert_eq!(faulty.first("E0903").message, "`mut` is a reserved keyword");
     assert_eq!(faulty.first("E0903").help.as_deref(), Some("write the plain form `let x`: every local may be assigned"));
 }
@@ -405,22 +405,22 @@ struct AliasDevices;
 impl AliasDevices {
     /// The `Resistor` and the source, as the Book writes them.
     fn text(chapter: &Chapter) -> String {
-        chapter.text("modules#16").split("/// A resistor of one kilo-ohm.").next().expect("the devices come first").to_string()
+        chapter.text("templates#1").split("/// A resistor of one kilo-ohm.").next().expect("the devices come first").to_string()
     }
 }
 
 #[test]
 fn the_alias_file_runs_at_each_of_its_tops() {
-    // modules#16 (run): `Kilo` and `Divider`; modules#17 (run): `KiloQuad`, `Hundred` and `Bank`; modules#18 (run): `Stage`, `pick`
-    // and `Binned`; the three listings are the one file `aliases.msl`, run here at each of its tops. modules~7f3a2810 "Kilo(a, b)
-    // places a Resistor whose r is 1 kOhm", modules~604243b3 "the placement wins over the alias", modules~f388a41b "With 1 kOhm
-    // above 3 kOhm under 10 V, the node b settles at 7.5 V"; modules~2ac8d9a4 "KiloQuad keeps the 1 kOhm of Kilo and adds m, so top
-    // conducts like 250 Ohm", modules~e7bd7c48 "Hundred starts from Kilo and replaces r, so bottom is 100 Ohm, and b settles at about
+    // templates#1 (run): `Kilo` and `Divider`; templates#4 (run): `KiloQuad`, `Hundred` and `Bank`; templates#8 (run): `Stage`, `pick`
+    // and `Binned`; the three listings are the one file `aliases.msl`, run here at each of its tops. templates~7f3a2810 "Kilo(a, b)
+    // places a Resistor whose r is 1 kOhm", templates~604243b3 "the placement wins over the alias", templates~f388a41b "With 1 kOhm
+    // above 3 kOhm under 10 V, the node b settles at 7.5 V"; templates~2ac8d9a4 "KiloQuad keeps the 1 kOhm of Kilo and adds m, so top
+    // conducts like 250 Ohm", templates~e7bd7c48 "Hundred starts from Kilo and replaces r, so bottom is 100 Ohm, and b settles at about
     // 2.857 V", modules~679d2d12 "Placing it without the missing value is the error E0319", modules~2d8de0b9 (E0382) and
-    // modules~99aef071 (E0380, E0381); modules~e6180adf "The name alone, or the name with a block, is a value of the module's type"
+    // modules~99aef071 (E0380, E0381); templates~e6180adf "The name alone, or the name with a block, is a value of the module's type"
     // and modules~06c45cc0 "The node b settles at ... about 0.385 V"
     let chapter = Chapter::read();
-    let ran = chapter.marked("aliases.msl", "modules#16").run(Faulty::operating_point_of("Divider")).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.marked("aliases.msl", "templates#1").run(Faulty::operating_point_of("Divider")).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((ran.signal("Divider.b") - 7.5).abs() < 1e-9, "the divider: {}", ran.signal("Divider.b"));
     let r = |path: &str| ran.metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}"));
     assert_eq!(r("Divider.top.r").value, TableCell::Real(1000.0), "the alias's value, as if the block had said so");
@@ -429,13 +429,13 @@ fn the_alias_file_runs_at_each_of_its_tops() {
     let written = Model::written("written.msl", &written).run(Faulty::operating_point_of("Written")).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(written.signal("Written.b"), ran.signal("Divider.b"), "the same design written out gives the same number");
 
-    let ran = chapter.marked("aliases.msl", "modules#17").run(Faulty::operating_point_of("Bank")).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.marked("aliases.msl", "templates#4").run(Faulty::operating_point_of("Bank")).unwrap_or_else(|failure| panic!("{failure}"));
     let value = |path: &str| ran.metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}")).value.clone();
     assert_eq!((value("Bank.top.r"), value("Bank.top.m")), (TableCell::Real(1000.0), TableCell::Real(4.0)), "KiloQuad: Kilo's r and its own m");
     assert_eq!((value("Bank.bottom.r"), value("Bank.bottom.m")), (TableCell::Real(100.0), TableCell::Real(1.0)), "Hundred: r replaced, m the default");
     assert!((ran.signal("Bank.b") - 10.0 * 100.0 / 350.0).abs() < 1e-9, "{}", ran.signal("Bank.b"));
 
-    let ran = chapter.marked("aliases.msl", "modules#18").run(Faulty::operating_point_of("Binned")).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.marked("aliases.msl", "templates#8").run(Faulty::operating_point_of("Binned")).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((ran.signal("Binned.b") - 10.0 * 20.0 / 520.0).abs() < 1e-9, "{}", ran.signal("Binned.b"));
 }
 
@@ -458,10 +458,10 @@ fn the_refusals_of_an_alias_name_what_the_section_says() {
 
 #[test]
 fn the_host_reads_the_origin_of_a_param_and_the_instances_of_an_alias() {
-    // modules#16 and modules#17: "In Divider, the r of top has the origin alias Kilo, the r of bottom has placement, and the m of
+    // templates#1 and templates#4: "In Divider, the r of top has the origin alias Kilo, the r of bottom has placement, and the m of
     // both has default", "Kilo lists Divider.top and Divider.bottom, and the instances of KiloQuad and Hundred appear under Kilo
     // too", "A set of top.r is checked against the where clause and moves its origin to host"; "there is no set of an alias"
-    let model = Chapter::read().marked("aliases.msl", "modules#18");
+    let model = Chapter::read().marked("aliases.msl", "templates#8");
     let mut session = model.opened(Faulty::operating_point_of("Divider")).unwrap_or_else(|failure| panic!("{failure}"));
     let metadata = session.metadata();
     let origin = |path: &str| metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}")).origin.to_string();
@@ -478,7 +478,7 @@ fn the_host_reads_the_origin_of_a_param_and_the_instances_of_an_alias() {
     let moved = session.metadata().params.into_iter().find(|param| param.path == "Divider.top.r").expect("the param");
     assert_eq!(moved.origin.to_string(), "host");
     // the other tops list the chain: `Bank` places `KiloQuad` and `Hundred`, both reaching `Kilo`
-    let bank = Chapter::read().marked("aliases.msl", "modules#18").opened(Faulty::operating_point_of("Bank")).unwrap_or_else(|failure| panic!("{failure}")).metadata();
+    let bank = Chapter::read().marked("aliases.msl", "templates#8").opened(Faulty::operating_point_of("Bank")).unwrap_or_else(|failure| panic!("{failure}")).metadata();
     let under_kilo = bank.aliases.iter().find(|alias| alias.path == "Kilo").expect("Kilo").instances.clone();
     assert_eq!(under_kilo, ["Bank.top", "Bank.bottom"], "through their chain");
 }

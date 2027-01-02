@@ -322,7 +322,7 @@ impl PlantedShapes {
 
 #[test]
 fn each_of_the_nine_rules_refuses_the_example_under_the_table() {
-    // abi#12 (held): the block under the table of rules is the refusal of each of the nine planted shapes, in the
+    // abi#17 (held): the block under the table of rules is the refusal of each of the nine planted shapes, in the
     // order of the rules, and each refusal names the rule the example plants; abi~e2ef8291: the shape is refused at the
     // first rule it breaks, so the rules are checked in the order of the table and a shape that breaks two is
     // refused by the earlier one
@@ -339,7 +339,7 @@ fn each_of_the_nine_rules_refuses_the_example_under_the_table() {
     assert_eq!(Validator::check(&both).expect_err("refused").rule, Rule::UnrecognizedConstant, "a shape that breaks V2 and V9 is refused by V2");
 
     let chapter = Chapter::read();
-    let printed = chapter.text("abi#12");
+    let printed = chapter.text("abi#17");
     let wanted: Vec<String> = refusals.iter().map(ToString::to_string).collect();
     assert_eq!(printed.lines().map(str::to_string).collect::<Vec<_>>(), wanted, "the block is what the validator says");
     HeldText::read_line_in(Path::new(env!("CARGO_MANIFEST_DIR")), "tests/book/listings/validation_refusals.txt", &printed).unwrap_or_else(|message| panic!("{message}"));

@@ -155,7 +155,7 @@ fn the_noise_model_runs_and_its_density_is_the_resistors_shaped_by_the_filter() 
 
 #[test]
 fn the_filter_runs_under_every_analysis_a_run_table_names() {
-    // solver#1 (run, `filter.msl`) with its listings solver#3 to solver#15; solver~f3c07a6c "One small circuit
+    // solver#1 (run, `filter.msl`) with its listings solver#5 to solver#17; solver~f3c07a6c "One small circuit
     // serves every command of this chapter: 5 V into 1 kOhm and 1 uF."
     // solver~c62ffb0e "Every signal of the top is printed unless --print names some."
     let op = Filter::model().run(Filter::asked("op", |_| {})).unwrap_or_else(|failure| panic!("{failure:#}"));

@@ -87,42 +87,42 @@ fn the_tour_module_runs_its_analog_and_digital_blocks() {
 
 #[test]
 fn a_constant_of_std_constants_is_the_thermal_voltage_at_300_kelvin() {
-    // core-std#2 (run): `const VT_300K: f64 = BOLTZMANN_CONSTANT * 300.0 / ELEMENTARY_CHARGE;` from `std::constants`, read in `analog`
+    // core-std#6 (run): `const VT_300K: f64 = BOLTZMANN_CONSTANT * 300.0 / ELEMENTARY_CHARGE;` from `std::constants`, read in `analog`
     let chapter = Chapter::read();
     let after = "module Top() { signal a: Electrical; }\nanalog for Top { v(a) +> VT_300K; }\n";
-    let ran = chapter.wrapped("constant.msl", "", "core-std#2", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("constant.msl", "", "core-std#6", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     Printed::holds("2.585200e-2", ran.signal("Top.a"), "kT/q at 300 K");
 }
 
 #[test]
 fn the_rc_module_of_the_carriers_part_runs() {
-    // core-std#3 (run): `Rc`, a resistor into a capacitor through its own `mid` node: at DC the capacitor
+    // core-std#10 (run): `Rc`, a resistor into a capacitor through its own `mid` node: at DC the capacitor
     // is open and the source's 1 V is across it
     let chapter = Chapter::read();
     let after = format!("{}module Top() {{ signal a: Electrical; let s = Vdc(a); let x = Rc(a, gnd); }}\n", Bench::PARTS);
-    let ran = chapter.wrapped("rc.msl", "", "core-std#3", &after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("rc.msl", "", "core-std#10", &after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.signal("Top.a"), 1.0);
 }
 
 #[test]
 fn the_latch_takes_its_input_at_the_rising_edge() {
-    // core-std#4 (run): `Latch`, `q <- d` on `clk.rise()` (replaces
+    // core-std#11 (run): `Latch`, `q <- d` on `clk.rise()` (replaces
     // `the_latch_takes_its_input_at_the_rising_edge_or_zero_when_unknown`, whose `known_or(0)` and unknown
     // input are gone): the input is latched at the edge, and before it `q` keeps its initial value
     let chapter = Chapter::read();
     let after = |data: &str| format!("module Top() {{ signal clk: Bit = false; signal d: Bit<u8>{data}; signal q: Bit<u8>; let l = Latch(clk, d, q); }}\ndigital for Top {{ on at(1u) {{ clk <- true; }} }}\n");
-    let ran = chapter.wrapped("latch.msl", "", "core-std#4", &after(" = 5")).run(Commands::transient(3e-6, Some(1e-6))).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("latch.msl", "", "core-std#11", &after(" = 5")).run(Commands::transient(3e-6, Some(1e-6))).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.rows[0][3], piperine::TableCell::Integer(0), "before the edge, the initial value");
     assert_eq!(ran.table.rows.last().expect("a last row")[3], piperine::TableCell::Integer(5), "after it, the input");
 }
 
 #[test]
 fn the_dac_ramp_scales_its_code_by_the_reference() {
-    // core-std#5 (run): `DacRamp`: `transition(vref * (code as f64) / 256.0, ..)`: code 64 and a 1 V reference
+    // core-std#15 (run): `DacRamp`: `transition(vref * (code as f64) / 256.0, ..)`: code 64 and a 1 V reference
     // give 0.25 V
     let chapter = Chapter::read();
     let after = format!("module Top() {{ signal c: Bit<u8> = 64; signal v: Electrical; let d = DacRamp(c, v); let r = R(v, gnd); }}\n{}", Bench::PARTS);
-    let ran = chapter.wrapped("dac.msl", "", "core-std#5", &after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("dac.msl", "", "core-std#15", &after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((ran.signal("Top.v") - 0.25).abs() < 1e-9, "64 / 256 of 1 V: {}", ran.signal("Top.v"));
 }
 
@@ -146,11 +146,11 @@ fn the_resolved_line_runs_on_its_nature() {
 
 #[test]
 fn the_pad_drives_its_node_and_reads_it_back() {
-    // core-std#7 (run): `Pad`: a `D2A` and an `A2D` on one node: a high `d` puts the supply on the node and
+    // core-std#24 (run): `Pad`: a `D2A` and an `A2D` on one node: a high `d` puts the supply on the node and
     // `q` reads high; a low `d` at 1 us takes both down
     let chapter = Chapter::read();
     let after = format!("{}module Top() {{ signal d: Bit = true; signal q: Bit; signal n: Electrical; signal vdd: Electrical; let s = Vdc(vdd) {{ dc: 2.0 }}; let p = Pad(d, q, n, vdd); }}\ndigital for Top {{ on at(1u) {{ d <- false; }} }}\n", Bench::PARTS);
-    let ran = chapter.wrapped("pad.msl", "", "core-std#7", &after).run(Commands::transient(4e-6, Some(1e-6))).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("pad.msl", "", "core-std#24", &after).run(Commands::transient(4e-6, Some(1e-6))).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.real(0, "Top.n"), 2.0, "high drives the supply");
     assert_eq!(ran.table.rows[0][2], piperine::TableCell::Bool(true), "and `q` reads it high");
     let last = ran.table.rows.len() - 1;
@@ -160,14 +160,14 @@ fn the_pad_drives_its_node_and_reads_it_back() {
 
 #[test]
 fn the_register_with_a_setup_check_runs() {
-    // core-std#8 (run, after T116): `Reg` places `Setup(clk, d, late) { ts: 100p }`, the generic monitor `Setup<T: Repr>`
+    // core-std#25 (run, after T116): `Reg` places `Setup(clk, d, late) { ts: 100p }`, the generic monitor `Setup<T: Repr>`
     // at `bool`. The clock rises at 1 us. With `d` last changed at 0.5 us it was stable 0.5 us >= 100 ps: the `setup`
     // check passes. With `d` changed 50 ps before the edge it was stable 50 ps < 100 ps: the check fails
     let chapter = Chapter::read();
     let ts = 100e-12_f64;
     for (changed_at, text) in [(0.5e-6_f64, "0.5u"), (1e-6 - 50e-12, "1u - 50p")] {
         let after = format!("module Top() {{ signal clk: Bit = false; signal d: Bit = false; signal q: Bit; let r = Reg(clk, d, q); }}\ndigital for Top {{ on at({text}) {{ d <- true; }} on at(1u) {{ clk <- true; }} }}\n");
-        let ran = chapter.wrapped("reg.msl", "", "core-std#8", &after).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "core-std#8")));
+        let ran = chapter.wrapped("reg.msl", "", "core-std#25", &after).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "core-std#25")));
         let checks = ran.stream("checks");
         assert_eq!(checks.len(), 1, "the check runs at the one rising edge: {text}");
         assert_eq!(Fields::of(checks[0], "name"), &RecordField::Text("setup".to_string()));
@@ -178,11 +178,11 @@ fn the_register_with_a_setup_check_runs() {
 
 #[test]
 fn the_probe_writes_a_check_and_a_log_record() {
-    // core-std#9 (run): `Probe`: `require("ok_at_edge", ok)` and `log(Severity::Info, "edge")` on the rising
+    // core-std#26 (run): `Probe`: `require("ok_at_edge", ok)` and `log(Severity::Info, "edge")` on the rising
     // edge: a `checks` record that passes and a `log` record with severity `Info` and the message
     let chapter = Chapter::read();
     let after = "module Top() { signal clk: Bit = false; signal ok: Bit = true; let p = Probe(clk, ok); }\ndigital for Top { on at(1u) { clk <- true; } }\n";
-    let ran = chapter.wrapped("probe.msl", "", "core-std#9", after).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("probe.msl", "", "core-std#26", after).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let checks = ran.stream("checks");
     assert_eq!(checks.len(), 1);
     assert_eq!(Fields::of(checks[0], "name"), &RecordField::Text("ok_at_edge".to_string()));
@@ -195,11 +195,11 @@ fn the_probe_writes_a_check_and_a_log_record() {
 
 #[test]
 fn the_watchdog_builds_with_its_u16_param() {
-    // core-std#10 (run, L28 closed by params-and-io PI-01): `Watchdog`, with `limit: u16 = 1000`, builds from the
+    // core-std#27 (run, L28 closed by params-and-io PI-01): `Watchdog`, with `limit: u16 = 1000`, builds from the
     // Book's own text and runs. The button is held and a 100 MHz clock rises at 5 ns and every 10 ns after: the first 1000
     // edges count and the 1001st, at 10.005 us, finds `run` at the limit
     let chapter = Chapter::read();
-    let watchdog = chapter.text("core-std#10");
+    let watchdog = chapter.text("core-std#27");
     let clock = chapter.text("values#1");
     let clock = clock.split_once("/// Counts rising edges").expect("the clock comes first").0;
     let source = format!("{watchdog}\n{clock}\nmodule Top() {{ signal clk: Bit; signal busy: Bit = true; let o = Osc(clk) {{ f: 100M }}; let w = Watchdog(clk, busy); }}\n");
@@ -212,12 +212,12 @@ fn the_watchdog_builds_with_its_u16_param() {
 
 #[test]
 fn the_watchdog_ends_the_run_at_the_fourth_edge_with_the_button_held() {
-    // The watchdog of core-std#10 with `limit` bound to 3 at its placement (the exercise's `limit: 3`): the
+    // The watchdog of core-std#27 with `limit` bound to 3 at its placement (the exercise's `limit: 3`): the
     // exercise of the chapter, "the fourth edge with the button down: the first three count, the fourth
     // finds run at 3". The `stuck` record carries the time and the count, `fatal` ends the run at that
     // instant and marks it failed
     let chapter = Chapter::read();
-    let watchdog = chapter.text("core-std#10");
+    let watchdog = chapter.text("core-std#27");
     assert!(watchdog.contains("    limit: u16 = 1000;\n") && watchdog.contains("run >= limit"), "the Book's text");
     let clock = chapter.text("values#1");
     let clock = clock.split_once("/// Counts rising edges").expect("the clock comes first").0;
@@ -236,12 +236,12 @@ fn the_watchdog_ends_the_run_at_the_fourth_edge_with_the_button_held() {
 
 #[test]
 fn the_convolve_low_pass_follows_its_ramp_and_its_rc_response() {
-    // core-std#11 (run): `Lowpass`, the first-order low-pass written as a `convolve`; core-std~be29c0f5: "With tau = 1m
+    // core-std#19 (run): `Lowpass`, the first-order low-pass written as a `convolve`; core-std~be29c0f5: "With tau = 1m
     // and a ramp of 1000 V/s at a, b follows ... 1000·(t − tau·(1 − exp(−t/tau))), 0.368 V at 1 ms"; core-std~bf666c08:
     // "In an AC sweep at 1/(2π·tau), about 159 Hz, its gain is 1/√2 and its phase −45°"
     let chapter = Chapter::read();
     let after = "module Top() { signal a: Electrical; signal b: Electrical; let f = Lowpass { tau: 1m }(a, b); }\nanalog for Top { v(a) +> 1000.0 * now() + ac_stim(1.0); }\n";
-    let model = chapter.wrapped("lowpass.msl", "", "core-std#11", after);
+    let model = chapter.wrapped("lowpass.msl", "", "core-std#19", after);
     let ran = model.run(Commands::transient(1e-3, Some(0.25e-3))).unwrap_or_else(|failure| panic!("{failure}"));
     let last = ran.table.rows.len() - 1;
     Printed::holds("1.000000e-3", ran.real(last, "time"), "the run ends at 1 ms");
@@ -276,12 +276,12 @@ fn a_varying_convolve_is_e0188_and_a_late_kernel_looks_back_its_lag() {
 
 #[test]
 fn a_crates_own_vt_replaces_the_library_one() {
-    // core-std#12 (run): `pub fn vt(t: f64) -> f64 { 0.0259 }`: "Declare an item with the same name in your own
+    // core-std#40 (run): `pub fn vt(t: f64) -> f64 { 0.0259 }`: "Declare an item with the same name in your own
     // namespace and yours is the one the names in that scope find; the library's stays untouched": a node
     // driven to `vt(300.15)` reads 25.9 mV where the library's reads 25.86 mV at the default temperature
     let chapter = Chapter::read();
     let after = "module Top() { signal a: Electrical; }\nanalog for Top { v(a) +> vt(300.15); }\n";
-    let own = chapter.wrapped("vt.msl", "", "core-std#12", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
+    let own = chapter.wrapped("vt.msl", "", "core-std#40", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(own.signal("Top.a"), 0.0259, "this crate's vt");
     let library = Model::written("vt.msl", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     Printed::holds("2.586493e-2", library.signal("Top.a"), "the library's vt, kT/q at 300.15 K");
@@ -377,9 +377,9 @@ fn e0702_is_raised_for_a_pattern_with_another_character_or_another_length() {
 
 #[test]
 fn a_carrier_port_left_out_is_e0312_as_the_old_register_listing_was() {
-    // core-std#8 amended (T116, BA1): the old listing placed `Setup(clk, d)` and left the `out` carrier port
+    // core-std#25 amended (T116, BA1): the old listing placed `Setup(clk, d)` and left the `out` carrier port
     // `viol` unconnected; §8.1.8 "a carrier port is never optional", so the form is refused on a plain module.
     let source = "module Check(in clk: Bit, in d: Bit, out viol: Bit = false) { ts: f64 = 1n; }\nmodule Reg(in clk: Bit, in d: Bit, out q: Bit = false) { let chk = Check(clk, d) { ts: 100p }; }\nmodule Top() { signal clk: Bit; signal d: Bit; signal q: Bit; let r = Reg(clk, d, q); }\n";
-    let faulty = Faulty::elaborating("core-std#8", source, "Top");
+    let faulty = Faulty::elaborating("core-std#25", source, "Top");
     faulty.first("E0312");
 }

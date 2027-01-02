@@ -59,34 +59,34 @@ fn the_waveforms_take_the_values_their_parameters_say() {
 
 #[test]
 fn a_constant_power_load_draws_more_current_from_a_lower_voltage() {
-    // spice-sources#4 (run): `behavioral.msl`, each run as its command boxes run it.
+    // spice-sources#6 (run): `behavioral.msl`, each run as its command boxes run it.
     // spice-sources~ad3931b9 "At 12 V the load draws 1.802 A and the bus is at 11.10 V."
     // spice-sources~36919426 "At 24 V it draws less than half of that."
     let chapter = Chapter::read();
-    let behavioral = chapter.lone("behavioral.msl", &["spice-sources#4"]);
+    let behavioral = chapter.lone("behavioral.msl", &["spice-sources#6"]);
     let ran = behavioral.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("v1.dc".to_string()), from: Some(12.0), to: Some(24.0), step: Some(4.0), print: ["bus", "i(v1)"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 4, &[(0, "ConstantPower.bus", 11.09902), (0, "i(ConstantPower.v1)", -1.801961), (2, "ConstantPower.bus", 19.48683), (2, "i(ConstantPower.v1)", -1.026334), (3, "ConstantPower.bus", 23.57584), (3, "i(ConstantPower.v1)", -0.8483262)]);
 }
 
 #[test]
 fn a_transresistance_and_an_ideal_amplifier_scale_the_load_current() {
-    // spice-sources#7 (run): `controlled.msl`, each run as its command boxes run it.
+    // spice-sources#15 (run): `controlled.msl`, each run as its command boxes run it.
     // spice-sources~2552b951 "The load is at the full 12 V: the sensing branch drops nothing."
     // spice-sources~a5d59f36 "It carries 3 A, so sensed is at 0.3 V, and the amplifier gives 2.9997 V, ten times that less ..."
     let chapter = Chapter::read();
-    let controlled = chapter.lone("controlled.msl", &["spice-sources#7"]);
+    let controlled = chapter.lone("controlled.msl", &["spice-sources#15"]);
     let ran = controlled.run(RequestOverrides { analysis: Some("op".to_string()), print: ["load", "sensed", "minus", "reading"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::point(&ran, &[("Sense.load", 12.0), ("Sense.sensed", 0.3), ("Sense.minus", 0.29997), ("Sense.reading", 2.9997)]);
 }
 
 #[test]
 fn a_switch_with_hysteresis_makes_a_relaxation_oscillator() {
-    // spice-sources#10 (run): `switches.msl`, each run as its command boxes run it.
+    // spice-sources#18 (run): `switches.msl`, each run as its command boxes run it.
     // spice-sources~304d37b2 "The capacitor charges toward 5 V through the 10 k&Omega; and is at 2.97 V in the row at 0.9 ms."
     // spice-sources~4232987e "Before the next row the switch has closed and emptied it through its 100 &Omega;, and at 1 V ..."
     // spice-sources~5c41ffe0 "Each later charge, from 1 V to 3 V, takes 0.69 ms: the time constant of 1 ms times the natura..."
     let chapter = Chapter::read();
-    let switches = chapter.lone("switches.msl", &["spice-sources#10"]);
+    let switches = chapter.lone("switches.msl", &["spice-sources#18"]);
     let ran = switches.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(0.002), print_step: Some(0.0001), print: ["ramp"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 21, &[(0, "Relaxation.ramp", 0.0), (10, "Relaxation.ramp", 1.2795), (20, "Relaxation.ramp", 2.23162)]);
     let ran = switches.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(0.003), print_step: Some(5e-06), max_step: Some(5e-06), print: ["ramp"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));

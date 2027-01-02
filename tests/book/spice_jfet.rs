@@ -45,12 +45,12 @@ impl Stated {
 
 #[test]
 fn a_jfet_saturates_at_beta_times_the_square_of_its_overdrive() {
-    // spice-jfet#1 (run): `jfet.msl`, each run as its command boxes run it.
+    // spice-jfet#2 (run): `jfet.msl`, each run as its command boxes run it.
     // spice-jfet~ea747a93 "With the gate at 0 V the transistor carries 2.16 mA at 2 V: beta times the square of 1.4 V."
     // spice-jfet~331ee956 "At −0.4 V it carries 1.10 mA, at −0.8 V 0.40 mA, and at −1.2 V, 0.2 V from pinch-off, 44 µA: ..."
     // spice-jfet~093841ca "From 2 V to 10 V each current rises by 1.8 %, the 8 V times lambda."
     let chapter = Chapter::read();
-    let jfet = chapter.lone("jfet.msl", &["spice-jfet#1"]);
+    let jfet = chapter.lone("jfet.msl", &["spice-jfet#2"]);
     let ran = jfet.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(2.0), to: Some(10.0), step: Some(2.0), print: ["j1.id", "j2.id", "j3.id", "j4.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 5, &[(0, "Curves.j1.id", 0.00215922), (0, "Curves.j2.id", 0.001102619), (0, "Curves.j3.id", 0.0003972942), (0, "Curves.j4.id", 4.418287e-05), (2, "Curves.j1.id", 0.002178933), (2, "Curves.j2.id", 0.001112694), (2, "Curves.j3.id", 0.0004009277), (2, "Curves.j4.id", 4.458731e-05), (4, "Curves.j1.id", 0.002198644), (4, "Curves.j2.id", 0.001122769), (4, "Curves.j3.id", 0.0004045612), (4, "Curves.j4.id", 4.499175e-05)]);
     let ran = jfet.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(0.0), to: Some(10.0), step: Some(0.1), print: ["j1.id", "j2.id", "j3.id", "j4.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
@@ -59,21 +59,21 @@ fn a_jfet_saturates_at_beta_times_the_square_of_its_overdrive() {
 
 #[test]
 fn a_jfet_with_a_source_resistor_regulates_its_current() {
-    // spice-jfet#4 (run): `regulator.msl`, each run as its command boxes run it.
+    // spice-jfet#5 (run): `regulator.msl`, each run as its command boxes run it.
     // spice-jfet~87aca6bb "From 4 V to 20 V the current moves from 0.640 mA to 0.648 mA: 1.3 % for a supply five times l..."
     // spice-jfet~dbd7cc8b "The source sits at 0.64 V, so the gate is 0.64 V below it, and the square law gives nearly th..."
     let chapter = Chapter::read();
-    let regulator = chapter.lone("regulator.msl", &["spice-jfet#4"]);
+    let regulator = chapter.lone("regulator.msl", &["spice-jfet#5"]);
     let ran = regulator.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("v1.dc".to_string()), from: Some(0.0), to: Some(20.0), step: Some(4.0), print: ["s", "j1.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 6, &[(0, "Regulator.s", 0.0), (0, "Regulator.j1.id", 0.0), (3, "Regulator.s", 0.6440036), (3, "Regulator.j1.id", 0.0006440036), (5, "Regulator.s", 0.6482274), (5, "Regulator.j1.id", 0.0006482274)]);
 }
 
 #[test]
 fn every_model_of_the_family_conducts_at_its_defaults() {
-    // spice-jfet#7 (run): `gaas.msl`, each run as its command boxes run it.
+    // spice-jfet#22 (run): `gaas.msl`, each run as its command boxes run it.
     // spice-jfet~8b5ab6db "The Statz MESFET carries 6.25 mA, which you can check by hand: its default beta, 2.5 mA/V², t..."
     let chapter = Chapter::read();
-    let gaas = chapter.lone("gaas.msl", &["spice-jfet#7"]);
+    let gaas = chapter.lone("gaas.msl", &["spice-jfet#22"]);
     let ran = gaas.run(RequestOverrides { analysis: Some("op".to_string()), print: ["parker.id", "statz.cd", "mesa2.cd", "mesa3.cd", "mesa4.cd", "hfet1.cd", "hfet2.cd"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::point(&ran, &[("Gaas.parker.id", 0.000377931), ("Gaas.statz.cd", 0.00625), ("Gaas.mesa2.cd", 0.002343272), ("Gaas.mesa3.cd", 0.01424492), ("Gaas.mesa4.cd", 0.002228084), ("Gaas.hfet1.cd", 0.001096228), ("Gaas.hfet2.cd", 0.00109622)]);
 }

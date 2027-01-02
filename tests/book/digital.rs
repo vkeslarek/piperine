@@ -275,7 +275,7 @@ fn name11_ac8_book_s_listings_write_rise_b_rise() {
 fn the_debouncer_pwm_and_pwm_check_print_their_records() {
     // digital#7, digital#11 and digital#14 (run, L28 closed by params-and-io PI-01): the Book's own files, their
     // integer params `n: u8`, `period: u8`, `limit: u8` and `cycles: u32` unedited, build and print the records the
-    // listings of digital#10 and digital#13 show: digital~c92f9704 "the output flipped once, at the fourth clean sample"
+    // listings of digital#28 and digital#31 show: digital~c92f9704 "the output flipped once, at the fourth clean sample"
     let chapter = Chapter::read();
     let debounce = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(7e-3), streams: vec!["flip".to_string()], ..RequestOverrides::default() };
     let flips = chapter.marked("debounce.msl", "digital#7").run(debounce).unwrap_or_else(|failure| panic!("digital#7 runs with its integer param: {failure:#}"));

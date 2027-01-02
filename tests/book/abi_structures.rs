@@ -33,11 +33,11 @@ impl PrintedStructures {
     /// The blocks of the section, with the region of the crate each prints.
     const BLOCKS: [(&'static str, &'static str); 6] = [
         ("abi#6", "crates/piperine-abi/src/raw/library.rs#library"),
-        ("abi#7", "crates/piperine-abi/src/raw/shape.rs#shape"),
+        ("abi#15", "crates/piperine-abi/src/raw/shape.rs#shape"),
         ("abi#8", "crates/piperine-abi/src/raw/pins.rs#pins"),
         ("abi#9", "crates/piperine-abi/src/raw/analog_tables.rs#analog_tables"),
         ("abi#10", "crates/piperine-abi/src/raw/code.rs#code"),
-        ("abi#11", "crates/piperine-abi/src/raw/frames.rs#frames"),
+        ("abi#16", "crates/piperine-abi/src/raw/frames.rs#frames"),
     ];
 
     /// The structures a block prints: each `pub struct` and the `pub` fields that follow it.
@@ -65,7 +65,7 @@ impl PrintedStructures {
 
 #[test]
 fn the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them() {
-    // abi#6 abi#7 abi#8 abi#9 abi#10 abi#11 (run): each block is a region of `piperine_abi::raw::` and prints every
+    // abi#6 abi#15 abi#8 abi#9 abi#10 abi#16 (run): each block is a region of `piperine_abi::raw::` and prints every
     // structure of it with the fields of the specification in its order; the sizes below are the ones the chapter's
     // reader finds in the specification (ABI §2 to §8)
     let chapter = Chapter::read();
