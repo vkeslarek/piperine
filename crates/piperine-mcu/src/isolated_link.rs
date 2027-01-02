@@ -42,6 +42,8 @@ impl RunnerProgram {
     pub const VARIABLE: &'static str = "PIPERINE_MCU_RUNNER";
     /// Its name, beside the running program or on `PATH`.
     pub const NAME: &'static str = "piperine-mcu";
+    /// The command that builds it and puts it on `PATH`.
+    pub const GET: &'static str = "cargo install --git https://github.com/vkeslarek/piperine piperine-mcu --features runner";
 
     /// The program of this process: the error names the three places it was looked for.
     pub fn find() -> Result<PathBuf, String> {
@@ -59,7 +61,7 @@ impl RunnerProgram {
         let found = beside.iter().cloned().chain(on_path).map(|directory| directory.join(&file)).find(|program| program.is_file());
         found.ok_or_else(|| {
             let beside = beside.map_or("the running program".to_string(), |directory| format!("the running program, in {}", directory.display()));
-            format!("a firmware in a process of its own needs the program `{}`: {} does not name it, it is not beside {beside}, and it is not on PATH", RunnerProgram::NAME, RunnerProgram::VARIABLE)
+            format!("a firmware in a process of its own needs the program `{}`: {} does not name it, it is not beside {beside}, and it is not on PATH. No release archive holds it; get it with `{}`", RunnerProgram::NAME, RunnerProgram::VARIABLE, RunnerProgram::GET)
         })
     }
 }
@@ -332,6 +334,7 @@ mod tests {
         let places = Places::made("runner-places");
         let missing = places.found(None).expect_err("there is none");
         assert!(missing.contains("PIPERINE_MCU_RUNNER does not name it") && missing.contains("not beside the running program, in ") && missing.contains("not on PATH"), "{missing}");
+        assert!(missing.contains("cargo install --git https://github.com/vkeslarek/piperine piperine-mcu --features runner"), "{missing}");
         let on_path = places.runner_in("path");
         assert_eq!(places.found(None), Ok(on_path));
         let beside = places.runner_in("beside");
