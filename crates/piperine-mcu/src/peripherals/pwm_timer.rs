@@ -683,7 +683,7 @@ mod tests {
     #[test]
     fn a_long_period_is_prescaled_to_fit_a_duty() {
         // 100 MHz over 1 kHz is 100 000 counts, over 65535: the clock is divided by 2, so 50 000 counts of 20 ticks. A quarter
-        // is 12 500 counts, 250 000 ticks. A power timer is prescaled alike, as the MCPWM of an ESP32 is.
+        // is 12 500 counts, 250 000 ticks. A power timer is prescaled alike, as a motor-control PWM unit is.
         let mut trial = TimerTrial::single(Hertz::mega(100), Hertz::kilo(1), 12_500, 100);
         assert_eq!(trial.timer.period_counts(), 50_000);
         trial.run_at(0);

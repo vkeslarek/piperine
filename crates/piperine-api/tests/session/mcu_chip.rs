@@ -118,7 +118,7 @@ impl ConformanceBoard {
 }
 
 #[test]
-fn one_firmware_blinks_alike_on_two_sets_of_pads() {
+fn two_sets_of_pads_run_the_same_blink() {
     let mut runs = Vec::new();
     for own_pads in [true, false] {
         let board = ConformanceBoard { strap_39: true, own_pads, ..ConformanceBoard::new() };

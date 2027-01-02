@@ -24,7 +24,7 @@ The tables come from these runs (`collect.py` condenses their output into `data/
                   piperine run proof > stage_proof.txt
   firmware-supply src/supply, with the firmware library of examples/bench_supply built by
                   `cargo build -p bench-supply-sim`:
-                  piperine run board --stop 30e-3 --print vout --print chip.gpio34 --print stage.linkage
+                  piperine run board --stop 30e-3 --print vout --print chip.gpio4 --print stage.linkage
                     --print step.connected --print-step 2e-6 --csv supply.csv > supply.txt
                   (the library goes beside src/supply/Piperine.toml; collect.py keeps one row in five)
 """

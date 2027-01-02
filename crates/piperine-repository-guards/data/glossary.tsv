@@ -428,7 +428,6 @@ elf	the file format of a program for a chip
 embassy	the async framework for microcontrollers
 enforce	to fail the run at a limit
 err	the variant of Rust's `Result`
-esp	the ESP32 of Espressif
 executor	what polls the tasks of a firmware
 flash	the memory a chip runs its program from
 handler	the function an interrupt calls
@@ -480,7 +479,7 @@ unmask	to let interrupts in again
 uptime	the time since the firmware started
 wires	the lines between a chip and what is beside it
 wiring	which pin of a chip goes where on a board
-xtensa	the processor of the ESP32
+xtensa	an instruction set of processors
 acknowledged	of a word or a frame a receiver took and answered
 acknowledges	answers that a word or an address was taken
 acknowledging	answering that a word was taken
@@ -587,7 +586,6 @@ jumper	a wire between two pins of a board
 jumpers	the wires between the pins of a board
 listen	to let an event of a peripheral raise its interrupt
 loopback	of an output wired to an input of the same chip
-mcpwm	the motor-control PWM of the ESP32
 mebibyte	1048576 bytes
 originals	the crates an item is re-exported from
 permille	a thousandth part

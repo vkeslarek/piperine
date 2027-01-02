@@ -215,8 +215,6 @@ fn the_function_kind_is_decided_in_the_abi_crate() {
 
 /// What a firmware depends on: the traits and the descriptions, on every chip.
 const EMBEDDED: &str = "piperine-embedded";
-/// The support crate of the ESP32.
-const EMBEDDED_ESP32: &str = "piperine-embedded-esp32";
 /// The simulated chip.
 const MCU: &str = "piperine-mcu";
 /// Embassy on the simulated chip.
@@ -371,22 +369,9 @@ fn piperine_mcu_depends_on_the_embedded_crate_and_the_abi_in_the_tree() {
 }
 
 #[test]
-fn the_chip_hal_is_behind_the_feature_chip_alone() {
-    let manifest = SourceTree::crate_manifest(EMBEDDED_ESP32);
-    assert_eq!(ProductDependencies::always(&manifest), vec![EMBEDDED.to_string()], "without features {EMBEDDED_ESP32} links {EMBEDDED} alone");
-    assert_eq!(ProductDependencies::optional_switches(&manifest), vec![("chip".to_string(), "esp-hal".to_string())], "only `chip` turns the HAL on");
-    let defaults = ProductDependencies::features(&manifest).into_iter().find(|(name, _)| name == "default").map(|(_, entries)| entries);
-    assert_eq!(defaults, Some(Vec::new()), "no feature is on by default");
-    // An optional dependency in a dotted table is read as optional.
-    let planted = "[dependencies]\nembedded-hal = \"1\"\n[dependencies.piperine-abi]\npath = \"../piperine-abi\"\noptional = true\n[features]\nsimulator = [\"dep:piperine-abi\"]\n";
-    assert_eq!(ProductDependencies::always(planted), vec!["embedded-hal".to_string()]);
-    assert_eq!(ProductDependencies::optional_switches(planted), vec![("simulator".to_string(), ABI.to_string())]);
-}
-
-#[test]
 fn no_core_crate_depends_on_the_simulated_chip_or_the_embedded_crates() {
-    let allowed: [(&str, &[&str]); 4] =
-        [(MCU, &[MCU_FIXTURES, MCU_EMBASSY]), (EMBEDDED, &[MCU, MCU_FIXTURES, EMBEDDED_ESP32]), (EMBEDDED_ESP32, &[]), (MCU_EMBASSY, &[])];
+    let allowed: [(&str, &[&str]); 3] =
+        [(MCU, &[MCU_FIXTURES, MCU_EMBASSY]), (EMBEDDED, &[MCU, MCU_FIXTURES]), (MCU_EMBASSY, &[])];
     for (name, dependents) in allowed {
         let others = ProductDependencies::dependents_of(name, dependents);
         assert!(others.is_empty(), "only {dependents:?} may depend on {name}: {others:?}");
@@ -440,7 +425,7 @@ impl<'ast> syn::visit::Visit<'ast> for ForeignMacros {
 
 #[test]
 fn the_embedded_crates_define_and_call_no_macro() {
-    for name in [EMBEDDED, EMBEDDED_ESP32, MCU, MCU_EMBASSY] {
+    for name in [EMBEDDED, MCU, MCU_EMBASSY] {
         let found = ForeignMacros::in_crate(name);
         assert!(found.is_empty(), "{name} defines or calls a macro that is not of the standard library:\n{}", found.join("\n"));
     }

@@ -250,11 +250,6 @@ impl Printed {
         format!("{}\n{}", self.records, self.table)
     }
 
-    /// The name of the run and its records.
-    pub fn records(&self) -> &str {
-        &self.records
-    }
-
     /// The column `name` of the table as `(time, value)` pairs.
     pub fn column(&self, name: &str) -> Vec<(f64, f64)> {
         let mut lines = self.table.lines();

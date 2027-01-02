@@ -66,3 +66,10 @@ transient-performance	C12	run digital names no test a_host_waiter_keeps_every_de
 # source-edits (approved 2026-12-29, not started): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
 source-edits	Run api	no test target piperine-api/project_edits
 source-edits	Run edits	no test target piperine-language/source_edits
+# mcu-toolkit: the support for the ESP32 left the repository (user, 2026-12-25); its checks C87, C88, C92 and C107 and C89 (the chip's command lines) have no subject here.
+mcu-toolkit	C107	run session names no test mcu_chip::both_packages_run_the_same_blink
+mcu-toolkit	C87	run esp32 names no test the_chip_half_implements_the_capabilities_it_claims
+mcu-toolkit	C88	run esp32 names no test the_description_half_has_no_chip_hal_in_its_graph
+mcu-toolkit	C89	run book names no test mcu_targets::the_two_command_lines_are_in_the_chapter
+mcu-toolkit	C92	run esp32 names no test the_module_names_its_datasheet_and_its_pins
+mcu-toolkit	Run esp32	no package piperine-embedded-esp32

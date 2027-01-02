@@ -4,7 +4,7 @@ use std::bus::{I2cMonitor, UartEnd};
 
 use std::mcu::McuIo;
 
-use std::mcu::esp32::{Esp32Wroom32E, Esp32Wroom32EPins};
+use std::mcu::{GenericPackage, GenericPins};
 
 use bench_supply::power::{Capacitor, Load, Resistor, SteppedLoad, Supply, SynchronousBuck};
 
@@ -14,7 +14,7 @@ use bench_supply::sensors::Sht4xModel;
 extern "cosim" module BenchSupply(io: McuIo) {}
 
 module Board() {
-    signal chip: Esp32Wroom32EPins;
+    signal chip: GenericPins;
     signal v3: Electrical;
     signal vin: Electrical;
     signal vout: Electrical;
@@ -25,15 +25,15 @@ module Board() {
     signal count: Bit<u32>;
     let rail = Supply(v3, gnd) { volts: 3.3 };
     let input = Supply(vin, gnd) { volts: 12.0 };
-    let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: BenchSupply };
+    let mcu = GenericPackage(chip, v3, gnd) { firmware: BenchSupply };
     // GPIO18 commands the upper switch, GPIO19 the lower one, GPIO23 enables the driver.
     let stage = SynchronousBuck(vin, vout, chip.gpio18, chip.gpio19, chip.gpio23, gnd) { l: 22u, c: 47u };
     let load = Load(vout, gnd) { r: 5.0 };
     let step = SteppedLoad(vout, gnd) { r: 5.0, from: 12m, until: 25m };
-    // GPIO34 reads the output through a divider.
-    let upper = Resistor(vout, chip.gpio34) { r: 22k };
-    let lower = Resistor(chip.gpio34, gnd) { r: 10k };
-    let filter = Capacitor(chip.gpio34, gnd) { c: 1n };
+    // GPIO4 reads the output through a divider.
+    let upper = Resistor(vout, chip.gpio4) { r: 22k };
+    let lower = Resistor(chip.gpio4, gnd) { r: 10k };
+    let filter = Capacitor(chip.gpio4, gnd) { c: 1n };
     // The bus: two pull-ups, the capacitance of its traces, the sensor and a monitor.
     let pull_sda = Resistor(v3, chip.gpio21) { r: 4.7k };
     let pull_scl = Resistor(v3, chip.gpio22) { r: 4.7k };

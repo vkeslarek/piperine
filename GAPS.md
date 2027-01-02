@@ -345,8 +345,10 @@ holds it is ngspice parity, the partials verifier, closed forms, the spec's own 
 
 **L126** (owner `mcu-toolkit`): parts of the Book's Part 5 (chapters 40 to 44) have no run behind them: the ESP32 half
 (its program, its command lines and the chip side of its support crate were never compiled), the table of
-`piperine-mcu limits`, a run of the isolated firmware, and the message of a chip that lacks a capability. Their rows
-of `tests/book/inventory.tsv` name this entry.
+`piperine-mcu limits`, a run of the isolated firmware, and the message of a chip that lacks a capability. The support
+crate and package of the ESP32 are not in the repository (user, 2026-12-25), so what chapters 29, 33 and 44 say of
+them no longer holds (`.specs/features/mcu-toolkit/join.md` lists it). Their rows of `tests/book/inventory.tsv` name
+this entry.
 
 ---
 

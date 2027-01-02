@@ -518,19 +518,19 @@ pins, and the rest is soldered to them:
 extern "cosim" module BenchSupply(io: McuIo) {}
 
 module Board() {
-    signal chip: Esp32Wroom32EPins;
+    signal chip: GenericPins;
     signal v3: Electrical;
     signal vin: Electrical;
     signal vout: Electrical;
     let rail = Supply(v3, gnd) { volts: 3.3 };
     let input = Supply(vin, gnd) { volts: 12.0 };
-    let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: BenchSupply };
+    let mcu = GenericPackage(chip, v3, gnd) { firmware: BenchSupply };
     // GPIO18 commands the upper switch, GPIO19 the lower one, GPIO23 enables the driver.
     let stage = SynchronousBuck(vin, vout, chip.gpio18, chip.gpio19, chip.gpio23, gnd) { l: 22u, c: 47u };
     let load = Load(vout, gnd) { r: 5.0 };
-    // GPIO34 reads the output through a divider.
-    let upper = Resistor(vout, chip.gpio34) { r: 22k };
-    let lower = Resistor(chip.gpio34, gnd) { r: 10k };
+    // GPIO4 reads the output through a divider.
+    let upper = Resistor(vout, chip.gpio4) { r: 22k };
+    let lower = Resistor(chip.gpio4, gnd) { r: 10k };
     // The bus: two pull-ups, the sensor and a monitor.
     let pull_sda = Resistor(v3, chip.gpio21) { r: 4.7k };
     let pull_scl = Resistor(v3, chip.gpio22) { r: 4.7k };
@@ -644,8 +644,8 @@ it is not ready for work you depend on. What you would meet on the first day:
   release yet. `piperine new`, `run`, `test` and the nine analyses from `op` to `pss` are.
 - The firmware toolkit simulates the order of what a firmware does and the timing of its buses.
   It does not simulate how long your code takes to execute, and its memory figures are estimates.
-  The bench supply above ran on a simulated ESP32-WROOM-32E; its build for the real chip has not
-  been run on one yet.
+  The bench supply above ran on the simulator's generic chip; no support crate for a real chip
+  ships with Piperine.
 - Reusing Verilog-A models compiled to OSDI (`extern "osdi"`) and foreign C functions are in the
   specification and refused today. There is no language server yet.
 

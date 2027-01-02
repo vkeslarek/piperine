@@ -1,5 +1,5 @@
-//! The firmware of a bench supply: a voltage loop over a synchronous buck, and its telemetry. One source for the
-//! simulator and the ESP32: it names capabilities, never a chip.
+//! The firmware of a bench supply: a voltage loop over a synchronous buck, and its telemetry. One source for every
+//! chip: it names capabilities, never a chip.
 //!
 //! The loop converts at the centre of a period, far from the switching edges. The timer raises an interrupt there, whose
 //! handler sets a flag, and the loop starts the one-shot conversion as soon as it sees it: what every chip with both has.

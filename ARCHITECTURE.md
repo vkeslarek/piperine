@@ -62,7 +62,6 @@ A digital-only domain of a design may run as one device instead of one device pe
 | `piperine-device-fixtures` | Test-only: the hand-written ABI devices the back-end suites share. |
 | `piperine-digital-solver` | The discrete side: byte nets, commit queue, instants, microsteps. |
 | `piperine-embedded` | What a firmware depends on, on every chip: the `embedded-hal` family re-exported, the capability traits and chip descriptions; a leaf crate, `no_std`. |
-| `piperine-embedded-esp32` | The ESP32 for `piperine-embedded`: its description on any host, and the chip itself behind the feature `chip`. |
 | `piperine-heap-fixtures` | Test-only: the counting allocator that bounds a run's memory. |
 | `piperine-ir` | The IR object model; a leaf crate. |
 | `piperine-ir-fixtures` | Test-only: hand-built IR bodies the IR's consumers share. |

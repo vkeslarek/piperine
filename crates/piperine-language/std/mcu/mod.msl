@@ -4,8 +4,8 @@
 //! namespace's file (§3.6.2).
 //!
 //! `io` holds the bundle and its arithmetic; `pad`, `adc`, `dac` and `supervisor` one cell each; `chip` the generic chip
-//! with electrical pads; `logic` the chip whose pins are digital nets. Their items are also here by name; those of `esp32`, a
-//! package of a real part, are under its own path.
+//! with electrical pads; `logic` the chip whose pins are digital nets. Their items are also here by name. No package of a
+//! real part is here.
 
 pub mod io;
 
@@ -20,8 +20,6 @@ pub mod supervisor;
 pub mod chip;
 
 pub mod logic;
-
-pub mod esp32;
 
 pub use crate::mcu::io::*;
 

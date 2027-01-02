@@ -21,12 +21,12 @@ pub trait Sketch: Sized + 'static {
     fn loop_once(&mut self, chip: &mut Simulated);
 }
 
-impl<S: Sketch> SimulatedFirmware for S {
-    const DESCRIPTION: &'static ChipDescription = <S as Sketch>::DESCRIPTION;
+impl<Program: Sketch> SimulatedFirmware for Program {
+    const DESCRIPTION: &'static ChipDescription = <Program as Sketch>::DESCRIPTION;
 
     /// `setup`, then the loop, its cost before each pass.
     fn run(mut chip: Simulated) -> ! {
-        let mut sketch = S::setup(&mut chip);
+        let mut sketch = Program::setup(&mut chip);
         loop {
             chip.clock().call(CallKind::LoopPass);
             sketch.loop_once(&mut chip);
