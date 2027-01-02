@@ -2,7 +2,7 @@
 //! partials (`Body::partials`, derivatives design 6.6). A partial it does not have is 0 at every iterate, so it is not
 //! declared and no solver stamps it.
 
-use piperine_ir::{Body, BodyPartials, ExpressionId, PartialCode, ReadColumn};
+use piperine_ir::{Body, BodyPartials, ExpressionId, IrContribution, PartialCode, ReadColumn};
 
 use super::{PlanSource, PlanTerm};
 use piperine_ir::{BranchKind, HistorySiteId, Operator, QuantityRole, Terminal};
@@ -11,6 +11,8 @@ use piperine_ir::{BranchKind, HistorySiteId, Operator, QuantityRole, Terminal};
 pub(super) struct TermStructure<'a> {
     body: Body<'a>,
     code: &'a PartialCode,
+    /// The contributions of the body's `analog` block, walked once for every question asked of them.
+    contributions: Vec<IrContribution<'a>>,
 }
 
 impl<'a> TermStructure<'a> {
@@ -22,7 +24,7 @@ impl<'a> TermStructure<'a> {
         if !code.quiet.is_empty() || body.history_sites().iter().any(|(_, site)| !site.locals.is_empty()) {
             return None;
         }
-        Some(TermStructure { body, code })
+        Some(TermStructure { body, code, contributions: body.contributions() })
     }
 
     /// Whether the term `term` can move with `source`.
@@ -48,8 +50,7 @@ impl<'a> TermStructure<'a> {
     fn moves_through_a_sum(&self, b: u32, quantity: Option<QuantityRole>, operator: Operator, column: ReadColumn) -> bool {
         // a potential branch has one sum, whichever quantity its contributions name
         let quantity = quantity.filter(|_| self.body.branches().get(b as usize).is_some_and(|branch| branch.kind != BranchKind::Potential));
-        self.body
-            .contributions()
+        self.contributions
             .iter()
             .filter(|contribution| contribution.branch == b && quantity.is_none_or(|asked| contribution.quantity == asked))
             .any(|contribution| contribution.addends.iter().any(|addend| addend.operator == operator && self.moving(addend.value, column)))
