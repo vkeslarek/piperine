@@ -148,3 +148,13 @@ impl RefusedSearch {
 fn the_searches_the_library_does_not_finish_are_refused_by_name() {
     RefusedSearch { case: "full_card_transfer", analysis: "op", quantities: RefusedSearch::FULL_CARD_CURRENTS, contract: ToleranceContract::DC_CURRENT, refusal: "E0505" }.hold();
 }
+
+#[test]
+fn the_self_heating_transient_of_the_card_the_covering_set_leaves_out_matches_ngspice() {
+    // its features are all held by cheaper cells, so no covering set walks it; it solves only with the step at its floor
+    // judged as `step_control` judges it, which is held here on every gate run under the contract of its cell
+    let walk = FamilyMatrix::walk("soi", "bsim3_soi_dd").limited_to(&["self_heating_transient_card"]).unwrap_or_else(|refusal| panic!("{refusal}"));
+    let (cells, comparisons) = walk.walk().totals().unwrap_or_else(|failures| panic!("{failures}"));
+    assert_eq!(cells, 1);
+    assert!(comparisons >= 1, "the cell compares a quantity");
+}
