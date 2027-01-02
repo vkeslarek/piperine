@@ -61,8 +61,10 @@ impl<P: Peripheral> DriverHandle<P> {
         act(&mut self.peripheral.borrow_mut())
     }
 
-    /// Changes the peripheral, then runs it at the firmware time: `start`, `set_duty`.
+    /// Changes the peripheral, then runs it at the firmware time: `start`, `set_duty`. A firmware ahead of a watched pad
+    /// meets the solver first.
     pub fn change<R>(&self, act: impl FnOnce(&mut P) -> R) -> R {
+        self.clock.see_crossings();
         let result = self.ask(act);
         self.clock.touch();
         result

@@ -57,6 +57,8 @@ struct ClockState {
     edge_base: [u32; PAD_COUNT],
     /// The outputs since the last yield.
     outputs: BusOutputs,
+    /// The pads the last yield told the core to watch.
+    told: PadMask,
 }
 
 /// A peripheral and what it last asked for.
@@ -103,7 +105,7 @@ impl FirmwareClock {
         let clock = Rc::new(FirmwareClock {
             port,
             timing,
-            state: RefCell::new(ClockState { now, started: now, inputs, edge_base, outputs: BusOutputs::default() }),
+            state: RefCell::new(ClockState { now, started: now, inputs, edge_base, outputs: BusOutputs::default(), told: PadMask::NONE }),
             peripherals: RefCell::new(Vec::new()),
             interrupts: RefCell::new(InterruptDispatch::default()),
             tasks: RefCell::new(WaitingTasks::default()),
@@ -180,6 +182,7 @@ impl FirmwareClock {
     /// Adds `peripheral` to the kernel, after those already there, runs it at the firmware time, and gives the handle its
     /// driver keeps.
     pub fn attach<P: Peripheral + 'static>(&self, peripheral: P) -> Rc<RefCell<P>> {
+        self.see_crossings();
         let handle = Rc::new(RefCell::new(peripheral));
         self.peripherals.borrow_mut().push(AttachedPeripheral { peripheral: handle.clone(), attention: Attention::IDLE });
         self.touch();
@@ -189,11 +192,16 @@ impl FirmwareClock {
     /// Reads or writes the pads at the firmware time, with no peripheral and at no cost: what a plain pin and a DAC need. A
     /// level read this way is the one of the last resume; a driver waits for the instant before it reads one.
     pub fn on_bus<R>(&self, act: impl FnOnce(&mut PeripheralBus<'_>) -> R) -> R {
+        self.bus_at(self.now(), act)
+    }
+
+    /// The pads at the instant `at`: the firmware time, or that of a crossing it has run ahead of.
+    fn bus_at<R>(&self, at: Tick, act: impl FnOnce(&mut PeripheralBus<'_>) -> R) -> R {
         let window = self.window();
         let released = self.is_released();
         let mut state = self.state.borrow_mut();
-        let ClockState { now, inputs, outputs, .. } = &mut *state;
-        let result = act(&mut PeripheralBus::new(*now, window, inputs, outputs));
+        let ClockState { inputs, outputs, .. } = &mut *state;
+        let result = act(&mut PeripheralBus::new(at, window, inputs, outputs));
         // A released firmware runs on alone: what it writes reaches no device.
         if released {
             outputs.commits.clear();
@@ -251,15 +259,20 @@ impl FirmwareClock {
     /// attached, until a whole round changes no attention. Then it wakes the tasks that waited for what was raised and
     /// marks the interrupts pending. It neither yields nor runs a handler, unless a peripheral restarts the firmware.
     pub fn touch(&self) {
+        self.touch_at(self.now());
+    }
+
+    /// `touch`, with the peripherals run at `instant`: the firmware time, or that of a crossing it has run ahead of.
+    fn touch_at(&self, instant: Tick) {
         if self.is_released() {
             return;
         }
         for round in 0.. {
-            if !self.run_round() {
+            if !self.run_round(instant) {
                 break;
             }
             if round == ROUND_LIMIT {
-                return self.fail(format!("the peripherals did not settle at tick {} in {ROUND_LIMIT} rounds", self.now().0));
+                return self.fail(format!("the peripherals did not settle at tick {} in {ROUND_LIMIT} rounds", instant.0));
             }
         }
         let (raised, reset, now) = {
@@ -325,16 +338,33 @@ impl FirmwareClock {
         if watched { state.now } else { state.inputs.horizon.max(state.now) }
     }
 
-    /// Runs each peripheral once at the firmware time; whether one of them now asks for something else.
-    fn run_round(&self) -> bool {
+    /// Runs each peripheral once at `instant`; whether one of them now asks for something else. One run for a crossing
+    /// the firmware has passed may neither ask for an instant nor write an output that the firmware has passed too.
+    fn run_round(&self, instant: Tick) -> bool {
         let count = self.peripherals.borrow().len();
         let mut changed = false;
         for index in 0..count {
             let peripheral = Rc::clone(&self.peripherals.borrow()[index].peripheral);
-            let attention = self.on_bus(|bus| peripheral.borrow_mut().advance(bus));
+            let written = self.state.borrow().outputs.commits.len();
+            let attention = self.bus_at(instant, |bus| peripheral.borrow_mut().advance(bus));
             let now = self.now();
             if let Some(at) = attention.at.filter(|at| *at <= now) {
-                self.fail(format!("the peripheral {index} asked at tick {} to run at tick {}, which is not after it", now.0, at.0));
+                self.fail(if instant < now {
+                    format!(
+                        "the peripheral {index} ran for a crossing at tick {} and asked to run at tick {}, which is not after the firmware's tick {}",
+                        instant.0, at.0, now.0
+                    )
+                } else {
+                    format!("the peripheral {index} asked at tick {} to run at tick {}, which is not after it", now.0, at.0)
+                });
+                return false;
+            }
+            let early = self.state.borrow().outputs.commits.iter().skip(written).map(|commit| commit.at).find(|at| instant < now && *at < now);
+            if let Some(at) = early {
+                self.fail(format!(
+                    "the peripheral {index} ran for a crossing at tick {} and wrote an output for tick {}, before the firmware's tick {}",
+                    instant.0, at.0, now.0
+                ));
                 return false;
             }
             let held = &mut self.peripherals.borrow_mut()[index].attention;
@@ -345,28 +375,49 @@ impl FirmwareClock {
     }
 
     /// Goes to the next stop: the first of `target`, the instants the peripherals ask for and those of the waiting tasks.
-    /// It meets the solver there when a peripheral asked for the instant, when it is now or past the horizon, and whenever
-    /// a pad (of `pads` too) or a conversion may end the wait before it.
+    /// It meets the solver there when a peripheral asked for the instant, when it is now or past the horizon, when a
+    /// conversion may end the wait before it, and while a pad (of `pads` too) is watched and the stop is further from the
+    /// last meeting than the watchers' latency.
     fn advance(&self, target: Option<Tick>, pads: PadMask) {
         if self.is_released() {
             return self.pass_to(target);
         }
         let attention = self.attention();
+        let waited = !pads.is_empty();
         let pads = attention.pads.union(pads);
         let timed = self.tasks.borrow().timed.iter().map(|(at, _)| *at).min();
-        let (now, met, horizon) = {
+        let (now, met, horizon, told) = {
             let state = self.state.borrow();
-            (state.now, state.inputs.now, state.inputs.horizon)
+            (state.now, state.inputs.now, state.inputs.horizon, state.told)
         };
-        if !pads.is_empty() && met < now {
-            // Watched from here, the pads would tell of crossings older than the firmware.
-            return self.meet(Wake { at: Some(now), pads: PadMask::NONE, conversions: false });
+        // A driver that waits for a pad, a conversion that is waited for and a pad the core does not watch yet have no
+        // latency.
+        let in_step = waited || attention.conversions || !pads.without(told).is_empty();
+        let reach = if pads.is_empty() { horizon } else { met.after(if in_step { Tick::ZERO } else { attention.latency }).min(horizon) };
+        if !pads.is_empty() && now > reach {
+            // Watched from here, a pad not watched until now would tell of crossings older than the firmware.
+            return self.meet(Wake { at: Some(now), pads: pads.intersection(told), conversions: false });
         }
         let stop = [target, attention.at, timed].into_iter().flatten().min();
-        let interruptible = !pads.is_empty() || attention.conversions;
         match stop {
-            Some(at) if !interruptible && attention.at != Some(at) && at > now && at <= horizon => self.pass_to(Some(at)),
+            Some(at) if !attention.conversions && attention.at != Some(at) && at > now && at <= reach => self.pass_to(Some(at)),
             at => self.meet(Wake { at, pads, conversions: attention.conversions }),
+        }
+    }
+
+    /// Meets the solver before a driver changes what runs on the watched pads, when the firmware is ahead of it: a
+    /// crossing it has passed comes first.
+    pub(crate) fn see_crossings(&self) {
+        if self.is_released() {
+            return;
+        }
+        let pads = self.attention().pads;
+        let (now, met, told) = {
+            let state = self.state.borrow();
+            (state.now, state.inputs.now, state.told)
+        };
+        if !pads.is_empty() && met < now {
+            self.meet(Wake { at: Some(now), pads: pads.intersection(told), conversions: false });
         }
     }
 
@@ -400,20 +451,20 @@ impl FirmwareClock {
     /// The one place the firmware's thread yields: hands `answer` to the device and blocks, the lock of the critical sections
     /// lent, until it is resumed; `None` when the port is released.
     fn hand_over(&self, answer: Yield) -> Option<Resume> {
+        self.state.borrow_mut().told = answer.wake.pads;
         SectionLock::lent(|| self.port.yield_until_resumed(answer))
     }
 
     /// The meeting with the solver: hands the outputs and `wake` to the device, blocks until it resumes the firmware, then
-    /// runs the peripherals at that instant. A resume before the firmware time (a conversion that ended while the firmware
-    /// ran ahead) is not told to anyone: the firmware waits on to its own time, where the inputs show the same. A resume
-    /// after the instant waited for is a panic of the firmware naming both.
+    /// runs the peripherals at that instant. A resume before the firmware time runs the peripherals with its own instant
+    /// when a watched pad crossed (the firmware was ahead by less than their latency), and nothing else is told of it: the
+    /// firmware waits on to its own time. A resume after the instant waited for is a panic of the firmware naming both.
     fn meet(&self, wake: Wake) {
         let now = self.now();
         let mut wake = wake;
-        let mut commits = std::mem::take(&mut self.state.borrow_mut().outputs.commits);
         loop {
-            let answer = Yield { commits: std::mem::take(&mut commits), wake };
-            let Some(resume) = self.hand_over(answer) else {
+            let commits = std::mem::take(&mut self.state.borrow_mut().outputs.commits);
+            let Some(resume) = self.hand_over(Yield { commits, wake }) else {
                 return self.pass_to(wake.at);
             };
             let instant = resume.now;
@@ -421,11 +472,15 @@ impl FirmwareClock {
                 self.fail(format!("the firmware waits for tick {} and was resumed at tick {}", at.0, instant.0));
                 return self.pass_to(wake.at);
             }
+            let crossed = resume.cause.edge;
             self.take_inputs(resume);
             if instant >= now {
                 break self.pass_to(Some(instant));
             }
-            wake = Wake { at: Some(now), pads: PadMask::NONE, conversions: false };
+            if crossed {
+                self.touch_at(instant);
+            }
+            wake = Wake { at: Some(now), pads: self.attention().pads, conversions: false };
         }
         self.touch();
     }
@@ -764,6 +819,96 @@ mod tests {
         });
         assert_eq!(solver.resume(solver.resume_at(0)), Ok(Expected::until(vec![Expected::drive(0, 1, 0)], 10)));
         assert_eq!(solver.resume(solver.resume_at(10)), Ok(Expected::watching(50, &[7])));
+    }
+
+    /// A peripheral that waits for a crossing of its pad with a latency of 100 ticks, then asks for the end of a frame of
+    /// `frame` ticks counted from the instant it saw it.
+    struct Framer {
+        /// The pad, watched until it crosses.
+        pad: PadIndex,
+        /// The ticks of the frame.
+        frame: Tick,
+        /// Whether it also drives pad 0 at the instant it sees the crossing.
+        drives: bool,
+        /// The end of the frame, once the pad crossed.
+        end: Option<Tick>,
+        /// The instants it ran at, each once.
+        ran: Arc<Mutex<Vec<u64>>>,
+    }
+
+    impl Framer {
+        /// Runs a firmware that polls every 10 ticks, and changes a peripheral at tick 50, over this peripheral on pad 5;
+        /// the crossing of tick 100 is told once the firmware has passed it. Gives the yields.
+        fn polled(frame: u64, drives: bool, ran: &Arc<Mutex<Vec<u64>>>) -> Vec<Result<Yield, LinkFault>> {
+            let framer = Framer { pad: PlainCalls::pad(5), frame: Tick(frame), drives, end: None, ran: Arc::clone(ran) };
+            let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), move |chip: &mut Simulated| {
+                let clock = Rc::clone(chip.clock());
+                clock.attach(framer);
+                for poll in 0..22 {
+                    if poll == 5 {
+                        clock.see_crossings();
+                    }
+                    let end = clock.now().after(Tick(10));
+                    clock.block_until(Some(end), PadMask::NONE, &mut |now| now >= end);
+                }
+            });
+            let mut crossed = solver.resume_at(100);
+            (crossed.cause.wake, crossed.cause.edge, crossed.edges[5]) = (false, true, 1);
+            let resumes = [solver.resume_at(0), solver.resume_at(10), solver.resume_at(50), crossed, solver.resume_at(150), solver.resume_at(200)];
+            resumes.into_iter().map(|resume| solver.resume(resume)).collect()
+        }
+    }
+
+    impl Peripheral for Framer {
+        /// Notes the instant, starts the frame at the first crossing it sees, and asks for its end.
+        fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
+            let now = bus.now();
+            let mut ran = self.ran.lock().expect("one thread");
+            if ran.last() != Some(&now.0) {
+                ran.push(now.0);
+            }
+            if self.end.is_none() && bus.edges(self.pad) > 0 {
+                self.end = Some(now.after(self.frame));
+                if self.drives {
+                    bus.drive(PlainCalls::pad(0), DriveCode::High, now);
+                }
+            }
+            match self.end {
+                Some(end) if end > now => Attention::at(end),
+                Some(_) => Attention::IDLE,
+                None => Attention::pads(PadMask::of(self.pad)).with_latency(Tick(100)),
+            }
+        }
+    }
+
+    #[test]
+    fn polls_run_ahead_by_the_latency_and_a_crossing_behind_them_runs_at_its_own_instant() {
+        let ran = Arc::new(Mutex::new(Vec::new()));
+        let yields = Framer::polled(100, false, &ran);
+        // The first poll meets, for pad 5 is not watched yet; the next four pass. The change at 50 meets first. Polls pass
+        // up to 150, and the one to 160 would go past the meeting of tick 50 by more than 100 ticks. The crossing of tick
+        // 100 starts the frame there; the firmware waits on to 150 with the pad no longer watched, then runs to the end of
+        // the frame, tick 200.
+        let expected = [
+            Expected::watching(10, &[5]),
+            Expected::watching(50, &[5]),
+            Expected::watching(160, &[5]),
+            Expected::until(Vec::new(), 150),
+            Expected::until(Vec::new(), 200),
+        ];
+        assert_eq!(yields[..5], expected.map(Ok));
+        assert_eq!(*ran.lock().expect("one thread"), [0, 10, 50, 100, 150, 200]);
+    }
+
+    #[test]
+    fn a_peripheral_that_needs_less_than_its_latency_fails_the_run() {
+        let ran = Arc::new(Mutex::new(Vec::new()));
+        let asked = "the peripheral 0 ran for a crossing at tick 100 and asked to run at tick 140, which is not after the firmware's tick 150";
+        let wrote = "the peripheral 0 ran for a crossing at tick 100 and wrote an output for tick 100, before the firmware's tick 150";
+        for (frame, drives, message) in [(40, false, asked), (100, true, wrote)] {
+            let failed = Framer::polled(frame, drives, &ran).swap_remove(3);
+            assert_eq!(failed, Err(LinkFault::Panicked { message: message.to_string(), at: Tick(150) }));
+        }
     }
 
     #[test]
