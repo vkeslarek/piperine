@@ -32,8 +32,10 @@ Four requests that were accepted are now refused by name; each says what to writ
   `flat` instead of `converged`.
 - A power MOSFET (`Vdmos`) could be told a solution no transistor has, in an ordinary circuit and in silence: a high-side
   P-channel switch, 12 V supply, 0.3 ohm load, gate 6 V under the supply, `lambda` 0.05, gave 21.47 V where 11.50 V is
-  right. The run now warns where the channel conducts with `1 + lambda * vds` not above 0, naming the instance, `lambda`
-  and the voltage.
+  right. The limiting of its voltages now keeps one memory from one iterate to the next in both directions of the
+  channel, and the circuit gives 11.50 V. `VdmosSelfHeating` may still reach such a solution in rare cases, as ngspice
+  can; the run then warns, naming the instance, `lambda` and the voltage. Near thermal runaway a run may now end in an
+  error where it gave a false value.
 - A cancelled `op` left its session failed: after a reset it now runs, as a cancelled transient resumes.
 - A gradient was lost (`E0808`) after an ordinary crossing when the run located it very near its level, as with some
   switching edges of a BSIM4 output: the derivative is given.
@@ -55,7 +57,7 @@ Four requests that were accepted are now refused by name; each says what to writ
 - The derivative of an edge read through a `delay` can be off by up to some 9 % at default tolerances (-1.187e-9 s/V for
   -1.094e-9); it is within 1 % at `reltol` 1e-5 with 10 ps steps.
 - A gradient search is local: where the objective turns flat on its way it says `converged`.
-- The limits of 0.5.1 below still hold, except that `Vdmos` now warns.
+- The limits of 0.5.1 below still hold, except that of `Vdmos` with a large `lambda`, which is as said under Fixed.
 
 ## 0.5.1 — 2027-01-02
 
