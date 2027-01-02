@@ -119,11 +119,7 @@ impl BoundDispatchDesign {
     /// Asserts that `expression` is `wanted` in a param (`a`), in an analog body (`b`) and in a digital body (`r`), with `items`
     /// written before the modules and after them.
     fn assert_in_every_position(items: &str, expression: &str, wanted: f64) {
-        let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
-        for (before, after) in [(items, ""), ("", items)] {
-            Self::assert_values(&format!("{before}\n{}\n{after}", Self::driving("", (expression, expression))), wanted, wanted);
-            assert_eq!(Self::emitted(&format!("{before}\n{digital}\n{after}")), [("g".to_string(), wanted)], "`{expression}` in a digital body");
-        }
+        Self::assert_rows_in_every_position(items, &[(expression, wanted)]);
     }
 
     /// Asserts each `(expression, value)` of `rows` in a param (`p0`, `p1`, ...), in an analog body (`b0`, ...) and in a digital body
@@ -610,8 +606,7 @@ fn turbofish_on_the_owner_of_an_inherent_item_runs_the_impl_of_its_arguments() {
     let wide = "impl G<f64> { fn k() -> f64 { 64.0 } const K: f64 = 64.0; }\n";
     for (first, second) in [(narrow, wide), (wide, narrow)] {
         let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
-        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::k() + G::<f64>::k() * 100.0", 6432.0);
-        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::K + G::<f64>::K * 100.0", 6432.0);
+        BoundDispatchDesign::assert_rows_in_every_position(&items, &[("G::<f32>::k() + G::<f64>::k() * 100.0", 6432.0), ("G::<f32>::K + G::<f64>::K * 100.0", 6432.0)]);
     }
     let design = BoundDispatchDesign::driving(&format!("struct G<T> {{ v: T }}\n{narrow}"), ("G::<u8>::k()", "1.0"));
     let Failure::Diagnostics { found, .. } = BoundDispatchDesign::failure(&design, "op") else { panic!("`G::<u8>::k()` was not refused") };
@@ -629,8 +624,7 @@ fn an_owner_with_arguments_and_no_inherent_item_reads_the_trait_implementation()
     let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; }\n";
     for (first, second) in [(traits, narrow), (narrow, traits)] {
         let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
-        BoundDispatchDesign::assert_in_every_position(&items, "G::<f64>::k() + G::<f32>::k() * 100.0", 3201.0);
-        BoundDispatchDesign::assert_in_every_position(&items, "G::<f64>::K + G::<f32>::K * 100.0", 3201.0);
+        BoundDispatchDesign::assert_rows_in_every_position(&items, &[("G::<f64>::k() + G::<f32>::k() * 100.0", 3201.0), ("G::<f64>::K + G::<f32>::K * 100.0", 3201.0)]);
     }
 }
 
@@ -644,8 +638,7 @@ fn self_in_an_inherent_impl_reads_the_item_of_its_own_arguments() {
     let wide = "impl G<f64> { fn k() -> f64 { 64.0 } const K: f64 = 64.0; fn s() -> f64 { Self::k() } fn t() -> f64 { Self::K } }\n";
     for (first, second) in [(narrow, wide), (wide, narrow)] {
         let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
-        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::s() + G::<f64>::s() * 100.0", 6432.0);
-        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::t() + G::<f64>::t() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_rows_in_every_position(&items, &[("G::<f32>::s() + G::<f64>::s() * 100.0", 6432.0), ("G::<f32>::t() + G::<f64>::t() * 100.0", 6432.0)]);
     }
 }
 
@@ -660,8 +653,7 @@ fn self_in_a_generic_implementation_reads_the_item_of_the_instance() {
     let generic = "impl<T> G<T> { fn m() -> f64 { Self::k() } fn n() -> f64 { Self::K } }\n";
     for (first, second) in [(narrow, wide), (wide, narrow)] {
         let items = format!("struct G<T> {{ v: T }}\n{first}{second}{generic}");
-        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::m() + G::<f64>::m() * 100.0", 6432.0);
-        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::n() + G::<f64>::n() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_rows_in_every_position(&items, &[("G::<f32>::m() + G::<f64>::m() * 100.0", 6432.0), ("G::<f32>::n() + G::<f64>::n() * 100.0", 6432.0)]);
         BoundDispatchDesign::assert_refused_in_every_position(&items, "G::<u8>::m()", "E0161");
     }
 }
@@ -1073,9 +1065,7 @@ fn a_function_holding_argument_runs_each_of_its_parts_once() {
                  fn whole() -> f64 { let c = 0.0; let r = bare({ c = c + 1.0; Y { k: 1u8, g: |a: f64| a } }, 3.0); r + c * 100.0 }\n\
                  fn first() -> f64 { let c = 0.0; let r = pair(({ c = c + 1.0; 1u8 }, |a: f64| a), 3.0); r + c * 100.0 }\n\
                  fn looped() -> f64 { let c = 0.0; for i in 0..4 { let r = (Y { k: { c = c + 1.0; 1u8 }, g: |a: f64| a }).put(3.0); } c }";
-    BoundDispatchDesign::assert_in_every_position(items, "field() + whole() * 1000.0", 103_103.0);
-    BoundDispatchDesign::assert_in_every_position(items, "first()", 103.0);
-    BoundDispatchDesign::assert_in_every_position(items, "looped()", 4.0);
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("field() + whole() * 1000.0", 103_103.0), ("first()", 103.0), ("looped()", 4.0)]);
 }
 
 /// A function value assigned inside an argument that holds a closure is the one a later call runs (§1.5.12): `g = h2` in a field
@@ -1088,8 +1078,7 @@ fn a_function_value_assigned_in_an_argument_is_the_one_called() {
                  fn stored() -> f64 { let g = h1; let r = put(Y { k: { g = h2; 1u8 }, g: |a: f64| a }, 3.0); r + g(1.0) * 100.0 }\n\
                  fn local() -> f64 { let c = 0.0; let r = put(Y { k: { let q = h1; q = h2; c = q(1.0); 1u8 }, g: |a: f64| a }, 3.0); r + c * 100.0 }\n\
                  fn called() -> f64 { let c = 0.0; let r = put(Y { g: |a: f64| a, k: { c = sel(); 1u8 } }, 3.0); r + c * 100.0 }";
-    BoundDispatchDesign::assert_in_every_position(items, "stored() + local() * 1000.0", 203_203.0);
-    BoundDispatchDesign::assert_in_every_position(items, "called()", 203.0);
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("stored() + local() * 1000.0", 203_203.0), ("called()", 203.0)]);
 }
 
 /// A function value read from a part, chosen by an `if`, or passed on, runs in a param value as it does in a body (§3 rule 3):
@@ -1104,9 +1093,11 @@ fn a_function_value_read_from_a_part_or_passed_on_runs_in_every_position() {
                  fn field() -> f64 { let c = 0.0; let r = put(Y { g: |a: f64| a, k: { let s = S { f: |a: f64| a * 5.0 }; c = (s.f)(2.0); 1u8 } }, 3.0); r + c * 100.0 }\n\
                  fn chosen() -> f64 { let c = 0.0; let r = put(Y { k: { let q = if c < 1.0 { h2 } else { h1 }; c = q(1.0); 1u8 }, g: |a: f64| a }, 3.0); r + c * 100.0 }\n\
                  fn paired() -> f64 { let c = 0.0; let r = put(Y { k: { let t = (h2, 4.0); c = (t.0)(t.1); 1u8 }, g: |a: f64| a }, 3.0); r + c * 100.0 }";
-    BoundDispatchDesign::assert_in_every_position(items, "field() + chosen() * 10000.0", 2_031_003.0);
-    BoundDispatchDesign::assert_in_every_position(items, "paired() + put2(Y { g: |a: f64| a, k: 1u8 }, 3.0) * 1000.0", 3803.0);
-    BoundDispatchDesign::assert_in_every_position(items, "twice(|a: f64| a)", 103.0);
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("field() + chosen() * 10000.0", 2_031_003.0),
+        ("paired() + put2(Y { g: |a: f64| a, k: 1u8 }, 3.0) * 1000.0", 3803.0),
+        ("twice(|a: f64| a)", 103.0),
+    ]);
 }
 
 /// `Top` declares the resolved `n`, which only its child `Flag` drives (with `true`); `Top` reads it. The `impl Resolve` is chosen
@@ -1146,8 +1137,10 @@ fn a_method_called_by_path_through_an_owner_with_arguments_runs_its_impl() {
     let double = "impl G<f64> { fn k(self) -> f64 { 64.0 } }\n";
     for (first, second) in [(single, double), (double, single)] {
         let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
-        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::k(G { v: 1.0f32 }) + 100.0 * G::<f64>::k(G { v: 1.0 })", 6432.0);
-        BoundDispatchDesign::assert_in_every_position(&items, "G::k(G { v: 1.0f32 }) + 100.0 * G::k(G { v: 1.0f64 })", 6432.0);
+        BoundDispatchDesign::assert_rows_in_every_position(&items, &[
+            ("G::<f32>::k(G { v: 1.0f32 }) + 100.0 * G::<f64>::k(G { v: 1.0 })", 6432.0),
+            ("G::k(G { v: 1.0f32 }) + 100.0 * G::k(G { v: 1.0f64 })", 6432.0),
+        ]);
     }
 }
 
@@ -1209,8 +1202,7 @@ fn a_constant_of_a_function_type_is_called() {
 #[test]
 fn a_const_path_is_read_by_include_str() {
     let path = "const PATH: str = \"data.txt\";";
-    BoundDispatchDesign::assert_in_every_position(path, "if include_str(PATH) == \"on\" { 3.0 } else { 1.0 }", 3.0);
-    BoundDispatchDesign::assert_in_every_position(path, "if include_str(PATH) == \"of\" { 3.0 } else { 1.0 }", 1.0);
+    BoundDispatchDesign::assert_rows_in_every_position(path, &[("if include_str(PATH) == \"on\" { 3.0 } else { 1.0 }", 3.0), ("if include_str(PATH) == \"of\" { 3.0 } else { 1.0 }", 1.0)]);
     BoundDispatchDesign::assert_in_every_position(&format!("{path}\nconst TEXT: str = include_str(PATH);"), "if TEXT == \"on\" { 3.0 } else { 1.0 }", 3.0);
 }
 
@@ -1244,7 +1236,7 @@ fn a_str_returned_by_a_function_is_read() {
     let items = "fn later(x: f64) -> str { if x > 0.0 { \"0a\" } else { \"01\" } }\nfn word() -> str { later(1.0) }\n\
                  fn path() -> str { \"data.txt\" }\nconst WORD: str = word();\n\
                  fn hex(s: str) -> f64 { let a: [u8; 1] = parse_hex(s); a[0] as f64 }";
-    for (expression, wanted) in [
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
         ("hex(later(1.0))", 10.0),
         ("hex(later(-1.0))", 1.0),
         ("{ let a: [u8; 1] = parse_hex(later(1.0)); a[0] as f64 }", 10.0),
@@ -1253,9 +1245,7 @@ fn a_str_returned_by_a_function_is_read() {
         ("if word() == \"0a\" { 3.0 } else { 1.0 }", 3.0),
         ("if WORD == \"01\" { 3.0 } else { 1.0 }", 1.0),
         ("if include_str(path()) == \"on\" { 3.0 } else { 1.0 }", 3.0),
-    ] {
-        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
-    }
+    ]);
 }
 
 /// A `str` local bound to a literal and assigned afterwards holds the last text written to it.
@@ -1277,8 +1267,10 @@ fn a_closure_takes_and_gives_a_str() {
 /// an analog body and a digital body, in both orders of the items.
 #[test]
 fn a_parsed_array_is_read_wherever_its_call_stands() {
-    BoundDispatchDesign::assert_in_every_position("", "{ let t: [(f64, f64); 1] = parse_table(\"1 2\\n\"); t[0].0 + 10.0 * t[0].1 }", 21.0);
-    BoundDispatchDesign::assert_in_every_position("", "{ let h: [u8; 2] = parse_hex(\"0a 0b\"); h[0] as f64 + 100.0 * h[1] as f64 }", 1110.0);
+    BoundDispatchDesign::assert_rows_in_every_position("", &[
+        ("{ let t: [(f64, f64); 1] = parse_table(\"1 2\\n\"); t[0].0 + 10.0 * t[0].1 }", 21.0),
+        ("{ let h: [u8; 2] = parse_hex(\"0a 0b\"); h[0] as f64 + 100.0 * h[1] as f64 }", 1110.0),
+    ]);
 }
 
 /// C107: a chain of 2 000 environments passes the call depth of Appendix C.2: `E0104` in a param value and
@@ -1506,13 +1498,11 @@ fn self_with_self_in_a_concrete_impl_calls_its_own_method() {
 #[test]
 fn an_option_of_a_written_equality_compares_in_every_position() {
     let items = "#[derive(Repr)] struct V { a: f64 }\nimpl PartialEq for V { fn eq(self, other: V) -> bool { true } fn ne(self, other: V) -> bool { false } }";
-    for (expression, wanted) in [
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
         ("if [Some(V { a: 1.0 }), None].contains(Some(V { a: 2.0 })) { 1.0 } else { 0.0 }", 1.0),
         ("if [Some(3u100)].contains(Some(3u100)) { 1.0 } else { 0.0 }", 1.0),
         ("if Some(3u100) == Some(4u100) { 1.0 } else { 2.0 }", 2.0),
-    ] {
-        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
-    }
+    ]);
 }
 
 /// A recursion reached through a function value gives its value wherever it is called (§3 rule 12): `rf(5)` passes
@@ -1523,8 +1513,7 @@ fn a_recursion_through_a_function_value_gives_its_value_in_every_position() {
                  fn app(f: fn(f64) -> f64, n: f64) -> f64 { f(n) }\nfn down(n: f64) -> f64 { if n <= 0.0 { 7.0 } else { app(down, n - 1.0) } }";
     let reversed = items.lines().rev().collect::<Vec<_>>().join("\n");
     for items in [items, reversed.as_str()] {
-        BoundDispatchDesign::assert_in_every_position(items, "rf(5.0)", 120.0);
-        BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
+        BoundDispatchDesign::assert_rows_in_every_position(items, &[("rf(5.0)", 120.0), ("down(3.0)", 7.0)]);
     }
 }
 
@@ -1584,8 +1573,7 @@ fn a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record() {
         let reaction = format!("{items}\nmodule Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {call}); }} }}\n");
         BoundDispatchDesign::assert_run_fails_naming(&reaction, "transient", text);
     }
-    BoundDispatchDesign::assert_in_every_position(items, "read(1.0)", 11.0);
-    BoundDispatchDesign::assert_in_every_position(items, "read(-1.0)", 22.0);
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("read(1.0)", 11.0), ("read(-1.0)", 22.0)]);
     BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(items, "panic(which(v(p, n)).name());"), "op", "above");
 }
 
@@ -1636,13 +1624,11 @@ fn an_analog_body_faults_by_the_voltage_its_pins_hold() {
 #[test]
 fn a_generic_function_is_a_value_wherever_something_gives_its_arguments() {
     let items = "fn idf<T>(x: T) -> T { x }\nfn twice<T>(f: fn(T) -> T, x: T) -> T { f(f(x)) }";
-    for (expression, wanted) in [
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
         ("{ let g; g = idf; g(4.0) }", 4.0),
         ("twice(idf, 3.0)", 3.0),
         ("Some(3.0).map(idf).unwrap_or(0.0)", 3.0),
-    ] {
-        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
-    }
+    ]);
     let held = format!("{items}\nmodule Top() {{ let g = idf; let y = g(2.0); }}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: y); }} }}\n");
     assert_eq!(BoundDispatchDesign::emitted(&held), [("g".to_string(), 2.0)]);
 }
@@ -1653,14 +1639,12 @@ fn a_generic_function_is_a_value_wherever_something_gives_its_arguments() {
 fn a_function_takes_a_range_or_an_iterator_in_every_position() {
     let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn size(r: Range<u32>) -> usize { let n = 0usize; for i in r { n += 1; } n }\n\
                  fn add(i: Iterator<f64>) -> f64 { i.sum() }";
-    for (expression, wanted) in [
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
         ("total(0u32..4u32) as f64", 6.0),
         ("size(2u32..5u32) as f64", 3.0),
         ("add([1.0, 2.0, 3.0].iter())", 6.0),
         ("add([1.0, 2.0, 3.0].iter().rev())", 6.0),
-    ] {
-        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
-    }
+    ]);
 }
 
 /// A function value a generic `fn` takes as its `Fn` parameter and gives to an iterator adaptor (H.7) runs once per element, in
@@ -1675,25 +1659,21 @@ fn a_forwarded_fn_parameter_reaches_an_adaptor_at_run_time() {
                  fn mapped<F: Fn(u8) -> f64>(n: u8, f: F) -> f64 { (0..n).map(f).sum() }\n\
                  fn applied<U, G: Fn(u8) -> U>(x: u8, g: G) -> U { g(x) }\n\
                  fn twice<F: Fn(u8) -> f64>(x: u8, f: F) -> f64 { let g = f; let y = applied(x, g); y }";
-    for (expression, wanted) in [
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
         ("c(5, |x: u8| x > 2) as f64", 2.0),
         ("held(5, |x: u8| x > 2) as f64", 2.0),
         ("passed(5, |x: u8| x > 2) as f64", 2.0),
         ("if anyof(5, |x: u8| x > 3) { 1.0 } else { 0.0 }", 1.0),
         ("mapped(5, |x: u8| x as f64)", 10.0),
         ("twice(3, |x: u8| x as f64 * 2.0)", 6.0),
-    ] {
-        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
-    }
+    ]);
 }
 
 /// A `str` pattern and the name of a unit struct as a pattern (§1.6.3, §1.6.6) match in every position.
 #[test]
 fn a_str_and_a_unit_struct_pattern_match_in_every_position() {
     let items = "struct U;\nfn pick(s: str) -> f64 { match s { \"off\" => 1.0, \"on\" => 2.0, _ => 3.0 } }\nfn one(u: U) -> f64 { match u { U => 4.0 } }";
-    for (expression, wanted) in [("pick(\"on\")", 2.0), ("pick(\"idle\")", 3.0), ("one(U)", 4.0)] {
-        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
-    }
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("pick(\"on\")", 2.0), ("pick(\"idle\")", 3.0), ("one(U)", 4.0)]);
 }
 
 /// An arm that fails runs only where the run reaches it: `1 / 0` under `s` false is never computed and the value
