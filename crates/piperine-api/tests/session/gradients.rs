@@ -185,6 +185,21 @@ module Top() {
 }
 ";
 
+/// A chain of defaults, `g = 1 / r` and `g2 = 2 g`, the conductance being `g2`: `fed` takes its `r` from `k`, `both` binds nothing, and 1 A
+/// into `x` gives `v(x) = 1 / (2 / k + 2 / r)`.
+const DEFAULTS: &str = "\
+module R(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; g2: f64 = 2.0 * g; }
+analog for R { i(a, gnd) +> v(a, gnd) * g2; }
+module Top() {
+    k: f64 = 4.0;
+    signal x: Electrical;
+    let fed = R(x) { r: k };
+    let both = R(x);
+}
+analog for Top { i(x, gnd) +> -1.0; }
+digital for Top { on settle() { emit(\"seen\", x: v(x)); } }
+";
+
 /// A signal the `analog` block defines, for which the solver holds no unknown.
 const DEFINED_SIGNAL: &str = "\
 module Vdc(p: Electrical) { dc: f64 = 1.0; }
@@ -871,6 +886,24 @@ fn a_cast_of_one_param_takes_no_derivative_by_another_param_of_the_instance() {
     assert_eq!(slopes.len(), 2, "{:?}", run.table.rows);
     GradientRun::holds(7.5e-4, slopes[0], "v(b) by p2");
     GradientRun::holds(0.0, slopes[1], "`narrow` by p2");
+}
+
+#[test]
+fn a_param_defaults_follow_has_the_derivative_through_them() {
+    // §8.1.16, §23.3: `v(x) = 1 / (2 / k + 2 / r)`, so with k = 4 and r = 2 the conductance is 3/2, `dv/dr = (2 / r^2) / (3/2)^2 = 2/9`
+    // and `dv/dk = (2 / k^2) / (3/2)^2 = 1/18`: `r` itself is in no contribution, and all of it goes through `g` and `g2`. With `g` itself
+    // the conductance is `1/2 + 2 g`, so `dv/dg = -2 / (3/2)^2 = -8/9`
+    let design = WrittenDesign::of(DEFAULTS);
+    let settings = CompileCache::shared().settings();
+    let open = |spec: &RunSpec| Session::open(&design.project, spec, &settings).unwrap_or_else(|f| panic!("{f}"));
+    for (param, slope) in [("both.r", 2.0 / 9.0), ("k", 1.0 / 18.0), ("both.g", -8.0 / 9.0)] {
+        let run = GradientRun::of(open(&design.point(&[param], &[])));
+        GradientRun::entry_holds(&run.entries()[0], slope);
+    }
+    // the host's `g` follows `r` no more: the same value of `v(x)`, and nothing of it moves with `r`
+    let given = design.spec(RequestOverrides { analysis: Some("op".into()), gradients: Written::list(&["both.r"]), params: vec![("both.g".into(), HostValue::Real(0.5))], ..RequestOverrides::default() });
+    let run = GradientRun::of(open(&given));
+    GradientRun::entry_holds(&run.entries()[0], 0.0);
 }
 
 #[test]

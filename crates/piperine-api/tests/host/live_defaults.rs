@@ -289,12 +289,13 @@ fn a_request_param_reaches_the_read_of_the_default_it_feeds() {
 }
 
 #[test]
-fn sens_refuses_a_param_a_default_reads() {
-    // LPD-12 AC 5: the finite difference writes `r` alone, and `g` and `g2` hold defaults that read it
+fn sens_takes_the_defaults_that_read_a_param_whole() {
+    // LPD-12 AC 5, as `sens` is since it gives the derivatives of `gradients` (§23.3): `x` = 1 / (1 + 2 / r), through `g` and `g2`, so
+    // d x / d r = (2 / r^2) / (1 + 2 / r)^2 = 0.125 at r = 2
     let sens = RequestOverrides { with_respect_to: vec!["both.r".into()], analysis: Some("sens".into()), print: vec!["x".into()], ..RequestOverrides::default() };
-    let refused = LiveSession::attempt(LiveDesigns::CHAIN, sens, &CompileCache::shared().settings()).and_then(|mut session| session.run(&mut Ignore));
-    let message = LiveReading::refusal(refused, "P0010");
-    assert!(message.contains("Top.both.r") && message.contains("g (its default), g2 (its default)"), "{message}");
+    let table = LiveSession::run(&mut LiveSession::open(LiveDesigns::CHAIN, sens));
+    let found = LiveReading::real(&table.rows[0][1]);
+    assert!((found / 0.125 - 1.0).abs() < 1e-9, "{found}");
 }
 
 #[test]
@@ -343,10 +344,10 @@ fn a_batch_point_starts_from_the_elaborated_values() {
 
 #[test]
 fn a_timed_set_of_a_default_param_ends_its_following() {
-    // LPD-17 AC 4: `r = 4` at 0.5 us (`g` follows to 1/4), `g = 1` at 1 us, `r = 5` at 1.5 us (`g` stays 1). A row holds what
-    // stood before the set due at its time, so the rows at 0, 1, 2 and 3 us read r = 2, 4, 5, 5 and g = 0.5, 0.25, 1, 1
+    // LPD-17 AC 4: `r = 4` at 0.5 us (`g` follows to 1/4), `g = 1` at 1.2 us, `r = 5` at 1.5 us (`g` stays 1). No set is due at the
+    // time of a row, so the rows at 0, 1, 2 and 3 us read r = 2, 4, 5, 5 and g = 0.5, 0.25, 1, 1
     let mut session = LiveSession::open(LiveDesigns::CHAIN, LiveSession::transient(&["Top.both.r", "Top.both.g"]));
-    for (path, value, at) in [("Top.both.r", 4.0, 5e-7), ("Top.both.g", 1.0, 1e-6), ("Top.both.r", 5.0, 1.5e-6)] {
+    for (path, value, at) in [("Top.both.r", 4.0, 5e-7), ("Top.both.g", 1.0, 1.2e-6), ("Top.both.r", 5.0, 1.5e-6)] {
         session.set(path, HostValue::Real(value), At::Time(at)).unwrap_or_else(|f| panic!("{f}"));
     }
     let table = LiveSession::run(&mut session);

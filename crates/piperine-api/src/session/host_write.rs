@@ -237,7 +237,11 @@ mod tests {
                 .iter()
                 .map(|(param, value)| (format!("Top.both.{param}"), value.to_string(), table.given_number("Top.both", param, *value).expect("a param of the table")))
                 .collect();
-            let written: Vec<Changed> = given.iter().map(|(_, _, change)| change.clone()).collect();
+            let mut written: Vec<Changed> = given.iter().map(|(_, _, change)| change.clone()).collect();
+            // what a pin holds of the write has the recomputed default too: no design is compiled here, so it is written out
+            if written.iter().all(|change| change.param != "g") {
+                written.push(table.given_number("Top.both", "g", 20.0).expect("a param of the table"));
+            }
             let ir = DefaultedDivider::ir();
             let pin = ir.instance_at("Top.both").and_then(|i| i.body().params().iter().find(|p| p.name == "g").map(BodyParam::check_name)).expect("g has a where");
             match HostWrite::refused(WriteRefusal::Where { check: format!("Top.both.{pin}") }, &written, &given, table) {
@@ -252,13 +256,13 @@ mod tests {
         // LPD-09 AC 1: `r = 0.05` gives `g = 1 / 0.05 = 20`, and `g < 10.0` is false: the set is named with its value and
         // the `where` of `g`
         let table = Params::of(&DefaultedDivider::ir());
-        assert_eq!(DefaultedDivider::refusal(&table, &[("r", 0.05)]), "`Top.both.r` refuses the value 0.05: where condition Top.both.g is false");
+        assert_eq!(DefaultedDivider::refusal(&table, &[("r", 0.05)]), "`Top.both.r` refuses the value 0.05: where condition Top.both.g is false: `g < 10.0` does not hold for g = 20");
     }
 
     #[test]
     fn a_default_the_host_gave_is_not_traced() {
         // a `g` given in the same write is the host's, so `r` does not reach the `where` of `g`
         let table = Params::of(&DefaultedDivider::ir());
-        assert_eq!(DefaultedDivider::refusal(&table, &[("r", 0.05), ("g", 20.0)]), "`Top.both.g` refuses the value 20: where condition Top.both.g is false");
+        assert_eq!(DefaultedDivider::refusal(&table, &[("r", 0.05), ("g", 20.0)]), "`Top.both.g` refuses the value 20: where condition Top.both.g is false: `g < 10.0` does not hold for g = 20");
     }
 }
