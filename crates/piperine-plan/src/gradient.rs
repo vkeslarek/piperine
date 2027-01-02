@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{Body, BodyId, ExpressionId, InstanceId, Ir, ParamStructure, ValueType};
 
-use crate::derive::Derivation;
+use crate::derive::{Derivation, DerivePlan};
 
 mod body;
 mod callables;
@@ -142,9 +142,11 @@ impl ParamWays {
         let given = self.ways.get(&(derivation.child, derivation.param)).copied().unwrap_or_default();
         // a write of a structural param makes its instance again: what gives it chooses the instance
         let structural = child.params().get(derivation.param as usize).is_some_and(|param| param.structure == ParamStructure::Whole);
-        for index in 0..parent.params().len() as u32 {
-            let way = if structural { ParamWay { selects: flow.all().contains(index as usize), ..ParamWay::default() } } else { flow.way_through(index as usize, given) };
-            self.ways.entry((derivation.parent, index)).or_default().add(way);
+        // only what the expression reads gets a way through it
+        for index in flow.all().members().filter(|index| *index < parent.params().len()) {
+            DerivePlan::visit_param();
+            let way = if structural { ParamWay { selects: true, ..ParamWay::default() } } else { flow.way_through(index, given) };
+            self.ways.entry((derivation.parent, index as u32)).or_default().add(way);
         }
     }
 

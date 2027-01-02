@@ -124,6 +124,7 @@ crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::node_voltage	kept: th
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::noise_density	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the density of one source, which no table of a run gives
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::source_currents	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the channel current a closed form of the noise takes
 crates/piperine-parity/src/spice/walker.rs::MatrixWalker::walk_recorded	kept: the walk of a case whose cells record a deviation, called by the target `source_behavior`
+crates/piperine-plan/src/derive.rs::DerivePlan::params_visited_on_this_thread	kept: the diagnostic count of the params the derivations look at, which holds that a chain of defaults costs what it reads (verification-060 F3)
 crates/piperine-plan/src/derive.rs::DerivePlan::computed_on_this_thread	kept: the diagnostic count of the derive plans computed, which proves an open computes one (front-end-scaling T16)
 crates/piperine-plan/src/plan.rs::BodyPlan::shared_shape	kept: the plan's shape behind one reference count; the shape-only devices of the fused-unit tests of piperine-plan are made from it
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_min_time_step	kept: a host bounding the transient step

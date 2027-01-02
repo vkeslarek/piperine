@@ -12,16 +12,50 @@
 //! written through the ABI's safe accessors, so the source holds no `unsafe` of its own.
 //! A design that derives nothing prints none of it, so its source is the source it always was.
 
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
+use piperine_ir::{Body, BodyId, Ir};
 use piperine_plan::{DeriveBinding, DerivePlan, PinLayout};
 
 use crate::TranspileError;
+use crate::print::body_names::BodyNames;
 use crate::print::{Text, ExpressionPrinter, PrintFacts};
 
 /// The symbol the export has: the suffix is the version of this contract, as `piperine_abi_1`'s is
 /// the ABI major.
 pub const SYMBOL: &str = "piperine_derive_3";
+
+/// What the derive functions of one body share, made once: a function then costs what its expression reads, not what its
+/// body declares.
+struct DeriveParent {
+    /// The names of the body.
+    names: Rc<BodyNames>,
+    /// The index of each param, by name.
+    index: HashMap<String, usize>,
+    /// Where each param's bytes are among those of all of them, and how many there are.
+    places: Vec<(usize, usize)>,
+    /// The bytes of all the params.
+    width: usize,
+}
+
+impl DeriveParent {
+    /// What the functions over the params of `parent` share; `binding`, the first of them, is named when a param has no pin.
+    fn of(ir: &Ir, parent: Body<'_>, binding: &DeriveBinding) -> Result<DeriveParent, TranspileError> {
+        let mut places = Vec::new();
+        let mut width = 0usize;
+        for p in parent.params() {
+            let size = PinLayout::in_ir(ir, &p.value_type).map(|layout| layout.size() as usize).ok_or_else(|| {
+                let form = format!("a derived param that reads the param `{}` of type {}", p.name, ir.written(&p.value_type));
+                TranspileError::Unsupported { form, path: format!("{}.{}", binding.child, binding.param), origin: parent.origin().clone() }
+            })?;
+            places.push((width, size));
+            width += size;
+        }
+        let index = parent.params().iter().enumerate().map(|(at, p)| (p.name.clone(), at)).collect();
+        Ok(DeriveParent { names: Rc::new(BodyNames::of(parent)), index, places, width })
+    }
+}
 
 /// Prints the derive functions of a design.
 #[derive(Debug)]
@@ -35,8 +69,15 @@ impl DerivePrinter {
         }
         let mut t = Text::new();
         let mut arms = Vec::new();
+        let mut parents: BTreeMap<BodyId, DeriveParent> = BTreeMap::new();
         for binding in plan.functions() {
-            let (text, width) = Self::function(facts, binding)?;
+            let parent = match parents.entry(binding.parent_body) {
+                std::collections::btree_map::Entry::Occupied(found) => found.into_mut(),
+                std::collections::btree_map::Entry::Vacant(free) => {
+                    free.insert(DeriveParent::of(facts.ir(), facts.ir().body(binding.parent_body), binding)?)
+                }
+            };
+            let (text, width) = Self::function(facts, binding, parent)?;
             t.line(&text);
             t.line("");
             arms.push((binding.function_index, width));
@@ -73,24 +114,24 @@ impl DerivePrinter {
     }
 
     /// `derive_<k>_` of `binding`, and the width in bytes of the parent's params it reads by position.
-    fn function(facts: &Rc<PrintFacts<'_>>, binding: &DeriveBinding) -> Result<(String, usize), TranspileError> {
+    fn function(facts: &Rc<PrintFacts<'_>>, binding: &DeriveBinding, shared: &DeriveParent) -> Result<(String, usize), TranspileError> {
         let ir = facts.ir();
         let parent = ir.body(binding.parent_body);
-        let printer = ExpressionPrinter::of_placement(facts.clone(), parent);
+        let printer = ExpressionPrinter::of_placement(facts.clone(), parent, shared.names.clone());
         let value = printer.expression(binding.expression)?;
         let params = Text::generated("params");
         let at = parent.origin();
-        let unsupported = |form: String| TranspileError::Unsupported { form, path: format!("{}.{}", binding.child, binding.param), origin: at.clone() };
         let mut lets = Vec::new();
-        let mut offset = 0usize;
-        for p in parent.params() {
-            let size = PinLayout::in_ir(ir, &p.value_type).map(|layout| layout.size() as usize).ok_or_else(|| unsupported(format!("a derived param that reads the param `{}` of type {}", p.name, ir.written(&p.value_type))))?;
+        // in the order the body declares them
+        let read: BTreeSet<usize> = binding.reads.iter().filter_map(|read| shared.index.get(read).copied()).collect();
+        for at in read {
+            DerivePlan::visit_param();
+            let (p, (offset, size)) = (&parent.params()[at], shared.places[at]);
             let name = Text::identifier(&p.name);
             if printer.uses(&name) {
                 let rust = printer.pin_type(&p.value_type)?;
                 lets.push(format!("let {name} = {};", ExpressionPrinter::pin_value(&rust, &format!("&{params}[{offset}..{}]", offset + size))));
             }
-            offset += size;
         }
         let child = printer.pin_type(&binding.value_type)?;
         let mut t = Text::new();
@@ -103,6 +144,6 @@ impl DerivePrinter {
             t.line(&format!("<{child} as runtime::Carried>::pin({value})"));
         });
         t.line("}");
-        Ok((t.finish(), offset))
+        Ok((t.finish(), shared.width))
     }
 }

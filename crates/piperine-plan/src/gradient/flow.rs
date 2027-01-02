@@ -24,6 +24,12 @@ impl SourceBits {
         self.words.get(index / 64).is_some_and(|word| word >> (index % 64) & 1 == 1)
     }
 
+    /// The reads the set holds, in order.
+    pub(super) fn members(&self) -> impl Iterator<Item = usize> {
+        let words = self.words.clone();
+        words.into_iter().enumerate().filter(|(_, word)| *word != 0).flat_map(|(at, word)| (0..64).filter(move |bit| word >> bit & 1 == 1).map(move |bit| at * 64 + bit))
+    }
+
     /// Whether the set holds a read numbered `first` or more.
     pub(super) fn holds_from(&self, first: usize) -> bool {
         let Some((word, later)) = self.words.get(first / 64..).and_then(<[u64]>::split_first) else { return false };

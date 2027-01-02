@@ -22,6 +22,8 @@ use crate::gradient::RoundedCast;
 thread_local! {
     /// How many derive plans this thread has computed: what `DerivePlan::computed_on_this_thread` reads.
     static COMPUTED: Cell<u64> = const { Cell::new(0) };
+    /// How many params of a parent this thread has looked at: what `DerivePlan::params_visited_on_this_thread` reads.
+    static VISITED: Cell<u64> = const { Cell::new(0) };
 }
 
 /// What gives a derived param its value.
@@ -113,7 +115,10 @@ impl Derivation {
     fn binding(&self, ir: &Ir, function_index: u32) -> DeriveBinding {
         let (parent, child) = (ir.instance(self.parent), ir.instance(self.child));
         let param = &child.body().params()[self.param as usize];
-        let read = DeriveParamReads::of(ir, self.expression);
+        // in the order the body declares them, each once: what is read is visited, never every param of the body
+        let mut read = DeriveParamReads::of(ir, self.expression);
+        read.sort_unstable();
+        read.dedup();
         DeriveBinding {
             source: self.source,
             function_index,
@@ -123,7 +128,7 @@ impl Derivation {
             param: param.name.clone(),
             param_index: self.param,
             value_type: param.value_type.clone(),
-            reads: (0u32..).zip(parent.body().params()).filter(|(index, _)| read.contains(index)).map(|(_, param)| param.name.clone()).collect(),
+            reads: read.iter().filter_map(|index| parent.body().params().get(*index as usize)).inspect(|_| DerivePlan::visit_param()).map(|param| param.name.clone()).collect(),
             expression: self.expression,
         }
     }
@@ -211,6 +216,17 @@ impl DerivePlan {
         COMPUTED.with(Cell::get)
     }
 
+    /// How many params of a parent the derivations made on the calling thread have looked at, one for each param each
+    /// time: it grows with what the defaults and placements read, never with what their modules declare beside that.
+    pub fn params_visited_on_this_thread() -> u64 {
+        VISITED.with(Cell::get)
+    }
+
+    /// Counts one param of a parent looked at for a derivation: each place that walks them calls it inside its walk.
+    pub fn visit_param() {
+        VISITED.with(|visited| visited.set(visited.get() + 1));
+    }
+
     /// The bindings, a param before those derived from it.
     pub fn bindings(&self) -> &[DeriveBinding] {
         &self.bindings
@@ -239,6 +255,12 @@ impl DerivePlan {
     /// The binding of the default `param` of `instance` holds, if nothing bound it and its default reads a live param.
     pub fn holding_default(&self, instance: &str, param: &str) -> Option<&DeriveBinding> {
         self.deriving(instance, param).filter(|binding| binding.source == DeriveSource::Default)
+    }
+
+    /// The position in `bindings` of the default `param` of `instance` holds, if it holds one.
+    pub fn default_position(&self, instance: &str, param: &str) -> Option<usize> {
+        self.holding_default(instance, param)?;
+        self.giving.get(instance).and_then(|params| params.get(param)).copied()
     }
 
     /// The binding that gives `param` of `instance`, a placement's or a default's: a param has one at most, a default being

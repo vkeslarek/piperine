@@ -294,8 +294,8 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The printer of an expression a placement gives a child's param (`ChildValue::Expression`): over
     /// the params of `body`, plain reals.
-    pub fn of_placement(facts: Rc<PrintFacts<'a>>, body: Body<'a>) -> ExpressionPrinter<'a> {
-        ExpressionPrinter { plain: true, ..Self::over(facts, body, Rc::new(BodyNames::of(body)), body.locals()) }
+    pub(crate) fn of_placement(facts: Rc<PrintFacts<'a>>, body: Body<'a>, names: Rc<BodyNames>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { plain: true, ..Self::over(facts, body, names, body.locals()) }
     }
 
     /// The printer of reaction `k` of `body`, whose names are `names`: its own locals, plain reals, and commits.

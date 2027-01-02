@@ -4,6 +4,7 @@
 
 use piperine_api::{CompileStage, Failure, Project, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
+use piperine_plan::DerivePlan;
 
 /// Designs compiled from a small thread.
 struct SmallThread;
@@ -18,10 +19,11 @@ impl SmallThread {
     /// The operators of an expression.
     const OPERATORS: usize = 2_000;
 
-    /// Prints the design `source` on a thread of [`STACK`](Self::STACK); a refusal is the panic of the test.
-    fn prints(source: String) {
-        let thread = std::thread::Builder::new().stack_size(Self::STACK).spawn(move || Self::printed(&source));
-        thread.expect("the system starts a thread").join().expect("the compile ends").unwrap_or_else(|failure| panic!("{failure}"));
+    /// Prints the design `source` on a thread of [`STACK`](Self::STACK); a refusal is the panic of the test. Gives how
+    /// many params of a parent its derivations looked at.
+    fn prints(source: String) -> u64 {
+        let thread = std::thread::Builder::new().stack_size(Self::STACK).spawn(move || Self::printed(&source).map(|()| DerivePlan::params_visited_on_this_thread()));
+        thread.expect("the system starts a thread").join().expect("the compile ends").unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     /// The stages of an open of `source` up to its printed Rust.
@@ -80,7 +82,11 @@ fn a_chain_of_ten_thousand_params_compiles_from_a_small_thread() {
     // each default reads the param before it, so each is folded over the ones before it (§8.1.16)
     let params: String = (1..=SmallThread::LINKS).map(|link| format!("p{link}: f64 = p{} + 1.0;\n", link - 1)).collect();
     let last = SmallThread::LINKS;
-    SmallThread::prints(format!("module R(a: Electrical) {{ p0: f64 = 1.0;\n{params}}}\nanalog for R {{ i(a) +> v(a) * p{last}; }}\nmodule Top() {{ signal o: Electrical; let r = R(o); }}\n"));
+    let visited = SmallThread::prints(format!("module R(a: Electrical) {{ p0: f64 = 1.0;\n{params}}}\nanalog for R {{ i(a) +> v(a) * p{last}; }}\nmodule Top() {{ signal o: Electrical; let r = R(o); }}\n"));
+    // each default reads one param, and is planned, followed for gradients and printed: the work is what is read, not the
+    // module's params once for each default
+    let links = SmallThread::LINKS as u64;
+    assert!((links..=3 * links).contains(&visited), "{visited} params visited for {links} defaults");
 }
 
 #[test]
