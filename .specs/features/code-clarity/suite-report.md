@@ -50,14 +50,14 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
-| `piperine` | 4 | 593 | 0 | 1 | 21615 | 135 |
+| `piperine` | 4 | 593 | 0 | 1 | 21621 | 135 |
 | `piperine-abi` | 2 | 117 | 121 | 0 | 5540 | 0 |
 | `piperine-abi-conformance` | 1 | 19 | 46 | 0 | 249 | 0 |
 | `piperine-conformance` | 1 | 152 | 67 | 0 | 3178 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 122 | 105 | 0 | 3973 | 0 |
 | `piperine-api` | 6 | 1484 | 282 | 0 | 44445 | 172 |
-| `piperine-cli` | 3 | 301 | 83 | 0 | 7460 | 87 |
+| `piperine-cli` | 3 | 301 | 83 | 0 | 7461 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 575 | 0 |
 | `piperine-digital-solver` | 3 | 289 | 30 | 0 | 9333 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 1 | 0 | 0 | 0 |
@@ -79,7 +79,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 465 | 73 | 1 | 15138 | 1 |
 | `piperine-transpile` | 6 | 329 | 106 | 1 | 16740 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **88** | **8649** | **1322** | **6** | **264572** | **1377** |
+| **total** | **88** | **8649** | **1322** | **6** | **264579** | **1377** |
 
 ## Difference
 

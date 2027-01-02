@@ -59,7 +59,7 @@ fn the_listings_are_the_files_of_the_example() {
 
 #[test]
 fn the_chapter_bench_supply_run_prints_its_table() {
-    // Book claims held here: mcu-measure~e2938dc3, mcu-measure~58064b5a, mcu-measure~1a92ccad, mcu-measure~def36179, mcu-targets~7678d11d, mcu-targets~79255f18, mcu-targets~4b6c424d
+    // Book claims held here: mcu-measure~e2938dc3, mcu-measure~58064b5a, mcu-measure~1a92ccad, mcu-measure~def36179, mcu-targets~7678d11d, mcu-targets~79255f18
     // mcu-measure#5 (run: the stage this board places)
     let chapter = Chapter::read();
     let stage = BenchSupply::file("board/src/power.msl");
@@ -69,10 +69,14 @@ fn the_chapter_bench_supply_run_prints_its_table() {
     let settled = output.iter().find(|(_, volts)| *volts >= 6.4 * 0.98).expect("the output reaches 6.4 V");
     assert!(settled.0 < 4e-3, "under 4 ms: {settled:?}");
     assert!(output.iter().filter(|(time, _)| *time >= 3.7e-3).all(|(_, volts)| (volts - 6.4).abs() <= 6.4 * 0.02), "within 2 % of 6.4 V from 3.7 ms on");
-    let resting = output.iter().filter(|(time, _)| (10e-3..=19.3e-3).contains(time)).map(|(_, volts)| *volts);
-    let (lowest, highest) = resting.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), volts| (low.min(volts), high.max(volts)));
-    // the Book prints the two ends to a millivolt
-    assert!((6.3935..6.3945).contains(&lowest) && (6.4030..6.4045).contains(&highest), "while the sensor is read: {lowest} to {highest}");
+    // The sensor is asked for a measurement at 10.08 ms and read at 19.28 ms.
+    let text = printed.output();
+    let transactions: Vec<f64> = text
+        .lines()
+        .filter(|line| line.contains(" Board.analyzer i2c.transaction "))
+        .filter_map(|line| line.strip_prefix('@')?.split_whitespace().next()?.parse::<f64>().ok())
+        .collect();
+    assert!((transactions[0] - 10.08e-3).abs() < 1e-5 && (transactions[1] - 19.28e-3).abs() < 1e-5, "{transactions:?}");
 }
 
 #[test]

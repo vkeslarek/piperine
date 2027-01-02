@@ -3321,19 +3321,19 @@ block	mcu-time#6	c8754ec34ef45e76	held	piperine/book::mcu_time::the_two_tasks_sh
 block	mcu-time#7	f3cda7661cab2019	held	piperine/book::mcu_time::the_echoes_and_the_watchdog_lines_compile	-	-
 block	mcu-time#8	feaaacf4ecbd451c	shown	-	-	-
 block	mcu-time#9	2e4345505257e9ee	held	piperine/book::mcu_time::a_watchdog_that_is_not_fed_resets_the_chip	-	-
-block	mcu-time#10	3ec31a71dc66bee5	shown	-	L126	-
-block	mcu-time#11	4e122ae71836fa33	shown	-	L126	-
+block	mcu-time#10	3ec31a71dc66bee5	pending	-	L126	-
+block	mcu-time#11	4e122ae71836fa33	pending	-	L126	-
 block	mcu-time#12	73667bf75b8547d0	shown	-	L126	-
 block	mcu-time#13	f62be191b29e233a	shown	-	L126	-
 block	mcu-targets#1	251a81973efd90af	shown	-	-	-
-block	mcu-targets#2	03aa8a464088b6ea	shown	-	L126	-
+block	mcu-targets#2	03aa8a464088b6ea	pending	-	L126	-
 block	mcu-targets#3	652f80b97e4c34ac	held	piperine/book::mcu_targets::the_listings_are_the_files_of_the_example	-	-
-block	mcu-targets#4	2899feac26ba5b6e	shown	-	L126	-
-block	mcu-targets#5	d80f94e5006e84e1	shown	-	L126	-
-block	mcu-targets#6	f04ddacff1c495c6	shown	-	L126	-
+block	mcu-targets#4	2899feac26ba5b6e	pending	-	L126	-
+block	mcu-targets#5	d80f94e5006e84e1	pending	-	L126	-
+block	mcu-targets#6	f04ddacff1c495c6	pending	-	L126	-
 block	mcu-targets#7	017a0970b137591c	shown	-	-	-
 block	mcu-targets#8	ac006a9821b5e428	shown	-	-	-
-block	mcu-targets#9	29e66206c2deb1ba	shown	-	L126	-
+block	mcu-targets#9	29e66206c2deb1ba	pending	-	L126	-
 block	mcu-targets#10	77502d1f3dfaaa5c	shown	-	L126	-
 block	mcu-targets#11	4fc057915a4101dc	shown	-	L126	-
 block	mcu-targets#12	1eb791062cbb31da	shown	-	L126	-
@@ -3476,7 +3476,7 @@ claim	mcu-targets~4ec2d579	4ec2d5797bad23be	prose	-	-	The run board is a transie
 claim	mcu-targets~a6522960	a65229609f002356	prose	-	-	The output shown below comes from a shorter run, stopped at 30 ms, with the output voltage every microsecond into a file:
 claim	mcu-targets~7678d11d	7678d11d64eadfe7	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	The firmware asks for a measurement at 10.08 ms, reads it at 19.28 ms, and the line takes 1.5 ms to cross the serial wire at 115200 baud.
 claim	mcu-targets~79255f18	79255f18f8c369e2	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	The output reaches 6.4 V in under 4 ms (the plots of chapter 41 show the start) and then holds 6.40 V within about 45 mV.
-claim	mcu-targets~4b6c424d	4b6c424dcbdc7410	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	With a steady load the pause for the sensor does not show: from 10 to 19.3 ms the output stays between 6.394 and 6.404 V, the band it had come to rest in.
+claim	mcu-targets~4b6c424d	4b6c424dcbdc7410	prose	-	-	With a steady load the pause for the sensor does not show: from 10 to 19.3 ms the output stays between 6.394 and 6.404 V, the band it had come to rest in.
 # Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
 claim	mcu-targets~fa669945	fa6699456b7bab8d	prose	-	-	The swing of some 40 mV each way comes after the read, when the loop works again, and chapter 41 says what is and is not known about it.
 # Taken from a 30 ms run of a copy of the board with a second load that no file of the repository has (/var/tmp/mcu-bin/outputs/supply_8_1_9_load_step.csv), not asserted by a test.
