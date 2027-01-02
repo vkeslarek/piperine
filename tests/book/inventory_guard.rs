@@ -9,10 +9,10 @@ use std::path::Path;
 
 use crate::support;
 
-use support::book::{BlockId, Book, Fingerprint};
+use support::book::{Block, BlockId, Book, Fingerprint};
 use support::decisions::Decisions;
 use support::gaps::Gaps;
-use support::inventory::{Coverage, Inventory, Kind, Row, Verdict};
+use support::inventory::{Coverage, Inventory, Kind, Row, ShellCommands, Verdict};
 
 /// The inventory rules, each a method that returns what breaks it, one line per offence, so a
 /// failure names the block and a test can hold the rule on planted input.
@@ -62,7 +62,9 @@ impl Guard<'_> {
         // a `refused` claim names the block it is about, which `book_claims` holds
         let named_tests = |row: &&Row| row.covered_by != "-" && !(row.kind == Kind::Claim && row.verdict == Verdict::Refused);
         for row in self.inventory.rows().iter().filter(named_tests) {
-            if row.verdict == Verdict::Fragment {
+            if row.verdict == Verdict::Fragment && self.language_of(&row.id).as_deref() == Some("sh") {
+                offences.extend(self.command_offences(row));
+            } else if row.verdict == Verdict::Fragment {
                 let whole = self.inventory.row(&row.covered_by);
                 if whole.is_none_or(|whole| !matches!(whole.verdict, Verdict::Run | Verdict::Refused)) {
                     offences.push(format!("{}: a fragment names `{}`, which is not a `run` or `refused` block row", row.id, row.covered_by));
@@ -72,6 +74,32 @@ impl Guard<'_> {
             }
         }
         offences
+    }
+
+    /// The language of the block `id`, if the Book has it.
+    fn language_of(&self, id: &str) -> Option<String> {
+        self.block_of(id).map(|block| block.language().to_string())
+    }
+
+    /// The block `id`, if the Book has it.
+    fn block_of(&self, id: &str) -> Option<&Block> {
+        BlockId::parse(id).and_then(|id| self.book.blocks().iter().find(|block| *block.id() == id))
+    }
+
+    /// What is wrong with the `sh` fragment `row`: it names a `held` listing whose command is one of its own, and
+    /// every other command of `piperine` it holds is the command of a listing of its chapter, so none runs nowhere.
+    fn command_offences(&self, row: &Row) -> Vec<String> {
+        let Some(block) = self.block_of(&row.id) else { return Vec::new() };
+        let commands = ShellCommands::of(block.text());
+        let held = self.inventory.row(&row.covered_by).filter(|whole| whole.verdict == Verdict::Held);
+        let printed = held.and_then(|whole| self.block_of(&whole.id)).and_then(|whole| whole.attribute("data-cli-output"));
+        let Some(printed) = printed.filter(|printed| commands.include(printed)) else {
+            return vec![format!("{}: an `sh` fragment names `{}`, which is not a `held` listing of one of its commands", row.id, row.covered_by)];
+        };
+        let listed = |command: &str| {
+            command == printed || self.book.blocks().iter().filter(|other| other.id().chapter == block.id().chapter).filter_map(|other| other.attribute("data-cli-output")).any(|output| ShellCommands::of(output).include(command))
+        };
+        commands.of_piperine().filter(|command| !listed(command)).map(|command| format!("{}: `{command}` is the command of no listing of the chapter", row.id)).collect()
     }
 
     /// Every block row's verdict fits the block's language and attributes.
@@ -514,6 +542,19 @@ impl Planted {
     fn inventory(rows: &[Row]) -> Inventory {
         Inventory::parse(&rows.iter().map(Row::line).collect::<Vec<_>>().join("\n"))
     }
+}
+
+#[test]
+fn a_command_that_did_not_print_the_output_is_refused() {
+    let book = Book::from_html("<section id=\"demo\" class=\"chapter\"><pre data-lang=\"sh\">piperine run op  # the point</pre><pre data-lang=\"text\" data-cli-output=\"piperine run step\">x</pre><pre data-lang=\"sh\">piperine run step\npiperine run other</pre></section>".to_string());
+    let rows: Vec<Row> = book.blocks().iter().map(Row::first_of).collect();
+    let fragment = |at: usize| Row { verdict: Verdict::Fragment, covered_by: "demo#2".to_string(), ..rows[at].clone() };
+    let inventory = Planted::inventory(&[fragment(0), rows[1].clone(), fragment(2)]);
+    let (tests, gaps) = (Planted::tests(), Planted::gaps());
+    let coverage = Coverage::at(tests.path());
+    let guard = Guard { book: &book, inventory: &inventory, coverage: &coverage, gaps: &gaps };
+    assert_eq!(guard.command_offences(&inventory.rows()[0]), vec!["demo#1: an `sh` fragment names `demo#2`, which is not a `held` listing of one of its commands"]);
+    assert_eq!(guard.command_offences(&inventory.rows()[2]), vec!["demo#3: `piperine run other` is the command of no listing of the chapter"]);
 }
 
 #[test]

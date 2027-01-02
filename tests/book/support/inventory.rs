@@ -33,7 +33,7 @@ pub enum Verdict {
     Run,
     /// A model the binary refuses, asserted refused with its code and message.
     Refused,
-    /// A piece of a model, held by the test of the block it names.
+    /// A piece of a model, or the command of a listing, held by the test of the block it names.
     Fragment,
     /// A listing held to the real binary by a `piperine-cli` test.
     Held,
@@ -106,11 +106,48 @@ impl Verdict {
             Verdict::Pending => true,
             Verdict::Held => listing || pinned,
             Verdict::Run => (block.language() == "msl" && !listing) || region,
-            Verdict::Refused | Verdict::Fragment => block.language() == "msl" && !listing,
+            Verdict::Refused => block.language() == "msl" && !listing,
+            Verdict::Fragment => matches!(block.language(), "msl" | "sh") && !listing,
             Verdict::Holds | Verdict::Diverges | Verdict::Unraised | Verdict::Disputed => block.language() == "diag",
             Verdict::Shown => !listing && !region && !pinned && matches!(block.language(), "sh" | "toml" | "text" | "rust"),
             Verdict::Binary | Verdict::Prose => false,
         }
+    }
+}
+
+/// The commands of an `sh` block, as the reader types them: one a line, a line ending in `\` joined to the next,
+/// comments and blank lines left out, the blanks between words collapsed.
+pub struct ShellCommands {
+    commands: Vec<String>,
+}
+
+impl ShellCommands {
+    /// The commands of the text of an `sh` block.
+    pub fn of(text: &str) -> ShellCommands {
+        let joined = text.replace("\\\n", " ");
+        let commands = joined
+            .lines()
+            .map(|line| line.split(" #").next().unwrap_or(line))
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .map(Self::spaced)
+            .filter(|line| !line.is_empty())
+            .collect();
+        ShellCommands { commands }
+    }
+
+    /// `command` with the blanks between its words collapsed.
+    fn spaced(command: &str) -> String {
+        command.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// Whether one of the commands is `command`.
+    pub fn include(&self, command: &str) -> bool {
+        self.commands.contains(&Self::spaced(command))
+    }
+
+    /// The commands of `piperine`, in the block's order.
+    pub fn of_piperine(&self) -> impl Iterator<Item = &str> {
+        self.commands.iter().map(String::as_str).filter(|command| *command == "piperine" || command.starts_with("piperine "))
     }
 }
 
