@@ -129,20 +129,20 @@ impl ShellCommands {
             .lines()
             .map(|line| line.split(" #").next().unwrap_or(line))
             .filter(|line| !line.trim_start().starts_with('#'))
-            .map(Self::spaced)
+            .map(Self::one_line)
             .filter(|line| !line.is_empty())
             .collect();
         ShellCommands { commands }
     }
 
     /// `command` with the blanks between its words collapsed.
-    fn spaced(command: &str) -> String {
+    fn one_line(command: &str) -> String {
         command.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
     /// Whether one of the commands is `command`.
     pub fn include(&self, command: &str) -> bool {
-        self.commands.contains(&Self::spaced(command))
+        self.commands.contains(&Self::one_line(command))
     }
 
     /// The commands of `piperine`, in the block's order.
