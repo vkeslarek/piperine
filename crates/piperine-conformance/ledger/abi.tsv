@@ -72,5 +72,5 @@ V9	producer	cf5a4bcfb16115b3	test:piperine-abi/contract::validate::an_empty_shap
 12.4	caller	885cd9166ab28d35	test:piperine-abi/contract::contract::smo17_a_library_and_a_device_type_are_sync;test:piperine-abi/contract::shape::shared_shape_is_send_and_sync	-	
 12.5	producer	e94fd341342a6f2d	test:piperine-abi-conformance/lib::reaction_checks::tests::a_sound_reaction_passes	test:piperine-abi-conformance/lib::reaction_checks::tests::a_device_bound_to_its_thread_is_reported	
 12.6	producer	98af799bb4827298	test:piperine-abi-conformance/lib::reaction_checks::tests::a_sound_reaction_passes;test:piperine-transpile/compile::compiled::smo17_two_threads_instantiate_one_compiled_design	test:piperine-abi-conformance/lib::reaction_checks::tests::a_device_type_created_on_one_thread_alone_is_reported	
-12.7	definition	aca230b2c1f08112	-	-	see 8.4, 8.5, 12.2; it says which state they speak of
+12.7	definition	53f8164642e82be7	-	-	see 8.4, 8.5, 12.2; it says which state they speak of
 12.8	caller	858cbff550b3e3ed	test:piperine-mcu/device::lifecycle::a_new_analysis_or_the_end_of_the_session_stops_and_joins_the_earlier_thread	-	the producer must do it, and no test can refuse a device that does not: the kit lists the section as unseen

@@ -1,0 +1,45 @@
+//! items: 22.16.6/2
+//! expect: run transient top=Top stop=2m max_step=100n
+//! record: 22.16.6/2: i2c.transaction count 2
+//! record: 22.16.6/2: i2c.transaction[0].count is 32
+//! record: 22.16.6/2: i2c.transaction[0].more is true
+//! record: 22.16.6/2: i2c.transaction[1].count is 1
+//! record: 22.16.6/2: i2c.transaction[1].more is false
+
+use std::bus::I2cMonitor;
+
+module Supply(p: Electrical) { volts: f64; }
+analog for Supply { v(p) +> volts; }
+module Follower(p: Electrical, in volts: Bit<f64>) {}
+analog for Follower { v(p) +> volts; }
+
+module Top() {
+    signal v3: Electrical;
+    signal sda: Electrical;
+    signal scl: Electrical;
+    signal data: Bit<f64> = 3.3;
+    signal clock: Bit<f64> = 3.3;
+    signal half: Bit<u32> = 0;
+    let rail = Supply(v3) { volts: 3.3 };
+    let data_source = Follower(sda, data);
+    let clock_source = Follower(scl, clock);
+    let monitor = I2cMonitor(sda, scl, v3, gnd);
+}
+// A start, then 34 bytes of zeros and their acknowledges (the address and 33 data bytes), then a stop.
+digital for Top {
+    on at(1u) {
+        data <- 0.0;
+    }
+    on every(2u, 2u) {
+        if half < 612 {
+            clock <- if (half & 1) == 0 { 0.0 } else { 3.3 };
+        } else if half == 612 {
+            clock <- 0.0;
+        } else if half == 613 {
+            clock <- 3.3;
+        } else if half == 614 {
+            data <- 3.3;
+        }
+        half <- half + 1;
+    }
+}

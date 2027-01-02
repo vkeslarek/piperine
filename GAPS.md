@@ -22,7 +22,7 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 5 silent, 1 broken, 6 loud, 0 spec holes, 27 solver and performance points, 6 host gaps, 0 unproven. An entry
+**Counts.** 5 silent, 1 broken, 6 loud, 0 spec holes, 27 solver and performance points, 6 host gaps, 1 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
@@ -33,7 +33,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V43, V45, V46, V47, V48, V50 |
 | §7 Host surface | H15, H22, H23, H24, H25, H26 |
-| §8 Unproven | none |
+| §8 Unproven | L129 |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
 | §11 The Book against the binary | one row per Book block or claim the binary refuses, does not meet, never raises or the spec disputes |
@@ -340,10 +340,14 @@ The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `
 
 ## 8. Unproven
 
-No function and no digital or mixed-signal behaviour is unproven. There is one implementation of every function and of the digital and mixed-signal behaviour, by design (MD-92): what
+No function and no digital or mixed-signal behaviour is unproven; L129 is about how a firmware's library is loaded. There is one implementation of every function and of the digital and mixed-signal behaviour, by design (MD-92): what
 holds it is ngspice parity, the partials verifier, closed forms, the spec's own expected values and the goldens.
 
-**L126** (owner `mcu-toolkit`): parts of the Book's Part 5 (chapters 40 to 44) have no run behind them: the ESP32 half
+| id | What is unproven | Rule |
+| --- | --- | --- |
+| L129 | the refusal of a second instance of a firmware whose library file cannot be found, and `kept` on the reset of a firmware whose `static` values are not cleared (owner `mcu-toolkit`) | §8.5.18 |
+
+**L128** (owner `mcu-toolkit`): parts of the Book's Part 5 (chapters 40 to 44) have no run behind them: the ESP32 half
 (its program, its command lines and the chip side of its support crate were never compiled), the table of
 `piperine-mcu limits`, a run of the isolated firmware, and the message of a chip that lacks a capability. The support
 crate and package of the ESP32 are not in the repository (user, 2026-12-25), so what chapters 29, 33 and 44 say of
@@ -367,8 +371,8 @@ the value they give, a `code` a program that raises it, and a `definition` cites
 | `codes` | 192 | 192 code | 2 |
 | `execution` | 173 | 2 code, 7 definition, 39 refusable, 125 value | 6 |
 | `library_1` | 172 | 25 definition, 31 refusable, 116 value | 1 |
-| `library_2` | 208 | 5 definition, 52 refusable, 151 value | 1 |
-| `structure` | 161 | 41 definition, 81 refusable, 39 value | 1 |
+| `library_2` | 238 | 6 definition, 55 refusable, 177 value | 1 |
+| `structure` | 162 | 41 definition, 82 refusable, 39 value | 2 |
 | `values_1` | 149 | 7 definition, 80 refusable, 62 value | 0 |
 | `values_2` | 141 | 15 definition, 89 refusable, 37 value | 4 |
 
