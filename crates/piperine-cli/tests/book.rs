@@ -47,6 +47,7 @@ use std::path::{Path, PathBuf};
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use piperine_parity::compile_cache::CompileCache;
 
 use piperine_language_fixtures::book_assembly::BookAssembly;
@@ -120,18 +121,26 @@ impl BookHtml {
             let (text, _) = body.split_once("</pre>").expect("a block closes");
             let before = html[..at].trim_end();
             let file = before.strip_suffix("-->").and_then(|b| b.rsplit_once("<!--")).and_then(|(_, comment)| comment.strip_prefix(" cli-file: ")).map(|path| path.trim().to_string());
-            out.push(Block { at, lang: lang.to_string(), attributes: BookHtml::attributes(tail), text: BookHtml::decode(text), file });
+            let chapter = html[..at].rsplit_once("<section id=\"").and_then(|(_, after)| after.split_once('"')).map_or_else(String::new, |(id, _)| id.to_string());
+            out.push(Block { at, chapter, lang: lang.to_string(), attributes: BookHtml::attributes(tail), text: BookHtml::decode(text), file });
             from = at + 1;
         }
         out
     }
 
-    /// The Book's marked files as they stand before the Book offset `upto`, by path.
+    /// The Book's marked files as they stand before the Book offset `upto`, by path. A file of a project goes on
+    /// from chapter to chapter; a lone file belongs to its chapter, so a later chapter that writes the same name
+    /// starts it again.
     fn files_before(all: &[Block], upto: usize) -> BTreeMap<String, String> {
         let mut files: BTreeMap<String, String> = BTreeMap::new();
+        let mut written_in: BTreeMap<&str, &str> = BTreeMap::new();
         for block in all.iter().filter(|b| b.at < upto) {
             if let Some(path) = &block.file {
+                let before = written_in.insert(path, &block.chapter);
                 let text = files.entry(path.clone()).or_default();
+                if !path.contains('/') && before.is_some_and(|chapter| chapter != block.chapter) {
+                    text.clear();
+                }
                 if !text.is_empty() {
                     text.push('\n');
                 }
@@ -469,17 +478,29 @@ impl HeldListings {
         CHECKED.get_or_init(|| {
             let html = BookHtml::content();
             let all = BookHtml::blocks(&html);
-            all.iter()
-                .filter(|b| b.attribute("data-cli-output").is_some() && b.attribute("data-cli-project") != Some("buck"))
-                .map(|block| Checked {
-                    at: block.at,
-                    project: block.attribute("data-cli-project").map(str::to_string),
-                    command: block.attribute("data-cli-output").expect("a listing").to_string(),
-                    book: block.text.clone(),
-                    got: ListingRun::selection(block).and_then(|()| ListingRun::produce(&all, block)),
-                })
-                .collect()
+            let listed: Vec<&Block> = all.iter().filter(|b| b.attribute("data-cli-output").is_some() && b.attribute("data-cli-project") != Some("buck")).collect();
+            HeldListings::run_side_by_side(&all, &listed)
         })
+    }
+
+    /// Runs the listings of `listed`, each in a process of its own, as many at a time as the machine runs: every
+    /// run has its own directory, and the compile cache is one that processes share.
+    fn run_side_by_side(all: &[Block], listed: &[&Block]) -> Vec<Checked> {
+        let next = AtomicUsize::new(0);
+        let results: Vec<OnceLock<Checked>> = listed.iter().map(|_| OnceLock::new()).collect();
+        let workers = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| loop {
+                    let at = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((block, slot)) = listed.get(at).zip(results.get(at)) else { break };
+                    let got = ListingRun::selection(block).and_then(|()| ListingRun::produce(all, block));
+                    let command = block.attribute("data-cli-output").expect("a listing").to_string();
+                    slot.get_or_init(|| Checked { at: block.at, project: block.attribute("data-cli-project").map(str::to_string), command, book: block.text.clone(), got });
+                });
+            }
+        });
+        results.into_iter().filter_map(OnceLock::into_inner).collect()
     }
 
     /// Asserts that each listing of `listings` is what the binary prints, whole; returns their
@@ -517,6 +538,7 @@ impl ExampleFile {
 /// attributes, its decoded text, and the `cli-file` path marked right before it.
 struct Block {
     at: usize,
+    chapter: String,
     lang: String,
     attributes: BTreeMap<String, String>,
     text: String,
