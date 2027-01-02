@@ -46,7 +46,7 @@ def assembled_book() -> str:
 
 BOOK = assembled_book()
 
-BLOCK = re.compile(r'(?:<!-- cli-file: (?P<file>\S+) -->\s*)?<pre data-lang="(?P<language>\w+)"(?P<attributes>[^>]*)>(?P<text>.*?)</pre>', re.S)
+BLOCK = re.compile(r'(?:<!-- cli-file: (?P<file>[^<>]+?) -->\s*)?<pre data-lang="(?P<language>\w+)"(?P<attributes>[^>]*)>(?P<text>.*?)</pre>', re.S)
 ATTRIBUTE = re.compile(r'([\w-]+)="([^"]*)"')
 
 
@@ -78,7 +78,8 @@ class Layout:
         files: dict[str, str] = {}
         for block in blocks:
             if block.file is not None and block.offset < offset:
-                files[block.file] = files.get(block.file, "") + block.text + "\n"
+                for path in block.file.split():
+                    files[path] = files.get(path, "") + block.text + "\n"
         return files
 
     @classmethod

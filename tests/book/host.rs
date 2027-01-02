@@ -70,7 +70,7 @@ impl ListingDirectory {
     fn files_before(book: &Book, listing: &Block) -> BTreeMap<String, String> {
         let mut files: BTreeMap<String, String> = BTreeMap::new();
         for block in book.blocks().iter().take_while(|block| block.id() != listing.id()) {
-            if let Some(path) = block.file() {
+            for path in block.files() {
                 let text = files.entry(path.to_string()).or_default();
                 text.push_str(block.text());
                 text.push('\n');

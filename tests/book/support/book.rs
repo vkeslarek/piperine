@@ -97,6 +97,11 @@ impl Block {
         self.file.as_deref()
     }
 
+    /// Each file the block is part of: a marker may name several, for a listing the reader saves in more than one.
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        self.file.iter().flat_map(|paths| paths.split_whitespace())
+    }
+
     /// The fingerprint of the block's text.
     pub fn fingerprint(&self) -> Fingerprint {
         Fingerprint::of(&self.text)
@@ -248,7 +253,7 @@ impl Book {
     pub fn file(&self, path: &str, upto: &BlockId) -> String {
         let end = self.block(upto).offset;
         let mut file = String::new();
-        for block in self.blocks.iter().filter(|block| block.offset <= end && block.file() == Some(path)) {
+        for block in self.blocks.iter().filter(|block| block.offset <= end && block.files().any(|file| file == path)) {
             file.push_str(&block.text);
             file.push('\n');
         }

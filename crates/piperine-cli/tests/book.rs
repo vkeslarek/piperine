@@ -135,9 +135,9 @@ impl BookHtml {
         let mut files: BTreeMap<String, String> = BTreeMap::new();
         let mut written_in: BTreeMap<&str, &str> = BTreeMap::new();
         for block in all.iter().filter(|b| b.at < upto) {
-            if let Some(path) = &block.file {
+            for path in block.file.iter().flat_map(|paths| paths.split_whitespace()) {
                 let before = written_in.insert(path, &block.chapter);
-                let text = files.entry(path.clone()).or_default();
+                let text = files.entry(path.to_string()).or_default();
                 if !path.contains('/') && before.is_some_and(|chapter| chapter != block.chapter) {
                     text.clear();
                 }
@@ -234,12 +234,30 @@ impl ListingRun {
         assert!(out.status.success(), "`{}` with `{switch}`:\n{}", ListingRun::LIBRARY_BUILD, String::from_utf8_lossy(&out.stderr));
     }
 
+    /// The words of `command` as a shell takes them: cut at blanks, and a quoted part is one word without its quotes.
+    fn words(command: &str) -> Vec<String> {
+        let (mut words, mut word, mut quote) = (Vec::new(), None::<String>, None::<char>);
+        for character in command.chars() {
+            match (quote, character) {
+                (Some(open), _) if character == open => quote = None,
+                (None, '\'' | '"') => {
+                    quote = Some(character);
+                    word.get_or_insert_default();
+                }
+                (None, _) if character.is_whitespace() => words.extend(word.take()),
+                _ => word.get_or_insert_default().push(character),
+            }
+        }
+        words.extend(word);
+        words
+    }
+
     /// Runs a listing's command; the whole text the listing claims (standard output, standard error
     /// or the file written), or why the run is not what the listing claims.
     fn produce(all: &[Block], block: &Block) -> Result<String, String> {
         let command = block.attribute("data-cli-output").expect("a listing names its command");
-        let words: Vec<&str> = command.split_whitespace().collect();
-        if words.first() != Some(&"piperine") {
+        let words = ListingRun::words(command);
+        if words.first().map(String::as_str) != Some("piperine") {
             return Err("a listing's command starts with `piperine`".into());
         }
         if block.attribute("data-cli-session").is_some() {
@@ -418,8 +436,8 @@ impl SessionRun {
 
     /// `<command>` of the Book, run in `directory` with the session's cache and git configuration.
     fn run(command: &str, directory: &Path, home: &Path) -> Result<Output, String> {
-        let words: Vec<&str> = command.split_whitespace().collect();
-        if words.first() != Some(&"piperine") {
+        let words = ListingRun::words(command);
+        if words.first().map(String::as_str) != Some("piperine") {
             return Err(format!("`{command}`: a session's command starts with `piperine`"));
         }
         Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")))
