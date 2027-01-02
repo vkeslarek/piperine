@@ -540,3 +540,128 @@ fn a_part_is_kept_by_a_timed_set_a_sweep_and_a_batch() {
     let table = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(LiveReading::real(&table.rows[0][2]), wanted[1]);
 }
+
+/// Values of a parent that read the public params of the instances it places (§8.2.8): `second` is written before the
+/// `first` it reads, `third` reads `second`, the default `g` reads `first`, `fourth` reads `g`, `fifth` a part of a composite
+/// of `first`, and `s` is a composite default over one of `first`, whose `b` `sixth` reads. The sources push 1 A into `x`.
+struct Siblings;
+
+impl Siblings {
+    /// The design with `first.r` and `k` written as given.
+    fn source(r: &str, k: &str) -> String {
+        format!(
+            "struct P {{ a: f64, b: f64 }}\nmodule Leaf(a: Electrical) {{\n    pub r: f64 = 1.0;\n    pub p: P = P {{ a: r, b: 2.0 * r }};\n}}\nanalog for Leaf {{ i(a, gnd) +> v(a, gnd) / r; }}\n\
+             module Top() {{\n    k: f64 = {k};\n    g: f64 = 3.0 * first.r;\n    s: P = first.p;\n    signal x: Electrical;\n    \
+             let third = Leaf(x) {{ r: second.r + 1.0 }};\n    let second = Leaf(x) {{ r: first.r * 2.0 * k }};\n    let first = Leaf(x) {{ r: {r} }};\n    \
+             let fourth = Leaf(x) {{ r: g }};\n    let fifth = Leaf(x) {{ r: first.p.b }};\n    let sixth = Leaf(x) {{ r: s.b }};\n}}\n\
+             analog for Top {{ i(x, gnd) +> -1.0; }}\n"
+        )
+    }
+
+    /// The design as the tests open it: `first.r = 2`, `k = 1`.
+    fn written() -> String {
+        Siblings::source("2.0", "1.0")
+    }
+
+    /// The resistance of each instance, `first` to `sixth`, with `sixth` at `held`.
+    fn resistances(r: f64, k: f64, held: f64) -> [f64; 6] {
+        let second = r * 2.0 * k;
+        [r, second, second + 1.0, 3.0 * r, 2.0 * r, held]
+    }
+
+    /// `v(x)` with no param of `s` given.
+    fn volts(r: f64, k: f64) -> f64 {
+        1.0 / Siblings::resistances(r, k, 2.0 * r).iter().map(|held| 1.0 / held).sum::<f64>()
+    }
+
+    /// The derivative of [`Siblings::volts`] by `first.r`: every resistance but the `1` of `third` is proportional to it.
+    fn slope(r: f64, k: f64) -> f64 {
+        let held = Siblings::resistances(r, k, 2.0 * r);
+        let moves = [1.0, 2.0 * k, 2.0 * k, 3.0, 2.0, 2.0];
+        Siblings::volts(r, k).powi(2) * held.iter().zip(moves).map(|(held, moves)| moves / (held * held)).sum::<f64>()
+    }
+
+    /// The paths of the resistances, in the order of [`Siblings::resistances`].
+    const PATHS: [&'static str; 6] = ["Top.first.r", "Top.second.r", "Top.third.r", "Top.fourth.r", "Top.fifth.r", "Top.sixth.r"];
+
+    fn holds(session: &Session, expected: [f64; 6], what: &str) {
+        for (path, expected) in Siblings::PATHS.iter().zip(expected) {
+            assert_eq!(LiveReading::param(session, path), TableCell::Real(expected), "{what}: {path}");
+        }
+    }
+}
+
+#[test]
+fn a_value_that_reads_a_sibling_follows_it_as_the_source_with_the_value_written_in() {
+    let mut session = LiveSession::open(&Siblings::written(), LiveSession::op(&["x"]));
+    Siblings::holds(&session, Siblings::resistances(2.0, 1.0, 4.0), "elaborated");
+    LiveReading::volts(LiveReading::signal(&LiveSession::run(&mut session), "Top.x"), Siblings::volts(2.0, 1.0), "elaborated");
+    LiveSession::set(&mut session, "Top.first.r", 5.0);
+    LiveSession::set(&mut session, "Top.k", 3.0);
+    Siblings::holds(&session, Siblings::resistances(5.0, 3.0, 10.0), "set");
+    let set = LiveReading::signal(&LiveSession::run(&mut session), "Top.x");
+    let mut written = LiveSession::open(&Siblings::source("5.0", "3.0"), LiveSession::op(&["x"]));
+    Siblings::holds(&written, Siblings::resistances(5.0, 3.0, 10.0), "written");
+    LiveReading::volts(set, LiveReading::signal(&LiveSession::run(&mut written), "Top.x"), "set against written");
+    LiveReading::volts(set, Siblings::volts(5.0, 3.0), "set");
+}
+
+#[test]
+fn a_value_that_reads_a_sibling_follows_it_in_a_timed_set_a_sweep_and_a_batch() {
+    let wanted = [2.0, 5.0].map(|r| Siblings::volts(r, 1.0));
+    let mut session = LiveSession::open(&Siblings::written(), LiveSession::transient(&["x"]));
+    session.set("Top.first.r", HostValue::Real(5.0), At::Time(1.5e-6)).unwrap_or_else(|f| panic!("{f}"));
+    let found = LiveReading::column(&LiveSession::run(&mut session), 1);
+    for (found, wanted) in found.iter().zip([wanted[0], wanted[0], wanted[1], wanted[1]]) {
+        LiveReading::volts(*found, wanted, "timed set");
+    }
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.first.r".into()), from: Some(2.0), to: Some(5.0), step: Some(3.0), ..LiveSession::op(&["x"]) };
+    let found = LiveReading::column(&LiveSession::run(&mut LiveSession::open(&Siblings::written(), sweep)), 1);
+    assert_eq!(found.len(), 2);
+    for (found, wanted) in found.iter().zip(wanted) {
+        LiveReading::volts(*found, wanted, "sweep");
+    }
+    // a batch, as Monte Carlo and the optimizer give their points
+    let (_dir, project) = LiveSession::project(&Siblings::written());
+    let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..LiveSession::op(&["x"]) }).unwrap_or_else(|f| panic!("{f}"));
+    let design = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let batch = Sweep { axes: vec![SweepAxis::Values { param: "Top.first.r".into(), values: vec![HostValue::Real(5.0), HostValue::Real(2.0)] }] };
+    let table = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
+    let at = table.columns.iter().position(|column| column.contains("Top.x")).unwrap_or_else(|| panic!("no Top.x in {:?}", table.columns));
+    for (row, wanted) in table.rows.iter().zip([wanted[1], wanted[0]]) {
+        LiveReading::volts(LiveReading::real(&row[at]), wanted, "batch");
+    }
+}
+
+#[test]
+fn a_gradient_follows_the_values_that_read_a_sibling() {
+    let sens = RequestOverrides { with_respect_to: vec!["first.r".into()], analysis: Some("sens".into()), print: vec!["x".into()], ..RequestOverrides::default() };
+    let table = LiveSession::run(&mut LiveSession::open(&Siblings::written(), sens));
+    let found = LiveReading::real(&table.rows[0][1]);
+    assert!((found / Siblings::slope(2.0, 1.0) - 1.0).abs() < 1e-6, "{found} against {}", Siblings::slope(2.0, 1.0));
+}
+
+#[test]
+fn a_part_given_of_a_default_over_a_sibling_stands_while_the_rest_follows() {
+    let mut session = LiveSession::open(&Siblings::written(), LiveSession::op(&["x"]));
+    LiveSession::set(&mut session, "Top.s.b", 7.0);
+    LiveSession::set(&mut session, "Top.first.r", 5.0);
+    assert_eq!(LiveReading::param(&session, "Top.s.a"), TableCell::Real(5.0));
+    Siblings::holds(&session, Siblings::resistances(5.0, 1.0, 7.0), "the given part stays");
+    // and a whole param given stops following
+    let mut session = LiveSession::open(&Siblings::written(), LiveSession::op(&["x"]));
+    LiveSession::set(&mut session, "Top.g", 11.0);
+    LiveSession::set(&mut session, "Top.first.r", 5.0);
+    assert_eq!(LiveReading::param(&session, "Top.fourth.r"), TableCell::Real(11.0));
+    assert_eq!(LiveReading::param(&session, "Top.second.r"), TableCell::Real(10.0));
+}
+
+#[test]
+fn a_param_derived_from_a_sibling_is_not_set_and_a_cycle_is_e0332() {
+    let mut session = LiveSession::open(&Siblings::written(), LiveSession::op(&["x"]));
+    let message = LiveReading::refusal(session.set("Top.second.r", HostValue::Real(9.0), At::Start), "E0802");
+    assert!(message.contains("Top.first.r") && message.contains("Top.k"), "{message}");
+    let cycle = Siblings::source("second.r", "1.0");
+    let refused = LiveSession::attempt(&cycle, LiveSession::op(&["x"]), &CompileCache::shared().settings()).err().map(|failure| failure.to_string()).unwrap_or_else(|| panic!("a cycle opens"));
+    assert!(refused.contains("E0332"), "{refused}");
+}

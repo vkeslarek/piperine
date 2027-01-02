@@ -38,7 +38,7 @@ mod types;
 mod value;
 
 pub use analog::{NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
-pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, ExternalAbi, ExternalBody, FrozenParam, Inflow, LiveDefault, Local, Merge, NodeRole, BodyParam, ParamProvenance, ParamStructure, Reach, ReachedItem, Terminal};
+pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, ExternalAbi, ExternalBody, FrozenParam, Inflow, LiveDefault, InstanceRead, Local, Merge, NodeRole, BodyParam, ParamProvenance, ParamStructure, Reach, ReachedItem, Terminal};
 pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, ElementNames, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
 pub(crate) use observables::ObservableIndex;
 pub use observation_reach::ObservableFaults;

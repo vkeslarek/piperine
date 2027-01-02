@@ -13,6 +13,8 @@ use crate::print::expression::carrier_array::CarrierFacts;
 pub struct BodyNames {
     /// The printed name of each param, by index; empty for a function.
     pub(crate) params: Vec<String>,
+    /// The printed name of each instance read, by its place: what the code of a derived value reads a sibling's param by.
+    pub(crate) instance_reads: Vec<String>,
     /// The names a local must not print as: the params, the nodes and the carriers.
     pub(crate) reserved: BTreeSet<String>,
     /// What is known of each carrier, by index (arrays of carriers); empty for a function.
@@ -26,6 +28,7 @@ impl BodyNames {
         let facts = CarrierFacts::of_body(body);
         let nodes = body.nodes().iter().map(|node| Text::identifier(&node.name));
         let reserved = params.iter().cloned().chain(nodes).chain(facts.iter().map(|carrier| carrier.name.clone())).collect();
-        BodyNames { params, reserved, facts }
+        let instance_reads = (0..body.instance_reads().len()).map(|place| Text::generated(&format!("sibling{place}"))).collect();
+        BodyNames { params, instance_reads, reserved, facts }
     }
 }

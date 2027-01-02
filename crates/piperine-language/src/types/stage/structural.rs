@@ -193,9 +193,12 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
         self.walk(heads.iter().copied().filter(|head| !placed_as_written(head)).collect(), TemplateBlocks::Read).structural().all()
     }
 
-    /// What `roots` read of the instances their modules place.
-    pub(in crate::types) fn instance_reads(&self, roots: &[BodyExpressionId]) -> InstanceReads {
-        let direct = self.walk(roots.to_vec(), TemplateBlocks::Skipped);
+    /// What `roots`, and the param `defaults`, read of the instances their modules place. Of a default only what it reads
+    /// of an instance counts: the params it reads itself are recomputed by the host (§8.2.8).
+    pub(in crate::types) fn instance_reads(&self, roots: &[BodyExpressionId], defaults: &[BodyExpressionId]) -> InstanceReads {
+        let mut roots = roots.to_vec();
+        roots.extend(self.walk(defaults.to_vec(), TemplateBlocks::Skipped).instance_items);
+        let direct = self.walk(roots, TemplateBlocks::Skipped);
         let (mut params, mut values) = (BTreeSet::new(), Vec::new());
         for item in &direct.items {
             self.take(*item, &mut params, &mut values);

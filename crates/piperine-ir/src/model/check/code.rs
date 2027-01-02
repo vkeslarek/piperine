@@ -144,7 +144,7 @@ impl TypeCheck<'_> {
         for default in &body.live_defaults {
             let Some(param) = body.params.get(default.param as usize) else { continue };
             let item = format!("body {} default of param {}", body.name, param.name);
-            let mut walk = CodeWalk::new(owners.owner(false, item.clone()), 0);
+            let mut walk = CodeWalk::new(owners.derived_owner(item.clone()), 0);
             self.require_type(&walk, default.expression, &param.value_type);
             self.walk_from(&mut walk, WalkStep::Expression(default.expression, WalkPosition::top()));
             ClassCheck { reader: self.reader, findings: &mut *self.findings }.default_reads(&item, body, default);
@@ -163,7 +163,7 @@ impl TypeCheck<'_> {
                 let ChildValue::Expression(e) = value else { continue };
                 let Some(param) = callee.and_then(|b| b.params.get(*p as usize)) else { continue };
                 let item = format!("body {} child {} param {}", body.name, child.name, param.name);
-                let mut walk = CodeWalk::new(owners.owner(false, item.clone()), 0);
+                let mut walk = CodeWalk::new(owners.derived_owner(item.clone()), 0);
                 self.require_type(&walk, *e, &param.value_type);
                 self.walk_from(&mut walk, WalkStep::Expression(*e, WalkPosition::top()));
                 ClassCheck { reader: self.reader, findings: &mut *self.findings }.parent_reads(&item, *e);

@@ -31,7 +31,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Display};
 
 use crate::ids::{AggregateId, WideId, ExpressionId, FunctionId, StatementId, IrTypeId};
-use crate::model::{BodyData, BodyNode, Carrier, TypeConstant, TypeFieldsForm, InstancePathComponent, Ir, Local, IrOrigin, BodyParam, IrQuantity, Stream, ReprForm, TypeData, ModelTypeKind, SessionParameter, ValueType};
+use crate::model::{InstanceRead, BodyData, BodyNode, Carrier, TypeConstant, TypeFieldsForm, InstancePathComponent, Ir, Local, IrOrigin, BodyParam, IrQuantity, Stream, ReprForm, TypeData, ModelTypeKind, SessionParameter, ValueType};
 use crate::real::IrReal;
 
 impl Display for Ir {
@@ -55,7 +55,7 @@ impl Ir {
     /// word `where`; `None` for a param with no check or an index out of range.
     pub(crate) fn param_check_text(&self, body: &BodyData, param: usize) -> Option<String> {
         let check = body.params.get(param)?.check?;
-        let scope = PrintScope { locals: &body.locals, params: &body.params, nodes: &body.nodes, carriers: &body.carriers, streams: &body.streams, session_parameters: &body.session_parameters };
+        let scope = PrintScope { locals: &body.locals, params: &body.params, nodes: &body.nodes, carriers: &body.carriers, streams: &body.streams, session_parameters: &body.session_parameters, instance_reads: &body.instance_reads };
         Some(IrPrinter::new(self, false).render(scope, PrintPiece::Expression(check)))
     }
 }
@@ -115,6 +115,18 @@ struct PrintScope<'a> {
     carriers: &'a [Carrier],
     streams: &'a [Stream],
     session_parameters: &'a [SessionParameter],
+    /// The params of placed instances the values the host recomputes read.
+    instance_reads: &'a [InstanceRead],
+}
+
+impl PrintScope<'_> {
+    /// The name and the type of the param the index `index` reads: one of the body, else `instance.param`.
+    fn param(&self, index: u32) -> Option<(String, ValueType)> {
+        match InstanceRead::place(index) {
+            None => self.params.get(index as usize).map(|param| (IrPrinter::name(&param.name), param.value_type.clone())),
+            Some(place) => self.instance_reads.get(place).map(|read| (format!("{}.{}", IrPrinter::name(&read.instance), IrPrinter::name(&read.name)), read.value_type.clone())),
+        }
+    }
 }
 
 /// One step of the iterative tree walk.

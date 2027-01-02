@@ -273,7 +273,7 @@ impl<'a> IrPrinter<'a> {
             Expression::Unit => next.push(text("()".into())),
             Expression::Local(i) => next.push(text(IrPrinter::local(scope, *i))),
             Expression::Param(i) => {
-                next.push(text(scope.params.get(*i as usize).map_or(format!("<bad param {i}>"), |p| IrPrinter::name(&p.name))))
+                next.push(text(scope.param(*i).map_or(format!("<bad param {i}>"), |(name, _)| name)))
             }
             Expression::Unary { operator: op, expression } => {
                 let sym = if *op == UnaryOp::Neg { "(-" } else { "(!" };
@@ -538,7 +538,7 @@ impl<'a> IrPrinter<'a> {
             Expression::Bool(_) => Some(ValueType::Bool),
             Expression::Unit => Some(ValueType::Unit),
             Expression::Local(i) => scope.locals.get(*i as usize).map(|l| l.value_type.clone()),
-            Expression::Param(i) | Expression::ParamPrevious(i) => scope.params.get(*i as usize).map(|p| p.value_type.clone()),
+            Expression::Param(i) | Expression::ParamPrevious(i) => scope.param(*i).map(|(_, ty)| ty),
             Expression::Unary { operator: UnaryOp::Neg, .. } => Some(ValueType::F64),
             Expression::Unary { operator: UnaryOp::Not, .. } => Some(ValueType::Bool),
             Expression::Binary { operator: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div, .. } => Some(ValueType::F64),

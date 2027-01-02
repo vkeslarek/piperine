@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use piperine_ir::{Addend, Body, CommitTarget, DispatchArm, EmitField, EventSource, Expression, ExpressionId, FunctionId, HistoryRole, HistorySite, HistorySiteId, Ir, Operator, Statement, StatementId, Terminal, ValueEnvironment, ValueType};
+use piperine_ir::{InstanceRead, Addend, Body, CommitTarget, DispatchArm, EmitField, EventSource, Expression, ExpressionId, FunctionId, HistoryRole, HistorySite, HistorySiteId, Ir, Operator, Statement, StatementId, Terminal, ValueEnvironment, ValueType};
 
 use super::body::{BodyFlow, MovingRead, RoundedValue};
 use super::callables::{Callable, CallableTable};
@@ -19,8 +19,10 @@ use super::kinds::{HeldFloats, TypeKinds};
 /// nodes, then a flow and the output of any site as one.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct SourceTable {
-    /// How many params the body has.
+    /// How many params the body has, its instance reads after them.
     params: usize,
+    /// How many of them it declares.
+    declared: usize,
     /// How many carriers it has.
     carriers: usize,
     /// How many nodes it has.
@@ -31,7 +33,7 @@ impl SourceTable {
     /// The number of `read`.
     pub(super) fn index(self, read: MovingRead) -> usize {
         match read {
-            MovingRead::Param(param) => param as usize,
+            MovingRead::Param(param) => InstanceRead::place(param).map_or(param as usize, |place| self.declared + place),
             MovingRead::Carrier(carrier) => self.params + carrier as usize,
             MovingRead::Time => self.params + self.carriers,
         }
@@ -140,7 +142,7 @@ impl<'ir> FlowWalk<'ir> {
         let branches = body.branches().len();
         let none = |count: usize| vec![ReadFlow::default(); count];
         let found = BodyFlow {
-            sources: SourceTable { params: body.params().len(), carriers: body.carriers().len(), nodes: body.nodes().len() },
+            sources: SourceTable { declared: body.params().len(), params: body.params().len() + body.instance_reads().len(), carriers: body.carriers().len(), nodes: body.nodes().len() },
             flows: none(branches),
             charges: none(branches),
             limits: none(body.limits().len()),
@@ -527,7 +529,10 @@ impl<'ir> FlowWalk<'ir> {
     /// The floats the pin of `read` holds.
     fn pin_floats(&mut self, read: MovingRead) -> HeldFloats {
         let value_type = match read {
-            MovingRead::Param(param) => self.body.params().get(param as usize).map(|param| &param.value_type),
+            MovingRead::Param(param) => match InstanceRead::place(param) {
+                Some(place) => self.body.instance_reads().get(place).map(|read| &read.value_type),
+                None => self.body.params().get(param as usize).map(|param| &param.value_type),
+            },
             MovingRead::Carrier(carrier) => self.body.carriers().get(carrier as usize).map(|carrier| &carrier.value_type),
             MovingRead::Time => None,
         };

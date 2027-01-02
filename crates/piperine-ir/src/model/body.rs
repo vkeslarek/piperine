@@ -122,6 +122,9 @@ pub struct BodyData {
     /// reads recomputes it in each instance that holds it (`InstanceData::live_defaults`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) live_defaults: Vec<LiveDefault>,
+    /// The params of placed instances that child params and live defaults read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) instance_reads: Vec<InstanceRead>,
     /// The ammeters `p.inflow()` adds, one per port read so.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) inflows: Vec<Inflow>,
@@ -362,6 +365,31 @@ pub struct FrozenParam {
     pub instance: String,
     /// The name of the param in the child.
     pub param: String,
+}
+
+/// A public param of a placed instance that a value the host recomputes reads (§8.2.8): an expression a child's param or a live
+/// default is computed by reads it as `Expression::Param(InstanceRead::FIRST + k)`, `k` its place in `Body::instance_reads`. No
+/// other code of the body reads it: what it computes with holds the constant of elaboration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstanceRead {
+    /// The name of the child of the body that holds the param.
+    pub instance: String,
+    /// The index of the param in the child's body.
+    pub param: u32,
+    /// The name of the param.
+    pub name: String,
+    /// Its type.
+    pub value_type: ValueType,
+}
+
+impl InstanceRead {
+    /// The first param index that names an instance read: no body declares so many params.
+    pub const FIRST: u32 = 1 << 31;
+
+    /// The place in `Body::instance_reads` that the param index `index` names, when it names one.
+    pub fn place(index: u32) -> Option<usize> {
+        index.checked_sub(InstanceRead::FIRST).map(|place| place as usize)
+    }
 }
 
 /// A default the body recomputes: param `param` is `expression` over the body's earlier params (§8.1.16).

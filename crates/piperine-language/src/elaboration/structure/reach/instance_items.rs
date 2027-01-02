@@ -167,7 +167,11 @@ impl StructureLowering<'_, '_, '_> {
             }
             _ => return Err(ConstFault::Dynamic { expression: read, what: "a node or a carrier of an instance".to_string() }),
         };
+        // whether the read stays live, which freezes nothing, is known once the body is lowered
+        let frozen = std::mem::take(&mut self.state.digital.structure.frozen_params);
         self.freeze_params_of_the_instance(instance, item);
+        let found = std::mem::replace(&mut self.state.digital.structure.frozen_params, frozen);
+        self.state.digital.structure.live_siblings.defer(read, found);
         Ok(value)
     }
 

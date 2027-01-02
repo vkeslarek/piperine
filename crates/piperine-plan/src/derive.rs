@@ -11,9 +11,9 @@
 //! instances it places.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-use piperine_ir::{BodyId, ChildValue, Expression, ExpressionId, InstanceId, Ir, ValueType};
+use piperine_ir::{InstanceRead, BodyId, ChildValue, Expression, ExpressionId, InstanceId, Ir, ValueType};
 
 use crate::child_index::ChildIndex;
 use crate::expression_shape::ExpressionShapes;
@@ -56,16 +56,40 @@ pub struct DeriveBinding {
     pub value_type: ValueType,
     /// The names of the parent's params the expression reads, in the parent's param order.
     pub reads: Vec<String>,
+    /// The params of the parent's instances the expression reads (§8.2.8), in the order of `Body::instance_reads`: the function
+    /// takes their bytes after those of the parent's params.
+    pub sibling_reads: Vec<SiblingRead>,
     /// The expression, over the parent body's params.
     pub expression: ExpressionId,
 }
 
+/// A public param of a placed instance a derived value reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiblingRead {
+    /// The path of the instance that holds it.
+    pub instance: String,
+    /// Its name.
+    pub param: String,
+    /// Its place among the instance reads of the parent body.
+    pub place: usize,
+}
+
 impl DeriveBinding {
-    /// Whether the param it gives follows `param` of its parent through a cast to `f16`, `f32` or `f128`: a difference of the function that
+    /// Every param the expression reads, each by the path of its instance and its name.
+    pub fn inputs(&self) -> impl Iterator<Item = (&str, &str)> {
+        let of_parent = self.reads.iter().map(|read| (self.parent.as_str(), read.as_str()));
+        of_parent.chain(self.sibling_reads.iter().map(|read| (read.instance.as_str(), read.param.as_str())))
+    }
+
+    /// Whether the param it gives follows `param` of `instance`, one it reads, through a cast to `f16`, `f32` or `f128`: a difference of the function that
     /// computes it reads the rounding, 0 for a small move.
-    pub fn rounds(&self, ir: &Ir, param: &str) -> bool {
+    pub fn rounds(&self, ir: &Ir, instance: &str, param: &str) -> bool {
         let Some(parent) = ir.instance_at(&self.parent).map(|instance| instance.body()) else { return false };
-        let index = parent.params().iter().position(|held| held.name == param);
+        let index = if instance == self.parent {
+            parent.params().iter().position(|held| held.name == param)
+        } else {
+            self.sibling_reads.iter().find(|read| read.instance == instance && read.param == param).map(|read| parent.params().len() + read.place)
+        };
         index.is_some_and(|index| RoundedCast::of_a_given_param(parent, self.expression, index))
     }
 }
@@ -108,7 +132,58 @@ impl Derivation {
                 derivations.push(Derivation { source: DeriveSource::Default, parent: child.id(), child: child.id(), param: *param, expression: default.expression });
             }
         }
-        derivations
+        Derivation::ordered(ir, derivations)
+    }
+
+    /// `derivations`, in instance order, with each after those that give what it reads of a sibling instance: a design with no
+    /// such read keeps the order it was made in, where a param already comes before those derived from it.
+    fn ordered(ir: &Ir, derivations: Vec<Derivation>) -> Vec<Derivation> {
+        if ir.instances().all(|instance| instance.body().instance_reads().is_empty()) {
+            return derivations;
+        }
+        let giver: HashMap<(InstanceId, u32), usize> = derivations.iter().enumerate().map(|(at, derivation)| ((derivation.child, derivation.param), at)).collect();
+        let mut waits = vec![0usize; derivations.len()];
+        let mut unblocks: Vec<Vec<usize>> = vec![Vec::new(); derivations.len()];
+        for (at, derivation) in derivations.iter().enumerate() {
+            for read in derivation.inputs(ir) {
+                if let Some(before) = giver.get(&read).copied().filter(|before| *before != at) {
+                    waits[at] += 1;
+                    unblocks[before].push(at);
+                }
+            }
+        }
+        // the first made of those that wait for nothing comes next
+        let mut ready: BTreeSet<usize> = (0..derivations.len()).filter(|at| waits[*at] == 0).collect();
+        let mut ordered = Vec::with_capacity(derivations.len());
+        while let Some(at) = ready.pop_first() {
+            ordered.push(derivations[at]);
+            for next in &unblocks[at] {
+                waits[*next] -= 1;
+                if waits[*next] == 0 {
+                    ready.insert(*next);
+                }
+            }
+        }
+        // values that read one another are refused at elaboration (`E0332`)
+        assert_eq!(ordered.len(), derivations.len(), "a derived value reads itself");
+        ordered
+    }
+
+    /// The params the expression reads, each by its instance and its index.
+    fn inputs(&self, ir: &Ir) -> Vec<(InstanceId, u32)> {
+        let parent = ir.instance(self.parent);
+        DeriveParamReads::of(ir, self.expression)
+            .into_iter()
+            .filter_map(|index| match InstanceRead::place(index) {
+                None => Some((self.parent, index)),
+                Some(place) => parent.body().instance_reads().get(place).and_then(|read| Some((Derivation::sibling(ir, parent.path(), &read.instance)?, read.param))),
+            })
+            .collect()
+    }
+
+    /// The instance placed as `name` by the instance at `path`.
+    pub(crate) fn sibling(ir: &Ir, path: &str, name: &str) -> Option<InstanceId> {
+        ir.instance_at(&format!("{path}.{name}")).map(|instance| instance.id())
     }
 
     /// The binding of the derivation, computed by the function `function_index`, by the names a host uses.
@@ -128,6 +203,14 @@ impl Derivation {
             param: param.name.clone(),
             param_index: self.param,
             value_type: param.value_type.clone(),
+            sibling_reads: read
+                .iter()
+                .filter_map(|index| InstanceRead::place(*index))
+                .filter_map(|place| {
+                    let read = parent.body().instance_reads().get(place)?;
+                    Some(SiblingRead { instance: format!("{}.{}", parent.path(), read.instance), param: read.name.clone(), place })
+                })
+                .collect(),
             reads: read.iter().filter_map(|index| parent.body().params().get(*index as usize)).inspect(|_| DerivePlan::visit_param()).map(|param| param.name.clone()).collect(),
             expression: self.expression,
         }
@@ -203,8 +286,8 @@ impl DerivePlan {
         let (mut giving, mut reading) = (Positions::<usize>::new(), Positions::<Vec<usize>>::new());
         for (position, binding) in bindings.iter().enumerate() {
             giving.entry(binding.child.clone()).or_default().insert(binding.param.clone(), position);
-            for read in &binding.reads {
-                reading.entry(binding.parent.clone()).or_default().entry(read.clone()).or_default().push(position);
+            for (instance, param) in binding.inputs() {
+                reading.entry(instance.to_string()).or_default().entry(param.to_string()).or_default().push(position);
             }
         }
         DerivePlan { bindings, functions: numbering.functions, giving, reading }

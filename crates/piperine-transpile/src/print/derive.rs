@@ -122,6 +122,23 @@ impl DerivePrinter {
         let params = Text::generated("params");
         let at = parent.origin();
         let mut lets = Vec::new();
+        // the bytes of the sibling params it reads follow those of the parent's, in the order the binding lists them
+        let mut width = shared.width;
+        let mut sibling_lets = Vec::new();
+        for sibling in &binding.sibling_reads {
+            DerivePlan::visit_param();
+            let ty = &parent.instance_reads()[sibling.place].value_type;
+            let size = PinLayout::in_ir(ir, ty).map(|layout| layout.size() as usize).ok_or_else(|| {
+                let form = format!("a derived param that reads the param `{}` of type {}", sibling.param, ir.written(ty));
+                TranspileError::Unsupported { form, path: format!("{}.{}", binding.child, binding.param), origin: at.clone() }
+            })?;
+            let name = &shared.names.instance_reads[sibling.place];
+            if printer.uses(name) {
+                let rust = printer.pin_type(ty)?;
+                sibling_lets.push(format!("let {name} = {};", ExpressionPrinter::pin_value(&rust, &format!("&{params}[{width}..{}]", width + size))));
+            }
+            width += size;
+        }
         // in the order the body declares them
         let read: BTreeSet<usize> = binding.reads.iter().filter_map(|read| shared.index.get(read).copied()).collect();
         for at in read {
@@ -133,6 +150,7 @@ impl DerivePrinter {
                 lets.push(format!("let {name} = {};", ExpressionPrinter::pin_value(&rust, &format!("&{params}[{offset}..{}]", offset + size))));
             }
         }
+        lets.extend(sibling_lets);
         let child = printer.pin_type(&binding.value_type)?;
         let mut t = Text::new();
         t.comment(&format!("derive {}: {}.{} from the params of {}", binding.function_index, binding.child, binding.param, binding.parent), at);
@@ -144,6 +162,6 @@ impl DerivePrinter {
             t.line(&format!("<{child} as runtime::Carried>::pin({value})"));
         });
         t.line("}");
-        Ok((t.finish(), shared.width))
+        Ok((t.finish(), width))
     }
 }

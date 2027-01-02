@@ -97,11 +97,11 @@ impl DerivedReal {
             if binding.source == DeriveSource::Default && !table.holds_default(&binding.child, &binding.param) {
                 continue;
             }
-            let mut moving = binding.reads.iter().filter(|read| reached.contains(&(binding.parent.as_str(), read.as_str()))).peekable();
+            let mut moving = binding.inputs().filter(|input| reached.contains(input)).peekable();
             if moving.peek().is_none() {
                 continue;
             }
-            if moving.any(|read| binding.rounds(ir, read)) {
+            if moving.any(|(holder, read)| binding.rounds(ir, holder, read)) {
                 return Err(DerivedReal::refused(&binding.child, &binding.param, path, "through a cast to `f16`, `f32` or `f128`"));
             }
             reached.insert((binding.child.as_str(), binding.param.as_str()));

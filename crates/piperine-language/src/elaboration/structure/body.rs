@@ -88,6 +88,9 @@ pub(in crate::elaboration) struct ModulePlan {
     pub(super) live_defaults: Vec<u32>,
     /// Whether the body holds as a constant the value of a param of an instance below it (`reach/frozen_params.rs`).
     pub(in crate::elaboration) freezes_params: bool,
+    /// The defaults that follow a param of a placed instance (§8.2.8): the param, the default and what the body knows of
+    /// its instances, over which each placement folds the value it starts with.
+    pub(in crate::elaboration) sibling_defaults: Vec<(u32, BodyExpressionId, Bindings)>,
 }
 
 impl ModulePlan {
@@ -127,6 +130,9 @@ impl StructureLowering<'_, '_, '_> {
                     Ok(value) => (Some(value), None),
                     Err(ConstFault::UnboundParam { .. }) if self.reads_earlier_params_only(&mut order, (module, param), expr, p.value_type) => (None, Some(expr)),
                     Err(ConstFault::UnboundParam { .. }) => continue,
+                    // a default over a param of a placed instance has no value before the body that places it: the body
+                    // keeps it as an expression, or refuses it (`lower_param`)
+                    Err(_) if self.reads_an_instance(module, expr) => (None, None),
                     Err(fault) => {
                         self.const_fault(&fault, "a param default");
                         continue;
@@ -321,14 +327,17 @@ impl StructureLowering<'_, '_, '_> {
         let built = self.state.builder.observation(body, observation);
         self.built(built);
         let live_defaults = self.state.digital.structure.live_defaults.iter().map(|default| default.param).collect();
+        let structure = &mut self.state.digital.structure;
+        structure.live_siblings.settle(&mut structure.frozen_params);
         let freezes_params = !self.state.digital.structure.frozen_params.is_empty();
+        let sibling_defaults = self.sibling_defaults(module);
         self.digital().finish_structure(body);
         self.mark_external(module, body);
         for (plus, minus) in &merged {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes, merges: merged, carriers, port_carriers, initial_conditions, placed_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, live_defaults, freezes_params });
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes, merges: merged, carriers, port_carriers, initial_conditions, placed_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, live_defaults, freezes_params, sibling_defaults });
     }
 
     /// The `where` of `module` lowered over the body's params, once for each param it reads, which holds the check, so that a `set`
@@ -424,7 +433,32 @@ impl StructureLowering<'_, '_, '_> {
         if is_initial {
             self.state.digital.structure.initial_params.push(plan.name.clone());
         }
+        // a default over a param of a sibling follows it, though it folds (§8.2.8)
+        if !is_key && structure != ParamStructure::Whole && let Some(expression) = p.default {
+            let index = scope.values.params.get(&param).copied()?;
+            if let Some(lowered) = self.lower_over_siblings(scope, expression) {
+                let lowered = lowered?;
+                if self.type_of(lowered) == ty {
+                    self.state.digital.structure.live_defaults.push(LiveDefault { param: index, expression: lowered });
+                }
+            }
+        }
+        let followed = scope.values.params.get(&param).is_some_and(|index| self.state.digital.structure.live_defaults.iter().any(|default| default.param == *index));
+        // one over a sibling that nothing can follow fixes what the body is made from: refused as a default that does not fold
+        if !followed
+            && plan.default.is_none()
+            && let Some(expression) = p.default.filter(|expression| self.reads_an_instance(module, *expression))
+            && let Err(fault) = self.fold_default_alone(expression)
+        {
+            self.const_fault(&fault, "a param default");
+            return None;
+        }
         let default = match self.default_at(&plan, &self.state.structure.body_keys.clone()) {
+            // a default that follows a sibling has the host's value from its first derivation, whether or not it folds
+            fault if followed => match p.default.filter(|expression| self.reads_an_instance(module, *expression)) {
+                Some(expression) => self.fold_param_value(expression, &self.state.structure.body_keys.clone()).ok(),
+                None => fault.ok().flatten(),
+            },
             // a constant, or a default over params the body fixes
             Ok(default) => default,
             // a default over a param the host may set is recomputed when it does (§8.1.16)

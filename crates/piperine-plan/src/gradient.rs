@@ -122,7 +122,7 @@ impl ParamWays {
         for derivation in Derivation::of(ir).iter().rev() {
             let parent = ir.instance(derivation.parent).body();
             let flow = flows.entry((parent.id(), derivation.expression)).or_insert_with(|| FlowWalk::of_expression(parent, derivation.expression));
-            ways.derive(parent, derivation, ir.instance(derivation.child).body(), flow);
+            ways.derive(ir, derivation, ir.instance(derivation.child).body(), flow);
         }
         ways
     }
@@ -138,15 +138,23 @@ impl ParamWays {
     }
 
     /// Adds to the params of `parent` the ways of the param `derivation` gives, which `flow` says how it follows.
-    fn derive(&mut self, parent: Body<'_>, derivation: &Derivation, child: Body<'_>, flow: &ReadFlow) {
+    fn derive(&mut self, ir: &Ir, derivation: &Derivation, child: Body<'_>, flow: &ReadFlow) {
+        let holder = ir.instance(derivation.parent);
+        let (parent, declared) = (holder.body(), holder.body().params().len());
         let given = self.ways.get(&(derivation.child, derivation.param)).copied().unwrap_or_default();
         // a write of a structural param makes its instance again: what gives it chooses the instance
         let structural = child.params().get(derivation.param as usize).is_some_and(|param| param.structure == ParamStructure::Whole);
         // only what the expression reads gets a way through it
-        for index in flow.all().members().filter(|index| *index < parent.params().len()) {
+        for index in flow.all().members().filter(|index| *index < declared + parent.instance_reads().len()) {
+            // an index past the declared params is a param of a sibling instance
+            let read = match index.checked_sub(declared) {
+                None => Some((derivation.parent, index as u32)),
+                Some(place) => parent.instance_reads().get(place).and_then(|read| Some((Derivation::sibling(ir, holder.path(), &read.instance)?, read.param))),
+            };
+            let Some(read) = read else { continue };
             DerivePlan::visit_param();
             let way = if structural { ParamWay { selects: true, ..ParamWay::default() } } else { flow.way_through(index, given) };
-            self.ways.entry((derivation.parent, index as u32)).or_default().add(way);
+            self.ways.entry(read).or_default().add(way);
         }
     }
 

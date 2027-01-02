@@ -145,6 +145,11 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let plan = self.instance_plan(&placing, &bindings)?;
+        for (index, expression, items) in &plan.sibling_defaults {
+            if defaulted.contains(index) {
+                params[*index as usize] = self.value_in_frames(*expression, &bindings, &[], items)?;
+            }
+        }
         self.judge_initial_values(&plan.initial_conditions, &bindings, &placing.path);
         self.judge_placed_conditions(&plan.placed_conditions, &bindings);
         let declared_by = self.state.builder.next_instance_id();
@@ -430,6 +435,12 @@ impl StructureLowering<'_, '_, '_> {
         default
     }
 
+    /// Whether the default of the param of `plan` reads an instance `module` places: no placement folds it.
+    fn waits_for_the_body(&self, module: DeclarationId, plan: &ParamPlan) -> bool {
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(plan.declaration).kind else { return false };
+        plan.default.is_none() && plan.default_over_params.is_none() && declared.default.is_some_and(|expression| self.reads_an_instance(module, expression))
+    }
+
     /// The value of each param of the instance, the one the host bound before the run to a key param, else the one given, else
     /// the default (one that reads earlier params folded over their values here, §8.1.16), the bindings its children's param
     /// values read, and which params took their default. A required param left out, by the placement or, for the top, by the host, is `E0319`; a false `where` is `E0317`, naming the param's path.
@@ -456,6 +467,11 @@ impl StructureLowering<'_, '_, '_> {
                 },
             };
             // the top has no placement to bind a required param: the host does (§8.1.17)
+            // a default over a param of an instance the body places has its value once the body is known
+            if bound.is_none() && self.waits_for_the_body(placing.module, param) {
+                values.push(TypeConstant::Integer(0));
+                continue;
+            }
             let chosen = match bound {
                 None if placing.parent.is_none() => self.required_by_the_host(&placing.path, param, (placing.file, placing.span)),
                 bound => bound,

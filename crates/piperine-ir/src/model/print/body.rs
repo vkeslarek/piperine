@@ -15,7 +15,7 @@ impl<'a> IrPrinter<'a> {
         let instance = body.instance.as_ref().map(|instance| format!("  instance of {}", instance.item)).unwrap_or_default();
         self.line(0, &format!("body {}{at}{instance}", IrPrinter::name(&body.name)));
         self.external(body);
-        let scope = PrintScope { locals: &body.locals, params: &body.params, nodes: &body.nodes, carriers: &body.carriers, streams: &body.streams, session_parameters: &body.session_parameters };
+        let scope = PrintScope { locals: &body.locals, params: &body.params, nodes: &body.nodes, carriers: &body.carriers, streams: &body.streams, session_parameters: &body.session_parameters, instance_reads: &body.instance_reads };
         self.params(scope, body);
         self.signals(body);
         self.branches(scope, body);
@@ -429,7 +429,7 @@ impl<'a> IrPrinter<'a> {
         let instance = function.instance.as_ref().map(|instance| format!("  // instance of {}", instance.item)).unwrap_or_default();
         self.line(0, &format!("fn {}({}) -> {}{at}{instance}{tangent}", IrPrinter::name(&function.name), params.join(", "), function.return_type));
         self.locals(1, &function.locals);
-        let scope = PrintScope { locals: &function.locals, params: &[], nodes: &[], carriers: &[], streams: &[], session_parameters: &[] };
+        let scope = PrintScope { locals: &function.locals, params: &[], nodes: &[], carriers: &[], streams: &[], session_parameters: &[], instance_reads: &[] };
         let body = function.body;
         // A block body prints one statement per line. In the full text its id is printed and on
         // the stack meanwhile. In the structural form each line is a statement of its own,

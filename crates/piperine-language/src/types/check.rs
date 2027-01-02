@@ -243,7 +243,8 @@ impl<'d> Checker<'d> {
         let reader = StructuralParams::new(self.state.design, &self.state.result, &stages, self.state.analog.bindings());
         let read = reader.of_positions(&roots, self.state.positions.template_heads());
         let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
-        let instance_reads = reader.instance_reads(&needed);
+        let defaults: Vec<BodyExpressionId> = self.state.positions.default_owners().keys().copied().collect();
+        let instance_reads = reader.instance_reads(&needed, &defaults);
         let template_params = reader.of_template_heads(self.state.positions.template_heads());
         let mut warnings = self.state.diagnostics.warnings;
         Self::in_source_order(&mut warnings);

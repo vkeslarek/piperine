@@ -32,7 +32,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use piperine_ir::{Addend, HistorySiteId, Operator, ValueAnalysisKind,
+use piperine_ir::{InstanceRead, Addend, HistorySiteId, Operator, ValueAnalysisKind,
     BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, ValueMethod, IrOrigin, StatementId, TypeData,
     PresencePart, Terminal, UnaryOp, ValueType,
 };
@@ -806,7 +806,7 @@ impl<'a> ExpressionPrinter<'a> {
                 Some(name) => atom(self.local_value(name, self.ir.expression_type(e))),
                 None => Err(self.unsupported(e, "a local out of range")),
             },
-            Expression::Param(i) => match self.names.params.get(*i as usize) {
+            Expression::Param(i) => match InstanceRead::place(*i).map_or_else(|| self.names.params.get(*i as usize), |place| self.names.instance_reads.get(place)) {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "a param read outside a body")),
             },

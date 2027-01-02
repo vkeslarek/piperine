@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use super::TypeCheck;
 use super::walk::{CodeWalk, ExpressionVisit, WalkPosition, WalkStep};
 use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BinaryOp, DispatchArm, ValueEnvironment, Expression, HistorySiteId, IrOrigin, ModelTypeKind, PresencePart, Terminal, TypeVariantData, UnaryOp, ValueType};
+use crate::model::{InstanceRead, BinaryOp, DispatchArm, ValueEnvironment, Expression, HistorySiteId, IrOrigin, ModelTypeKind, PresencePart, Terminal, TypeVariantData, UnaryOp, ValueType};
 use crate::real::IrReal;
 use crate::typing::Typing;
 
@@ -126,7 +126,12 @@ impl<'a> TypeCheck<'a> {
         if !walk.owner.in_body {
             self.wrong(walk, origin, "param read outside a body".to_string());
         } else {
-            match walk.owner.bounds.params.get(i as usize) {
+            let declared = match InstanceRead::place(i) {
+                Some(place) if walk.owner.derived => walk.owner.bounds.instance_reads.get(place),
+                Some(_) => None,
+                None => walk.owner.bounds.params.get(i as usize),
+            };
+            match declared {
                 Some(p) => self.own(walk, &origin, visit.recorded_type, &p.clone()),
                 None => self.wrong(walk, origin, format!("param {i} out of range ({} params)", walk.owner.bounds.params.len())),
             }

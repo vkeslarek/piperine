@@ -41,7 +41,7 @@ pub use array::ArrayPin;
 pub use child_index::ChildIndex;
 pub use circuit_faults::{CircuitFault, CircuitFaultKind, CircuitFaults, DerivativeReading, HostTie, TieKind};
 pub use composite::{CompositeLayout, CompositeLeaf};
-pub use derive::{DeriveBinding, DerivePlan, DeriveParamReads, DeriveSource};
+pub use derive::{DeriveBinding, DerivePlan, DeriveParamReads, DeriveSource, SiblingRead};
 pub use error::PlanError;
 pub use fusion::{
     FrameUnit, MergedFrame, MergedFrames,

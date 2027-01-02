@@ -673,7 +673,7 @@ impl Params {
         match self.plan.giving(instance, param) {
             Some(giving) => Err(Failure::Host {
                 code: "E0802",
-                message: format!("`{instance}.{param}` is derived from `{}` of `{}` by its placement: set that param instead", giving.reads.join("`, `"), giving.parent),
+                message: format!("`{instance}.{param}` is derived from `{}` by its placement: set that param instead", giving.inputs().map(|(holder, read)| format!("{holder}.{read}")).collect::<Vec<_>>().join("`, `")),
             }),
             None => Ok(()),
         }
@@ -703,7 +703,7 @@ impl Params {
             if binding.source == DeriveSource::Default && working.is_given_whole(&binding.child, &binding.param) {
                 continue;
             }
-            let inputs = working.parent_bytes(&binding.parent)?;
+            let inputs = working.input_bytes(binding)?;
             let derived = derive.derive(binding.function_index, &inputs, working.width_of(&binding.child, &binding.param)).map_err(|reason| Failure::Host { code: "E0802", message: format!("`{}.{}` cannot be recomputed after `{labels}`: {reason}", binding.child, binding.param) })?;
             let change = working.derived(binding, working.with_parts(binding, derived));
             if change.bytes != change.old_bytes {
@@ -740,17 +740,34 @@ impl Params {
         self.slot(instance).and_then(|s| s.position(param).map(|at| s.shape.params[at].width)).unwrap_or(8)
     }
 
-    /// The pin bytes of every param of `instance`, one after another in declaration order: what a derive function reads.
-    fn parent_bytes(&self, instance: &str) -> Result<Vec<u8>, Failure> {
-        let slot = self.slot(instance).ok_or_else(|| Failure::Backend(format!("the derive plan names `{instance}`, which is no instance")))?;
+    /// What the derive function of `binding` reads: the pin bytes of every param of its parent, one after another in
+    /// declaration order, then those of each sibling param it reads.
+    fn input_bytes(&self, binding: &DeriveBinding) -> Result<Vec<u8>, Failure> {
         let mut bytes = Vec::new();
-        for (param, value) in slot.shape.params.iter().zip(&slot.values) {
-            match self.held_bytes(instance, &param.name) {
-                Some(held) => bytes.extend(held.iter().copied().chain(std::iter::repeat(0)).take(param.width)),
-                None => bytes.extend(PinBytes::encode(&param.value_type, *value, self.exact_integer(instance, &param.name), param.width)),
-            }
+        let parent = self.planned_slot(&binding.parent)?;
+        for at in 0..parent.shape.params.len() {
+            self.push_pin_bytes(&mut bytes, parent, at);
+        }
+        for sibling in &binding.sibling_reads {
+            let holder = self.planned_slot(&sibling.instance)?;
+            let at = holder.position(&sibling.param).ok_or_else(|| Failure::Backend(format!("the derive plan names `{}.{}`, which is no param", sibling.instance, sibling.param)))?;
+            self.push_pin_bytes(&mut bytes, holder, at);
         }
         Ok(bytes)
+    }
+
+    /// The slot of `instance`, which the derive plan names.
+    fn planned_slot(&self, instance: &str) -> Result<&Slot, Failure> {
+        self.slot(instance).ok_or_else(|| Failure::Backend(format!("the derive plan names `{instance}`, which is no instance")))
+    }
+
+    /// Adds to `bytes` the pin bytes of the param at `at` of `slot`.
+    fn push_pin_bytes(&self, bytes: &mut Vec<u8>, slot: &Slot, at: usize) {
+        let (param, value) = (&slot.shape.params[at], slot.values[at]);
+        match self.held_bytes(&slot.path, &param.name) {
+            Some(held) => bytes.extend(held.iter().copied().chain(std::iter::repeat(0)).take(param.width)),
+            None => bytes.extend(PinBytes::encode(&param.value_type, value, self.exact_integer(&slot.path, &param.name), param.width)),
+        }
     }
 
     /// The change `binding` makes when its expression gives the pin bytes `bytes`.

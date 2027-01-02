@@ -7,7 +7,7 @@
 use super::StructureLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BuildFunctionSpec, Child, ChildValue, Expression, ExpressionId, Local, TypeConstant, NodeRole, Terminal};
+use piperine_ir::{FrozenParam, BuildFunctionSpec, Child, ChildValue, Expression, ExpressionId, Local, TypeConstant, NodeRole, Terminal};
 
 use super::anonymous::WrittenPlacements;
 use super::body::ParamPlan;
@@ -500,6 +500,13 @@ impl StructureLowering<'_, '_, '_> {
         let mut params: Vec<(u32, TypeConstant)> = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
         self.give_multipliers(scope, (index, self.params_of(module).len()), &multipliers, &mut params)?;
         let origin = self.state.locator.origin(file, node.span);
+        for (param, _, value) in &given {
+            let within = self.expressions_within(*value);
+            let param = self.params_of(module).get(*param as usize).and_then(|param| self.state.design.declaration_data(*param).name.as_ref()).map(|name| name.text.clone());
+            if let Some(param) = param {
+                self.state.digital.structure.live_siblings.given(&FrozenParam { instance: name.clone(), param }, &within);
+            }
+        }
         // The slots of the child's own nodes are added once every body is built (`pad_child_nodes`).
         let child = Child { name: name.clone(), body, nodes: terminals.clone(), params, origin };
         // The authored child shows the carriers it connects (ir-rust "Left for msl-digital").
@@ -790,6 +797,19 @@ impl StructureLowering<'_, '_, '_> {
             }
             // the params of an operator the child is placed in are the constants its own placement bound
             let bindings = if scope.values.frame != 0 || self.is_template_param(params[index]) { scope.values.keys.clone() } else { Bindings::new() }.overlaid(&scope.values.unrolled);
+            // a value over a sibling's param follows it, unless the param it gives makes the child's body
+            if !self.state.structure.keys.is_key(module, params[index])
+                && let Some(lowered) = self.lower_over_siblings(scope, field.value)
+            {
+                match lowered {
+                    Some(value) => {
+                        self.state.digital.structure.child_params.push((child, index as u32, ChildValue::Expression(value)));
+                        out.push((index as u32, None, field.value));
+                    }
+                    None => ok = false,
+                }
+                continue;
+            }
             match self.lower_given_value(scope, child, (index as u32, field.value), &bindings) {
                 Some(given) => out.push(given),
                 None => ok = false,
@@ -831,7 +851,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Whether the lowered `value` holds a block, a closure or a read of a local, which only code of a body or a function may.
-    fn runs_code(&self, value: ExpressionId) -> bool {
+    pub(in crate::elaboration) fn runs_code(&self, value: ExpressionId) -> bool {
         let mut pending = vec![value];
         while let Some(at) = pending.pop() {
             let Some(kind) = self.state.builder.expression_kind(at) else { continue };

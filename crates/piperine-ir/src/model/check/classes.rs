@@ -9,7 +9,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use super::ClassCheck;
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BodyData, CarrierRole, EmitField, ValueEnvironment, Event, EventSource, Expression, IrOrigin, LiveDefault, Statement, ValueType};
+use crate::model::{BodyData, CarrierRole, EmitField, ValueEnvironment, Event, EventSource, Expression, InstanceRead, IrOrigin, LiveDefault, Statement, ValueType};
 
 /// Which element of its carrier a write names, as far as the IR says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -259,7 +259,7 @@ impl ClassCheck<'_> {
         for e in self.reach_calls(&[default.expression]) {
             let Some(data) = self.reader.ir.expressions.get(e.index()) else { continue };
             let what = match &data.kind {
-                Expression::Param(read) if direct.contains(&e) && *read >= default.param => {
+                Expression::Param(read) if direct.contains(&e) && InstanceRead::place(*read).is_none() && *read >= default.param => {
                     body.params.get(*read as usize).map(|param| format!("param {}, which is not declared before it", param.name))
                 }
                 kind => Self::beyond_params(kind, direct.contains(&e)).or_else(|| Self::of_a_solve(kind)).map(str::to_string),

@@ -94,6 +94,8 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) reaches: Vec<crate::elaboration::structure::reach::slots::ReachedSlot>,
     /// The defaults of the body's params that read a param the host may set, in the order of the params (`structure/body.rs`).
     pub(in crate::elaboration) live_defaults: Vec<LiveDefault>,
+    /// The params of placed instances the body reads live (`reach/live_siblings.rs`).
+    pub(in crate::elaboration) live_siblings: crate::elaboration::structure::reach::live_siblings::LiveSiblings,
     /// The params of children whose value a read of the body took while it was elaborated (`reach/frozen_params.rs`).
     pub(in crate::elaboration) frozen_params: Vec<FrozenParam>,
     /// The params of the body that its initial values alone read as constants (`structure/initial_params.rs`).
@@ -548,6 +550,11 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The defaults of the params of the body `body` the host recomputes, each an expression of its own.
     fn finish_live_defaults(&mut self, body: BodyId, structure: &mut Structure) {
+        // in the order the expressions name them
+        for read in structure.live_siblings.take_reads() {
+            let built = self.state.builder.instance_read(body, read);
+            self.built(built);
+        }
         for mut default in std::mem::take(&mut structure.live_defaults) {
             self.own_each([&mut default.expression]);
             let built = self.state.builder.live_default(body, default);

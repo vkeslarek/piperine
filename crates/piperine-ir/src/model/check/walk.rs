@@ -30,6 +30,8 @@ impl LocalTable {
 pub(super) struct BodyBounds {
     /// The type of each param.
     pub(super) params: Vec<ValueType>,
+    /// The type of each instance read.
+    pub(super) instance_reads: Vec<ValueType>,
     /// The number of the body's nodes.
     pub(super) nodes: usize,
     /// The kind of each branch.
@@ -68,6 +70,7 @@ impl BodyBounds {
     /// What `body` has.
     fn of(ir: &Ir, body: &BodyData) -> BodyBounds {
         BodyBounds {
+            instance_reads: body.instance_reads.iter().map(|read| read.value_type.clone()).collect(),
             params: body.params.iter().map(|p| p.value_type.clone()).collect(),
             nodes: body.nodes.len(),
             branches: body.branches.iter().map(|b| b.kind).collect(),
@@ -116,6 +119,8 @@ pub(super) struct Owner {
     pub(super) event: Option<u32>,
     /// A body (probes and params are readable) rather than a function.
     pub(super) in_body: bool,
+    /// A value the host recomputes (a child param, a live default): it may read an instance read.
+    pub(super) derived: bool,
     /// The `analog` block of a body: sites and contributions may appear.
     pub(super) analog: bool,
     /// A value a primitive evaluates on its own (an argument of a history site, a noise density): it may read an
@@ -135,6 +140,7 @@ impl Owner {
             reaction: false,
             event: None,
             in_body: false,
+            derived: false,
             analog: false,
             value_input: false,
         }
@@ -172,9 +178,15 @@ impl<'ir> BodyOwners<'ir> {
             reaction: false,
             event: None,
             in_body: true,
+            derived: false,
             analog,
             value_input: false,
         }
+    }
+
+    /// The owner of a value the host recomputes, named `item`.
+    pub(super) fn derived_owner(&self, item: String) -> Owner {
+        Owner { derived: true, ..self.owner(false, item) }
     }
 
     /// The owner of a drive or an event of the body, named `item`.

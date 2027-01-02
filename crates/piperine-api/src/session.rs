@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::tick::TickResolution;
-use piperine_ir::{BinaryOp, BodyId, ChildValue, Expression, Ir, ModelTypeKind, ParamProvenance, ParamStructure, ValueType};
+use piperine_ir::{InstanceRead, BinaryOp, BodyId, ChildValue, Expression, Ir, ModelTypeKind, ParamProvenance, ParamStructure, ValueType};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -454,6 +454,32 @@ impl ParamPath {
                         given => format!("{}.{}", child.name, given.map_or("?", |p| p.name.as_str())),
                     });
                 }
+            }
+        }
+        derived.extend(self.derived_in_siblings(ir));
+        derived
+    }
+
+    /// The params of the other instances of this param's placer whose placement derives them from it (§8.2.8), and the
+    /// placer's own that hold a default over it.
+    fn derived_in_siblings(&self, ir: &Ir) -> Vec<String> {
+        let Some((placer, name)) = self.instance.rsplit_once('.') else { return Vec::new() };
+        let Some(body) = ir.instance_at(placer).map(|instance| instance.body()) else { return Vec::new() };
+        let Some(place) = body.instance_reads().iter().position(|read| read.instance == name && read.name == self.param) else { return Vec::new() };
+        let index = InstanceRead::FIRST + place as u32;
+        let mut derived = Vec::new();
+        for (at, child) in body.children().iter().enumerate() {
+            for (param, value) in body.child_params(at) {
+                let ChildValue::Expression(expression) = value else { continue };
+                if DeriveParamReads::reads(ir, *expression, index) {
+                    let given = ir.body(child.body).params().get(*param as usize).map_or("?", |param| param.name.as_str());
+                    derived.push(format!("{}.{given}", child.name));
+                }
+            }
+        }
+        for default in body.live_defaults() {
+            if DeriveParamReads::reads(ir, default.expression, index) && let Some(param) = body.params().get(default.param as usize) {
+                derived.push(param.name.clone());
             }
         }
         derived

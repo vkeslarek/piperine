@@ -21,7 +21,7 @@ use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, TypeVariantData, UnlistedObservable, 
     CarrierWindow, ElementNames, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, TypeConstant, HistorySites, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, LiveDefault, Local, Merge, Reach,
+    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, TypeConstant, HistorySites, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, InstanceRead, Ir, LiveDefault, Local, Merge, Reach,
     IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::model::reading::carrier_uses::CarrierUses;
@@ -425,6 +425,20 @@ impl<'a> Body<'a> {
     /// The params of children whose value a read of this body took at elaboration.
     pub fn frozen_params(&self) -> &'a [FrozenParam] {
         &self.data().frozen_params
+    }
+
+    /// The params of placed instances that child params and live defaults read (`InstanceRead`).
+    pub fn instance_reads(&self) -> &'a [InstanceRead] {
+        &self.data().instance_reads
+    }
+
+    /// The name and the type of what the param index `index` reads in a child param or a live default: a param of the body, or
+    /// `instance.param` of one of its instance reads.
+    pub fn derived_param(&self, index: u32) -> Option<(String, ValueType)> {
+        match InstanceRead::place(index) {
+            None => self.data().params.get(index as usize).map(|param| (param.name.clone(), param.value_type.clone())),
+            Some(place) => self.data().instance_reads.get(place).map(|read| (format!("{}.{}", read.instance, read.name), read.value_type.clone())),
+        }
     }
 
     /// The names of the params an initial value of this body reads and that are not structural.

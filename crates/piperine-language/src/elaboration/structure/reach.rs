@@ -24,6 +24,7 @@ pub(in crate::elaboration) mod demands;
 pub(in crate::elaboration) mod fields;
 pub(in crate::elaboration) mod frozen_params;
 pub(in crate::elaboration) mod instance_items;
+pub(in crate::elaboration) mod live_siblings;
 mod placed_lengths;
 pub(in crate::elaboration) mod placement_params;
 pub(in crate::elaboration) mod port_nodes;

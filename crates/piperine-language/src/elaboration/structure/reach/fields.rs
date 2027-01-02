@@ -63,7 +63,19 @@ impl StructureLowering<'_, '_, '_> {
     /// A field read `c.x` as a value: the carrier, the param or the `let` of the child it names.
     pub(in crate::elaboration) fn lower_field(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
-        let (frame, item) = self.reached_item(scope, expr)?;
+        // a read that stays live freezes nothing
+        let frozen = std::mem::take(&mut self.state.digital.structure.frozen_params);
+        let reached = self.reached_item(scope, expr);
+        let found = std::mem::replace(&mut self.state.digital.structure.frozen_params, frozen);
+        let (frame, item) = reached?;
+        if let Some(read) = self.live_sibling_read((expr, frame, item), &ty, span) {
+            return Some(read);
+        }
+        for param in found {
+            if !self.state.digital.structure.frozen_params.contains(&param) {
+                self.state.digital.structure.frozen_params.push(param);
+            }
+        }
         let substitution = self.state.structure.frames[frame].substitution.clone();
         self.read_has_its_type(scope, expr, self.state.structure.frames[frame].module, item, &substitution)?;
         match self.state.design.declaration_data(item).kind.clone() {

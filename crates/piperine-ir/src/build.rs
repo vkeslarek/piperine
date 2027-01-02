@@ -15,7 +15,7 @@ use crate::differentiate::{BodyPartials, Differentiation, LaneKey};
 use crate::model::reading::memo::Memo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, TypeConstant, HistorySite, HistorySiteId, HistorySites, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam, LiveDefault,
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, TypeConstant, HistorySite, HistorySiteId, HistorySites, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam, LiveDefault, InstanceRead,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, TypeNames, ValueType,
 };
 
@@ -300,6 +300,7 @@ impl IrBuilder {
             frozen_params: Vec::new(),
             initial_params: Vec::new(),
             live_defaults: Vec::new(),
+            instance_reads: Vec::new(),
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
@@ -360,6 +361,16 @@ impl IrBuilder {
         }
         lists[child as usize].push((param, value));
         Ok(())
+    }
+
+    /// Adds `read` to the instance reads of `body`, once: the param index an expression reads it by.
+    pub fn instance_read(&mut self, body: BodyId, read: InstanceRead) -> Result<u32, BuildError> {
+        let reads = &mut self.body_data(body)?.instance_reads;
+        let place = reads.iter().position(|held| *held == read).unwrap_or_else(|| {
+            reads.push(read);
+            reads.len() - 1
+        });
+        Ok(InstanceRead::FIRST + place as u32)
     }
 
     /// Names `count` consecutive nodes of `body` as one array of nodes (`signal bl: [Electrical; 4]`): returns its

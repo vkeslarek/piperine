@@ -197,7 +197,7 @@ impl HostWrite {
         if binding.source == DeriveSource::Default && (!table.holds_default(instance, param) || given.iter().any(|(_, _, held)| held.instance == instance && held.param == param && held.parts.is_empty())) {
             return false;
         }
-        binding.reads.iter().any(|read| HostWrite::reaches(table, given, from, &binding.parent, read))
+        binding.inputs().any(|(holder, read)| HostWrite::reaches(table, given, from, holder, read))
     }
 }
 
